@@ -2,6 +2,7 @@ import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { DatabasePool } from './db/pool.js';
 import { AppError } from './domain/errors.js';
 import { registerRoutes } from './http/routes.js';
+import { registerMcpHttpRoute } from './mcp/http.js';
 import { CallService } from './services/call-service.js';
 
 interface BuildAppOptions {
@@ -15,7 +16,13 @@ export function buildApp({ pool, logger = false }: BuildAppOptions): FastifyInst
     bodyLimit: 16 * 1024,
   });
 
-  registerRoutes(app, new CallService(pool));
+  const callService = new CallService(pool);
+  registerRoutes(app, callService);
+  registerMcpHttpRoute(app, {
+    askExpert: (question, topic) => callService.createCall({ question, topic }),
+    sendFollowup: (callId, message) => callService.addUserMessage(callId, message),
+    getAnswer: (callId) => callService.getCall(callId),
+  });
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
     if (error.validation) {

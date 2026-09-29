@@ -10,7 +10,9 @@
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "npm run clean && tsc -p tsconfig.build.json",
     "dev": "tsx watch src/server.ts",
+    "dev:mcp": "tsx watch src/mcp/stdio.ts",
     "start": "node dist/server.js",
+    "start:mcp": "node dist/mcp/stdio.js",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
     "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\" vitest.config.ts",
@@ -18,8 +20,10 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.31.0",
     "fastify": "5.12.5",
-    "pg": "8.23.0"
+    "pg": "8.23.0",
+    "zod": "4.1.11"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

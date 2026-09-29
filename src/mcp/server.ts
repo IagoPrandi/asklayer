@@ -1,0 +1,132 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import type { AskHumanApi } from './api-client.js';
+
+const SERVER_NAME = 'askhuman';
+const SERVER_VERSION = '0.2.0';
+
+const callIdSchema = z.string().uuid().describe('The Expert Call identifier returned by ask_expert');
+const statusSchema = z.enum(['open', 'answered', 'closed']);
+const expertOutputSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  specialty: z.string(),
+});
+
+export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
+  const server = new McpServer(
+    { name: SERVER_NAME, version: SERVER_VERSION },
+    {
+      instructions:
+        'Use ask_expert when current human expertise is needed. Save its callId. Poll get_answer for new expert replies, and use send_followup only within that same call.',
+    },
+  );
+
+  server.registerTool(
+    'ask_expert',
+    {
+      title: 'Ask a human expert',
+      description:
+        'Open an Expert Call for a question that needs current human knowledge. Returns a call ID for later answer checks and follow-ups.',
+      inputSchema: {
+        question: z.string().trim().min(1).max(4000).describe('The focused question for the expert'),
+        topic: z
+          .string()
+          .trim()
+          .min(1)
+          .max(120)
+          .describe('Expert specialty used for exact, case-insensitive routing'),
+      },
+      outputSchema: {
+        callId: z.string().uuid(),
+        status: statusSchema,
+        expert: expertOutputSchema,
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ question, topic }) => {
+      const result = await api.askExpert(question, topic);
+      return toolResult(result, `Expert Call ${result.callId} is ${result.status}.`);
+    },
+  );
+
+  server.registerTool(
+    'send_followup',
+    {
+      title: 'Send an expert follow-up',
+      description: 'Send a follow-up question in an existing Expert Call.',
+      inputSchema: {
+        callId: callIdSchema,
+        message: z.string().trim().min(1).max(4000).describe('The follow-up question'),
+      },
+      outputSchema: {
+        messageId: z.string().uuid(),
+        status: statusSchema,
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ callId, message }) => {
+      const result = await api.sendFollowup(callId, message);
+      return toolResult(result, `Follow-up accepted; Expert Call ${callId} is ${result.status}.`);
+    },
+  );
+
+  server.registerTool(
+    'get_answer',
+    {
+      title: 'Get expert answers',
+      description:
+        'Return new, not-yet-delivered expert messages for an Expert Call. A successful read consumes the returned messages.',
+      inputSchema: { callId: callIdSchema },
+      outputSchema: {
+        callId: z.string().uuid(),
+        status: statusSchema,
+        expert: expertOutputSchema,
+        messages: z.array(
+          z.object({
+            id: z.string().uuid(),
+            author: z.literal('expert'),
+            content: z.string(),
+            createdAt: z.string(),
+          }),
+        ),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ callId }) => {
+      const answer = await api.getAnswer(callId);
+      const result = {
+        callId: answer.callId,
+        status: answer.status,
+        expert: answer.expert,
+        messages: answer.messages,
+      };
+      const summary =
+        result.messages.length === 0
+          ? `No new expert messages for Expert Call ${callId}; status is ${result.status}.`
+          : `Received ${result.messages.length} new expert message(s) for Expert Call ${callId}.`;
+      return toolResult(result, summary);
+    },
+  );
+
+  return server;
+}
+
+function toolResult<T extends Record<string, unknown>>(structuredContent: T, text: string) {
+  return {
+    structuredContent,
+    content: [{ type: 'text' as const, text }],
+  };
+}

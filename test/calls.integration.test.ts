@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
@@ -15,12 +17,13 @@ if (!new URL(testDatabaseUrl).pathname.endsWith('_test')) {
 
 let pool: DatabasePool;
 let app: FastifyInstance;
+let appUrl: string;
 
 beforeAll(async () => {
   pool = createPool(testDatabaseUrl);
   await runMigrations(pool);
   app = buildApp({ pool });
-  await app.ready();
+  appUrl = await app.listen({ host: '127.0.0.1', port: 0 });
 });
 
 beforeEach(async () => {
@@ -182,5 +185,76 @@ describe('calls API', () => {
     expect(invalid.json()).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
     expect(missing.statusCode).toBe(404);
     expect(missing.json()).toMatchObject({ error: { code: 'CALL_NOT_FOUND' } });
+  });
+});
+
+describe('MCP Streamable HTTP transport', () => {
+  it('advertises and executes all Expert Call tools through the official client', async () => {
+    await insertExpert('MCP Testing');
+    const client = new Client({ name: 'askhuman-integration-test', version: '1.0.0' });
+    const transport = new StreamableHTTPClientTransport(new URL('/mcp', appUrl));
+
+    try {
+      await client.connect(transport);
+
+      const tools = await client.listTools();
+      expect(tools.tools.map(({ name }) => name).sort()).toEqual([
+        'ask_expert',
+        'get_answer',
+        'send_followup',
+      ]);
+      expect(tools.tools.find(({ name }) => name === 'get_answer')?.annotations).toMatchObject({
+        readOnlyHint: false,
+        destructiveHint: false,
+      });
+
+      const invalid = await client.callTool({
+        name: 'ask_expert',
+        arguments: { question: '   ', topic: 'MCP Testing' },
+      });
+      expect(invalid.isError).toBe(true);
+
+      const created = await client.callTool({
+        name: 'ask_expert',
+        arguments: { question: 'How should MCP tools be evaluated?', topic: 'MCP Testing' },
+      });
+      expect(created.isError).not.toBe(true);
+      expect(created.structuredContent).toMatchObject({ status: 'open' });
+      const callId = (created.structuredContent as { callId: string }).callId;
+
+      await pool.query(
+        `
+          INSERT INTO messages (call_id, author, content)
+          VALUES ($1, 'expert', 'Evaluate the protocol contract end to end')
+        `,
+        [callId],
+      );
+      await pool.query("UPDATE calls SET status = 'answered' WHERE id = $1", [callId]);
+
+      const answer = await client.callTool({ name: 'get_answer', arguments: { callId } });
+      expect(answer.structuredContent).toMatchObject({
+        callId,
+        status: 'answered',
+        messages: [{ author: 'expert', content: 'Evaluate the protocol contract end to end' }],
+      });
+
+      const followup = await client.callTool({
+        name: 'send_followup',
+        arguments: { callId, message: 'Which edge cases matter most?' },
+      });
+      expect(followup.structuredContent).toMatchObject({ status: 'open' });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('rejects unsupported MCP transport methods explicitly', async () => {
+    const response = await app.inject({ method: 'GET', url: '/mcp' });
+
+    expect(response.statusCode).toBe(405);
+    expect(response.json()).toMatchObject({
+      jsonrpc: '2.0',
+      error: { code: -32000, message: 'Method not allowed' },
+    });
   });
 });

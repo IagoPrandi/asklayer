@@ -23,7 +23,7 @@ interface CallRow extends QueryResultRow {
 
 interface MessageRow extends QueryResultRow {
   id: string;
-  author: 'user' | 'expert';
+  author: 'expert';
   content: string;
   created_at: Date;
 }

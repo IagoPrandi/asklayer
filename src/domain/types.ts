@@ -14,6 +14,10 @@ export interface CallMessage {
   createdAt: string;
 }
 
+export interface ExpertCallMessage extends CallMessage {
+  author: 'expert';
+}
+
 export interface CallSummary {
   callId: string;
   status: CallStatus;
@@ -24,5 +28,5 @@ export interface CallAnswer extends CallSummary {
   originalQuestion: string;
   topic: string;
   createdAt: string;
-  messages: CallMessage[];
+  messages: ExpertCallMessage[];
 }
