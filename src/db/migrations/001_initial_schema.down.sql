@@ -1,0 +1,6 @@
+DROP TABLE IF EXISTS telegram_messages;
+DROP TABLE IF EXISTS messages;
+DROP TABLE IF EXISTS calls;
+DROP TABLE IF EXISTS experts;
+DROP TYPE IF EXISTS message_author;
+DROP TYPE IF EXISTS call_status;
