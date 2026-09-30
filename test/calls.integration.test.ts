@@ -21,15 +21,26 @@ let app: FastifyInstance;
 let appUrl: string;
 
 class FakeTelegramMessenger implements ExpertMessenger {
-  readonly deliveries: { telegramUserId: string; content: string; messageId: number }[] = [];
+  readonly deliveries: {
+    telegramUserId: string;
+    content: string;
+    messageId?: number;
+    kind: 'question' | 'notice';
+  }[] = [];
   shouldFail = false;
   private nextMessageId = 100;
 
   sendMessage(telegramUserId: string, content: string): Promise<number> {
     if (this.shouldFail) return Promise.reject(new Error('Simulated Telegram failure'));
     const messageId = this.nextMessageId++;
-    this.deliveries.push({ telegramUserId, content, messageId });
+    this.deliveries.push({ telegramUserId, content, messageId, kind: 'question' });
     return Promise.resolve(messageId);
+  }
+
+  sendNotice(telegramUserId: string, content: string): Promise<void> {
+    if (this.shouldFail) return Promise.reject(new Error('Simulated Telegram failure'));
+    this.deliveries.push({ telegramUserId, content, kind: 'notice' });
+    return Promise.resolve();
   }
 
   reset(): void {
@@ -92,13 +103,35 @@ describe('calls API', () => {
     expect(response.statusCode).toBe(201);
     expect(response.json()).toMatchObject({ status: 'open', expert: { id: expertId } });
     expect(telegram.deliveries).toEqual([
-      expect.objectContaining({ content: 'How do teams evaluate this product?' }),
+      expect.objectContaining({
+        kind: 'question',
+        content:
+          'How do teams evaluate this product?\n\n' +
+          'To answer, use Reply directly on this message. Standalone messages are not recorded.',
+      }),
     ]);
-    const mapping = await pool.query<{ telegram_message_id: string }>(
-      'SELECT telegram_message_id FROM telegram_messages WHERE call_id = $1',
+    const mapping = await pool.query<{
+      telegram_message_id: string;
+      content: string;
+      is_original: boolean;
+    }>(
+      `
+        SELECT tm.telegram_message_id, m.content,
+               (tm.source_message_id = c.original_message_id) AS is_original
+        FROM telegram_messages tm
+        JOIN messages m ON m.id = tm.source_message_id
+        JOIN calls c ON c.id = tm.call_id
+        WHERE tm.call_id = $1
+      `,
       [response.json<{ callId: string }>().callId],
     );
-    expect(mapping.rows).toEqual([{ telegram_message_id: '100' }]);
+    expect(mapping.rows).toEqual([
+      {
+        telegram_message_id: '100',
+        content: 'How do teams evaluate this product?',
+        is_original: true,
+      },
+    ]);
   });
 
   it('rolls back call creation when Telegram delivery fails', async () => {
@@ -197,7 +230,10 @@ describe('calls API', () => {
       payload: { expertId, question: 'Original question', topic: 'B2B SaaS' },
     });
     const callId = created.json<{ callId: string }>().callId;
-    await pool.query("UPDATE calls SET status = 'answered' WHERE id = $1", [callId]);
+    await pool.query(
+      "UPDATE calls SET status = 'answered', pending_message_id = NULL WHERE id = $1",
+      [callId],
+    );
 
     const response = await app.inject({
       method: 'POST',
@@ -212,22 +248,45 @@ describe('calls API', () => {
         SELECT c.status, m.content
         FROM calls c
         JOIN messages m ON m.call_id = c.id
-        WHERE c.id = $1
+        WHERE c.id = $1 AND m.id = $2
       `,
-      [callId],
+      [callId, response.json<{ messageId: string }>().messageId],
     );
     expect(persisted.rows[0]).toMatchObject({
       status: 'open',
       content: 'Can you share a concrete example?',
     });
     expect(telegram.deliveries.at(-1)).toMatchObject({
-      content: 'Can you share a concrete example?',
+      kind: 'question',
+      content:
+        'Can you share a concrete example?\n\n' +
+        'To answer, use Reply directly on this message. Standalone messages are not recorded.',
     });
     expect(
       (
         await pool.query('SELECT 1 FROM telegram_messages WHERE call_id = $1', [callId])
       ).rowCount,
     ).toBe(2);
+  });
+
+  it('rejects a follow-up while the current question is unanswered', async () => {
+    const expertId = await insertExpert();
+    const created = await app.inject({
+      method: 'POST',
+      url: '/calls',
+      payload: { expertId, question: 'Original question', topic: 'B2B SaaS' },
+    });
+    const callId = created.json<{ callId: string }>().callId;
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/calls/${callId}/messages`,
+      payload: { message: 'Premature follow-up' },
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: { code: 'CALL_AWAITING_ANSWER' } });
+    expect(telegram.deliveries).toHaveLength(1);
   });
 
   it('rejects invalid payloads and missing calls with stable error codes', async () => {
@@ -283,9 +342,14 @@ describe('Telegram webhook', () => {
 
     expect(first.statusCode).toBe(200);
     expect(replay.statusCode).toBe(200);
-    const stored = await pool.query<{ content: string; status: string }>(
+    const stored = await pool.query<{
+      content: string;
+      status: string;
+      reply_to_message_id: string;
+      original_message_id: string;
+    }>(
       `
-        SELECT m.content, c.status
+        SELECT m.content, m.reply_to_message_id, c.original_message_id, c.status
         FROM messages m
         JOIN calls c ON c.id = m.call_id
         WHERE m.call_id = $1 AND m.author = 'expert'
@@ -293,8 +357,116 @@ describe('Telegram webhook', () => {
       [callId],
     );
     expect(stored.rows).toEqual([
-      { content: 'A funded implementation project.', status: 'answered' },
+      {
+        content: 'A funded implementation project.',
+        status: 'answered',
+        reply_to_message_id: stored.rows[0]?.original_message_id,
+        original_message_id: stored.rows[0]?.original_message_id,
+      },
     ]);
+
+    const answer = await app.inject({ method: 'GET', url: `/calls/${callId}` });
+    expect(answer.json()).toMatchObject({
+      messages: [
+        {
+          content: 'A funded implementation project.',
+          replyTo: {
+            content: 'What is the strongest buyer signal?',
+            kind: 'initial_question',
+          },
+        },
+      ],
+    });
+  });
+
+  it('attributes follow-up replies and keeps a newer question open after a delayed old reply', async () => {
+    const telegramUserId = '700000020';
+    const expertId = await insertExpert('B2B SaaS', telegramUserId);
+    const created = await app.inject({
+      method: 'POST',
+      url: '/calls',
+      payload: { expertId, question: 'Original question', topic: 'B2B SaaS' },
+    });
+    const callId = created.json<{ callId: string }>().callId;
+
+    await app.inject({
+      method: 'POST',
+      url: '/telegram/webhook',
+      headers: { 'x-telegram-bot-api-secret-token': webhookSecret },
+      payload: {
+        update_id: 9010,
+        message: {
+          message_id: 90,
+          from: { id: Number(telegramUserId) },
+          text: 'Initial answer',
+          reply_to_message: { message_id: 100 },
+        },
+      },
+    });
+    await app.inject({ method: 'GET', url: `/calls/${callId}` });
+
+    const followup = await app.inject({
+      method: 'POST',
+      url: `/calls/${callId}/messages`,
+      payload: { message: 'Can you give one concrete example?' },
+    });
+    const followupMessageId = followup.json<{ messageId: string }>().messageId;
+
+    await app.inject({
+      method: 'POST',
+      url: '/telegram/webhook',
+      headers: { 'x-telegram-bot-api-secret-token': webhookSecret },
+      payload: {
+        update_id: 9011,
+        message: {
+          message_id: 91,
+          from: { id: Number(telegramUserId) },
+          text: 'Delayed addition to the initial answer',
+          reply_to_message: { message_id: 100 },
+        },
+      },
+    });
+
+    const afterDelayedReply = await app.inject({ method: 'GET', url: `/calls/${callId}` });
+    expect(afterDelayedReply.json()).toMatchObject({
+      status: 'open',
+      messages: [
+        {
+          content: 'Delayed addition to the initial answer',
+          replyTo: { content: 'Original question', kind: 'initial_question' },
+        },
+      ],
+    });
+
+    await app.inject({
+      method: 'POST',
+      url: '/telegram/webhook',
+      headers: { 'x-telegram-bot-api-secret-token': webhookSecret },
+      payload: {
+        update_id: 9012,
+        message: {
+          message_id: 92,
+          from: { id: Number(telegramUserId) },
+          text: 'A concrete follow-up answer',
+          reply_to_message: { message_id: 101 },
+        },
+      },
+    });
+
+    const answered = await app.inject({ method: 'GET', url: `/calls/${callId}` });
+    expect(answered.json()).toMatchObject({
+      status: 'answered',
+      messages: [
+        {
+          content: 'A concrete follow-up answer',
+          replyTo: {
+            messageId: followupMessageId,
+            content: 'Can you give one concrete example?',
+            kind: 'follow_up',
+          },
+        },
+      ],
+    });
   });
 
   it('rejects an invalid webhook secret without changing state', async () => {
@@ -309,7 +481,44 @@ describe('Telegram webhook', () => {
     expect((await pool.query('SELECT 1 FROM telegram_updates')).rowCount).toBe(0);
   });
 
-  it('ignores messages without a valid reply mapping and does not mix experts', async () => {
+  it('guides a known expert once for a retried standalone message without recording an answer', async () => {
+    const telegramUserId = '700000010';
+    await insertExpert('B2B SaaS', telegramUserId);
+    const payload = {
+      update_id: 9003,
+      message: { message_id: 80, from: { id: Number(telegramUserId) }, text: 'No reply target' },
+    };
+
+    const first = await app.inject({
+      method: 'POST',
+      url: '/telegram/webhook',
+      headers: { 'x-telegram-bot-api-secret-token': webhookSecret },
+      payload,
+    });
+    const replay = await app.inject({
+      method: 'POST',
+      url: '/telegram/webhook',
+      headers: { 'x-telegram-bot-api-secret-token': webhookSecret },
+      payload,
+    });
+
+    expect(first.statusCode).toBe(200);
+    expect(replay.statusCode).toBe(200);
+    expect(telegram.deliveries).toEqual([
+      {
+        telegramUserId,
+        kind: 'notice',
+        content:
+          'To submit your answer, use Reply on the specific question from this bot. ' +
+          'Standalone messages are not recorded.',
+      },
+    ]);
+    expect((await pool.query("SELECT 1 FROM messages WHERE author = 'expert'")).rowCount).toBe(0);
+    expect((await pool.query('SELECT 1 FROM telegram_messages')).rowCount).toBe(0);
+    expect((await pool.query('SELECT 1 FROM telegram_updates')).rowCount).toBe(1);
+  });
+
+  it('silently ignores unknown senders and invalid reply mappings without mixing experts', async () => {
     const firstExpertId = await insertExpert('B2B SaaS', '700000010');
     const secondExpertId = await insertExpert('Logistics', '700000011');
     await app.inject({
@@ -323,13 +532,13 @@ describe('Telegram webhook', () => {
       payload: { expertId: secondExpertId, question: 'Question B', topic: 'Logistics' },
     });
 
-    const looseMessage = await app.inject({
+    const unknownSender = await app.inject({
       method: 'POST',
       url: '/telegram/webhook',
       headers: { 'x-telegram-bot-api-secret-token': webhookSecret },
       payload: {
-        update_id: 9003,
-        message: { message_id: 80, from: { id: 700000010 }, text: 'No reply target' },
+        update_id: 9004,
+        message: { message_id: 80, from: { id: 799999999 }, text: 'Unknown sender' },
       },
     });
     const wrongExpert = await app.inject({
@@ -337,7 +546,7 @@ describe('Telegram webhook', () => {
       url: '/telegram/webhook',
       headers: { 'x-telegram-bot-api-secret-token': webhookSecret },
       payload: {
-        update_id: 9004,
+        update_id: 9005,
         message: {
           message_id: 81,
           from: { id: 700000010 },
@@ -347,9 +556,10 @@ describe('Telegram webhook', () => {
       },
     });
 
-    expect(looseMessage.statusCode).toBe(200);
+    expect(unknownSender.statusCode).toBe(200);
     expect(wrongExpert.statusCode).toBe(200);
     expect((await pool.query("SELECT 1 FROM messages WHERE author = 'expert'")).rowCount).toBe(0);
+    expect(telegram.deliveries.filter(({ kind }) => kind === 'notice')).toHaveLength(0);
   });
 });
 
@@ -387,20 +597,33 @@ describe('MCP Streamable HTTP transport', () => {
       expect(created.structuredContent).toMatchObject({ status: 'open' });
       const callId = (created.structuredContent as { callId: string }).callId;
 
-      await pool.query(
-        `
-          INSERT INTO messages (call_id, author, content)
-          VALUES ($1, 'expert', 'Evaluate the protocol contract end to end')
-        `,
+      const originalMessage = await pool.query<{ id: string }>(
+        'SELECT original_message_id AS id FROM calls WHERE id = $1',
         [callId],
       );
-      await pool.query("UPDATE calls SET status = 'answered' WHERE id = $1", [callId]);
+      await pool.query(
+        `
+          INSERT INTO messages (call_id, author, content, reply_to_message_id)
+          VALUES ($1, 'expert', 'Evaluate the protocol contract end to end', $2)
+        `,
+        [callId, originalMessage.rows[0]?.id],
+      );
+      await pool.query(
+        "UPDATE calls SET status = 'answered', pending_message_id = NULL WHERE id = $1",
+        [callId],
+      );
 
       const answer = await client.callTool({ name: 'get_answer', arguments: { callId } });
       expect(answer.structuredContent).toMatchObject({
         callId,
         status: 'answered',
-        messages: [{ author: 'expert', content: 'Evaluate the protocol contract end to end' }],
+        messages: [
+          {
+            author: 'expert',
+            content: 'Evaluate the protocol contract end to end',
+            replyTo: { kind: 'initial_question' },
+          },
+        ],
       });
 
       const followup = await client.callTool({

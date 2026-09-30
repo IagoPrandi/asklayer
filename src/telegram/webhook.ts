@@ -44,12 +44,22 @@ export function registerTelegramWebhook(
           replyToMessageId,
           content,
         });
+      } else if (message && telegramUserId !== undefined && content) {
+        outcome = await callService.handleStandaloneTelegramText({
+          updateId: request.body.update_id,
+          telegramUserId: String(telegramUserId),
+        });
       }
 
       if (outcome.startsWith('ignored_')) {
         request.log.info(
           { updateId: request.body.update_id, reason: outcome },
           'Ignored Telegram update',
+        );
+      } else if (outcome === 'guidance_sent') {
+        request.log.info(
+          { updateId: request.body.update_id, reason: outcome },
+          'Sent Telegram reply guidance',
         );
       }
       return reply.code(200).send({ ok: true });

@@ -14,6 +14,7 @@ interface TelegramMessage {
 
 export interface ExpertMessenger {
   sendMessage(telegramUserId: string, content: string): Promise<number>;
+  sendNotice(telegramUserId: string, content: string): Promise<void>;
 }
 
 export class TelegramClient implements ExpertMessenger {
@@ -37,6 +38,13 @@ export class TelegramClient implements ExpertMessenger {
       );
     }
     return message.message_id as number;
+  }
+
+  async sendNotice(telegramUserId: string, content: string): Promise<void> {
+    await this.call('sendMessage', {
+      chat_id: telegramUserId,
+      text: content,
+    });
   }
 
   async setWebhook(webhookUrl: string, webhookSecret: string): Promise<void> {
@@ -89,6 +97,16 @@ export class TelegramClient implements ExpertMessenger {
 
 export class DisabledTelegramMessenger implements ExpertMessenger {
   sendMessage(): Promise<never> {
+    return Promise.reject(
+      new ServiceUnavailableError(
+        'TELEGRAM_NOT_CONFIGURED',
+        'Telegram integration is not configured',
+      ),
+    );
+  }
+
+
+  sendNotice(): Promise<never> {
     return Promise.reject(
       new ServiceUnavailableError(
         'TELEGRAM_NOT_CONFIGURED',

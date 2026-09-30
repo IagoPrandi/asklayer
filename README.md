@@ -38,11 +38,11 @@ Use real Telegram user IDs for the seed by setting `SEED_EXPERT_1_TELEGRAM_ID`, 
 ## API
 
 - `POST /calls` — create a call with `{ "question", "topic", "expertId"? }`. Without `expertId`, `topic` must exactly match an available expert specialty, case-insensitively.
-- `GET /calls/:id` — return the call and unread expert messages, atomically marking those messages as delivered.
-- `POST /calls/:id/messages` — add a user follow-up with `{ "message" }` and reopen an answered call.
+- `GET /calls/:id` — return the call and unread expert messages with the exact answered prompt in `replyTo`, atomically marking those messages as delivered.
+- `POST /calls/:id/messages` — add a user follow-up with `{ "message" }` and reopen an answered call. A second prompt is rejected while the current question is still pending.
 - `GET /health` — liveness check.
 - `POST /mcp` — stateless MCP Streamable HTTP endpoint.
-- `POST /telegram/webhook` — authenticated Telegram update receiver. Unsupported updates and messages without a known reply target are acknowledged and ignored.
+- `POST /telegram/webhook` — authenticated Telegram update receiver. Standalone text from a known expert is not stored and receives one Reply instruction per Telegram `update_id`; unknown senders and invalid updates are acknowledged without exposing call data.
 
 All public resource IDs are UUIDs. A database constraint permits only one open call per expert.
 
@@ -50,7 +50,7 @@ All public resource IDs are UUIDs. A database constraint permits only one open c
 
 - `ask_expert(question, topic)` — opens an Expert Call and returns its ID and status.
 - `send_followup(callId, message)` — adds a follow-up to an existing call.
-- `get_answer(callId)` — returns unread expert messages and marks them as delivered.
+- `get_answer(callId)` — returns unread expert messages, their `replyTo` prompt attribution, and marks them as delivered.
 
 `get_answer` is intentionally not annotated as read-only because reading unread messages changes their delivery state.
 
@@ -111,7 +111,7 @@ Authentication is outside this hackathon MVP. Keep the endpoint bound to the loc
 
 The setup command sends the configured secret to Telegram's `setWebhook` method without printing the bot token or secret. The webhook accepts only requests carrying the matching `X-Telegram-Bot-Api-Secret-Token` header.
 
-Each initial question and follow-up is sent as a separate ForceReply message. Its Telegram `message_id` is stored with the call and expert, so only a reply from that expert to that exact message is accepted. Telegram webhook retries are deduplicated by `update_id`.
+Each initial question and follow-up is stored as an application message and sent as a separate ForceReply message with an English instruction to use Reply directly on that question. Its Telegram `message_id` is mapped to that exact application message, so accepted expert answers retain whether they replied to the initial question or a follow-up. A delayed answer to an older prompt is preserved but does not mark the current prompt as answered. Standalone text from a known expert is discarded and triggers a non-replyable instructional notice; both answers and notices are deduplicated by Telegram `update_id`. Unknown senders remain silent, and invalid reply mappings never expose call data.
 
 ## Verification
 

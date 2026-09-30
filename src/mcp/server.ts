@@ -84,7 +84,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
     {
       title: 'Get expert answers',
       description:
-        'Return new, not-yet-delivered expert messages for an Expert Call. A successful read consumes the returned messages.',
+        'Return new, not-yet-delivered expert messages and the exact prompt each one answers. A successful read consumes the returned messages.',
       inputSchema: { callId: callIdSchema },
       outputSchema: {
         callId: z.string().uuid(),
@@ -96,6 +96,13 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
             author: z.literal('expert'),
             content: z.string(),
             createdAt: z.string(),
+            replyTo: z
+              .object({
+                messageId: z.string().uuid(),
+                content: z.string(),
+                kind: z.enum(['initial_question', 'follow_up']),
+              })
+              .nullable(),
           }),
         ),
       },

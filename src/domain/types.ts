@@ -16,6 +16,11 @@ export interface CallMessage {
 
 export interface ExpertCallMessage extends CallMessage {
   author: 'expert';
+  replyTo: {
+    messageId: string;
+    content: string;
+    kind: 'initial_question' | 'follow_up';
+  } | null;
 }
 
 export interface CallSummary {

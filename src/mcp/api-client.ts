@@ -25,6 +25,13 @@ const callAnswerSchema = callSummarySchema.extend({
       author: z.literal('expert'),
       content: z.string(),
       createdAt: z.string(),
+      replyTo: z
+        .object({
+          messageId: z.string().uuid(),
+          content: z.string(),
+          kind: z.enum(['initial_question', 'follow_up']),
+        })
+        .nullable(),
     }),
   ),
 });

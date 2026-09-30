@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { QueryResultRow } from 'pg';
 import { ConflictError, InputError, NotFoundError } from '../domain/errors.js';
 import type { CallAnswer, CallStatus, CallSummary, Expert } from '../domain/types.js';
@@ -21,6 +22,7 @@ interface CallRow extends QueryResultRow {
   expert_id: string;
   expert_name: string;
   expert_specialty: string;
+  original_message_id: string;
 }
 
 interface MessageRow extends QueryResultRow {
@@ -28,6 +30,9 @@ interface MessageRow extends QueryResultRow {
   author: 'expert';
   content: string;
   created_at: Date;
+  reply_to_message_id: string | null;
+  reply_to_content: string | null;
+  replies_to_original_question: boolean | null;
 }
 
 interface CreateCallInput {
@@ -43,9 +48,21 @@ interface TelegramReplyInput {
   content: string;
 }
 
+interface StandaloneTelegramTextInput {
+  updateId: number;
+  telegramUserId: string;
+}
+
+const REPLY_INSTRUCTION =
+  'To answer, use Reply directly on this message. Standalone messages are not recorded.';
+const STANDALONE_MESSAGE_GUIDANCE =
+  'To submit your answer, use Reply on the specific question from this bot. Standalone messages are not recorded.';
+
 export type TelegramReplyOutcome =
   | 'accepted'
+  | 'guidance_sent'
   | 'ignored_duplicate'
+  | 'ignored_unknown_sender'
   | 'ignored_unknown_reply'
   | 'ignored_closed_call'
   | 'ignored_unsupported_update';
@@ -59,6 +76,8 @@ export class CallService {
   async createCall(input: CreateCallInput): Promise<CallSummary> {
     const question = requireText(input.question, 'question');
     const topic = requireText(input.topic, 'topic');
+    const callId = randomUUID();
+    const originalMessageId = randomUUID();
 
     return withTransaction(this.pool, async (client) => {
       const expert = input.expertId
@@ -69,11 +88,13 @@ export class CallService {
       try {
         result = await client.query<{ id: string; status: CallStatus }>(
           `
-            INSERT INTO calls (expert_id, original_question, topic)
-            VALUES ($1, $2, $3)
+            INSERT INTO calls (
+              id, expert_id, original_question, topic, original_message_id, pending_message_id
+            )
+            VALUES ($1, $2, $3, $4, $5, $5)
             RETURNING id, status
           `,
-          [expert.id, question, topic],
+          [callId, expert.id, question, topic, originalMessageId],
         );
       } catch (error) {
         if (isUniqueViolation(error)) {
@@ -88,11 +109,25 @@ export class CallService {
       const call = result.rows[0];
       if (!call) throw new Error('The database did not return the created call');
 
+      await client.query(
+        `
+          INSERT INTO messages (id, call_id, author, content)
+          VALUES ($1, $2, 'user', $3)
+        `,
+        [originalMessageId, call.id, question],
+      );
+
       const telegramMessageId = await this.messenger.sendMessage(
         expert.telegram_user_id,
-        question,
+        formatTelegramQuestion(question),
       );
-      await this.recordOutgoingTelegramMessage(client, telegramMessageId, call.id, expert.id);
+      await this.recordOutgoingTelegramMessage(
+        client,
+        telegramMessageId,
+        call.id,
+        expert.id,
+        originalMessageId,
+      );
 
       return { callId: call.id, status: call.status, expert: toExpert(expert) };
     });
@@ -103,6 +138,7 @@ export class CallService {
       const callResult = await client.query<CallRow>(
         `
           SELECT c.id, c.status, c.original_question, c.topic, c.created_at,
+                 c.original_message_id,
                  e.id AS expert_id, e.name AS expert_name, e.specialty AS expert_specialty
           FROM calls c
           JOIN experts e ON e.id = c.expert_id
@@ -115,15 +151,21 @@ export class CallService {
 
       const messagesResult = await client.query<MessageRow>(
         `
-          SELECT id, author, content, created_at
-          FROM messages
-          WHERE call_id = $1
-            AND author = 'expert'
-            AND delivered_to_agent = false
-          ORDER BY created_at, id
-          FOR UPDATE
+          SELECT answer.id, answer.author, answer.content, answer.created_at,
+                 answer.reply_to_message_id,
+                 prompt.content AS reply_to_content,
+                 (prompt.id = $2) AS replies_to_original_question
+          FROM messages answer
+          LEFT JOIN messages prompt
+            ON prompt.id = answer.reply_to_message_id
+           AND prompt.call_id = answer.call_id
+          WHERE answer.call_id = $1
+            AND answer.author = 'expert'
+            AND answer.delivered_to_agent = false
+          ORDER BY answer.created_at, answer.id
+          FOR UPDATE OF answer
         `,
-        [callId],
+        [callId, call.original_message_id],
       );
 
       const messageIds = messagesResult.rows.map(({ id }) => id);
@@ -150,6 +192,16 @@ export class CallService {
           author: message.author,
           content: message.content,
           createdAt: message.created_at.toISOString(),
+          replyTo:
+            message.reply_to_message_id && message.reply_to_content !== null
+              ? {
+                  messageId: message.reply_to_message_id,
+                  content: message.reply_to_content,
+                  kind: message.replies_to_original_question
+                    ? ('initial_question' as const)
+                    : ('follow_up' as const),
+                }
+              : null,
         })),
       };
     });
@@ -181,6 +233,12 @@ export class CallService {
       if (call.status === 'closed') {
         throw new ConflictError('CALL_CLOSED', 'Messages cannot be added to a closed call');
       }
+      if (call.status === 'open') {
+        throw new ConflictError(
+          'CALL_AWAITING_ANSWER',
+          'A follow-up cannot be sent while the expert still has a pending question',
+        );
+      }
 
       // Serialize follow-ups with call creation, which locks the same expert row.
       await client.query('SELECT id FROM experts WHERE id = $1 FOR UPDATE', [call.expert_id]);
@@ -201,30 +259,33 @@ export class CallService {
         );
       }
 
+      const messageId = randomUUID();
       const messageResult = await client.query<{ id: string }>(
         `
-          INSERT INTO messages (call_id, author, content)
-          VALUES ($1, 'user', $2)
+          INSERT INTO messages (id, call_id, author, content)
+          VALUES ($1, $2, 'user', $3)
           RETURNING id
         `,
-        [callId, content],
+        [messageId, callId, content],
       );
       const message = messageResult.rows[0];
       if (!message) throw new Error('The database did not return the created message');
 
-      if (call.status === 'answered') {
-        await client.query("UPDATE calls SET status = 'open' WHERE id = $1", [callId]);
-      }
+      await client.query(
+        "UPDATE calls SET status = 'open', pending_message_id = $2 WHERE id = $1",
+        [callId, message.id],
+      );
 
       const telegramMessageId = await this.messenger.sendMessage(
         call.telegram_user_id,
-        content,
+        formatTelegramQuestion(content),
       );
       await this.recordOutgoingTelegramMessage(
         client,
         telegramMessageId,
         callId,
         call.expert_id,
+        message.id,
       );
 
       return { messageId: message.id, status: 'open' };
@@ -244,9 +305,14 @@ export class CallService {
       );
       if (updateResult.rowCount === 0) return 'ignored_duplicate';
 
-      const mappingResult = await client.query<{ call_id: string; status: CallStatus }>(
+      const mappingResult = await client.query<{
+        call_id: string;
+        status: CallStatus;
+        source_message_id: string;
+        pending_message_id: string | null;
+      }>(
         `
-          SELECT tm.call_id, c.status
+          SELECT tm.call_id, tm.source_message_id, c.status, c.pending_message_id
           FROM telegram_messages tm
           JOIN experts e ON e.id = tm.expert_id
           JOIN calls c ON c.id = tm.call_id
@@ -262,13 +328,44 @@ export class CallService {
 
       await client.query(
         `
-          INSERT INTO messages (call_id, author, content)
-          VALUES ($1, 'expert', $2)
+          INSERT INTO messages (call_id, author, content, reply_to_message_id)
+          VALUES ($1, 'expert', $2, $3)
         `,
-        [mapping.call_id, input.content],
+        [mapping.call_id, input.content, mapping.source_message_id],
       );
-      await client.query("UPDATE calls SET status = 'answered' WHERE id = $1", [mapping.call_id]);
+      if (mapping.pending_message_id === mapping.source_message_id) {
+        await client.query(
+          "UPDATE calls SET status = 'answered', pending_message_id = NULL WHERE id = $1",
+          [mapping.call_id],
+        );
+      }
       return 'accepted';
+    });
+  }
+
+  async handleStandaloneTelegramText(
+    input: StandaloneTelegramTextInput,
+  ): Promise<TelegramReplyOutcome> {
+    return withTransaction(this.pool, async (client) => {
+      const updateResult = await client.query(
+        `
+          INSERT INTO telegram_updates (telegram_update_id)
+          VALUES ($1)
+          ON CONFLICT DO NOTHING
+          RETURNING telegram_update_id
+        `,
+        [input.updateId],
+      );
+      if (updateResult.rowCount === 0) return 'ignored_duplicate';
+
+      const expertResult = await client.query(
+        'SELECT 1 FROM experts WHERE telegram_user_id = $1',
+        [input.telegramUserId],
+      );
+      if (expertResult.rowCount === 0) return 'ignored_unknown_sender';
+
+      await this.messenger.sendNotice(input.telegramUserId, STANDALONE_MESSAGE_GUIDANCE);
+      return 'guidance_sent';
     });
   }
 
@@ -277,13 +374,16 @@ export class CallService {
     telegramMessageId: number,
     callId: string,
     expertId: string,
+    sourceMessageId: string,
   ): Promise<void> {
     await client.query(
       `
-        INSERT INTO telegram_messages (telegram_message_id, call_id, expert_id)
-        VALUES ($1, $2, $3)
+        INSERT INTO telegram_messages (
+          telegram_message_id, call_id, expert_id, source_message_id
+        )
+        VALUES ($1, $2, $3, $4)
       `,
-      [telegramMessageId, callId, expertId],
+      [telegramMessageId, callId, expertId, sourceMessageId],
     );
   }
 
@@ -336,6 +436,10 @@ function requireText(value: string, field: string): string {
   const normalized = value.trim();
   if (!normalized) throw new InputError('VALIDATION_ERROR', `${field} must not be blank`);
   return normalized;
+}
+
+function formatTelegramQuestion(content: string): string {
+  return `${content}\n\n${REPLY_INSTRUCTION}`;
 }
 
 function toExpert(row: ExpertRow): Expert {
