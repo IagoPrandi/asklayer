@@ -26,3 +26,29 @@ export const addMessageBodySchema = {
   required: ['message'],
   properties: { message: nonBlankString(4000) },
 } as const;
+
+export const telegramUpdateBodySchema = {
+  type: 'object',
+  required: ['update_id'],
+  properties: {
+    update_id: { type: 'integer', minimum: 0 },
+    message: {
+      type: 'object',
+      required: ['message_id'],
+      properties: {
+        message_id: { type: 'integer', minimum: 0 },
+        from: {
+          type: 'object',
+          required: ['id'],
+          properties: { id: { type: 'integer', minimum: 1 } },
+        },
+        text: { type: 'string', maxLength: 4096 },
+        reply_to_message: {
+          type: 'object',
+          required: ['message_id'],
+          properties: { message_id: { type: 'integer', minimum: 0 } },
+        },
+      },
+    },
+  },
+} as const;

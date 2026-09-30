@@ -71,3 +71,52 @@ Verification completed:
 External checks still required:
 
 - Add the built stdio server to an installed Claude Desktop client and run a conversational call.
+
+## 2026-09-28 — Milestone 3 Telegram bot
+
+Status: code implementation and automated verification complete; live BotFather creation, public webhook registration, expert `/start` onboarding, and user confirmation remain pending. The Milestone 3 checklist in the PRD remains unticked.
+
+Required documents reviewed before implementation:
+
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain a file named `PRD.md`)
+- `PROJETO.md`
+- `AGENTS.md`
+- `.claude/CLAUDE.md`
+- Local `best-practices` skill instructions and relevant references
+- Local `security-threat-checklist` skill instructions
+- Official Telegram Bot API documentation for `sendMessage`, `ForceReply`, `setWebhook`, and the webhook secret header
+
+Delivered:
+
+- Telegram Bot API adapter using the built-in HTTP client, a bounded request timeout, safe errors, and no token or payload logging.
+- Initial Expert Call and follow-up delivery as distinct ForceReply messages.
+- Transactional persistence of each outgoing Telegram `message_id` with its call and expert; database changes roll back when delivery fails.
+- Authenticated `POST /telegram/webhook` endpoint using constant-time validation of `X-Telegram-Bot-Api-Secret-Token`.
+- Reply routing by the sender's `telegram_user_id` plus `reply_to_message_id`, preventing replies from one expert from being attributed to another.
+- Expert answer persistence, call transition to `answered`, and idempotent webhook retry handling through the new `telegram_updates` table.
+- Safe `200` acknowledgement and sanitized structured logs for unsupported updates, loose messages, unknown replies, duplicates, and replies to closed calls.
+- Repeatable up/down migration, typed environment configuration, Docker environment forwarding, webhook setup command, and operational README instructions.
+
+Security gate:
+
+- Protected assets: bot token, webhook secret, expert identity mapping, call/message integrity, and service availability.
+- Entrypoints and boundaries: Telegram → webhook → API → PostgreSQL; API → Telegram Bot API; operator environment → webhook setup command.
+- Threats and mitigations: forged webhook requests → secret header with constant-time comparison; cross-call or cross-expert attribution → composite expert/reply lookup; Telegram retries → persistent `update_id` deduplication; oversized/malformed input → Fastify schema plus 16 KiB body limit; credential leakage → environment-only secrets and log redaction; upstream hangs → 10-second request timeout.
+- Residual risks: the MVP call and MCP endpoints remain unauthenticated and must not be exposed publicly; an external message can be delivered immediately before a rare database commit failure, leaving an untracked Telegram message. Owners: deployment operator and backend maintainer; review before any non-demo deployment.
+- No secrets were added to code, tests, documentation, or tracked environment examples.
+
+Verification completed:
+
+- `npm run build` — passed.
+- `npm run lint` — passed.
+- `npm test` against an isolated containerized PostgreSQL instance — 14 tests passed.
+- `npm audit --audit-level=high` — 0 vulnerabilities.
+- Docker image build — passed.
+- `gitleaks`, `osv-scanner`, and `semgrep` were not installed in the execution environment, so those external scans could not be run.
+- Tests cover initial delivery/mapping, delivery rollback, follow-up delivery/mapping, webhook authentication, valid reply routing, retry idempotency, loose-message discard, unknown/cross-expert reply discard, existing call behavior, and both MCP transports.
+
+External checks still required:
+
+- Create the bot through `@BotFather`, provide runtime secrets, and configure a real public HTTPS webhook with `npm run telegram:set-webhook`.
+- Replace seed placeholders with real Telegram user IDs and have every demo expert send `/start` to the bot.
+- Exercise one real Telegram initial reply and follow-up before the demo.

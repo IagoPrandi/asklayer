@@ -3,11 +3,13 @@ import { ConflictError, InputError, NotFoundError } from '../domain/errors.js';
 import type { CallAnswer, CallStatus, CallSummary, Expert } from '../domain/types.js';
 import type { DatabaseClient, DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
+import type { ExpertMessenger } from '../telegram/client.js';
 
 interface ExpertRow extends QueryResultRow {
   id: string;
   name: string;
   specialty: string;
+  telegram_user_id: string;
 }
 
 interface CallRow extends QueryResultRow {
@@ -34,8 +36,25 @@ interface CreateCallInput {
   topic: string;
 }
 
+interface TelegramReplyInput {
+  updateId: number;
+  telegramUserId: string;
+  replyToMessageId: number;
+  content: string;
+}
+
+export type TelegramReplyOutcome =
+  | 'accepted'
+  | 'ignored_duplicate'
+  | 'ignored_unknown_reply'
+  | 'ignored_closed_call'
+  | 'ignored_unsupported_update';
+
 export class CallService {
-  constructor(private readonly pool: DatabasePool) {}
+  constructor(
+    private readonly pool: DatabasePool,
+    private readonly messenger: ExpertMessenger,
+  ) {}
 
   async createCall(input: CreateCallInput): Promise<CallSummary> {
     const question = requireText(input.question, 'question');
@@ -46,8 +65,9 @@ export class CallService {
         ? await this.lockExpertById(client, input.expertId)
         : await this.lockAvailableExpertByTopic(client, topic);
 
+      let result;
       try {
-        const result = await client.query<{ id: string; status: CallStatus }>(
+        result = await client.query<{ id: string; status: CallStatus }>(
           `
             INSERT INTO calls (expert_id, original_question, topic)
             VALUES ($1, $2, $3)
@@ -55,10 +75,6 @@ export class CallService {
           `,
           [expert.id, question, topic],
         );
-        const call = result.rows[0];
-        if (!call) throw new Error('The database did not return the created call');
-
-        return { callId: call.id, status: call.status, expert: toExpert(expert) };
       } catch (error) {
         if (isUniqueViolation(error)) {
           throw new ConflictError(
@@ -68,6 +84,17 @@ export class CallService {
         }
         throw error;
       }
+
+      const call = result.rows[0];
+      if (!call) throw new Error('The database did not return the created call');
+
+      const telegramMessageId = await this.messenger.sendMessage(
+        expert.telegram_user_id,
+        question,
+      );
+      await this.recordOutgoingTelegramMessage(client, telegramMessageId, call.id, expert.id);
+
+      return { callId: call.id, status: call.status, expert: toExpert(expert) };
     });
   }
 
@@ -135,8 +162,18 @@ export class CallService {
     const content = requireText(rawContent, 'message');
 
     return withTransaction(this.pool, async (client) => {
-      const callResult = await client.query<{ status: CallStatus; expert_id: string }>(
-        'SELECT status, expert_id FROM calls WHERE id = $1 FOR UPDATE',
+      const callResult = await client.query<{
+        status: CallStatus;
+        expert_id: string;
+        telegram_user_id: string;
+      }>(
+        `
+          SELECT c.status, c.expert_id, e.telegram_user_id
+          FROM calls c
+          JOIN experts e ON e.id = c.expert_id
+          WHERE c.id = $1
+          FOR UPDATE OF c
+        `,
         [callId],
       );
       const call = callResult.rows[0];
@@ -179,13 +216,80 @@ export class CallService {
         await client.query("UPDATE calls SET status = 'open' WHERE id = $1", [callId]);
       }
 
+      const telegramMessageId = await this.messenger.sendMessage(
+        call.telegram_user_id,
+        content,
+      );
+      await this.recordOutgoingTelegramMessage(
+        client,
+        telegramMessageId,
+        callId,
+        call.expert_id,
+      );
+
       return { messageId: message.id, status: 'open' };
     });
   }
 
+  async recordTelegramReply(input: TelegramReplyInput): Promise<TelegramReplyOutcome> {
+    return withTransaction(this.pool, async (client) => {
+      const updateResult = await client.query(
+        `
+          INSERT INTO telegram_updates (telegram_update_id)
+          VALUES ($1)
+          ON CONFLICT DO NOTHING
+          RETURNING telegram_update_id
+        `,
+        [input.updateId],
+      );
+      if (updateResult.rowCount === 0) return 'ignored_duplicate';
+
+      const mappingResult = await client.query<{ call_id: string; status: CallStatus }>(
+        `
+          SELECT tm.call_id, c.status
+          FROM telegram_messages tm
+          JOIN experts e ON e.id = tm.expert_id
+          JOIN calls c ON c.id = tm.call_id
+          WHERE e.telegram_user_id = $1
+            AND tm.telegram_message_id = $2
+          FOR UPDATE OF c
+        `,
+        [input.telegramUserId, input.replyToMessageId],
+      );
+      const mapping = mappingResult.rows[0];
+      if (!mapping) return 'ignored_unknown_reply';
+      if (mapping.status === 'closed') return 'ignored_closed_call';
+
+      await client.query(
+        `
+          INSERT INTO messages (call_id, author, content)
+          VALUES ($1, 'expert', $2)
+        `,
+        [mapping.call_id, input.content],
+      );
+      await client.query("UPDATE calls SET status = 'answered' WHERE id = $1", [mapping.call_id]);
+      return 'accepted';
+    });
+  }
+
+  private async recordOutgoingTelegramMessage(
+    client: DatabaseClient,
+    telegramMessageId: number,
+    callId: string,
+    expertId: string,
+  ): Promise<void> {
+    await client.query(
+      `
+        INSERT INTO telegram_messages (telegram_message_id, call_id, expert_id)
+        VALUES ($1, $2, $3)
+      `,
+      [telegramMessageId, callId, expertId],
+    );
+  }
+
   private async lockExpertById(client: DatabaseClient, expertId: string): Promise<ExpertRow> {
     const result = await client.query<ExpertRow>(
-      'SELECT id, name, specialty FROM experts WHERE id = $1 FOR UPDATE',
+      'SELECT id, name, specialty, telegram_user_id FROM experts WHERE id = $1 FOR UPDATE',
       [expertId],
     );
     const expert = result.rows[0];
@@ -199,7 +303,7 @@ export class CallService {
   ): Promise<ExpertRow> {
     const result = await client.query<ExpertRow>(
       `
-        SELECT e.id, e.name, e.specialty
+        SELECT e.id, e.name, e.specialty, e.telegram_user_id
         FROM experts e
         WHERE lower(e.specialty) = lower($1)
           AND NOT EXISTS (

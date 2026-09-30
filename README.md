@@ -1,6 +1,6 @@
 # AskHuman
 
-Backend and MCP server for routing AI-agent questions to human experts. It provides a Fastify API, PostgreSQL schema, repeatable migrations, seed data, and MCP transports for Claude Desktop and Codex CLI.
+Backend, Telegram bot integration, and MCP server for routing AI-agent questions to human experts. It provides a Fastify API, PostgreSQL schema, repeatable migrations, seed data, Telegram reply routing, and MCP transports for Claude Desktop and Codex CLI.
 
 ## Requirements
 
@@ -19,6 +19,8 @@ Backend and MCP server for routing AI-agent questions to human experts. It provi
 
 The API listens on `http://127.0.0.1:3000`. The container applies migrations and the expert seed before starting.
 The Streamable HTTP MCP endpoint is available at `http://127.0.0.1:3000/mcp`.
+
+Without both Telegram secrets, the API still starts for health checks and reads, but attempts to create a call or send a follow-up fail explicitly with `TELEGRAM_NOT_CONFIGURED`.
 
 ## Run the API locally
 
@@ -40,6 +42,7 @@ Use real Telegram user IDs for the seed by setting `SEED_EXPERT_1_TELEGRAM_ID`, 
 - `POST /calls/:id/messages` — add a user follow-up with `{ "message" }` and reopen an answered call.
 - `GET /health` — liveness check.
 - `POST /mcp` — stateless MCP Streamable HTTP endpoint.
+- `POST /telegram/webhook` — authenticated Telegram update receiver. Unsupported updates and messages without a known reply target are acknowledged and ignored.
 
 All public resource IDs are UUIDs. A database constraint permits only one open call per expert.
 
@@ -92,6 +95,24 @@ Codex CLI also supports the stdio entry point documented for Claude Desktop. Str
 
 Authentication is outside this hackathon MVP. Keep the endpoint bound to the local interface; do not expose the unauthenticated MCP endpoint publicly.
 
+## Telegram setup
+
+1. Create the bot with Telegram's `@BotFather` and keep its token out of source control.
+2. Generate a random webhook secret containing 16–256 letters, digits, underscores, or hyphens.
+3. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` in the runtime environment.
+4. Replace each `SEED_EXPERT_*_TELEGRAM_ID` placeholder with the expert's numeric Telegram user ID, then run `npm run db:seed`.
+5. Ask every seeded expert to open the bot and send `/start`. Telegram does not let a bot initiate a private conversation before this step.
+6. Expose only `POST /telegram/webhook` through an HTTPS deployment or a narrowly configured tunnel. Do not expose `/mcp` or the unauthenticated call endpoints to the public internet.
+7. Set `TELEGRAM_WEBHOOK_URL` to the full public HTTPS URL ending in `/telegram/webhook`, then run:
+
+   ```bash
+   npm run telegram:set-webhook
+   ```
+
+The setup command sends the configured secret to Telegram's `setWebhook` method without printing the bot token or secret. The webhook accepts only requests carrying the matching `X-Telegram-Bot-Api-Secret-Token` header.
+
+Each initial question and follow-up is sent as a separate ForceReply message. Its Telegram `message_id` is stored with the call and expert, so only a reply from that expert to that exact message is accepted. Telegram webhook retries are deduplicated by `update_id`.
+
 ## Verification
 
 The Compose initialization creates a separate `askhuman_test` database. After the database is healthy, run:
@@ -107,4 +128,4 @@ The suite exercises all three MCP tools through the official Streamable HTTP cli
 
 ## Migration rollback
 
-Migrations are applied automatically and tracked in `schema_migrations`. The matching rollback SQL is stored beside each up migration. Rollback execution is intentionally manual for this MVP so destructive schema changes cannot run accidentally.
+Migrations are applied automatically and tracked in `schema_migrations`. The matching rollback SQL is stored beside each up migration, including the Telegram webhook idempotency table. Rollback execution is intentionally manual for this MVP so destructive schema changes cannot run accidentally.

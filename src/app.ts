@@ -4,20 +4,27 @@ import { AppError } from './domain/errors.js';
 import { registerRoutes } from './http/routes.js';
 import { registerMcpHttpRoute } from './mcp/http.js';
 import { CallService } from './services/call-service.js';
+import {
+  DisabledTelegramMessenger,
+  type ExpertMessenger,
+} from './telegram/client.js';
+import { registerTelegramWebhook } from './telegram/webhook.js';
 
 interface BuildAppOptions {
   pool: DatabasePool;
   logger?: boolean | { level: string; redact: string[] };
+  telegram?: { messenger: ExpertMessenger; webhookSecret: string };
 }
 
-export function buildApp({ pool, logger = false }: BuildAppOptions): FastifyInstance {
+export function buildApp({ pool, logger = false, telegram }: BuildAppOptions): FastifyInstance {
   const app = Fastify({
     logger,
     bodyLimit: 16 * 1024,
   });
 
-  const callService = new CallService(pool);
+  const callService = new CallService(pool, telegram?.messenger ?? new DisabledTelegramMessenger());
   registerRoutes(app, callService);
+  registerTelegramWebhook(app, callService, telegram?.webhookSecret);
   registerMcpHttpRoute(app, {
     askExpert: (question, topic) => callService.createCall({ question, topic }),
     sendFollowup: (callId, message) => callService.addUserMessage(callId, message),

@@ -15,6 +15,7 @@
     "start:mcp": "node dist/mcp/stdio.js",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
+    "telegram:set-webhook": "tsx src/telegram/set-webhook.ts",
     "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\" vitest.config.ts",
     "test": "vitest run",
     "test:watch": "vitest"

@@ -29,3 +29,10 @@ export class InputError extends AppError {
     this.name = 'InputError';
   }
 }
+
+export class ServiceUnavailableError extends AppError {
+  constructor(code: string, message: string, statusCode = 503) {
+    super(code, message, statusCode);
+    this.name = 'ServiceUnavailableError';
+  }
+}

@@ -5,6 +5,12 @@ export interface AppConfig {
   host: string;
   port: number;
   logLevel: string;
+  telegram?: TelegramConfig;
+}
+
+export interface TelegramConfig {
+  botToken: string;
+  webhookSecret: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -23,10 +29,26 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error(`LOG_LEVEL must be one of: ${[...LOG_LEVELS].join(', ')}`);
   }
 
-  return {
+  const botToken = env.TELEGRAM_BOT_TOKEN?.trim();
+  const webhookSecret = env.TELEGRAM_WEBHOOK_SECRET?.trim();
+  if ((botToken && !webhookSecret) || (!botToken && webhookSecret)) {
+    throw new Error('TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET must be set together');
+  }
+  if (botToken && !/^\d+:[A-Za-z0-9_-]+$/.test(botToken)) {
+    throw new Error('TELEGRAM_BOT_TOKEN has an invalid format');
+  }
+  if (webhookSecret && !/^[A-Za-z0-9_-]{16,256}$/.test(webhookSecret)) {
+    throw new Error(
+      'TELEGRAM_WEBHOOK_SECRET must contain 16-256 letters, digits, underscores, or hyphens',
+    );
+  }
+
+  const config: AppConfig = {
     databaseUrl,
     host: env.HOST?.trim() || '0.0.0.0',
     port,
     logLevel,
   };
+  if (botToken && webhookSecret) config.telegram = { botToken, webhookSecret };
+  return config;
 }

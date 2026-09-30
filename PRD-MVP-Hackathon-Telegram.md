@@ -98,10 +98,10 @@ O webhook é responsável por: identificar o especialista pelo `telegram_user_id
 - [x] Seed de 2–3 especialistas com `telegram_user_id` associado
 
 ### Milestone 2 — MCP Server
-- [ ] Configurar projeto com SDK oficial
-- [ ] Implementar `ask_expert`, `send_followup`, `get_answer`
-- [ ] Testar com Claude Desktop
-- [ ] Validar integração com Codex CLI
+- [x] Configurar projeto com SDK oficial
+- [x] Implementar `ask_expert`, `send_followup`, `get_answer`
+- [ ] Testar com Claude Desktop. **Adiado**
+- [x] Validar integração com Codex CLI
 
 ### Milestone 3 — Telegram Bot
 - [ ] Criar o bot e configurar webhook (aplicação precisa estar acessível publicamente durante a demo)
