@@ -146,3 +146,65 @@ Uma mensagem de texto enviada por um especialista conhecido sem `reply_to_messag
 Demonstrar, sem intervenção manual no transporte de mensagens e sem mistura entre consultas simultâneas:
 
 Agente identifica necessidade → abre Expert Call → especialista recebe no Telegram → responde → resposta retorna ao agente → agente faz follow-up → especialista responde de novo.
+
+## 11. Proposta em avaliação — validação antes da entrega e feedback da sessão
+
+**Status:** proposta de evolução, ainda não implementada e fora do escopo funcional do MVP atual. Se aprovada, ela substitui o comportamento atual em que uma resposta corretamente roteada fica imediatamente disponível em `get_answer`.
+
+### Regra de produto proposta
+
+1. Toda resposta do especialista é armazenada internamente como `pending_validation` e não é enviada diretamente ao chat ou agente externo.
+2. Um Answer Validation Gate verifica apenas se a resposta atende à pergunta específica identificada por `reply_to_message_id`.
+3. A validação não decide se a resposta é verdadeira, correta, segura, completa ou superior a outras respostas. Uma resposta pode ser válida e factualmente incorreta.
+4. Somente respostas com status `valid` podem ser retornadas por `get_answer` e se tornar elegíveis para remuneração.
+5. Respostas `invalid` não são entregues nem remuneradas. Resultados inconclusivos usam `needs_review` e permanecem retidos; não existe fallback permissivo para entrega ou pagamento.
+6. Ao encerrar a sessão, o especialista recebe feedback consolidado de cada resposta e dos ganhos daquela sessão.
+
+### Avaliação preliminar
+
+A proposta é recomendada como direção de produto porque impede que mensagens que não respondem à pergunta cheguem ao usuário, alinha a remuneração ao trabalho efetivamente solicitado e oferece transparência ao especialista no fechamento da sessão. A aprovação deve ser condicionada a critérios de validade publicados, decisões rastreáveis, revisão de casos inconclusivos e medição da latência adicionada pelo gate.
+
+O principal risco é transformar uma verificação estreita de aderência em uma avaliação opaca de qualidade ou verdade. Isso poderia rejeitar respostas legítimas, favorecer respostas que concordam com o modelo e criar disputas financeiras. Por isso, o avaliador não deve sintetizar a resposta final nem decidir preços, e nenhuma interface pode chamar `valid` de “correta” ou `invalid` de “incorreta”.
+
+### Estados e rastreabilidade propostos
+
+Cada resposta de especialista passa por `pending_validation` → `valid` | `invalid` | `needs_review`. A decisão precisa registrar, no mínimo, `message_id`, `question_message_id`, versão da resposta, status, código e texto curto do motivo, tipo ou identidade do avaliador, versão da política e data da decisão.
+
+Uma **sessão completa** é uma call encerrada por conclusão explícita, prazo final ou cancelamento, sem pergunta pendente e sem resposta em `pending_validation` ou `needs_review`. O resumo final do especialista deve informar:
+
+- pergunta e resposta avaliadas;
+- resultado e motivo da validação, sem afirmar correção factual;
+- valor base elegível por resposta;
+- bônus de uso, quando houver;
+- total da sessão;
+- estado de liquidação: `not_eligible`, `eligible`, `processing`, `paid` ou `failed`;
+- referência da transação, quando já existir.
+
+### Impacto esperado no contrato atual
+
+- `messages` precisa armazenar o estado de validação sem reutilizar `delivered_to_agent` como evidência de validade.
+- `get_answer` deve filtrar exclusivamente respostas `valid`; respostas retidas não podem ser inferidas pelo conteúdo retornado.
+- O fechamento da call precisa ser explícito para disparar o feedback consolidado e não pode ocorrer com validações pendentes.
+- A elegibilidade financeira deve apontar para uma decisão de validade versionada e impedir pagamento duplicado.
+- O especialista precisa ter um caminho de contestação; durante a contestação, entrega e pagamento permanecem suspensos para aquela resposta.
+
+### Critérios de aceitação para uma futura implementação
+
+- [ ] Uma resposta recém-recebida não aparece em `get_answer` antes da decisão de validade.
+- [ ] Uma resposta `valid` aparece uma única vez em `get_answer` e se torna elegível para pagamento.
+- [ ] Uma resposta `invalid` nunca aparece em `get_answer` e não gera autorização de pagamento.
+- [ ] Uma decisão `needs_review` falha de modo fechado, sem entrega e sem remuneração até resolução.
+- [ ] A justificativa de validade não usa linguagem que certifique acurácia factual.
+- [ ] O encerramento da sessão envia ao especialista um único resumo idempotente com feedback e ganhos discriminados.
+- [ ] O resumo diferencia valores elegíveis, em processamento, pagos, falhos e não elegíveis.
+- [ ] Reprocessamento de webhook, validação, fechamento ou pagamento não duplica entrega, feedback ou remuneração.
+
+### Questões a decidir antes da implementação
+
+- Quem faz a primeira avaliação: regras determinísticas, LLM, revisor humano ou modelo híbrido?
+- Quais critérios mínimos demonstram que uma resposta realmente atendeu à pergunta sem transformar o gate em avaliação de qualidade ou verdade?
+- Qual prazo e qual responsável resolvem `needs_review` e contestações?
+- O especialista recebe aviso imediato de cada decisão ou apenas o relatório consolidado obrigatório ao final?
+- Quem pode encerrar uma sessão e qual é o comportamento para expiração, cancelamento e falha de pagamento?
+
+Nenhum item acima deve ser marcado como concluído antes da implementação, verificação e confirmação do usuário.

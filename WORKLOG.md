@@ -374,3 +374,205 @@ Checklist update:
 - Confirmed the four previously marked refined acceptance items remained checked.
 - Marked the remaining invalid-message and unknown-sender handling item complete.
 - Confirmed that every Milestone 3 item is checked and no Milestone 4 item was changed.
+
+## 2026-09-30 - Codex CLI B2B SaaS expert interaction simulation
+
+Status: complete. A user-to-expert interaction was run through Codex CLI and the AskHuman MCP server, and the simulated user was explicitly declared satisfied after the expert's follow-up answer.
+
+Required documents reviewed before and during the task:
+
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain a file named `PRD.md`)
+- `PROJETO.md`
+- `README.md`
+- `WORKLOG.md`
+- `AGENTS.md` and `.claude/CLAUDE.md` when present
+- The `.claude/skills` directory was inspected; no local skill specifically applied to a Codex CLI conversation simulation.
+
+Interaction completed:
+
+- Confirmed the API and PostgreSQL services were healthy and Codex CLI listed the `askhuman` MCP server as enabled.
+- Opened Expert Call `43353388-bd86-410f-9315-7d9f0ba63d1e` for the exact `B2B SaaS` specialty.
+- Asked how an early-stage workflow automation SaaS should choose between founder-led outbound and product-led growth.
+- Retrieved the expert's initial Telegram reply through `get_answer`.
+- Sent a follow-up asking for an eight-week, 20-prospect repeatability experiment and numerical thresholds.
+- Retrieved the expert's final Telegram reply through `get_answer`; no additional follow-up was sent because the simulated user was satisfied.
+
+Final consistency review:
+
+- The call ended in `answered` status with two expert answers and zero unread expert messages.
+- The first answer is attributed to `initial_question`; the second is attributed to `follow_up`.
+- Both expert answers were delivered to the agent exactly once.
+- No PRD milestone checkbox was changed because the user confirmed conversational satisfaction, not milestone acceptance.
+- No application code or configuration was changed.
+
+## 2026-09-30 - B2B SaaS chat attribution review
+
+Status: complete. The persisted four-message conversation for Expert Call `43353388-bd86-410f-9315-7d9f0ba63d1e` was reconstructed and its author and prompt attribution were verified.
+
+Required project context reviewed:
+
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain a file named `PRD.md`)
+- The `.claude/skills` directory; no local skill was needed for this read-only attribution review.
+
+Verification result:
+
+- Both Telegram replies were identified as expert messages from the call's selected expert, Alex Morgan.
+- The first answer's `reply_to_message_id` references the initial question.
+- The second answer's `reply_to_message_id` references the follow-up question.
+- Author attribution comes from the Telegram sender-to-expert mapping; `reply_to_message_id` independently identifies the exact prompt answered.
+- No application code, configuration, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - Codex-compatible expert answer text output
+
+Status: implementation, automated verification, container rollout, and live Codex CLI compatibility validation complete. No PRD milestone checkbox was changed because milestone acceptance was not requested or confirmed.
+
+Required documents and instructions reviewed before implementation:
+
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain a file named `PRD.md`)
+- `PROJETO.md`
+- `AGENTS.md` and `.claude/CLAUDE.md` when present
+- `README.md` and `WORKLOG.md`
+- Local `best-practices` instructions for agent principles, code quality, Web2 backends, testing, and completion checks
+- The `openai-docs` skill and current official OpenAI MCP tool-result guidance
+
+Implemented:
+
+- `get_answer` continues to return its existing typed `structuredContent` unchanged.
+- Its model-visible text `content` now contains the human-readable status summary followed by a JSON serialization of the same structured result.
+- The mirrored text includes the call status, expert identity, exact expert messages, and exact `replyTo` attribution, including `initial_question` versus `follow_up`.
+- The JSON text is derived from the same result object rather than constructed separately, preventing divergent sources of truth.
+- README now documents the compatibility behavior for MCP clients that consume text only.
+
+Regression coverage:
+
+- The Streamable HTTP MCP integration test verifies that text contains the exact expert answer and answered prompt.
+- The test parses the JSON from text and requires deep equality with `structuredContent`.
+- The same equivalence is verified after message consumption, when the returned messages array is empty.
+- The first focused test invocation did not start because `TEST_DATABASE_URL` was not exported; it passed after loading the repository `.env` into the command process without printing values.
+- Initial test helper code passed runtime tests but failed strict lint narrowing; it was replaced with explicit `unknown` and record type guards without disabling rules or using `any`.
+
+Verification completed:
+
+- Focused MCP integration suite: 16 tests passed.
+- Full test suite: 18 tests passed across 3 test files.
+- `npm run build`: passed.
+- `npm run lint`: passed.
+- `npm audit --audit-level=high`: 0 vulnerabilities.
+- `git diff --check`: passed; only existing LF-to-CRLF working-tree notices were emitted.
+- Docker API image rebuilt and service recreated while preserving the PostgreSQL volume; both services are healthy and `GET /health` returns `{"status":"ok"}`.
+- Live Codex CLI validation against the rebuilt Streamable HTTP endpoint successfully read `callId`, `status`, expert name `Alex Morgan`, and an empty messages-array length from the tool text. The old summary-only text did not contain the expert name or messages array.
+
+Final consistency review:
+
+- No database schema, HTTP API response, MCP output schema, or delivery semantics changed.
+- `get_answer` remains state-changing and correctly retains `readOnlyHint: false`.
+- No fake expert response was added to the real conversation history for validation.
+- No secrets, credentials, Telegram identifiers, or private environment values were added to code, tests, documentation, or logs.
+- The compatibility change follows official guidance to return enough model-readable text for the workflow while preserving structured data.
+
+## 2026-09-30 - User-visible expert attribution guarantee assessment
+
+Status: complete. The MCP output contract, server instructions, and current official OpenAI guidance were reviewed to determine whether generated chat answers are guaranteed to attribute expert content.
+
+Required context reviewed:
+
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain a file named `PRD.md`)
+- The `.claude/skills` directory
+- The `openai-docs` skill and current official OpenAI documentation for MCP server instructions, tool results, skills, and plugin testing
+- `src/mcp/server.ts`
+
+Conclusion:
+
+- Data provenance is deterministic: `get_answer` returns the selected expert's name and specialty, marks each returned message as authored by `expert`, and provides the exact answered prompt through `replyTo`.
+- User-visible attribution is not currently deterministic: neither the server instructions nor the `get_answer` description requires the model to name the expert or distinguish quotation from synthesis in its final response.
+- Model instructions, tool descriptions, and skills can strongly guide attribution but remain model behavior that requires evaluation; they do not constitute an enforcement boundary.
+- A strict guarantee requires deterministic rendering or post-processing outside the model, using the structured expert metadata and message provenance. A plugin skill plus attribution evaluations can improve reliability when free-form synthesis remains desired.
+- No application code, configuration, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - Root cause of missing expert content in Codex CLI output
+
+Status: complete. The raw Codex CLI session event was compared with the local MCP result and current official OpenAI MCP guidance.
+
+Required context reviewed:
+
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain a file named `PRD.md`)
+- The `.claude/skills` directory
+- The `openai-docs` skill and official OpenAI MCP tool-result documentation
+
+Root cause:
+
+- The AskHuman MCP server returned the full expert response in `structuredContent` and only a count/status summary in the text `content` blocks.
+- The Codex CLI session's generated MCP bridge iterated only over `result.content` and did not forward `result.structuredContent` into the model-visible tool output.
+- Consequently, the expert response was lost at the Codex-side adapter boundary in this run, before the model produced its final message.
+- The primary observed failure is therefore in the Codex CLI/tool-bridge handling, while the MCP response design made the integration fragile by not duplicating essential answer data into textual `content`.
+- Official OpenAI guidance states that structured content is model-visible and recommends returning enough information for the model to complete the workflow; compatibility guidance also demonstrates duplicating structured values into the `content` array.
+- Recommended project-side mitigation: include the exact expert, message, and `replyTo` data in both `structuredContent` and text `content`, then add an end-to-end Codex CLI regression test.
+- No application code, configuration, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - Codex CLI session transcript reconstruction
+
+Status: complete. The persisted Codex CLI session records for Expert Call `43353388-bd86-410f-9315-7d9f0ba63d1e` were inspected and the user-visible exchange was reconstructed.
+
+Required project context reviewed:
+
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain a file named `PRD.md`)
+- The `.claude/skills` directory; no local skill applied to transcript inspection.
+
+Findings:
+
+- The demonstration used separate non-interactive `codex exec` sessions rather than one continuous Codex chat.
+- The initial expert call, answer retrieval, follow-up submission, and final answer retrieval each used an explicit technical instruction.
+- One initial `get_answer` attempt failed because Codex omitted the required `callId`; the corrected attempt succeeded.
+- Codex displayed status summaries but did not display the expert's substantive answers.
+- Automatic session context such as plugin recommendations, repository instructions, and environment metadata is excluded from the user-facing transcript because it was not typed as part of the simulated conversation.
+- No application code, configuration, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - Clarification of Codex answer handling in the B2B SaaS simulation
+
+Status: complete. The actual Codex CLI output was compared with the MCP `get_answer` result construction.
+
+Required project context reviewed:
+
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain a file named `PRD.md`)
+- The `.claude/skills` directory; no local skill was applicable to this read-only behavior review.
+
+Clarification:
+
+- `get_answer` places the expert's exact message, author role, expert metadata, and replied prompt in MCP `structuredContent`.
+- The tool's plain-text `content` contains only a count/status summary.
+- During this simulation, Codex CLI printed only the summary and did not reproduce or paraphrase the expert's substantive answer in its final output.
+- The follow-up was composed by the outer orchestration after recovering the exact persisted answer from PostgreSQL, then Codex CLI was instructed to submit that already-composed follow-up through `send_followup`.
+- The previously displayed transcript came directly from persisted message content and was therefore verbatim, apart from the explicitly shortened first answer in the presentation.
+- No application code, configuration, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - Proposal assessment for answer validation and expert session feedback
+
+Status: documentation updated for evaluation only; no application behavior, payment flow, or milestone completion state changed.
+
+Required documents and instructions reviewed:
+
+- `AGENTS.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain the required `PRD.md` filename)
+- `PROJETO.md`
+- `README.md`
+- `WORKLOG.md`
+- The `.claude/skills` directory
+- Local `best-practices` instructions for agent principles and architecture
+- Local `checkout-batch-flow` instructions were inspected and determined not to apply to this proposal
+
+Documentation changes:
+
+- Defined an internal Answer Validation Gate between expert submission and delivery to the external agent.
+- Defined validity narrowly as whether a response addresses its corresponding question, explicitly excluding factual correctness, truth, completeness, and comparative quality.
+- Required fail-closed handling for pending or inconclusive validation results.
+- Made `valid` status a prerequisite for both external delivery and payment eligibility.
+- Defined a complete session and the expert's final consolidated feedback, including per-response outcomes and clearly separated eligible, processing, paid, failed, and ineligible amounts.
+- Added traceability, idempotency, dispute, and open-decision requirements for a future implementation.
+- Added unchecked acceptance criteria only; no existing or proposed milestone was marked complete without user confirmation.
+
+Final consistency review:
+
+- The broad product proposal now consistently separates response validity from factual accuracy.
+- The current Telegram MVP remains documented as delivering routed answers directly; the new gate is explicitly identified as an unimplemented evolution that would replace that behavior if approved.
+- Payment remains outside the current Telegram MVP scope, while the broader product document describes how future eligibility would depend on a finalized validity decision.
+- No source code, database schema, API contract, runtime configuration, or existing milestone checkbox was changed.

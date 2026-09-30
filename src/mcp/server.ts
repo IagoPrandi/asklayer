@@ -124,7 +124,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
         result.messages.length === 0
           ? `No new expert messages for Expert Call ${callId}; status is ${result.status}.`
           : `Received ${result.messages.length} new expert message(s) for Expert Call ${callId}.`;
-      return toolResult(result, summary);
+      return toolResult(result, modelReadableResult(summary, result));
     },
   );
 
@@ -136,4 +136,8 @@ function toolResult<T extends Record<string, unknown>>(structuredContent: T, tex
     structuredContent,
     content: [{ type: 'text' as const, text }],
   };
+}
+
+function modelReadableResult<T extends Record<string, unknown>>(summary: string, result: T): string {
+  return `${summary}\n\n${JSON.stringify(result, null, 2)}`;
 }

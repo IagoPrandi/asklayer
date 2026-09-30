@@ -20,6 +20,31 @@ let pool: DatabasePool;
 let app: FastifyInstance;
 let appUrl: string;
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function getToolText(content: unknown): string {
+  if (!Array.isArray(content)) throw new Error('Expected MCP tool content to be an array');
+
+  const textBlock = content.find(
+    (block: unknown): block is { type: 'text'; text: string } =>
+      isRecord(block) &&
+      block.type === 'text' &&
+      typeof block.text === 'string',
+  );
+  if (!textBlock) throw new Error('Expected MCP tool result to contain a text block');
+
+  return textBlock.text;
+}
+
+function getMirroredStructuredContent(text: string): unknown {
+  const separatorIndex = text.indexOf('\n\n');
+  if (separatorIndex < 0) throw new Error('Expected MCP tool text to include structured JSON');
+
+  return JSON.parse(text.slice(separatorIndex + 2)) as unknown;
+}
+
 class FakeTelegramMessenger implements ExpertMessenger {
   readonly deliveries: {
     telegramUserId: string;
@@ -625,6 +650,17 @@ describe('MCP Streamable HTTP transport', () => {
           },
         ],
       });
+      const answerText = getToolText(answer.content);
+      expect(answerText).toContain('Received 1 new expert message(s)');
+      expect(answerText).toContain('Evaluate the protocol contract end to end');
+      expect(answerText).toContain('How should MCP tools be evaluated?');
+      expect(getMirroredStructuredContent(answerText)).toEqual(answer.structuredContent);
+
+      const consumed = await client.callTool({ name: 'get_answer', arguments: { callId } });
+      expect(consumed.structuredContent).toMatchObject({ callId, status: 'answered', messages: [] });
+      const consumedText = getToolText(consumed.content);
+      expect(consumedText).toContain('No new expert messages');
+      expect(getMirroredStructuredContent(consumedText)).toEqual(consumed.structuredContent);
 
       const followup = await client.callTool({
         name: 'send_followup',

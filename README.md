@@ -53,6 +53,8 @@ All public resource IDs are UUIDs. A database constraint permits only one open c
 - `get_answer(callId)` — returns unread expert messages, their `replyTo` prompt attribution, and marks them as delivered.
 
 `get_answer` is intentionally not annotated as read-only because reading unread messages changes their delivery state.
+Its MCP result includes the same call, expert, answer, and `replyTo` data in both `structuredContent`
+and JSON-encoded text `content`, so clients that consume only text still receive the complete expert answer.
 
 ### Claude Desktop (stdio)
 
