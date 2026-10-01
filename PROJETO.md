@@ -1,6 +1,6 @@
 # Rede de Conhecimento Humano para Agentes de IA
 
-> **Em uma frase:** uma infraestrutura pela qual agentes de IA consultam especialistas verificados, recebem respostas com origem identificável e remuneram tanto respostas válidas quanto seu uso, com liquidação e registros verificáveis na Solana.
+> **Em uma frase:** uma infraestrutura pela qual agentes de IA consultam especialistas verificados, financiam cada chamada com um fundo fixo compartilhado e recebem respostas atribuídas somente depois da validação, da divisão do fundo e da liquidação verificável na Solana.
 
 ## 1. Contexto e problema
 
@@ -10,11 +10,13 @@ Hoje, consultar essas pessoas exige processos manuais. O especialista, por sua v
 
 ## 2. Solução
 
-A plataforma oferece uma **interface de conhecimento humano para agentes de IA**. Um agente externo — de uma empresa, de um desenvolvedor ou de um produto de IA — envia uma dúvida especializada. O **Knowledge Agent** da plataforma procura primeiro respostas já licenciadas e ainda válidas. Se elas não bastarem, abre uma **Expert Call** para profissionais qualificados. Depois, devolve informações estruturadas, com fontes, datas e condições de uso.
+A plataforma oferece uma **interface de conhecimento humano para agentes de IA**. Um agente externo — de uma empresa, de um desenvolvedor ou de um produto de IA — envia uma dúvida especializada. A plataforma procura primeiro respostas já licenciadas e ainda válidas. Se elas não bastarem, abre uma **Expert Call** para profissionais qualificados. Depois da liquidação, o **Knowledge Agent** recebe as respostas liberadas e devolve informações estruturadas, com fontes, datas e condições de uso.
 
-Antes de chegar ao agente externo, cada resposta do especialista passa por um **Answer Validation Gate** interno. Esse gate decide apenas se a mensagem responde à pergunta correspondente. Ele não certifica que a resposta é verdadeira, tecnicamente correta ou a melhor resposta possível. Somente respostas classificadas como válidas podem ser entregues ao agente externo e se tornar elegíveis para remuneração.
+Antes de chegar ao agente externo, cada resposta do especialista passa por um **Answer Validation Gate** interno. Esse gate decide apenas se a mensagem responde à pergunta correspondente e atende às regras mínimas de integridade. Ele não certifica que a resposta é verdadeira, tecnicamente correta ou a melhor resposta possível. Somente respostas classificadas como válidas participam da divisão do fundo da chamada; elas permanecem privadas até a liquidação e só então podem ser entregues ao agente externo.
 
-Cada resposta válida pode virar um **Knowledge Object**: um registro privado, atribuído ao especialista, com versão, data de validação e licença. Consultas futuras podem reutilizá-lo mediante autorização e pagamento, sem exigir que a pessoa responda à mesma pergunta novamente.
+Uma avaliação de qualidade separada pode medir aderência, completude, especificidade, fundamentação, evidências e reconhecimento de incerteza. Ela não substitui a validade e não pode tratar concordância com o modelo, com o comprador ou com a maioria como prova de qualidade. Durante a fase inicial, essa avaliação e a reputação operam apenas em modo de observação: o fundo é dividido igualmente entre as respostas válidas até que existam dados, auditoria e contestação suficientes para introduzir pesos financeiros.
+
+Cada resposta válida pode virar um **Knowledge Object**: um registro privado, atribuído ao especialista, com versão, data de validação e licença. Uma consulta futura só pode acessá-lo depois de uma nova autorização e do pagamento previsto na licença, sem depender de uma decisão posterior sobre se o agente utilizou ou não o conteúdo.
 
 ### Controle do especialista sobre o conteúdo
 
@@ -28,17 +30,21 @@ O caso inicial é **pesquisa de mercado e operações B2B**, onde detalhes prát
 
 ## 3. Como funciona uma consulta
 
-1. O usuário ou agente autoriza um orçamento máximo e informa a pergunta.
-2. O Knowledge Agent busca objetos existentes e verifica sua validade. Se necessário, define especialidade, pergunta, quantidade mínima e ideal de respostas e prazos.
-3. A plataforma abre vagas limitadas para especialistas elegíveis. Quem reserva uma vaga vê a recompensa aplicável antes de responder.
-4. Cada resposta fica inicialmente privada, com status `pending_validation`, e não é enviada diretamente ao agente externo.
-5. O Answer Validation Gate compara a resposta com a pergunta correspondente. Se ela efetivamente responde à pergunta, recebe status `valid`; se não responde, recebe status `invalid`. Essa decisão não avalia acurácia factual.
-6. Somente respostas `valid` são entregues ao agente externo e se tornam elegíveis ao **pagamento base**. Uma resposta válida dentro de uma vaga não fica sem remuneração apenas porque outras chegaram ao mesmo tempo.
-7. O agente extrai afirmações utilizadas no resultado e as vincula às fontes. Especialistas cujas contribuições foram usadas recebem **bônus de utilização**, conforme regras publicadas e passíveis de revisão.
-8. O agente externo recebe apenas respostas válidas, com atribuição, versão, data e referências aos registros de autorização e pagamento.
-9. Quando a sessão é encerrada, o especialista recebe um resumo consolidado com o resultado da validação de cada resposta, os motivos aplicáveis, os ganhos base, os bônus, o total da sessão e o estado de cada pagamento.
+1. O usuário ou agente informa a pergunta e autoriza um orçamento composto pelo fundo fixo dos especialistas e pela taxa máxima da plataforma, depositado em um cofre on-chain da chamada.
+2. A plataforma busca Knowledge Objects licenciados e ainda válidos. O acesso a um objeto existente exige autorização e pagamento antes da liberação do conteúdo. Se os objetos não bastarem, a plataforma abre uma Expert Call.
+3. A chamada publica o fundo total, os critérios de elegibilidade, a janela de participação, o prazo de resposta e a versão da política de distribuição. O valor não é inventado pela LLM.
+4. O Expert Router convida profissionais com identidade, carreira, experiência e especialidade verificadas. Não existe encerramento por quantidade de respostas: todo especialista elegível que ingressar dentro da janela de participação pode responder até o prazo anunciado.
+5. Encerrada a entrada, os participantes veem a quantidade de especialistas inscritos e uma estimativa conservadora da parcela individual. Nenhum participante novo pode entrar e diluir o fundo depois que o trabalho começou.
+6. Cada resposta permanece privada, com status `pending_validation`, e não é enviada ao Knowledge Agent responsável pela síntese nem ao agente externo.
+7. O Answer Validation Gate verifica se a mensagem responde à pergunta e atende às regras mínimas de integridade. Respostas `valid` participam da divisão; respostas `invalid` não são pagas nem entregues; resultados inconclusivos permanecem em `needs_review`.
+8. No início do produto, o fundo é dividido igualmente entre todas as respostas válidas. Em uma evolução posterior, uma parcela continua igualitária e a outra pode ser ponderada por qualidade, reputação e tempo, segundo uma política publicada e previamente calibrada.
+9. O Reward Allocation Engine produz uma prévia e um manifesto único com os dados finalizados. O programa de pagamentos aplica a política financeira registrada, recalcula as parcelas e verifica orçamento, beneficiários, soma, prazo e ausência de duplicidade antes de transferir os USDC.
+10. Somente depois da finalidade da liquidação as respostas pagas são liberadas em lote ao Knowledge Agent e ao agente externo, sempre com autoria, versão, data e vínculo com a pergunta respondida.
+11. Ao encerrar a sessão, cada especialista recebe o resultado da validação, as notas que possam afetar sua reputação, sua parcela do fundo, o estado da liquidação e a referência da transação.
 
-Uma chamada possui **mínimo**, **meta** e **limite** de especialistas, além de prazo desejado, prazo final e teto de gastos. Se o mínimo não for alcançado até o prazo final, ela se encerra sem prometer respostas que não recebeu.
+Uma chamada possui um **fundo fixo**, uma **janela de participação** e um **prazo de resposta**. Ela não fecha porque uma resposta chegou ou porque uma quantidade arbitrária de especialistas foi atingida. Se não houver resposta válida, o fundo não é transferido. Se houver ao menos uma, o fundo dos especialistas é integralmente dividido segundo a política anunciada.
+
+Cada follow-up que exija novo trabalho humano abre uma nova rodada, com fundo, participantes elegíveis, prazo e política explicitamente autorizados. O pagamento da pergunta inicial não cria uma obrigação indefinida de acompanhamento. Uma futura modalidade de sessão pode agrupar rodadas, desde que duração, quantidade máxima de follow-ups e fundo total sejam definidos antes do início.
 
 ### Validade da resposta e fechamento da sessão
 
@@ -46,42 +52,93 @@ Para esta proposta, **válida** significa somente que a mensagem responde de for
 
 O resultado da validação deve ser explícito e revisável:
 
-- `pending_validation`: recebida, mas ainda indisponível ao agente externo e inelegível para pagamento;
-- `valid`: responde à pergunta; pode ser entregue e remunerada;
+- `pending_validation`: recebida, mas ainda indisponível ao agente externo e fora do cálculo financeiro;
+- `valid`: responde à pergunta e participa da divisão, mas permanece privada até a liquidação;
 - `invalid`: não responde à pergunta; não é entregue nem remunerada;
-- `needs_review`: decisão automática inconclusiva; permanece retida até revisão, sem ser convertida silenciosamente em `valid`.
+- `needs_review`: decisão automática inconclusiva; permanece retida até revisão, sem pagamento ou entrega e sem ser convertida silenciosamente em `valid`.
 
-Cada decisão registra a pergunta avaliada, a versão da resposta, o critério aplicado, o motivo, o avaliador e a data. O conteúdo pode ser avaliado por automação, revisão humana ou combinação de ambas, mas o mesmo contrato de saída deve ser preservado. A política precisa incluir contestação e impedir que o mesmo resultado gere pagamento duplicado.
+Cada decisão registra a pergunta avaliada, a versão da resposta, o critério aplicado, o motivo, o avaliador e a data. O conteúdo pode ser avaliado por automação, revisão humana ou combinação de ambas, mas o mesmo contrato de saída deve ser preservado. A política precisa incluir contestação e impedir que a mesma resposta participe duas vezes do cálculo ou gere pagamento duplicado.
 
-Uma **sessão completa** é uma Expert Call encerrada por conclusão explícita, prazo final ou cancelamento, sem pergunta pendente e sem resposta aguardando validação ou revisão. O feedback financeiro final é emitido somente depois que as decisões de elegibilidade daquela sessão estiverem fechadas. Ele deve distinguir valores `eligible`, `processing`, `paid` e `not_eligible`; ganho ainda não liquidado não pode ser exibido como pago.
+Uma **sessão completa** é uma Expert Call com janelas encerradas, sem pergunta pendente, resposta aguardando validação ou revisão, cálculo inconclusivo ou liquidação pendente. O feedback financeiro final deve distinguir valores `calculated`, `processing`, `paid`, `failed` e `not_eligible`; ganho ainda não liquidado não pode ser exibido como pago.
+
+### Qualidade, reputação e tempo
+
+A validade é um requisito binário de entrada na divisão. A qualidade é uma medida separada e graduada. Quando a ponderação estiver habilitada, a avaliação de qualidade deve ocorrer sem revelar ao avaliador a identidade, a reputação ou o valor potencial do autor e deve considerar, no mínimo, aderência, completude, especificidade, justificativa, evidências, clareza e reconhecimento de incertezas.
+
+A reputação é específica por especialidade e evolui a partir do histórico de respostas, correções, contestações confirmadas e abandono de chamadas aceitas. Novos especialistas começam com um valor neutro. O cálculo precisa considerar o tamanho da amostra, reduzir gradualmente o peso de avaliações antigas, limitar multiplicadores e permitir contestação. Divergência do modelo, do comprador ou da maioria não constitui sinal negativo por si só.
+
+Não existe bônus discreto para a primeira resposta. O tempo pode futuramente compor uma fração pequena e contínua do peso, medida desde a entrega da notificação até a resposta válida, com piso anunciado. Assim, poucos segundos não produzem uma diferença abrupta e velocidade não pode compensar baixa qualidade.
+
+O especialista responde apenas pelo texto original, imutável e versionado que enviou. Sínteses, paráfrases e interpretações geradas posteriormente pelo Knowledge Agent devem ser identificadas separadamente e não podem alterar a reputação do autor como se fossem suas palavras.
 
 ### Preço e pagamento
 
-O **Pricing Engine** aplica uma curva determinística de recompensa. O valor oferecido pode subir por faixas de tempo enquanto faltam respostas, até o teto anunciado. Assim, a dificuldade de obter uma resposta aparece na taxa de aceitação dos especialistas, sem depender de um preço inventado pela LLM. O orçamento autorizado é um **limite**, não um valor a ser distribuído integralmente.
+Na fase inicial, o fundo da chamada é um valor fixo escolhido manualmente para um formato de consulta delimitado. Ele é uma hipótese comercial, não uma estimativa algorítmica de preço de mercado. Experimentos podem variar o fundo entre chamadas comparáveis, mas o valor de cada chamada permanece fixo e transparente desde a abertura.
 
-**Arquitetura de pagamento proposta:** o USDC permanece na carteira do comprador. Ao abrir uma consulta, ele assina a autorização do orçamento e delega ao programa de pagamentos na Solana permissão para transferir **até esse limite**. O programa, e não uma chave livremente controlada pelo agente, executa os repasses. A [delegação de tokens](https://solana.com/docs/payments/advanced-payments/spend-permissions) limita o montante e pode ser revogada pelo comprador; as regras por consulta são impostas pelo programa. Para o MVP, cada comprador mantém uma consulta ativa por vez, de modo que o limite delegado corresponda exatamente ao orçamento daquela consulta.
+Se `B` é o fundo e `n` é a quantidade de respostas válidas, a regra inicial é:
+
+```text
+pagamento_i = B / n
+```
+
+Diferenças indivisíveis na menor unidade do ativo seguem um método determinístico de maiores restos, publicado na política, para que a soma seja exatamente `B`.
+
+Depois de acumular dados e validar o avaliador, uma fração `α` do fundo pode continuar igualitária e o restante ser ponderado:
+
+```text
+pagamento_i = α × B / n + (1 - α) × B × peso_i / soma_dos_pesos
+```
+
+Um exemplo a testar, e não uma configuração aprovada, é `α = 0,5` e `peso_i = 0,6 × qualidade + 0,3 × reputação + 0,1 × tempo`. Os coeficientes, limites e normalizações devem ser versionados. Antes de afetarem dinheiro, qualidade, reputação e tempo operam em modo de observação e são comparados com revisões e contestações reais. Precificação dinâmica do fundo por tema, urgência ou escassez só pode ser introduzida depois que chamadas comparáveis produzirem dados suficientes.
+
+Na política ponderada, `α` deve preservar uma parcela igualitária positiva, cada peso deve possuir piso e teto e a soma precisa ser estritamente positiva. Dados ausentes, versão divergente ou resultado fora desses limites bloqueiam o cálculo para revisão; não existe substituição silenciosa por outra fórmula. Antes da liquidação, cada especialista recebe sua avaliação e parcela preliminares e dispõe de uma janela curta de contestação. Pagamentos e atualizações permanentes de reputação só usam decisões finalizadas.
+
+**Arquitetura de pagamento proposta:** ao abrir uma consulta, o comprador assina a autorização e **deposita o orçamento (fundo + taxa máxima) em um cofre on-chain da chamada**, uma conta controlada pelo programa de pagamentos na Solana. A plataforma não custodia os USDC: nem ela, nem o executor, nem o agente movem o cofre fora das regras do programa, e o saldo não utilizado retorna ao comprador no encerramento. O depósito é intencional: garante aos especialistas que o fundo existe enquanto trabalham e que o comprador não pode esvaziar a carteira ou revogar a autorização depois que a chamada começou.
+
+A alternativa de apenas [delegar tokens](https://solana.com/docs/payments/advanced-payments/spend-permissions) ao programa limita o montante e é revogável, mas **não reserva os fundos**: o comprador pode movê-los ou revogar a delegação antes da liquidação, e cada conta de tokens aceita um único delegate, pois uma nova aprovação substitui a anterior. Por isso a delegação, isoladamente, não é suficiente para pagar especialistas por trabalho já realizado. O custo do cofre é a imobilização do valor durante a chamada, aceitável porque o fundo é fixo e as janelas são curtas. Para o MVP, cada comprador mantém uma consulta ativa por vez; um orçamento reutilizável entre consultas é uma evolução descrita adiante.
 
 O fluxo de liquidação é:
 
-1. **Autorização:** o comprador vê o orçamento total, incluindo pagamentos base, bônus máximos e taxa da plataforma, e assina a consulta e o limite de USDC. O sistema só reserva novas vagas se ainda houver orçamento para pagar todas as respostas válidas já comprometidas e os bônus prometidos.
-2. **Preço:** o Pricing Engine publica a curva de recompensa. O valor base oferecido a um especialista é fixado quando ele reserva a vaga; a LLM não pode alterá-lo.
-3. **Pagamento base:** após o Answer Validation Gate classificar a resposta como `valid`, o Payment/Policy Engine produz uma autorização verificável com identificador da consulta, resposta, versão, especialista, valor e motivo. Respostas `pending_validation`, `needs_review` ou `invalid` não podem gerar essa autorização. O **Knowledge Agent interno monta, assina como executor e envia** a transação de pagamento ao programa da Solana. Sua chave operacional fica em um módulo de assinatura, fora do contexto da LLM.
-4. **Bônus:** após a atribuição da resposta final, o mesmo fluxo paga o bônus aprovado. Uma reutilização futura exige uma nova autorização de gasto, conforme a licença daquele Knowledge Object.
-5. **Verificação e encerramento:** o programa confere limite total, beneficiário autorizado, prazo e ausência de pagamento duplicado antes de transferir USDC **diretamente da carteira do comprador à carteira do especialista**. A taxa autorizada vai para a carteira da plataforma. A carteira operacional do agente pode pagar a taxa de rede em SOL, já considerada na taxa cobrada do comprador. Ao fechar a consulta, o comprador revoga a delegação remanescente. O valor não gasto nunca saiu da sua carteira.
+1. **Autorização e depósito:** o comprador vê o fundo, a taxa máxima, as janelas e a versão da política, assina a consulta e deposita o total de USDC no cofre da chamada. A chamada só é aberta aos especialistas depois que o depósito é confirmado.
+2. **Fechamento:** depois dos prazos, todas as decisões de validade e revisão são finalizadas. Se não houver resposta válida, nenhum valor do fundo é transferido.
+3. **Cálculo:** o Reward Allocation Engine gera a prévia a partir da política versionada e produz um manifesto com consulta, respostas, versões, especialistas, pesos finalizados, valores esperados e total.
+4. **Verificação:** o programa de pagamentos aplica a versão registrada da fórmula aos dados finalizados e rejeita qualquer manifesto cujos valores não coincidam com o recálculo, cuja soma não corresponda ao fundo devido ou que contenha beneficiário não autorizado, resposta duplicada, política divergente ou chamada ainda aberta.
+5. **Liquidação:** um executor isolado do contexto da LLM assina e envia a transação. Para o pequeno grupo da primeira evolução de pagamentos, a liquidação deve ser atômica; se isso não couber em uma transação futura, a chamada permanece bloqueada até que um protocolo de lote registre todas as parcelas como finalizadas.
+6. **Entrega:** somente após a finalidade da liquidação o cofre libera as respostas ao Knowledge Agent e ao agente externo. Falha, expiração ou inconsistência financeira mantém o conteúdo fechado, sem fallback permissivo.
+7. **Encerramento:** a taxa autorizada vai para a carteira da plataforma, o programa devolve ao comprador o saldo restante do cofre (todo o orçamento, se não houve resposta válida) e o comprador recebe o comprovante. A carteira operacional pode pagar a taxa de rede em SOL, já considerada na taxa da plataforma.
 
-Exemplo: para uma consulta com limite de **100 USDC**, dois pagamentos base de **12 USDC**, um bônus de **10 USDC** e uma taxa de **5 USDC** consomem **39 USDC**. Os **61 USDC** restantes continuam com o comprador.
+Exemplo: uma chamada autoriza um fundo de **60 USDC** e uma taxa de **5 USDC**. Com três respostas válidas na divisão igualitária, cada especialista recebe **20 USDC** e o custo total é **65 USDC**. Com zero respostas válidas, o fundo não é transferido. Não existe bônus de primeira resposta nem bônus de utilização.
 
-O programa consegue impor limites e destinatários, mas depende da validação assinada pela plataforma para saber se uma resposta é válida e se foi usada. Por isso, essas decisões precisam de registros revisáveis e um processo de contestação. **O agente interno executa os pagamentos** ao enviar as transações; ele não possui os USDC do comprador, não pode transferi-los fora das regras do programa e não determina o preço.
+A taxa da plataforma só é cobrada quando existe ao menos uma resposta válida e a liquidação é concluída; custos inevitáveis de rede devem estar incluídos na regra de taxa divulgada. O programa consegue aplicar a fórmula e impor limites, destinatários, soma, prazo e ausência de repetição, mas depende de decisões assinadas da plataforma para saber quais respostas são válidas e quais notas de qualidade e reputação foram finalizadas. Ele não prova que esses julgamentos estão corretos. Por isso, o manifesto, a política, os motivos e o processo de contestação precisam ser revisáveis. O executor envia as transações, mas não possui livremente os USDC do comprador, não pode transferi-los fora das regras do programa e não determina o fundo ou os pesos.
+
+Uma reutilização futura de Knowledge Object é uma nova operação de acesso: possui autorização e preço próprios, é paga antes da liberação e não depende de observar se o modelo usou o conteúdo depois de recebê-lo.
 
 ## 4. Emprego da Solana
 
 | Função | Uso proposto | Limite importante |
 | --- | --- | --- |
-| **Liquidação** | Pagamento base, bônus e futuras remunerações por reutilização em USDC, com transações verificáveis. | O cálculo do valor ocorre nas regras da plataforma. |
+| **Liquidação** | Distribuição do fundo fixo da chamada e pagamentos de acessos futuros a Knowledge Objects em USDC, com transações verificáveis. O programa recalcula as parcelas pela política registrada. | Validade e notas continuam sendo decisões off-chain assinadas; o programa garante a aplicação da fórmula, não a correção semântica dessas entradas. |
 | **Autoria e versões** | Compromisso criptográfico do conteúdo, identificador da versão e assinatura da carteira do especialista, registrados ou ancorados na rede. | Isso comprova vínculo com uma carteira e integridade do registro, não a veracidade da resposta nem a identidade civil por si só. |
 | **Credenciais** | Referências a atestados emitidos por verificadores de identidade ou qualificação, vinculados à carteira do profissional. | A qualidade da credencial depende de quem a emitiu e de como verificou o profissional. |
-| **Licença e uso** | Comprovante da versão da licença aceita, da consulta que usou o objeto e do pagamento correspondente. | O registro audita o uso mediado pela plataforma; não impede cópia após a entrega do conteúdo. |
+| **Licença e acesso** | Comprovante da versão da licença aceita, da consulta que acessou o objeto e do pagamento realizado antes da liberação. | O registro audita o acesso mediado pela plataforma; não revela uso posterior nem impede cópia após a entrega do conteúdo. |
 | **Proveniência** | Vínculo verificável entre afirmação, Knowledge Object, especialista e transação de pagamento. | A atribuição precisa ser revisável quando houver contestação. |
+
+### Pagamento por agentes: x402, cofre e orçamento
+
+O [x402](https://github.com/x402-foundation/x402) é um protocolo HTTP em que o servidor responde `402 Payment Required` com o preço, o agente autoriza o pagamento e repete a requisição. Ele é uma **interface de pagamento entre o agente e a API**, não uma camada financeira alternativa: a liquidação continua sendo USDC na Solana e as regras de distribuição continuam no programa de pagamentos. A divisão de responsabilidades é:
+
+| Componente | Responsabilidade |
+| --- | --- |
+| **Solana + USDC** | Dinheiro e liquidação. |
+| **Cofre da chamada / orçamento** | Fundos reservados e limite de gasto, sob regras do programa. |
+| **x402** | Negociação e autorização do pagamento entre o agente e a Knowledge API. |
+| **Programa de pagamentos** | Regras da Expert Call e distribuição entre especialistas e plataforma. |
+| **MCP** | Ferramentas e conhecimento que o agente consegue acessar. |
+
+- **Knowledge Object (esquema `exact`):** é o encaixe natural. O acesso responde `402` com o preço da licença; o agente paga, a plataforma confirma a liquidação e só então o Knowledge Vault libera o objeto. O esquema `exact` da Solana liquida para um único `payTo` e exige exatamente uma transferência que corresponda ao requisito. Portanto, a divisão entre especialista e taxa da plataforma deve ser feita pelo programa de pagamentos (com o cofre dele como `payTo`), e não pelo protocolo x402. A compatibilidade dessa combinação precisa ser testada em ambiente de teste antes de ser prometida.
+- **Expert Call (fora do x402 no início):** o valor final depende de quantas respostas serão válidas, e a divisão entre vários especialistas é lógica do programa próprio. O esquema `upto` da Solana autoriza um teto, escrowa o valor em um canal de pagamento e liquida o montante usado, mas distribui 100% para um único `payTo`. Ele não substitui o programa de pagamentos. Pode ser avaliado depois como forma de o agente autorizar o teto de uma chamada, com o `payTo` apontando para o cofre do programa. O programa de canais ainda é recente e não há auditoria confirmada, o que reforça manter o fluxo principal no programa próprio durante o hackathon.
+- **Orçamento reutilizável do agente (evolução):** para que um agente autônomo faça várias consultas sem uma assinatura humana por consulta, o comprador define uma vez um limite, uma validade e um teto por chamada, e financia uma conta de orçamento controlada pelo programa. Cada Expert Call reserva atomicamente seu fundo desse orçamento, e o saldo não utilizado continua sendo do comprador. O agente decide quando gastar dentro do limite, e o humano decide o limite. A delegação de tokens por si só não oferece validade, teto por chamada nem múltiplos delegates na mesma conta, por isso essa evolução exige um orçamento no programa ou uma carteira com política de gasto, e não deve ser antecipada no MVP.
+- **Saldo custodial na plataforma:** descartado. Manter créditos em uma carteira da plataforma criaria responsabilidade sobre fundos, reconciliação, risco de segurança e possíveis obrigações regulatórias, além de enfraquecer a verificabilidade que motiva o uso da Solana.
 
 **Respostas completas, documentos, dados pessoais e embeddings ficam fora da blockchain**, em armazenamento privado com controle de acesso. Metadados publicados na Solana devem ser mínimos, pois transações da rede são públicas. Quando até um hash ou identificador puder revelar informação sensível, a aplicação deve registrar apenas um compromisso criptográfico adequado e manter a correspondência em ambiente privado.
 
@@ -89,36 +146,45 @@ O programa consegue impor limites e destinatários, mas depende da validação a
 
 ```text
 Usuário / agente externo
-         │ pergunta + orçamento autorizado
+         │ pergunta + fundo e taxa autorizados
          ▼
-API de conhecimento ── Knowledge Agent
-         │                    ├── busca semântica → Knowledge Vault privado
-         │                    └── Expert Router → Expert Call → especialistas
-         │                                            │ respostas privadas
-         │                                            ▼
-         │                              Answer Validation Gate
-         │                                    │ respostas válidas
-         │                                    ▼
-         └────────────── síntese + atribuição ◄──── Knowledge Vault
-                              │
-                    Pricing + Payment/Policy
-                              │
-                  Solana: USDC + comprovantes
+API de conhecimento
+         ├── Knowledge Object existente
+         │        → política de acesso → 402 (x402) → Payment/Policy → Solana
+         │        → finalidade → Knowledge Vault libera o objeto ─────┐
+         │                                                            │
+         └── Expert Router → Expert Call → respostas privadas         │
+                                      → Answer Validation Gate         │
+                                      → Quality + Reputation           │
+                                      → Reward Allocation              │
+                                      → Payment/Policy → Solana        │
+                                      → finalidade                     │
+                                      → Knowledge Vault libera lote ───┤
+                                                                      ▼
+                                                  Knowledge Agent → síntese atribuída
+                                                                      │
+                                                                      ▼
+                                                           Usuário / agente externo
 ```
 
-- **LLM / Knowledge Agent:** interpreta a demanda, formula perguntas, resume respostas, sugere vínculos entre afirmações e fontes e envia as transações de pagamento autorizadas.
+- **Knowledge Agent:** interpreta a demanda e formula perguntas antes da chamada; só recebe o conteúdo das respostas depois da liquidação, quando pode sintetizá-las e vincular afirmações às fontes.
 - **Expert Router:** seleciona profissionais por qualificação, tema e disponibilidade.
-- **Answer Validation Gate:** retém toda resposta recebida, verifica somente se ela responde à pergunta correspondente e libera ao agente externo apenas respostas `valid`. Não certifica correção factual.
+- **Admission Manager:** controla as janelas de participação e resposta sem encerrar a chamada por quantidade de especialistas.
+- **Answer Validation Gate:** retém toda resposta recebida e verifica somente se ela responde à pergunta correspondente e atende às regras mínimas de integridade. Não certifica correção factual nem libera conteúdo antes da liquidação.
+- **Quality Scoring:** avalia respostas válidas sem conhecer a identidade do autor; começa em modo de observação e só pode afetar pagamentos depois de calibrado e aprovado.
+- **Reputation Engine:** mantém reputação por especialidade, com valor neutro para novos especialistas, ajuste por tamanho da amostra, decaimento, limites e contestação.
 - **Knowledge Vault + busca semântica:** guarda respostas, versões, licenças e histórico de revalidação sob acesso controlado.
-- **Pricing Engine:** aplica faixas de preço, prazos, vagas e teto de gasto de modo determinístico.
-- **Attribution Engine:** registra quais contribuições sustentaram o resultado; alimenta o bônus e permite contestação.
-- **Payment/Policy Engine:** aceita apenas decisões de validade finalizadas, valida eventos e valores e emite a autorização de liquidação que acompanha a transação enviada pelo Knowledge Agent.
-- **Session Feedback:** ao fechamento da Expert Call, consolida decisões de validade, motivos e ganhos por resposta, sem confundir valor elegível, em processamento e efetivamente pago.
+- **Fund Configuration:** no início publica fundos fixos definidos manualmente; faixas ou ajustes dinâmicos são uma evolução condicionada a dados suficientes.
+- **Reward Allocation Engine:** gera a prévia e o manifesto a partir da política versionada; o programa de pagamentos é a autoridade final que recalcula as parcelas. Implementações off-chain compartilham vetores de teste com o programa e não constituem uma segunda fonte de verdade.
+- **Attribution Engine:** vincula cada conteúdo entregue à resposta original, à versão e ao especialista; a síntese do modelo permanece separada da autoria humana.
+- **Knowledge API com adaptador x402:** expõe o acesso a Knowledge Objects por HTTP e MCP, responde `402 Payment Required` com o preço da licença e libera o conteúdo apenas depois da liquidação. É uma interface; não decide valores nem distribui fundos.
+- **Payment/Policy Engine:** aceita apenas chamadas fechadas e decisões finalizadas, valida o manifesto e autoriza a liquidação antes da liberação do conteúdo.
+- **Session Feedback:** consolida validação, avaliação, reputação aplicável, parcela calculada e estados `processing`, `paid`, `failed` ou `not_eligible`.
 - **Carteiras:** permitem pagar e receber USDC; uma experiência com login por e-mail pode abstrair a carteira para especialistas.
 
 ## 6. Valor e modelo de negócio
 
-**Compradores:** empresas e produtos de IA que precisam de conhecimento especializado com origem e atualização identificáveis. **Fornecedores:** especialistas que recebem por respostas válidas e pelo uso ou reuso licenciado de suas contribuições.
+**Compradores:** empresas e produtos de IA que precisam de conhecimento especializado com origem e atualização identificáveis. **Fornecedores:** especialistas que dividem o fundo das chamadas em que apresentam respostas válidas e podem receber novamente por acessos futuros licenciados aos seus Knowledge Objects.
 
 A hipótese de receita é uma **taxa transparente por consulta ou transação**, cobrada além da remuneração dos especialistas e sempre incluída no orçamento apresentado ao comprador. O teste comercial inicial deve medir demanda real, disposição a pagar, tempo para obter respostas e recorrência de uso; ainda não há métricas comprovadas nesta proposta.
 
@@ -126,29 +192,45 @@ A entrada no mercado pode começar com pilotos em equipes de pesquisa de mercado
 
 ## 7. MVP para o hackathon
 
-Demonstrar um ciclo completo com poucos especialistas previamente verificados e um tema de pesquisa de mercado:
+**Status de escopo:** o `PRD-MVP-Hackathon-Telegram.md` vigente implementa somente o ciclo de comunicação MCP–Telegram e mantém pagamentos, Solana, múltiplos especialistas e esta lógica econômica fora de seu escopo. Os itens abaixo descrevem uma evolução de produto e não alteram milestones ou critérios de aceitação do MVP atual. A primeira fatia dessa evolução — cofre por chamada, liquidação antes da entrega e reembolso na devnet, com um especialista por rodada — está especificada em `PRD-MVP-Pagamentos-Solana.md`; o fundo compartilhado entre vários especialistas permanece como extensão opcional daquele PRD.
 
-1. Um agente identifica uma lacuna, abre uma Expert Call e mostra preço, vagas, prazos e orçamento.
-2. Dois ou três especialistas respondem; a aplicação retém as mensagens, valida somente se cada uma responde à pergunta e libera ao agente apenas as respostas válidas.
-3. O agente entrega um resultado com fontes e versões; o uso de uma contribuição aciona o bônus e gera um comprovante verificável.
-4. Ao encerrar cada sessão, o especialista recebe feedback sobre suas respostas e um demonstrativo dos ganhos da sessão.
-5. Uma pergunta relacionada reutiliza um Knowledge Object ainda válido, com a licença e o pagamento correspondentes.
+Em uma evolução posterior, demonstrar um ciclo completo com poucos especialistas previamente verificados e um tema de pesquisa de mercado:
 
-O MVP deve mostrar a delegação limitada, transações reais em ambiente de teste, o saldo não utilizado permanecendo com o comprador e uma trilha de consulta até cada pagamento. Credenciais emitidas por terceiros, regras de licenciamento mais completas e auditoria independente são evoluções posteriores. A prioridade é provar que o fluxo resolve uma necessidade real e que a Solana tem uma função concreta no produto.
+1. Um agente identifica uma lacuna, abre uma Expert Call e mostra fundo fixo, taxa, critérios e janelas.
+2. Especialistas verificados ingressam durante a janela de participação e respondem até o prazo, sem limite de respostas imposto durante o trabalho.
+3. A aplicação retém as mensagens, valida a aderência à pergunta e divide o fundo igualmente entre as respostas válidas.
+4. A liquidação em ambiente de teste ocorre antes da liberação em lote das respostas ao Knowledge Agent.
+5. O agente entrega uma síntese que distingue suas próprias palavras das respostas humanas e preserva fonte, versão e autoria.
+6. Ao encerrar cada sessão, o especialista recebe feedback e um demonstrativo da parcela calculada e do estado do pagamento.
+7. Uma pergunta relacionada pode acessar um Knowledge Object ainda válido somente depois de aceitar a licença e pagar antes da liberação.
+
+Essa evolução deve mostrar o depósito do orçamento em cofre, a divisão determinística, a liquidação antes da entrega, transações reais em ambiente de teste e uma trilha da consulta até cada pagamento. Ponderação financeira por qualidade, reputação ou tempo, precificação dinâmica, credenciais emitidas por terceiros, licenciamento mais completo e auditoria independente permanecem etapas posteriores. A prioridade é primeiro validar o fundo compartilhado com divisão igualitária.
 
 ## 8. Limites e decisões em aberto
 
 - **Retenção por modelos externos:** licenças, contratos, entrega mínima de conteúdo e logs reduzem o risco e criam evidência, mas não garantem que um destinatário não copie ou treine um modelo com a resposta.
 - **Controle exclusivo:** no MVP, o controle de acesso pode depender da plataforma. A promessa de que ela própria não consegue ler os originais exige chaves fora de seu controle e processamento confidencial; deve ser apresentada como evolução até ser implementada e auditada.
-- **Qualidade e disputas:** autoria verificável não comprova acurácia. Credenciamento, revisão de respostas e um processo de contestação do bônus são necessários.
+- **Qualidade e disputas:** autoria verificável não comprova acurácia. Validade e qualidade são decisões diferentes; ambas precisam de critérios publicados, rastreabilidade e contestação antes que qualidade possa afetar dinheiro ou reputação.
 - **Erros de validação:** como validade mede aderência à pergunta, e não verdade, o sistema precisa testar falsos positivos e falsos negativos, publicar critérios compreensíveis e oferecer revisão para decisões contestadas. O agente externo nunca deve receber uma resposta ainda pendente ou inconclusiva.
 - **Responsável pela decisão:** permanece em aberto se a primeira classificação será feita por regras, LLM, humano ou combinação. Independentemente da escolha, a decisão deve ser versionada, auditável e separada do modelo que sintetiza a resposta ao usuário.
+- **Diluição do fundo:** custo fixo, participação sem limite numérico e pagamento mínimo garantido não podem coexistir. O desenho prioriza custo fixo e direito de resposta para quem entrou no prazo; por isso, a parcela individual cai quando aumenta o número de respostas válidas. Contagem de participantes e estimativas precisam ser transparentes.
+- **Cold start:** sem histórico, reputação e qualidade não podem determinar pagamentos com confiança. Esses sinais começam em modo de observação, e novos especialistas recebem um valor reputacional neutro.
+- **Viés do avaliador:** modelos podem favorecer estilo, extensão ou concordância. Avaliação cega, rubrica publicada, revisão humana de casos inconclusivos e monitoramento de divergências são pré-requisitos para ponderação financeira.
+- **Latência de contestação:** quando notas alterarem pagamentos, a janela de contestação anterior à liquidação aumentará o tempo até a entrega. O produto deve medir esse custo e publicar prazos de decisão.
+- **Manipulação e conluio:** verificação de identidade eleva o custo de contas descartáveis, mas não elimina credenciais falsas, contas comprometidas ou coordenação entre participantes.
+- **Tempo de resposta:** a velocidade pode receber peso pequeno e contínuo somente após calibração. Não existe bônus para a primeira resposta, e poucos segundos não podem dominar a remuneração.
+- **Acoplamento entre liquidação e entrega:** a divisão só é conhecida após o fechamento. Falha em validação, cálculo ou pagamento precisa manter o conteúdo privado e oferecer resolução explícita, sem entrega antecipada.
+- **Falha parcial de pagamento:** a evolução precisa definir uma liquidação atômica ou um protocolo de lote que impeça entrega enquanto alguma parcela devida não estiver finalizada.
+- **Precificação futura:** faixas por tema, urgência ou escassez e curvas dinâmicas dependem de dados de chamadas comparáveis. No lançamento, o fundo é fixo e manual.
 - **Momento do feedback:** o resumo final depende de uma definição operacional de encerramento. Sessões abandonadas, expiradas, canceladas ou com contestação aberta precisam de mensagens e prazos próprios para não deixar o especialista sem retorno.
 - **Privacidade:** publicações on-chain são visíveis. O projeto precisa definir quais compromissos e comprovantes podem ser públicos sem expor clientes, especialistas ou temas sensíveis.
-- **Segurança dos pagamentos:** o programa e a validação assinada pela plataforma precisam de testes e auditoria antes de uso com valores reais. O MVP limita uma consulta ativa por comprador e usa ambiente de teste.
+- **Imobilização do orçamento:** o cofre garante o pagamento aos especialistas, mas o comprador não dispõe do valor durante a chamada. O produto deve medir se isso reduz a disposição de abrir consultas e, se necessário, avaliar o orçamento reutilizável do agente para depositar uma vez e reservar por chamada.
+- **Maturidade do x402 e dos canais de pagamento:** o `exact` e o `upto` na Solana são recentes. A compatibilidade com um `payTo` que seja o cofre do programa, o comportamento dos facilitadores e a auditoria do programa de canais devem ser verificados em ambiente de teste antes de depender deles. O fluxo principal não deve depender do x402.
+- **Segurança dos pagamentos:** o programa e a validação assinada pela plataforma precisam de testes e auditoria antes de uso com valores reais. A primeira evolução que implementar pagamentos deve limitar uma consulta ativa por comprador e usar ambiente de teste.
 
 ## Referências
 
 - [Conversa de origem e evolução da proposta](https://chatgpt.com/share/6ab02226-da28-83e9-9364-61978c125547)
 - [Hackathon da Colosseum: formato, critérios e submissão](https://colosseum.com/hackathon)
+- [x402: protocolo de pagamentos para a internet](https://github.com/x402-foundation/x402) e [Solana payment channels](https://github.com/solana-foundation/payment-channels)
 - [Solana: permissões de gasto](https://solana.com/docs/payments/advanced-payments/spend-permissions) e [conceitos de programas e transações](https://solana.com/docs/core)

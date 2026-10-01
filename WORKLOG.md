@@ -576,3 +576,494 @@ Final consistency review:
 - The current Telegram MVP remains documented as delivering routed answers directly; the new gate is explicitly identified as an unimplemented evolution that would replace that behavior if approved.
 - Payment remains outside the current Telegram MVP scope, while the broader product document describes how future eligibility would depend on a finalized validity decision.
 - No source code, database schema, API contract, runtime configuration, or existing milestone checkbox was changed.
+
+## 2026-09-30 - Product roadmap and implemented PRD scope review
+
+Status: documentation reviewed and findings reported; no product behavior or milestone completion state changed.
+
+Required documents and instructions reviewed:
+
+- `AGENTS.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain the required `PRD.md` filename)
+- `PROJETO.md`
+- `WORKLOG.md`
+- The `.claude/skills` directory
+- Local `best-practices` instructions for agent principles
+
+Findings:
+
+- The implemented PRD's main capability is the structured MCP-to-Telegram expert consultation loop, including attributed replies and follow-ups.
+- The Answer Validation Gate and consolidated session feedback are documented as the next major proposed evolution and remain unimplemented.
+- The broader product roadmap additionally calls for multi-expert routing, reusable licensed Knowledge Objects, deterministic pricing, attribution bonuses, and restricted USDC settlement through Solana.
+- No source code, runtime configuration, or milestone checkbox was changed.
+
+Final consistency review:
+
+- The report distinguishes implemented MVP behavior from proposed PRD evolution and the broader `PROJETO.md` vision.
+- No feature described only as proposed or future work was represented as implemented.
+
+## 2026-09-30 - Solana feature mapping review
+
+Status: product architecture reviewed and findings reported; no implementation or milestone state changed.
+
+Required documents and instructions reviewed:
+
+- `AGENTS.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain the required `PRD.md` filename)
+- `PROJETO.md`
+- `WORKLOG.md`
+- The `.claude/skills` directory
+- Local `best-practices` instructions for agent principles, hybrid architecture, and Web3 contracts
+
+Findings:
+
+- Solana is planned for bounded USDC budget authorization, direct settlement, platform fees, usage bonuses, and replay-safe payment records.
+- It is also planned for cryptographic commitments and wallet signatures for Knowledge Object versions, license/access receipts, provenance, and references to expert credentials.
+- Answer validation, semantic search, expert matching, private content, and LLM synthesis remain off-chain; Solana can verify signed decisions and enforce payment invariants but cannot prove factual correctness.
+- The current Telegram PRD explicitly keeps payments and Solana outside its implemented scope.
+
+Final consistency review:
+
+- Planned on-chain responsibilities were kept separate from implemented MVP behavior and off-chain product responsibilities.
+- No source code, documentation other than this required worklog entry, configuration, or milestone checkbox was changed.
+
+## 2026-09-30 - Expert compensation mechanism analysis
+
+Status: product mechanism analyzed and an MVP recommendation prepared; no application behavior or milestone state changed.
+
+Required documents and instructions reviewed:
+
+- `AGENTS.md` and `.claude/CLAUDE.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain the required `PRD.md` filename)
+- `PROJETO.md`
+- `README.md`
+- `WORKLOG.md`
+- The `.claude/skills` directory
+- Local `best-practices` instructions for agent principles, hybrid architecture, and Web3 contracts
+
+Findings:
+
+- A single shared prize or a purely decreasing reward creates a speed-versus-quality conflict and can leave late but useful responses unpaid.
+- An increasing posted price can attract supply but encourages experts to wait unless early participation receives price protection or another guaranteed advantage.
+- The recommended mechanism separates a guaranteed base payment for each valid reserved response, a speed bonus, and a later utilization bonus.
+- A limited-slot ascending offer with a uniform clearing-price top-up protects early participants from receiving less than later participants while preserving the incentive to reserve a slot promptly.
+- Eligibility should initially measure whether the response addresses the question, not universal factual correctness; objective, subjective, and predictive questions require different quality mechanisms.
+- Initial prices should use deterministic specialty and effort tiers, urgency and scarcity rules, and a hard per-call budget rather than a price invented by the LLM or one fixed value for every topic.
+
+Final consistency review:
+
+- The recommendation is compatible with the proposed Answer Validation Gate, deterministic Pricing Engine, attribution bonus, and bounded payment authorization in `PROJETO.md`.
+- Payments remain outside the implemented Telegram MVP described by the current PRD.
+- No source code, runtime configuration, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - First-response price-lock compensation clarification
+
+Status: the compensation model analysis was corrected to reflect the user's intended first-response trigger; no application behavior or milestone state changed.
+
+Required documents and instructions reviewed:
+
+- `AGENTS.md` and `.claude/CLAUDE.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain the required `PRD.md` filename)
+- `PROJETO.md`
+- `WORKLOG.md`
+- The `.claude/skills` directory
+- Local `best-practices` instructions and agent principles
+
+Clarified mechanism:
+
+- The reward grows only while the call has no qualifying response.
+- The first qualifying response freezes the reward and starts a bounded admission window for additional experts.
+- Experts admitted during that window must answer the complete question history available when they join.
+- The expert cohort must be locked when the admission window ends; later follow-ups are routed to that cohort rather than reopening admission indefinitely.
+- The work covered by the locked reward must be bounded. Either the session advertises a maximum number of follow-ups and duration, or each follow-up receives a separately authorized reward tranche.
+- Freezing on an unvalidated submission would allow a low-effort response to manipulate the price, so the trigger must be a qualifying response or a provisional lock that is deterministically reversed after invalidation.
+
+Final consistency review:
+
+- The clarification replaces the prior assumption that the price continued increasing until all target slots were filled.
+- The revised model remains compatible with the proposed Answer Validation Gate and deterministic Pricing Engine.
+- No source code, runtime configuration, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - Expert compensation design synthesis
+
+Status: compensation alternatives were consolidated into a concrete MVP mechanism and product trade-offs; no application behavior or milestone state changed.
+
+Required documents and instructions reviewed:
+
+- `AGENTS.md` and `.claude/CLAUDE.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain the required `PRD.md` filename)
+- `PROJETO.md`
+- `README.md`
+- `WORKLOG.md`
+- The `.claude/skills` directory; no local skill specifically covers mechanism design or expert-market pricing
+
+Outcome:
+
+- Recommended separating a guaranteed base payment per admitted valid response, a first-response speed bonus, and a capped attribution or utilization bonus.
+- Recommended a deterministic price that rises only until the first qualifying response, then locks and opens a short, limited-slot response window without dividing one shared prize.
+- Defined validity as addressing the question rather than universal factual correctness, with different evaluation options for objective, subjective, and predictive questions.
+- Recommended pricing by effort, specialty scarcity, urgency, and bounded session scope, calibrated from observed acceptance and latency rather than using one fixed price for every topic.
+- Identified required protections against low-effort trigger submissions, sybil participation, copying, unlimited follow-ups, duplicate payment, and unbounded buyer spend.
+
+Final consistency review:
+
+- The recommendation is consistent with the future Answer Validation Gate, deterministic Pricing Engine, utilization bonus, and bounded payment authorization described in the product documents.
+- Payment remains outside the implemented Telegram MVP.
+- No source code, runtime configuration, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - Access-triggered expert payment correction
+
+Status: the proposed utilization bonus was removed from the recommended compensation mechanism; no application behavior or milestone state changed.
+
+Required documents and instructions reviewed:
+
+- `AGENTS.md` and `.claude/CLAUDE.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain the required `PRD.md` filename)
+- `PROJETO.md`
+- `README.md`
+- `WORKLOG.md`
+- The `.claude/skills` directory; no local skill specifically covers this product-mechanism correction
+
+Corrected mechanism:
+
+- Access or delivery to the external model is the billable event; every valid answer released to the model receives its disclosed payment.
+- A utilization decision after disclosure is not a reliable payment condition because the model has already received the knowledge and the distinction between reading and using it is subjective.
+- Validation occurs before external delivery; payment must be authorized or settled before the answer is returned to the model, and payment failure must prevent delivery rather than silently exposing unpaid content.
+- Compensation is limited to a deterministic per-answer price plus any explicitly announced speed component; there is no post-delivery utilization bonus.
+- The buyer's maximum authorization must cover every answer that can be admitted, the maximum speed component, and the platform fee.
+
+Final consistency review:
+
+- This correction conflicts with the utilization-bonus language currently present in `PROJETO.md`; that document was not changed because the user requested analysis rather than a documentation rewrite.
+- The correction remains outside the implemented Telegram MVP.
+- No source code, runtime configuration, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - Reputation-backed answer quality incentive
+
+Status: verified attribution and expert reputation were incorporated into the compensation analysis as the primary quality incentive; no application behavior or milestone state changed.
+
+Required documents and instructions reviewed:
+
+- `AGENTS.md` and `.claude/CLAUDE.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain the required `PRD.md` filename)
+- `PROJETO.md`
+- `README.md`
+- `WORKLOG.md`
+- The `.claude/skills` directory; no local skill specifically covers reputation-market mechanism design
+
+Findings:
+
+- Persistent attribution gives verified experts reputational exposure and provides a non-financial incentive to answer carefully, disclose uncertainty, and decline questions outside their competence.
+- Career and identity verification materially reduce low-cost sybil attacks, although they do not eliminate collusion, compromised accounts, or poor judgments by legitimate experts.
+- Monetary incentives can therefore focus on availability and speed, while reputation addresses long-term answer quality and the validation gate enforces minimum delivery eligibility.
+- Expert accountability must attach to the exact, versioned original answer, not to an external model's paraphrase or synthesis.
+- Reputation should be specialty-specific, evidence-based, appealable, and resistant to popularity voting; disagreement or a minority view must not automatically count as poor quality.
+- Speed incentives should remain bounded so they do not exceed the expected reputational cost of publishing a careless answer.
+
+Final consistency review:
+
+- The mechanism remains compatible with per-answer payment before external delivery and with persistent response attribution.
+- Verified identity and career review reduce, but do not replace, admission limits, audit trails, dispute handling, and duplicate-account controls.
+- No source code, runtime configuration, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - Cold-start pricing correction
+
+Status: the initial pricing recommendation was simplified to avoid unsupported dynamic pricing before market data exists; no application behavior or milestone state changed.
+
+Required documents and instructions reviewed:
+
+- `AGENTS.md` and `.claude/CLAUDE.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain the required `PRD.md` filename)
+- `PROJETO.md`
+- `README.md`
+- `WORKLOG.md`
+- The `.claude/skills` directory; no local skill specifically covers marketplace cold-start pricing
+
+Corrected recommendation:
+
+- Launch with one fixed, publicly disclosed per-answer price in a narrowly bounded call format, optionally accompanied by a small fixed first-response bonus.
+- Treat the initial price as a manually chosen experiment informed by expert interviews and observed participation, not as an estimate produced by an unsupported pricing algorithm.
+- Collect offer, notification, acceptance, response, validation, payment, specialty, and latency events before introducing topic-, scarcity-, urgency-, or acceptance-based adjustments.
+- Introduce deterministic pricing tiers first and adaptive pricing only after cohorts have enough observations to estimate supply behavior without overfitting sparse data.
+- Preserve a fixed maximum number of answers and a preauthorized budget throughout the cold-start phase.
+
+Final consistency review:
+
+- The recommendation removes the premature assumption that dynamic pricing is suitable at launch.
+- The current dynamic Pricing Engine language in `PROJETO.md` remains a future-state proposal and was not edited in this analysis-only task.
+- No source code, runtime configuration, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - Expert compensation system synthesis
+
+Status: the agreed compensation mechanism was consolidated into one MVP specification and one data-driven evolution path; no application behavior or milestone state changed.
+
+Required documents and instructions reviewed:
+
+- `AGENTS.md` and `.claude/CLAUDE.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain the required `PRD.md` filename)
+- `PROJETO.md`
+- `README.md`
+- `WORKLOG.md`
+- The `.claude/skills` directory; no local skill specifically covers compensation mechanism synthesis
+
+Consolidated decisions:
+
+- The MVP pays a disclosed fixed amount for every admitted valid answer before that answer is released to the buyer's model.
+- The reward is not divided among respondents, and post-delivery utilization does not affect compensation.
+- A small fixed first-valid-answer bonus may reward speed; verified persistent attribution provides the primary long-term quality incentive.
+- Expert identity, career, and specialty verification raise the cost of disposable or duplicate accounts.
+- The expert is accountable only for the immutable, versioned original answer, not for the model's synthesis or paraphrase.
+- The call has limited slots, a bounded response window, explicit follow-up scope, and a preauthorized maximum budget.
+- Initial pricing is fixed and experimental; deterministic tiers and dynamic increases are deferred until comparable call data supports them.
+
+Final consistency review:
+
+- The synthesis excludes the previously proposed utilization bonus and launch-time dynamic pricing.
+- Current product-document language that still describes those future mechanisms was not edited in this chat-only synthesis task.
+- No source code, runtime configuration, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - Shared reward-pool correction
+
+Status: the prior synthesis was corrected because per-answer fixed compensation had been presented as agreed despite remaining a recommendation rather than a user-confirmed decision; no application behavior or milestone state changed.
+
+Required documents and instructions reviewed:
+
+- `AGENTS.md` and `.claude/CLAUDE.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain the required `PRD.md` filename)
+- `PROJETO.md`
+- `README.md`
+- `WORKLOG.md`
+- The `.claude/skills` directory; no local skill specifically covers shared-bounty mechanism design
+
+Corrected direction:
+
+- Each call can authorize one fixed expert reward pool, divided among all valid responses received within a disclosed response window.
+- The model avoids rejecting an expert merely because another response filled a slot while work was in progress; there is no response-count cutoff during the advertised window.
+- The buyer's expert cost remains bounded regardless of response count, while each expert's final share necessarily varies with the number of valid respondents.
+- Fixed buyer cost, unlimited paid respondents, and a guaranteed minimum payment per respondent cannot all be provided simultaneously; the shared-pool design chooses fixed cost and open participation, accepting payout dilution.
+- Because final equal shares are unknown until the window closes, strict pay-before-delivery requires holding responses privately, calculating and settling all shares at close, and then releasing the batch to the buyer's model.
+- A first-response bonus funded from inside the pool can reward speed without increasing the authorized buyer cost.
+- Verified identity, career checks, persistent attribution, and reputation reduce low-cost spam and sybil participation but do not remove the need for validity checks and transparent live participation information.
+
+Final consistency review:
+
+- This entry supersedes the earlier synthesis statement that a shared reward pool had been rejected as an agreed product rule.
+- The precise split formula, window trigger, first-response bonus, and delivery timing remain product decisions to confirm.
+- No source code, runtime configuration, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - Weighted shared-pool compensation refinement
+
+Status: the first-response bonus was removed and a bounded weighted distribution model was analyzed; no application behavior or milestone state changed.
+
+Required documents and instructions reviewed:
+
+- `AGENTS.md` and `.claude/CLAUDE.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain the required `PRD.md` filename)
+- `PROJETO.md`
+- `README.md`
+- `WORKLOG.md`
+- The `.claude/skills` directory; no local skill specifically covers weighted compensation or reputation scoring
+
+Refined mechanism:
+
+- There is no discrete first-valid-answer bonus because it can overreward a fast low-quality response.
+- The buyer authorizes one fixed reward pool, preserving a bounded total expert cost.
+- Every valid response receives an equal base portion of the pool; only the remaining portion is allocated proportionally using bounded reputation, answer-quality, and response-time weights.
+- Response time is a gradual, low-weight factor rather than a winner-take-all event, so speed cannot dominate answer quality.
+- Reputation is specialty-specific, sample-size adjusted, appealable, and initialized from a neutral prior for new verified experts to avoid a self-reinforcing incumbency advantage.
+- Internal quality evaluation occurs while answers remain private and before payment and delivery, under a published rubric that measures relevance, completeness, reasoning, evidence, clarity, and calibrated uncertainty without treating agreement with the model or majority as truth.
+- Because the final respondent count and weights are known only at window close, payouts are calculated and settled as a batch before responses are released to the buyer's model.
+- During the cold start, equal splitting should remain the actual payment rule while reputation and quality scores run in shadow mode for calibration; weighted payouts should begin only after evaluation reliability and dispute handling are validated.
+
+Final consistency review:
+
+- This entry supersedes all earlier suggestions of a first-response bonus.
+- The fixed shared pool, open participation window, attribution, and pay-before-external-delivery principles remain unchanged.
+- Exact coefficients are hypotheses for later calibration rather than launch-time facts.
+- No source code, runtime configuration, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - Final compensation-logic synthesis
+
+Status: the currently agreed expert-compensation proposal was consolidated after all conversational corrections; no application behavior or milestone state changed.
+
+Required documents and instructions reviewed:
+
+- `AGENTS.md` and `.claude/CLAUDE.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain the required `PRD.md` filename)
+- `PROJETO.md`
+- `README.md`
+- `WORKLOG.md`
+- The `.claude/skills` directory; no local skill specifically covers compensation-system synthesis
+
+Final synthesized proposal:
+
+- Each call has one fixed, preauthorized expert reward pool, so the buyer's maximum expert cost does not grow with the number of respondents.
+- Verified experts join during a disclosed admission window and every admitted expert may answer until the disclosed submission deadline; the call does not close merely because another answer arrived.
+- Answers remain private until the window closes, are screened for minimum validity and integrity, and are paid before being released as a batch to the buyer's model.
+- There is no utilization bonus and no discrete first-response bonus.
+- During cold start, the pool is divided equally among all valid answers.
+- After sufficient calibration data exists, part of the pool may remain equally divided while the remainder is distributed using bounded, transparent weights for blind answer-quality evaluation, specialty-specific reputation, and response time, with quality dominant and time minor.
+- Expert accountability attaches to the immutable original answer and not to the external model's later synthesis.
+- New experts start from a neutral reputation prior, scoring is sample-size adjusted and appealable, and disagreement with the model or majority is not itself a negative signal.
+- Pricing tiers or dynamic call-level pricing are deferred until observed marketplace data can support them.
+
+Final consistency review:
+
+- The synthesis excludes superseded recommendations for per-answer fixed buyer cost, utilization bonuses, launch-time dynamic pricing, and first-response bonuses.
+- Exact pool values, windows, quality rubric, weighting coefficients, and calibration thresholds remain product parameters to validate.
+- No source code, runtime configuration, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - Shared-fund compensation documentation update
+
+Status: `PROJETO.md` was updated to consistently describe the revised compensation system; `PRD-MVP-Hackathon-Telegram.md` received only the requested precedence note. No application behavior or milestone state changed.
+
+Required documents and instructions reviewed before editing:
+
+- `AGENTS.md` and `.claude/CLAUDE.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain the required `PRD.md` filename)
+- `PROJETO.md`
+- `README.md`
+- `WORKLOG.md`
+- The `.claude/skills` directory
+- Local `best-practices` instructions for agent principles, hybrid architecture, Web3 contracts, and completion checks
+
+Documentation changes:
+
+- Replaced per-answer base payments, utilization bonuses, first-response bonuses, limited slots, and launch-time dynamic pricing with one fixed, preauthorized reward pool per call.
+- Defined separate participation and submission windows so every verified expert admitted on time may answer without being rejected because another response arrived first.
+- Defined equal division among valid answers during cold start and a later bounded formula combining an equal portion with quality-, specialty-reputation-, and time-weighted allocation only after shadow-mode calibration.
+- Separated binary validity from blind graded quality evaluation and made expert accountability attach only to the immutable original answer.
+- Required private retention, a single versioned allocation manifest, financial verification, settlement finality, and only then batch release to the Knowledge Agent and external buyer model.
+- Made the Solana payment program the final authority for recalculating the registered distribution formula from finalized signed inputs; off-chain calculation is a preview rather than a second financial source of truth.
+- Defined future Knowledge Object reuse as a new paid access before release, not a post-delivery utilization bonus.
+- Added explicit handling for follow-up rounds, zero-valid-answer calls, deterministic rounding, platform fees, pre-settlement score contests, partial-payment risk, dilution, cold start, scoring bias, collusion, and future pricing.
+- Updated the architecture, Solana responsibilities, business model, future product demonstration, and open risks to match the same invariants.
+- Added one non-operative precedence note to the current Telegram PRD. Its scope, milestones, acceptance criteria, and runtime behavior were not edited.
+
+Verification and consistency review:
+
+- Searched `PROJETO.md` for legacy bonus, slot, utilization, dynamic-pricing, and per-answer payment language after editing.
+- Confirmed that any remaining mentions either explicitly reject the superseded mechanism or describe paid access to a future Knowledge Object.
+- Confirmed that the current Telegram MVP remains explicitly separate from the proposed future compensation system.
+- No source code, runtime configuration, dependency, or PRD milestone checkbox was changed.
+
+## 2026-09-30 - Payment-architecture critique assessment
+
+Status: the supplied Solana, x402, and agent-budget critique was assessed against the current product design; no product document, application behavior, or milestone state changed.
+
+Required documents and instructions reviewed:
+
+- `AGENTS.md` and `.claude/CLAUDE.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain the required `PRD.md` filename)
+- `PROJETO.md`
+- `README.md`
+- `WORKLOG.md`
+- The `.claude/skills` directory
+- Local `best-practices` instructions for agent principles, hybrid architecture, Web2/Web3 boundaries, governance, and completion checks
+- Local `security-threat-checklist` instructions because the proposal affects authorizations, custody, settlement, and value transfer
+- The supplied external critique in `Pasted text.txt`
+
+Assessment:
+
+- Solana as the settlement layer, USDC, off-chain private content, limited delegation, deterministic distribution, finality before release, and the separation between semantic validation and financial enforcement are already represented in `PROJETO.md`; those parts of the critique validate the design rather than require a redesign.
+- x402 `exact` is a relevant optional HTTP payment adapter for fixed-price Knowledge Object access. It should not become the financial source of truth or be presented as part of MCP itself.
+- x402 `upto` on Solana currently authorizes one request through an escrowed payment channel and fixes distribution to one `payTo`. It therefore does not replace the multi-recipient Expert Call payment program and is a poor fit for the first long-running asynchronous call flow.
+- A reusable on-chain Agent Budget is a meaningful later autonomy feature, but basic SPL-token delegation alone does not provide expiry, merchant allowlists, per-call reservations, or multiple independent delegates. Those policies require a program-controlled vault or smart-wallet policy layer.
+- The most important uncovered risk is that token delegation caps authority but does not reserve funds. A buyer can move the USDC or revoke the delegate after experts start work, causing settlement failure. The next payment design should prefer a call-scoped on-chain escrow, or an atomic reservation from a reusable budget, at call opening.
+- Custodial platform credit remains unnecessary for the proposed architecture and would add security, reconciliation, trust, and jurisdiction-dependent regulatory obligations.
+
+Authoritative specifications checked:
+
+- Solana spend permissions: delegation is capped and revocable, preserves owner custody, permits only one delegate per token account, and a new approval replaces the previous delegate.
+- x402 Foundation SVM `exact`: payment resolves to one `payTo`, supports a sponsored fee payer, and grants access after settlement.
+- x402 Foundation SVM `upto`: each authorization is single-use, escrows the ceiling, refunds the remainder, and mandates a single 100% `payTo` distribution.
+
+Final consistency review:
+
+- The assessment preserves the current Telegram MVP boundary: payments, Solana, Knowledge Objects, and multi-expert economics remain outside its scope.
+- No existing milestone checkbox was changed because this was an analysis task and the user has not confirmed a milestone.
+- Existing uncommitted edits in `PRD-MVP-Hackathon-Telegram.md`, `PROJETO.md`, and `WORKLOG.md` were preserved; this task only appended this worklog entry.
+
+## 2026-09-30 - Payment architecture applied to PROJETO.md
+
+Status: the conclusions of the payment-architecture critique assessment were applied to `PROJETO.md` after user confirmation. No source code, runtime configuration, dependency, or PRD milestone checkbox was changed.
+
+Required documents and instructions reviewed: `AGENTS.md`, `.claude/CLAUDE.md`, `PRD-MVP-Hackathon-Telegram.md` (scope and payment sections; the repository has no `PRD.md`), `PROJETO.md`, `WORKLOG.md`, and the `.claude/skills` directory.
+
+Changes in `PROJETO.md`:
+
+- Replaced the "delegation only" payment model with a call-scoped on-chain escrow vault funded at call opening, with the unused balance refunded at closing. Rationale: token delegation caps authority but does not reserve funds, and an SPL token account supports a single delegate.
+- Added the section "Pagamento por agentes: x402, cofre e orçamento": responsibility split between Solana/USDC, vault, x402, payment program, and MCP; x402 `exact` for Knowledge Object access; `upto` deferred; reusable agent budget as an evolution; custodial platform balance rejected.
+- Added a Knowledge API x402 adapter component and the 402 step in the architecture diagram.
+- Added open risks: budget immobilization and x402 / payment-channel maturity.
+- Added x402 and payment-channels references.
+
+Verified against the x402 Foundation SVM `exact` specification: a single `payTo`, exactly one matching transfer, a sponsored fee payer. The fee split between expert and platform is therefore assigned to the payment program, and compatibility with a vault-owned `payTo` is flagged for testnet validation.
+
+The Telegram MVP boundary is unchanged: payments, Solana, Knowledge Objects, and multi-expert economics remain outside its scope.
+
+## 2026-09-30 - Solana payment MVP PRD
+
+Status: `PRD-MVP-Pagamentos-Solana.md` was drafted and awaits user review. No source code, runtime configuration, dependency, or milestone checkbox was changed; every milestone in the new PRD is unticked.
+
+Required documents and instructions reviewed before writing:
+
+- `AGENTS.md` and `.claude/CLAUDE.md`
+- `PRD-MVP-Hackathon-Telegram.md` (the repository does not contain a file named `PRD.md`), used as the structural base
+- `PROJETO.md`
+- `README.md`, `WORKLOG.md`, and the current `src/` layout (call service, schema, MCP transports, config)
+- The `.claude/skills` directory: `solana-dev` (payments, security checklist, Anchor, testing references), `security-threat-checklist`, `best-practices` (agent principles, Web3 contracts), `automation-upkeep`
+
+Key findings that shaped the PRD:
+
+- The MCP Streamable HTTP endpoint runs inside the backend process and the API has no authentication, so the buyer's signing key cannot live there. The PRD places buyer signing in the stdio MCP process and makes `ask_expert` over HTTP fail explicitly when payments are enabled.
+- No code path sets a call to `closed`, so "one active call per buyer" is enforced at the escrow-round level instead of the call status.
+- The Solana CLI and Anchor are not installed, and WSL only has the Docker Desktop distribution; the toolchain check is the first item of Milestone 1.
+
+Decisions recorded in the PRD (proof of value, not the ideal design):
+
+- Devnet with a test SPL token; custom Anchor escrow program with a per-round vault; buyer signs the deposit, the platform `authority` signs only `settle` and `refund`.
+- One expert and one paid answer per round; follow-ups open new paid rounds (Milestone 7).
+- Reply-routed answers within the deadline count as valid; no Answer Validation Gate. The accepted risk is documented.
+- Answers are held until `settle` is finalized; failures fail closed and end in a refund.
+- Milestones run from simplest to most complex: wallets and payment rail, off-chain domain, program, backend integration, buyer MCP, expert Telegram, paid follow-ups, value measurement and demo, optional shared fund.
+
+Related edit: `PROJETO.md` section 7 now points to the new PRD instead of saying a PRD is still needed.
+
+Consistency review: re-checked the PRD against the Telegram PRD scope, the existing one-open-call-per-expert index, the `delivered_to_agent` semantics, and the precedence note in `PRD-MVP-Hackathon-Telegram.md`; the new PRD leaves the Telegram MVP behavior unchanged when payments are disabled. Pending user decisions are listed in the hand-off message, not in the PRD.
+
+## 2026-09-30 - Payment PRD: response-deadline model
+
+Status: `PRD-MVP-Pagamentos-Solana.md` was revised after the user asked when the response deadline starts; no source code, runtime configuration, or milestone checkbox changed.
+
+Required documents reviewed: `AGENTS.md`, `.claude/CLAUDE.md`, `PRD-MVP-Pagamentos-Solana.md`, `PRD-MVP-Hackathon-Telegram.md`, `PROJETO.md`, and `WORKLOG.md`.
+
+Problem found: the on-chain `deadline` was set at deposit time, so the expert's real window was shorter than advertised, and `settle` required `now <= deadline`. An answer received just before the deadline could lose its payment if the settlement finalized afterwards. The first valid answer never started any deadline.
+
+Changes (new decision D10):
+
+- The response deadline now runs off-chain from `dispatched_at`, and the webhook `received_at` decides acceptance (`response_deadline_at`).
+- The on-chain `deadline` became an outer limit: quote time + deposit window + response window. The backend rejects a deposit whose `deadline` is lower.
+- A program constant `SETTLE_GRACE` (5 min) keeps `settle` valid after the deadline and delays the buyer's self-refund until `deadline + SETTLE_GRACE`.
+- Added `dispatched_at` and `response_deadline_at` to `call_escrows`, a race test for the last second of the response window, and a lock shared by the webhook and the refund worker.
+- Replaced every remaining ambiguous "prazo" reference with the specific clock it means.
+
+Consistency review: grepped the PRD for leftover deadline wording and reconciled the parameters table, state machine, data model, program instructions, invariants, milestones 3 to 6, risks, threat table, and success criteria.
+
+## 2026-09-30 - Payment PRD: retry before refund
+
+Status: `PRD-MVP-Pagamentos-Solana.md` was revised to add a new contact attempt when no answer arrives before the end of a response window; no source code, runtime configuration, or milestone checkbox changed.
+
+Required documents reviewed: `AGENTS.md`, `.claude/CLAUDE.md`, `PRD-MVP-Pagamentos-Solana.md`, `PRD-MVP-Hackathon-Telegram.md`, `PROJETO.md`, and `WORKLOG.md`.
+
+Interpretation applied (assumption, to be confirmed by the user): "new attempt" means resending the question to the same expert before refunding. Switching to another expert was recorded as out of scope because the escrow registers its beneficiaries at `open_call` and seed experts have distinct specialties.
+
+Changes (new decision D11):
+
+- Default of 2 contact attempts (1 initial + 1 new), 15 minutes each; the vault stays funded and the expert slot stays reserved between attempts.
+- The retry is a new Telegram message mapped to the same domain question; a Reply to either attempt message is accepted until the end of the last window.
+- The on-chain `deadline` now has to cover the deposit window, all attempts, and the settlement grace period; the backend rejects a smaller value.
+- A failed resend or exhausted attempts leads to refund. `call_escrows` gained `dispatch_attempt` and `max_dispatch_attempts`; the former `attempts` column became `settle_attempts` to avoid confusion.
+- Milestones 2, 4, 6, and 7 gained attempt-model, worker, race, and reminder-message items; the risks section notes the longer expert slot reservation.
+
+Consistency review: grepped the PRD for "tentativa" and deadline wording and reconciled the state machine, parameters, data model, MCP payment fields, success criterion, and the settle-retry wording.

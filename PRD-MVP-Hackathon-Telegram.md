@@ -151,6 +151,8 @@ Agente identifica necessidade → abre Expert Call → especialista recebe no Te
 
 **Status:** proposta de evolução, ainda não implementada e fora do escopo funcional do MVP atual. Se aprovada, ela substitui o comportamento atual em que uma resposta corretamente roteada fica imediatamente disponível em `get_answer`.
 
+> **Nota de precedência sobre remuneração:** as menções desta seção a pagamento base, bônus de uso e elegibilidade financeira registram uma proposta anterior e não definem mais a direção econômica do produto. O modelo vigente está consolidado em `PROJETO.md`: fundo fixo compartilhado, divisão inicialmente igualitária entre respostas válidas, nenhum bônus de primeira resposta ou de utilização, liquidação antes da entrega e ponderação futura somente após calibração. A especificação implementável será feita em um PRD posterior. Esta nota não altera o escopo, os milestones, os critérios de aceitação nem o comportamento do MVP Telegram atual.
+
 ### Regra de produto proposta
 
 1. Toda resposta do especialista é armazenada internamente como `pending_validation` e não é enviada diretamente ao chat ou agente externo.
