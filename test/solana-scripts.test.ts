@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { formatTokenAmount, parseTokenAmount } from '../scripts/solana/amount.js';
+import { formatRpcError } from '../scripts/solana/transactions.js';
+
 import {
   assertPathOutsideRepository,
   assertSafeSolanaRpc,
@@ -9,6 +11,15 @@ import {
   loadSolanaScriptConfig,
   type SolanaScriptConfig,
 } from '../scripts/solana/config.js';
+
+describe('RPC error serialization', () => {
+  it('preserves SDK bigint instruction and custom error codes', () => {
+    expect(formatRpcError({ InstructionError: [0n, { Custom: 6013n }] }))
+      .toBe('{"InstructionError":[0,{"Custom":6013}]}');
+    expect(formatRpcError({ large: 9007199254740993n }))
+      .toBe('{"large":"9007199254740993"}');
+  });
+});
 
 describe('Solana script network guard', () => {
   it('accepts devnet only when the RPC reports the devnet genesis hash', async () => {

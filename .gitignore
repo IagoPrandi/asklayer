@@ -13,3 +13,7 @@ coverage/
 .solana-keys/
 bootstrap-result.json
 direct-transfer-result.json
+
+# Anchor/SBF build output (including generated deployment keypairs).
+target/
+.anchor/

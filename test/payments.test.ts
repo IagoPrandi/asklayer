@@ -3,7 +3,7 @@ import path from 'node:path';
 import { loadConfig } from '../src/config.js';
 import { loadPaymentConfig } from '../src/payments/config.js';
 import { splitFund } from '../src/payments/split.js';
-import vectors from './fixtures/payment-splits.json' with { type: 'json' };
+import vectors from '../programs/askhuman_escrow/tests/vectors/payment-splits.json' with { type: 'json' };
 const wallet = '11111111111111111111111111111112';
 const environment = {
   DATABASE_URL: 'postgresql://localhost/test',

@@ -86,3 +86,22 @@ export function hasExecuteFlag(arguments_: string[] = process.argv.slice(2)): bo
   }
   return arguments_.includes('--execute');
 }
+
+/** Keep RPC credentials and nested exception stacks out of CLI output. */
+export function reportSolanaScriptFailure(label: string, error: unknown): void {
+  let message = error instanceof Error ? error.message : 'Unknown failure';
+  const rpcUrl = process.env.SOLANA_RPC_URL;
+  if (rpcUrl !== undefined && rpcUrl.length > 0) {
+    message = message.replaceAll(rpcUrl, '[RPC URL redacted]');
+    try {
+      const parsed = new URL(rpcUrl);
+      for (const secret of [parsed.username, parsed.password, ...parsed.searchParams.values()]) {
+        if (secret.length > 0) message = message.replaceAll(secret, '[redacted]');
+      }
+    } catch {
+      // Invalid URL text was already redacted; preserve the original configuration error.
+    }
+  }
+  console.error(`${label}: ${message}`);
+  process.exitCode = 1;
+}

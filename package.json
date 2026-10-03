@@ -18,6 +18,11 @@
     "solana:bootstrap": "tsx --env-file-if-exists=.env scripts/solana/bootstrap.ts",
     "solana:transfer": "tsx --env-file-if-exists=.env scripts/solana/direct-transfer.ts",
     "solana:toolchain": "wsl -d Ubuntu -- bash -lc \"bash scripts/solana/check-toolchain.sh\"",
+    "solana:build": "wsl -d Ubuntu -- bash -lc \"bash scripts/solana/build-escrow.sh\"",
+    "solana:test": "wsl -d Ubuntu -- bash -lc \"bash scripts/solana/build-escrow.sh --test\" && npm run solana:generate && tsx scripts/solana/verify-client.ts",
+    "solana:generate": "tsx scripts/solana/generate-client.ts",
+    "solana:deploy": "tsx --env-file-if-exists=.env scripts/solana/deploy-escrow.ts",
+    "solana:escrow-demo": "tsx --env-file-if-exists=.env scripts/solana/escrow-demo.ts",
     "telegram:set-webhook": "tsx src/telegram/set-webhook.ts",
     "typecheck:solana": "tsc -p tsconfig.solana.json --noEmit",
     "lint": "eslint \"src/**/*.ts\" \"scripts/**/*.ts\" \"test/**/*.ts\" vitest.config.ts",
@@ -26,6 +31,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.31.0",
+    "@solana-program/loader-v3": "0.7.0",
     "@solana-program/system": "0.15.0",
     "@solana-program/token": "0.17.0",
     "@solana/kit": "8.4.0",
@@ -34,9 +40,12 @@
     "zod": "4.1.11"
   },
   "devDependencies": {
+    "@codama/nodes-from-anchor": "1.5.6",
+    "@codama/renderers-js": "2.5.0",
     "@eslint/js": "10.0.1",
     "@types/node": "26.6.3",
     "@types/pg": "8.23.1",
+    "codama": "1.11.0",
     "eslint": "10.11.0",
     "tsx": "4.23.15",
     "typescript": "5.9.3",

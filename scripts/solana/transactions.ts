@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import {
   appendTransactionMessageInstructions,
   createTransactionMessage,
+  compileTransaction,
   getBase64Decoder,
   getBase64EncodedWireTransaction,
   pipe,
@@ -30,10 +31,20 @@ export interface PreparedTransaction {
   estimatedFeeLamports: number;
 }
 
+export function formatRpcError(error: unknown): string {
+  return JSON.stringify(error, (_key: string, value: unknown) => {
+    if (typeof value !== 'bigint') return value;
+    return value <= BigInt(Number.MAX_SAFE_INTEGER) && value >= BigInt(Number.MIN_SAFE_INTEGER)
+      ? Number(value)
+      : value.toString();
+  });
+}
+
 export async function prepareAndSimulateTransaction(
   rpc: SafeSolanaRpc,
   feePayer: KeyPairSigner,
   instructions: readonly Instruction[],
+  options: { sign?: boolean } = {},
 ): Promise<PreparedTransaction> {
   const latestBlockhash = (await rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()).value;
   const transactionMessage = pipe(
@@ -42,15 +53,18 @@ export async function prepareAndSimulateTransaction(
     (message) => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash, message),
     (message) => appendTransactionMessageInstructions(instructions, message),
   );
-  const transaction = await signTransactionMessageWithSigners(transactionMessage);
+  const sign = options.sign ?? true;
+  const transaction = sign
+    ? await signTransactionMessageWithSigners(transactionMessage)
+    : compileTransaction(transactionMessage);
   const wireTransaction = getBase64EncodedWireTransaction(transaction);
   const simulation = await rpc.simulateTransaction(wireTransaction, {
     commitment: 'confirmed',
     encoding: 'base64',
-    sigVerify: true,
+    sigVerify: sign,
   }).send();
   if (simulation.value.err !== null) {
-    throw new Error(`Transaction simulation failed: ${JSON.stringify(simulation.value.err)}.`);
+    throw new Error(`Transaction simulation failed: ${formatRpcError(simulation.value.err)}.`);
   }
 
   const encodedMessage = getBase64Decoder().decode(transaction.messageBytes) as TransactionMessageBytesBase64;
@@ -73,7 +87,7 @@ export async function waitForFinalized(rpc: SafeSolanaRpc, signature: Signature)
     }).send();
     const status = response.value[0];
     if (status?.err !== null && status?.err !== undefined) {
-      throw new Error(`Transaction ${signature} failed: ${JSON.stringify(status.err)}.`);
+      throw new Error(`Transaction ${signature} failed: ${formatRpcError(status.err)}.`);
     }
     if (status?.confirmationStatus === 'finalized') return;
     await delay(500);

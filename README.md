@@ -138,6 +138,31 @@ The validated versions are recorded in `scripts/solana/toolchain.env`. Validate 
 npm run solana:toolchain
 ```
 
+Milestone 3 adds the Anchor escrow program, shared split fixtures, generated Kit client and standalone devnet scripts. It does not enable the production payment gateway (M4).
+
+```powershell
+npm run solana:test
+npm run solana:deploy
+npm run solana:escrow-demo
+```
+
+`solana:test` builds the SBF binary and IDL with pinned versions in a Linux WSL build cache, runs LiteSVM against the actual binary, regenerates the TypeScript client, and verifies it against five real simulated receipts. The Linux cache avoids Windows ELF permission restrictions. `Cargo.lock` pins transitive Rust dependencies; generated TypeScript is checked into `src/solana/generated` and is typechecked, with regeneration rather than manual edits. IDL and regeneration commands are in `idl/askhuman_escrow.json` and `npm run solana:generate`.
+
+Program ID: [`8A9mwY3bUwuyX2fAMFKKq3XCLNb1qEx5QUFeywvGVw8K`](https://explorer.solana.com/address/8A9mwY3bUwuyX2fAMFKKq3XCLNb1qEx5QUFeywvGVw8K?cluster=devnet). Deployment and the two-round demo finalized on devnet on 2026-10-03; signatures, balances and deadline evidence are recorded in `WORKLOG.md`. The program uses legacy SPL Token with six decimals and rejects freeze authorities. Read [the security review](programs/askhuman_escrow/SECURITY.md) before deploying.
+
+Both commands default to preview. First deployment requires the external `SOLANA_KEYPAIR_DIR/escrow-program.json` matching the IDL and the existing bootstrap role keys. All role keys are devnet/localnet only. The deploy preview reports program and buffer addresses, binary SHA-256, RPC rent estimates, fee budget, available SOL and an unsigned buffer-initialization simulation. The loader returns temporary buffer rent before allocating ProgramData. Execution is explicit:
+
+```powershell
+npm run solana:deploy -- --execute
+npm run solana:escrow-demo -- --execute
+```
+
+After the displayed plan, each execution asks for the cluster name in a TTY. The deploy script simulates every upload/deploy transaction, records finalized receipts outside the repository and verifies exact deployed bytes. If interrupted during upload, rerun to reconcile the buffer's authority and bytes; an existing program is reported explicitly rather than automatically upgraded.
+
+The demo initializes configuration only as the deployer's upgrade authority; deposits 5.00 + 0.50 test tokens in each of two independent escrows; rejects premature buyer refund in simulation; settles the first after its deadline within the five-minute grace, paying 1.666667, 1.666667 and 1.666666 tokens to three experts plus 0.50 to the fee recipient; then rejects settlement after grace and refunds all 5.50 tokens from the second escrow with only the buyer signature. It verifies finalized balances, terminal receipts and closed vaults. Real clock advancement takes at least five minutes. Plans and transaction evidence are saved outside the repository before/after their respective steps; reconcile those addresses if interrupted, rather than treating a failed run as a successful demo.
+
+For an interruption after the first deposit and before any second-round plan or settlement, set `SOLANA_DEMO_RESUME_PATH` to that run's external evidence JSON and rerun the demo. It checks the manifest identity, derived PDAs, open receipt and remaining settlement window, then reuses that deposit. The preview shows the remaining deposit amount. Other interrupted states require explicit chain reconciliation and are rejected by this limited resume mode.
+
 The payment scripts accept only `devnet` or loopback `localnet`. They read the RPC genesis hash before doing any work, reject mainnet/testnet, simulate signed token transactions, and require an interactive cluster-name confirmation before submission. The default devnet RPC is configurable through `SOLANA_RPC_URL`; summaries redact the complete endpoint so provider credentials cannot enter logs.
 
 Copy the Solana variables from `.env.example` into your local environment. Set `SOLANA_KEYPAIR_DIR` to an absolute path outside this repository. Then preview the bootstrap without sending transactions:
@@ -182,6 +207,6 @@ The off-chain `PaymentService` is injected into `CallService` for tests and the 
 
 Held answers are filtered in the service SQL before serialization or consumption, including when payments are later disabled. MCP receives payment status and empty messages while settlement is pending. Webhook receipt time, rather than Telegram's timestamp or the processing time, determines acceptance. A reminder maps to the same domain prompt; duplicate processing of a committed attempt does not send another message. Workers and webhook acquire the call lock before the round lock. Reconciliation reads the gateway before financial resubmission, including after an external submission succeeded but its receipt was not saved.
 
-`test/fixtures/payment-splits.json` contains integer vectors reusable by the M3 program tests. Equal-weight remainder units follow beneficiary registration order, as required by section 6 of the payment PRD. Run the complete suite with `TEST_DATABASE_URL` pointing to a disposable database whose name ends in `_test`; the suite validates migrations, payment concurrency, finality, retention, expiry and the disabled Telegram regression.
+`programs/askhuman_escrow/tests/vectors/payment-splits.json` contains shared integer vectors used by both backend and M3 program tests. Equal-weight remainder units follow beneficiary registration order, as required by section 6 of the payment PRD. Run the complete suite with `TEST_DATABASE_URL` pointing to a disposable database whose name ends in `_test`; the suite validates migrations, payment concurrency, finality, retention, expiry and the disabled Telegram regression.
 
 The Telegram API and PostgreSQL cannot commit atomically. A process failure after Telegram accepted a message but before its mapping committed can leave an orphan delivery; M2 guarantees attempt idempotence for committed database transitions, not external exactly-once delivery. Production dispatch recovery belongs to M4 and must surface uncertain sends rather than silently assume success. Rollback 006 explicitly rejects incompatible pending calls or repeated prompt mappings; enum rollback 004 retains PostgreSQL's unused enum value.

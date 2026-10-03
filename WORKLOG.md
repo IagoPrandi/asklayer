@@ -1258,3 +1258,104 @@ Marked all ten M2 items in the payment PRD as complete with this user confirmati
 The user requested repeating the commit and push. Reviewed the staged M2 implementation and documentation on `feat/solana-payments`. Opened `AGENTS.md`, `.claude/CLAUDE.md`, `PRD-MVP-Pagamentos-Solana.md`, `WORKLOG.md`, and the README changes; checked that `PRD.md` remains absent and inspected `.claude/skills`. No additional skill workflow applies to this Git task.
 
 Verification passed: build, full TypeScript checking, Solana TypeScript checking, lint, all 70 tests across six files, and staged diff whitespace checking. The initial `npm test` invocation lacked `TEST_DATABASE_URL`; rerunning Vitest with Node's `--env-file=.env` loaded the existing local test configuration and passed the complete suite. Final consistency review covered staged migrations, retention and payment transitions, configuration, API/MCP schemas, documentation and user-confirmed checklist changes. No runtime code or milestone checkbox was changed during this task. The reviewed changes and this entry are committed for publication to `origin/feat/solana-payments`.
+
+## 2026-10-03 - Solana payments Milestone 3: escrow implementation and execution handoff
+
+Status: program, IDL, generated TypeScript client, LiteSVM tests, security review and devnet scripts are implemented and locally verified. Live deployment and demonstration have not been executed; their signatures remain pending explicit transaction authorization. No M3 checkbox was ticked, and no commit or push was performed.
+
+Required documents opened: `AGENTS.md`, `.claude/CLAUDE.md`, `PRD-MVP-Pagamentos-Solana.md`, `PRD-MVP-Hackathon-Telegram.md`, `PROJETO.md`, `README.md`, and `WORKLOG.md`. Attempted to open `PRD.md` before work; that required filename remains absent. Inspected `.claude/skills` and read the local Solana hub, core skill, Anchor/testing/IDL/deployment/security references, and Trail of Bits `solana-vulnerability-scanner/SKILL.md` with its vulnerability patterns. Solana MCP tools and the Claude CLI are unavailable in this session; official Anchor/LiteSVM documentation and installed crate sources supplied API verification.
+
+Implementation:
+
+- Pinned Anchor CLI/anchor-lang/anchor-spl 1.1.2, Solana CLI 3.1.10, Rust 1.98.1, platform-tools 1.52 and LiteSVM 0.17.0, with the complete Rust dependency lockfile. Build and IDL commands use a Linux WSL cache to avoid Windows ELF permission restrictions; outputs copied into the repository contain no keys.
+- Implemented one-time `initialize_config`, `open_call`, `settle`, `refund` and all four events. Config initialization verifies the actual program's ProgramData and upgrade authority, preventing first-caller takeover. Only legacy SPL Token, six decimals and a mint without freeze authority are accepted.
+- Escrow PDA seeds are `escrow`, 16-byte call ID and little-endian u32 round; vault seeds are `vault`, escrow address. Deposits, recipient ATAs, mint, authority, status and timestamps are enforced by the program. Splitting filters selected experts in original registration order, regardless of supplied selection order. Settlement returns surplus and vault rent to the buyer; refund returns the entire vault balance without a fee. Escrow receipts persist after closure.
+- Settlement is accepted through the inclusive `deadline + 300` boundary. Independent buyer refund is accepted strictly after that boundary, eliminating overlap at the exact second. Platform authority may refund any open round, matching the PRD trust assumption.
+- Moved M2's unchanged shared split fixtures to the PRD-specified `programs/askhuman_escrow/tests/vectors/` directory; both backend tests and actual SBF execution use them. Generated the Kit-native TypeScript client from the real Anchor IDL with Codama. Client verification reads five actual LiteSVM receipt byte arrays, checks payouts and reproduces the Rust PDAs.
+- Added explicit preview/execution scripts for first deployment and the two-round three-beneficiary demo. Deploy preview simulates buffer creation without signing; execution simulates every transaction, reconciles buffer bytes when resumed, records finalized receipts, and compares deployed bytes with the build hash. Existing executable programs are rejected rather than implicitly upgraded.
+- Demo preview displays buyer, mint, authority, all recipients, amounts and scenarios. Execution checks expected custom errors for premature refund and late settlement, rather than accepting arbitrary RPC failures as proof; it waits for the real chain clock, verifies balance conservation and terminal vault closure, and records round plans before depositing.
+- Added the review and residual risks in `programs/askhuman_escrow/SECURITY.md` and operating instructions in `README.md`. The production gateway remains explicitly unavailable until M4; runtime payment configuration and the local `.env` were not changed.
+
+Verification completed:
+
+- `npm run solana:test`: pinned SBF build and generated IDL passed; 13 LiteSVM scenarios plus Anchor's program-ID test passed; the generated client decoded all five actual SBF receipts and reproduced their PDAs.
+- Adversarial coverage includes spoofed accounts/owners/mints/discriminators/programs/ATAs, unsigned or wrong authority, outsiders refunding after expiry, duplicate/reordered recipients, empty/unregistered selections, invalid deadlines/rounds/funds, overflow, insufficient tokens, duplicate execution, surplus handling, subset settlement, permanent receipts and vault-rent return. Exact grace boundaries and independent rounds are covered.
+- Rust formatting and `cargo clippy --locked --all-targets -- -D warnings` passed. The initial SBF stack warning was fixed through boxed accounts; no final stack diagnostic remains.
+- Backend build, full TypeScript checking, Solana TypeScript checking and lint passed. Generated source is typechecked and verified through regeneration/receipt decoding, rather than manually lint-edited.
+- All 70 existing tests across six files passed with the existing test database configuration. No production database migration or mutation was performed.
+- `npm audit`: zero vulnerabilities. Solana Lints, Soteria and cargo-audit are not installed; this absence and the instruction-based nature of the scanner review are documented. No external audit is claimed.
+- Deployment preview verified canonical devnet genesis and passed an unsigned buffer-creation simulation; no transaction was submitted. Demo preview passed. The deployer currently has sufficient devnet SOL.
+
+Concrete devnet transaction plan awaiting authorization:
+
+- Assigned program ID: `8A9mwY3bUwuyX2fAMFKKq3XCLNb1qEx5QUFeywvGVw8K` (not yet deployed).
+- ProgramData: `B6EhByx2v8sudhxZySGJkPN85WPKUcG3T4DdaR4SR7iM`; temporary buffer: `Br8Mncbn1vTLbjwLi7zYxTAaFhDrk5sia7etFaVpLzMX`.
+- Deployer / deploy fee payer / upgrade authority: `jcGzrgkd57PKq9zYppyDAdQu4SD7Jbq2kdj5vkMJAdm`.
+- Final binary: 354,352 bytes; SHA-256 `ea45434cb5a2a18070e6a784b96077a1daa423ac80655bd25a193dbcd7a6350c`.
+- 394 upload chunks plus buffer initialization and deployment. Estimated program account rent: 833,120 lamports; ProgramData rent: 1,800,987,000; temporary buffer rent: 1,800,946,360; conservative network fee budget: 3,960,000. Peak estimated debit: 1,805,780,120 lamports (about 1.806 test SOL). Buffer rent is returned before ProgramData funding by loader v3, so both rents are not summed. Estimates must be refreshed before execution.
+- Mint: `2xy2tb2P9t5EYFfqKgdRwCxisj5GMN6wuT7T4LmZAW37` (six-decimal devnet test token).
+- Buyer / deposit and self-refund fee payer: `ER6yt8ZtiEQ6R3YLiag3SqdG55gz5AkTqc8M3SXjfTT4`.
+- Platform authority / settlement and recipient-ATA fee payer: `6RJhQLrAoLcY5aUFbRnWkbDA1RWrA4FGb1LhoNyf3XiT`.
+- Fee recipient: `2PhztEC3iVRpqg2HQw3vBEoxXWNuj3bVrjrMpvio4rDT`.
+- Three demo experts: `HKw2zsYGR2u9RQb7xTup8b6X6BXFzmo57rXzmCFHsuo5`, `EzWefsgaE6yczkjkTgZXiPFjshTsTFt9qBVh1zpoyvq2`, `7FDEUU7Lj2AGXyLqBLQ3LFvkgJTKzBBQL9WYUUhfkPuC`.
+- Two deposits of 5.50 tokens each (11.00 deposited total). First escrow pays 1.666667, 1.666667 and 1.666666 tokens to the experts and 0.50 to the fee recipient, inside settlement grace. Second escrow returns all 5.50 to the buyer after grace, signed only by the buyer. Deployer also funds Config rent; buyer funds two escrow/vault accounts; authority funds missing recipient ATAs. RPC rent is used, not hardcoded.
+
+Authorization requirement: the applied core Solana skill states, "Never sign or send transactions without explicit user approval." Its transaction-review rule requires a displayed recipient/amount/token/fee-payer/cluster summary. The concrete plans above are ready for that final approval step. The milestone remains incomplete until actual finalized deployment/demo evidence is recorded; completion checkboxes additionally require user confirmation under `AGENTS.md`.
+
+Final consistency review reconciled PDA seeds, account allocations, shared integer fixtures, registration-order payouts, deadline inequalities, generated error codes used by the demo, immutable configuration and allowed signing roles. Confirmed that RPC URLs/credentials and key material are absent from the recorded plan and tracked files; new keys remain outside the repository and build output is ignored. No previous milestone checkbox was altered. Residual risks remain the accepted single authority, upgrade authority and RPC, devnet-only asset, permanent receipt rent and interruption reconciliation; see the security review for decisions and ownership.
+
+### M3 authorized devnet deployment finalized (2026-10-03)
+
+The user explicitly authorized the displayed deployment and demo plan. Reopened the payments PRD and worklog, checked the absent `PRD.md` filename and inspected `.claude/skills`; applied the already-reviewed Solana skill. No second user approval was requested for the authorized transactions.
+
+- Finalized program: `8A9mwY3bUwuyX2fAMFKKq3XCLNb1qEx5QUFeywvGVw8K`.
+- Deployment signature: `62TGBwXr6LzBqVbBCX2MbSNsJvbW4ytpdhNnzrkrnKBzt6CgkW1V1jNA7J4S7WTYUZN6seqzYb6mX69eWfvBpimq`.
+- Explorer: https://explorer.solana.com/tx/62TGBwXr6LzBqVbBCX2MbSNsJvbW4ytpdhNnzrkrnKBzt6CgkW1V1jNA7J4S7WTYUZN6seqzYb6mX69eWfvBpimq?cluster=devnet
+- Initial buffer signature: `4vXueon3phcneXRJuRS8nahwVgE2VDhijkqk3ytC1UnA25mJCsJjz9yELorW3uaQUoFgGKhTkjQD7DNQQbTxPSQg`.
+- All 396 transactions were simulated before submission and finalized. Actual aggregate network fees: 1,990,000 lamports; deploy transaction fee: 10,000 lamports and measured finalized latency: 1,701 ms.
+- Finalized ProgramData bytes exactly match the local 354,352-byte binary and SHA-256 `ea45434cb5a2a18070e6a784b96077a1daa423ac80655bd25a193dbcd7a6350c`.
+- RPC returned Solana core 4.3.0; canonical devnet genesis was revalidated. The previously recorded simulator-runtime discrepancy is resolved for this RPC's current runtime version.
+- Full finalized receipt list is outside the repository at `C:\Users\iagoo\.askhuman\solana\devnet\escrow-deployment-result.json`.
+
+Deployment is complete; the authorized live demo is now running. M3 checkboxes remain unticked pending completion evidence and user confirmation. Consistency review confirmed the deployed program/address/hash, registered signing roles, receipt count and aggregate fees match the approved plan.
+
+### M3 authorized devnet demonstration completed (2026-10-03)
+
+Status: all M3 implementation and acceptance evidence is complete, including live devnet deployment, three-beneficiary settlement inside grace and independent buyer refund after grace. M3 checkboxes remain unticked pending the user's confirmation of milestone completion. No commit or push was requested or performed.
+
+Required documents reviewed for this execution: `AGENTS.md`, `.claude/CLAUDE.md`, `PRD-MVP-Pagamentos-Solana.md`, `README.md`, `WORKLOG.md`, and `programs/askhuman_escrow/SECURITY.md`. The required `PRD.md` filename remains absent. Inspected `.claude/skills` and continued the previously reviewed Solana skill under the user's explicit authorization of the displayed transaction plan.
+
+The first run finalized configuration, recipient ATAs and its first deposit, then stopped explicitly because Kit returned bigint custom error codes that plain `JSON.stringify` could not serialize. No rejected simulation was submitted or counted as a successful check. Fixed RPC error serialization to preserve safe integer codes and string-encode larger integers, added its regression test, and implemented explicit `SOLANA_DEMO_RESUME_PATH` support limited to a verified open first round before settlement and before any second-round plan. The resumed run reused the existing deposit after manifest/PDA/on-chain/deadline validation. Exactly two approved 5.50-token deposits were sent; the idempotent recipient-ATA instruction was repeated once (5,000 lamports, no extra token deposit). Other interrupted states fail explicitly and require chain reconciliation. Updated the operating instructions and security review accordingly.
+
+Finalized demo transactions (all fees are 5,000 lamports):
+
+| Stage | Signature | Finalized latency |
+| --- | --- | --- |
+| Initialize Config | `47yVVssT2fErQhSt57AaDPu7D66nShmgEexFs6baLq2y6M2QJDk9BsMqZyx9bGB8dpiRFdFAdwQH2LGshwKYgvWw` | 1,153 ms |
+| Create recipient ATAs | `3yT8fESLz4pLDknS7ufRQYx5fjFvd22uD6B8ySrk9hLz9weuMNZLWxvVqXgi5a4i4C4SXhfcvK5s2eAYPuzKZrBa` | 1,143 ms |
+| First buyer deposit | `3T81d2KU1sTLTUxweG7J3F6vdPyqTVbEL8MULvvfwyjVLMMHJHfwR43BGo6PJBMaTWkiVNLtsW6mKYitmF6zBfT5` | 1,133 ms |
+| Idempotent ATA check on resume | `63LBroSxktrKnTZXdRLRmGPzb8FDPnomxXvEanSFwrrDgiJ4cnc1EmQY2tpLH5YyBMBLeyRd69nh7jCQXc3UxQGZ` | 1,747 ms |
+| Second buyer deposit | `p8S1ovyZMHp1UvHWEnPEExrpTUM359X4LyQPwLjaU7ksJ1jEkEMnxvjykzn7YcqJHqzFNJXAWyiz1fxNK2z6bKx` | 2,511 ms |
+| Authority settlement inside grace | `3bAXrdwqgENbiRM4xwpauf3EFhNkKDn7KCFqSPLdxwnYSBFoVFZ1fBrZPiDw9u3ZDGugGDYNbLpaz6m72zLFmWVu` | 1,158 ms |
+| Buyer-only refund after grace | `5AUEDmAyVFzqpyV1PMbCkD4XL5nPdwbWmSjuc2hm1ALC6RUN1heSU72Zdo8bN7ejSXmeLLn9eu5hyPAXUheix2PX` | 1,188 ms |
+
+Explorer evidence: [settlement](https://explorer.solana.com/tx/3bAXrdwqgENbiRM4xwpauf3EFhNkKDn7KCFqSPLdxwnYSBFoVFZ1fBrZPiDw9u3ZDGugGDYNbLpaz6m72zLFmWVu?cluster=devnet), [buyer refund](https://explorer.solana.com/tx/5AUEDmAyVFzqpyV1PMbCkD4XL5nPdwbWmSjuc2hm1ALC6RUN1heSU72Zdo8bN7ejSXmeLLn9eu5hyPAXUheix2PX?cluster=devnet). Full public demo evidence remains outside the repository at `C:\Users\iagoo\.askhuman\solana\devnet\escrow-demo-1790997631911.json`.
+
+On-chain receipt verification:
+
+- Settlement Escrow `6sPSq1ZC7ryqvtXPM11ZGyPX246y6K3wUmtL12fCfF47` is `Settled`: deadline `1790997695`, closed at `1790997886`, 191 seconds after deadline and within the 300-second grace. Registration-order payouts are 1,666,667 / 1,666,667 / 1,666,666 base units; fee paid is 500,000; refund/surplus is zero. The selection input was reversed, confirming that it cannot manipulate remainder order.
+- Refund Escrow `CkawHVEJ3sRZtYVyBmKRrarHuUAhWV2Qo4kUHCP8rSfm` is `Refunded`: deadline `1790997940`, closed at `1790998243`, 303 seconds after deadline. Exactly 5,500,000 base units returned; payouts and fee paid are zero. A separate finalized transaction read verified exactly one required signer: buyer `ER6yt8ZtiEQ6R3YLiag3SqdG55gz5AkTqc8M3SXjfTT4`; platform authority did not sign this refund.
+- Premature buyer refund rejected in simulation with exact custom error 6013. Late settlement rejected in simulation with exact custom error 6009. Neither rejected simulation was sent to the chain or charged a network fee.
+- Both vault accounts are absent at finalized commitment; both persistent Escrow receipts decode with the correct owner, discriminator, size and PDA.
+- Final test-token balances: buyer 89,500,000; experts 6,666,667 / 1,666,667 / 1,666,666; fee recipient 500,000 base units. Buyer started this demo with 95,000,000 and expert 1 with 5,000,000 from M1; other recipients started at zero. Net buyer debit equals the settled fund plus fee (5,500,000); no funds remain in either vault.
+- All seven demo transactions were independently reread at finalized commitment with successful metadata and expected signing roles. Aggregate demo network fees are 35,000 lamports, separate from account rent. These measurements cover this demo, not M8's ten-cycle benchmark or mainnet economics.
+
+Post-fix verification passed: all 71 Node tests across six files with the existing local test database configuration, backend build, full TypeScript checking, Solana TypeScript checking, lint and diff whitespace checking. The previously completed 13 actual SBF LiteSVM scenarios plus Anchor program-ID test and five generated-client receipt checks remain applicable; no Rust, IDL or generated-client change followed deployment. Final consistency review reconciled live receipts, transaction signers, payout order, amounts, grace boundaries, vault closure, documentation and the unchanged M3 checklist. The backend gateway remains scheduled for M4; local runtime payment configuration was not changed.
+
+## 2026-10-03 - Milestone 3 commit and push
+
+The user requested repeating the commit and push on `feat/solana-payments`. Opened `AGENTS.md`, `.claude/CLAUDE.md`, `PRD-MVP-Pagamentos-Solana.md`, `WORKLOG.md`, README changes and `programs/askhuman_escrow/SECURITY.md`; checked that `PRD.md` remains absent and inspected `.claude/skills`. No additional skill workflow is needed for this Git task.
+
+Pre-commit verification passed: backend build, full TypeScript checking, Solana TypeScript checking, lint, all 71 Node tests using the existing local test configuration, and staged diff whitespace checking. Rebuilt the Anchor SBF binary and IDL with the pinned WSL toolchain; all 13 LiteSVM scenarios and the program-ID test passed, and the generated TypeScript client decoded five actual simulated receipts and reproduced their PDAs.
+
+Final consistency review covered the shared fixture relocation, program identity, generated client, configuration, deployment/demo safeguards and documentation. Local secrets, keypairs and build output are excluded from the staged file set. No runtime code or milestone checkbox was changed in this Git task; M3 remains unticked pending user confirmation. The reviewed implementation and evidence, together with this entry, are included in the commit for publication to `origin/feat/solana-payments`.
