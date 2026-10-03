@@ -1,3 +1,5 @@
+import type { PaymentService } from './payments/service.js';
+import { ServiceUnavailableError } from './domain/errors.js';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { DatabasePool } from './db/pool.js';
 import { AppError } from './domain/errors.js';
@@ -12,21 +14,25 @@ import { registerTelegramWebhook } from './telegram/webhook.js';
 
 interface BuildAppOptions {
   pool: DatabasePool;
+  payments?: PaymentService;
   logger?: boolean | { level: string; redact: string[] };
   telegram?: { messenger: ExpertMessenger; webhookSecret: string };
 }
 
-export function buildApp({ pool, logger = false, telegram }: BuildAppOptions): FastifyInstance {
+export function buildApp({ pool, logger = false, telegram, payments }: BuildAppOptions): FastifyInstance {
   const app = Fastify({
     logger,
     bodyLimit: 16 * 1024,
   });
 
-  const callService = new CallService(pool, telegram?.messenger ?? new DisabledTelegramMessenger());
+  const callService = new CallService(pool, telegram?.messenger ?? new DisabledTelegramMessenger(), payments);
   registerRoutes(app, callService);
   registerTelegramWebhook(app, callService, telegram?.webhookSecret);
   registerMcpHttpRoute(app, {
-    askExpert: (question, topic) => callService.createCall({ question, topic }),
+    askExpert: (question, topic) => {
+      if (payments) throw new ServiceUnavailableError('PAYMENT_SIGNER_UNAVAILABLE', 'Paid calls require the buyer signer through MCP stdio');
+      return callService.createCall({ question, topic });
+    },
     sendFollowup: (callId, message) => callService.addUserMessage(callId, message),
     getAnswer: (callId) => callService.getCall(callId),
   });

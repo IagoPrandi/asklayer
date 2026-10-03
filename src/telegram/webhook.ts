@@ -22,6 +22,7 @@ export function registerTelegramWebhook(
     '/telegram/webhook',
     { schema: { body: telegramUpdateBodySchema } },
     async (request, reply) => {
+      const receivedAt = new Date();
       if (!webhookSecret) {
         return reply.code(503).send({ error: { code: 'TELEGRAM_NOT_CONFIGURED' } });
       }
@@ -43,6 +44,7 @@ export function registerTelegramWebhook(
           telegramUserId: String(telegramUserId),
           replyToMessageId,
           content,
+          receivedAt,
         });
       } else if (message && telegramUserId !== undefined && content) {
         outcome = await callService.handleStandaloneTelegramText({

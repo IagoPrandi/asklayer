@@ -7,6 +7,7 @@ import {
 } from './schemas.js';
 
 interface CreateCallBody {
+  buyerWallet?: string;
   expertId?: string;
   question: string;
   topic: string;

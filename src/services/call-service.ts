@@ -1,3 +1,5 @@
+import { readPaymentSummary } from '../payments/service.js';
+import type { PaymentService, RoundRow } from '../payments/service.js';
 import { randomUUID } from 'node:crypto';
 import type { QueryResultRow } from 'pg';
 import { ConflictError, InputError, NotFoundError } from '../domain/errors.js';
@@ -11,6 +13,7 @@ interface ExpertRow extends QueryResultRow {
   name: string;
   specialty: string;
   telegram_user_id: string;
+  wallet_address: string | null;
 }
 
 interface CallRow extends QueryResultRow {
@@ -36,12 +39,14 @@ interface MessageRow extends QueryResultRow {
 }
 
 interface CreateCallInput {
+  buyerWallet?: string;
   expertId?: string;
   question: string;
   topic: string;
 }
 
 interface TelegramReplyInput {
+  receivedAt?: Date;
   updateId: number;
   telegramUserId: string;
   replyToMessageId: number;
@@ -65,12 +70,14 @@ export type TelegramReplyOutcome =
   | 'ignored_unknown_sender'
   | 'ignored_unknown_reply'
   | 'ignored_closed_call'
+  | 'ignored_payment_round'
   | 'ignored_unsupported_update';
 
 export class CallService {
   constructor(
     private readonly pool: DatabasePool,
     private readonly messenger: ExpertMessenger,
+    private readonly payments?: PaymentService,
   ) {}
 
   async createCall(input: CreateCallInput): Promise<CallSummary> {
@@ -89,12 +96,12 @@ export class CallService {
         result = await client.query<{ id: string; status: CallStatus }>(
           `
             INSERT INTO calls (
-              id, expert_id, original_question, topic, original_message_id, pending_message_id
+              id, expert_id, original_question, topic, original_message_id, pending_message_id, status
             )
-            VALUES ($1, $2, $3, $4, $5, $5)
+            VALUES ($1, $2, $3, $4, $5, $5, $6)
             RETURNING id, status
           `,
-          [callId, expert.id, question, topic, originalMessageId],
+          [callId, expert.id, question, topic, originalMessageId, this.payments ? 'awaiting_deposit' : 'open'],
         );
       } catch (error) {
         if (isUniqueViolation(error)) {
@@ -116,6 +123,14 @@ export class CallService {
         `,
         [originalMessageId, call.id, question],
       );
+
+      if (this.payments) {
+        const payment = await this.payments.reserve(client, {
+          callId: call.id, questionMessageId: originalMessageId, expertWallet: expert.wallet_address,
+          ...(input.buyerWallet ? { buyerWallet: input.buyerWallet } : {}),
+        });
+        return { callId: call.id, status: call.status, expert: toExpert(expert), payment };
+      }
 
       const telegramMessageId = await this.messenger.sendMessage(
         expert.telegram_user_id,
@@ -143,6 +158,7 @@ export class CallService {
           FROM calls c
           JOIN experts e ON e.id = c.expert_id
           WHERE c.id = $1
+          FOR SHARE OF c
         `,
         [callId],
       );
@@ -162,6 +178,7 @@ export class CallService {
           WHERE answer.call_id = $1
             AND answer.author = 'expert'
             AND answer.delivered_to_agent = false
+            AND answer.release_status IN ('not_required', 'released')
           ORDER BY answer.created_at, answer.id
           FOR UPDATE OF answer
         `,
@@ -176,7 +193,9 @@ export class CallService {
         );
       }
 
+      const payment = await readPaymentSummary(client, callId);
       return {
+        ...(payment ? { payment } : {}),
         callId: call.id,
         status: call.status,
         originalQuestion: call.original_question,
@@ -230,10 +249,14 @@ export class CallService {
       );
       const call = callResult.rows[0];
       if (!call) throw new NotFoundError('CALL_NOT_FOUND', 'Call not found');
+      const paidRound = await client.query('SELECT 1 FROM call_escrows WHERE call_id = $1 LIMIT 1', [callId]);
+      if (paidRound.rowCount) {
+        throw new ConflictError('PAID_FOLLOWUP_UNAVAILABLE', 'Paid follow-ups are unavailable until payment rounds are implemented');
+      }
       if (call.status === 'closed') {
         throw new ConflictError('CALL_CLOSED', 'Messages cannot be added to a closed call');
       }
-      if (call.status === 'open') {
+      if (call.status === 'open' || call.status === 'awaiting_deposit') {
         throw new ConflictError(
           'CALL_AWAITING_ANSWER',
           'A follow-up cannot be sent while the expert still has a pending question',
@@ -247,7 +270,7 @@ export class CallService {
         `
           SELECT id
           FROM calls
-          WHERE expert_id = $1 AND status = 'open' AND id <> $2
+          WHERE expert_id = $1 AND status IN ('open', 'awaiting_deposit') AND id <> $2
           LIMIT 1
         `,
         [call.expert_id, callId],
@@ -324,16 +347,26 @@ export class CallService {
       );
       const mapping = mappingResult.rows[0];
       if (!mapping) return 'ignored_unknown_reply';
+      const roundResult = await client.query<RoundRow>('SELECT * FROM call_escrows WHERE call_id = $1 ORDER BY round DESC LIMIT 1 FOR UPDATE', [mapping.call_id]);
+      const round = roundResult.rows[0];
+      if (round && !this.payments) {
+        await this.messenger.sendNotice(input.telegramUserId, 'Paid answers are unavailable while payments are disabled. Your reply was not recorded.');
+        return 'ignored_payment_round';
+      }
+      if (round && !await this.payments!.acceptReply(client, round, mapping.source_message_id, input.receivedAt ?? new Date())) {
+        await this.messenger.sendNotice(input.telegramUserId, 'This payment round is no longer accepting answers. Your reply was not recorded.');
+        return 'ignored_payment_round';
+      }
       if (mapping.status === 'closed') return 'ignored_closed_call';
 
       await client.query(
         `
-          INSERT INTO messages (call_id, author, content, reply_to_message_id)
-          VALUES ($1, 'expert', $2, $3)
+          INSERT INTO messages (call_id, author, content, reply_to_message_id, release_status)
+          VALUES ($1, 'expert', $2, $3, $4)
         `,
-        [mapping.call_id, input.content, mapping.source_message_id],
+        [mapping.call_id, input.content, mapping.source_message_id, round ? 'held' : 'not_required'],
       );
-      if (mapping.pending_message_id === mapping.source_message_id) {
+      if (!round && mapping.pending_message_id === mapping.source_message_id) {
         await client.query(
           "UPDATE calls SET status = 'answered', pending_message_id = NULL WHERE id = $1",
           [mapping.call_id],
@@ -389,7 +422,7 @@ export class CallService {
 
   private async lockExpertById(client: DatabaseClient, expertId: string): Promise<ExpertRow> {
     const result = await client.query<ExpertRow>(
-      'SELECT id, name, specialty, telegram_user_id FROM experts WHERE id = $1 FOR UPDATE',
+      'SELECT id, name, specialty, telegram_user_id, wallet_address FROM experts WHERE id = $1 FOR UPDATE',
       [expertId],
     );
     const expert = result.rows[0];
@@ -403,11 +436,11 @@ export class CallService {
   ): Promise<ExpertRow> {
     const result = await client.query<ExpertRow>(
       `
-        SELECT e.id, e.name, e.specialty, e.telegram_user_id
+        SELECT e.id, e.name, e.specialty, e.telegram_user_id, e.wallet_address
         FROM experts e
         WHERE lower(e.specialty) = lower($1)
           AND NOT EXISTS (
-            SELECT 1 FROM calls c WHERE c.expert_id = e.id AND c.status = 'open'
+            SELECT 1 FROM calls c WHERE c.expert_id = e.id AND c.status IN ('open', 'awaiting_deposit')
           )
         ORDER BY e.id
         FOR UPDATE OF e SKIP LOCKED

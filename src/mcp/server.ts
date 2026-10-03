@@ -1,3 +1,4 @@
+import { paymentSummarySchema } from '../payments/schema.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AskHumanApi } from './api-client.js';
@@ -6,7 +7,7 @@ const SERVER_NAME = 'askhuman';
 const SERVER_VERSION = '0.2.0';
 
 const callIdSchema = z.string().uuid().describe('The Expert Call identifier returned by ask_expert');
-const statusSchema = z.enum(['open', 'answered', 'closed']);
+const statusSchema = z.enum(['open', 'answered', 'closed', 'awaiting_deposit']);
 const expertOutputSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
@@ -41,6 +42,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
         callId: z.string().uuid(),
         status: statusSchema,
         expert: expertOutputSchema,
+        payment: paymentSummarySchema.optional(),
       },
       annotations: {
         readOnlyHint: false,
@@ -90,6 +92,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
         callId: z.string().uuid(),
         status: statusSchema,
         expert: expertOutputSchema,
+        payment: paymentSummarySchema.optional(),
         messages: z.array(
           z.object({
             id: z.string().uuid(),
@@ -118,6 +121,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
         callId: answer.callId,
         status: answer.status,
         expert: answer.expert,
+        ...(answer.payment ? { payment: answer.payment } : {}),
         messages: answer.messages,
       };
       const summary =

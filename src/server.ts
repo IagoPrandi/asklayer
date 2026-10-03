@@ -4,6 +4,7 @@ import { createPool } from './db/pool.js';
 import { TelegramClient } from './telegram/client.js';
 
 const config = loadConfig();
+if (config.payments) throw new Error('PAYMENT_GATEWAY_UNAVAILABLE: the production Solana adapter is not implemented until Milestone 4');
 const pool = createPool(config.databaseUrl);
 const telegram = config.telegram
   ? { messenger: new TelegramClient(config.telegram.botToken), webhookSecret: config.telegram.webhookSecret }

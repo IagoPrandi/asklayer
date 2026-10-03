@@ -1,6 +1,7 @@
+import { paymentSummarySchema } from '../payments/schema.js';
 import { z } from 'zod';
 
-const callStatusSchema = z.enum(['open', 'answered', 'closed']);
+const callStatusSchema = z.enum(['open', 'answered', 'closed', 'awaiting_deposit']);
 const expertSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
@@ -10,6 +11,7 @@ const callSummarySchema = z.object({
   callId: z.string().uuid(),
   status: callStatusSchema,
   expert: expertSchema,
+  payment: paymentSummarySchema.optional(),
 });
 const followupSchema = z.object({
   messageId: z.string().uuid(),

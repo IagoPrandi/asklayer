@@ -171,3 +171,17 @@ The finalized signature, network fee in lamports, latency, and devnet Explorer U
 ## Migration rollback
 
 Migrations are applied automatically and tracked in `schema_migrations`. The matching rollback SQL is stored beside each up migration, including the Telegram webhook idempotency table. Rollback execution is intentionally manual for this MVP so destructive schema changes cannot run accidentally.
+
+## Payment domain (Milestone 2)
+
+`PAYMENTS_ENABLED` accepts only `true` or `false` and defaults to `false`. Disabled payments preserve the Telegram MVP. Apply migrations 004, 005 and 006 before running this version: the enum addition commits separately from indexes and constraints that use it. Existing messages keep `release_status=not_required`.
+
+Enabled payments require the Solana configuration and positive bounded timing parameters in `.env.example`; amounts are integer token base units. The authority key path must be absolute and outside the repository. `SETTLE_GRACE` is fixed at five minutes, and the on-chain deadline cannot exceed 24 hours. Complete configuration still produces an explicit `PAYMENT_GATEWAY_UNAVAILABLE` startup error in M2: the production adapter and scheduling arrive in M4. No fake adapter can be selected through environment variables.
+
+The off-chain `PaymentService` is injected into `CallService` for tests and the future adapter. It reserves one round per buyer and one pending call per expert, snapshots wallets, verifies deposits through `PaymentGateway`, handles attempts, reconciles settlement/refund outcomes, and releases an answer atomically with payouts only after finalized settlement. The gateway contract requires independent verification of escrow identity, beneficiaries, mint, amounts, and deadline. No HTTP endpoint orders settlement or refund. Paid follow-ups return `PAID_FOLLOWUP_UNAVAILABLE` until M7.
+
+Held answers are filtered in the service SQL before serialization or consumption, including when payments are later disabled. MCP receives payment status and empty messages while settlement is pending. Webhook receipt time, rather than Telegram's timestamp or the processing time, determines acceptance. A reminder maps to the same domain prompt; duplicate processing of a committed attempt does not send another message. Workers and webhook acquire the call lock before the round lock. Reconciliation reads the gateway before financial resubmission, including after an external submission succeeded but its receipt was not saved.
+
+`test/fixtures/payment-splits.json` contains integer vectors reusable by the M3 program tests. Equal-weight remainder units follow beneficiary registration order, as required by section 6 of the payment PRD. Run the complete suite with `TEST_DATABASE_URL` pointing to a disposable database whose name ends in `_test`; the suite validates migrations, payment concurrency, finality, retention, expiry and the disabled Telegram regression.
+
+The Telegram API and PostgreSQL cannot commit atomically. A process failure after Telegram accepted a message but before its mapping committed can leave an orphan delivery; M2 guarantees attempt idempotence for committed database transitions, not external exactly-once delivery. Production dispatch recovery belongs to M4 and must surface uncertain sends rather than silently assume success. Rollback 006 explicitly rejects incompatible pending calls or repeated prompt mappings; enum rollback 004 retains PostgreSQL's unused enum value.

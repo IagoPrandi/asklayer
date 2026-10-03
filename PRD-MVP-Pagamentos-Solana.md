@@ -213,16 +213,16 @@ Sem programa e sem backend. Mostra o trilho e elimina cedo o maior risco de ambi
 
 ### Milestone 2 — Domínio de pagamento e retenção da resposta (off-chain)
 Sem Solana. Toda a lógica de negócio é testada contra uma porta de pagamento falsa.
-- [ ] Migrações: `experts.wallet_address`, `calls.awaiting_deposit` (enum e índice em migrações separadas), `call_escrows`, `payouts`, `messages.release_status`
-- [ ] `PAYMENTS_ENABLED` e parâmetros da seção 4, validados no startup; desabilitado preserva o MVP Telegram
-- [ ] Porta `PaymentGateway`; implementação falsa **somente nos testes** e nunca selecionável por configuração de produção
-- [ ] Máquina de estados da rodada com transições idempotentes e testes de dupla liquidação, reembolso concorrente e retomada após queda
-- [ ] Função pura de divisão por maiores restos com vetores de teste compartilhados
-- [ ] Retenção: resposta nasce `held`; `get_answer` só devolve `released`; nenhum vazamento por conteúdo, tamanho ou espelho em texto
-- [ ] Modelo de tentativas (`dispatch_attempt`, `max_dispatch_attempts`) com a transição `funded → funded` idempotente por rodada e tentativa, coberta por testes
-- [ ] Expiração: janela de depósito libera o slot do especialista; resposta recebida depois de `response_deadline_at` ou de rodada encerrada não é registrada; o horário de recebimento no webhook é o critério
-- [ ] `send_followup` em call paga retorna erro explícito até o milestone 7
-- [ ] Regressão do MVP Telegram com `PAYMENTS_ENABLED=false`
+- [x] Migrações: `experts.wallet_address`, `calls.awaiting_deposit` (enum e índice em migrações separadas), `call_escrows`, `payouts`, `messages.release_status`
+- [x] `PAYMENTS_ENABLED` e parâmetros da seção 4, validados no startup; desabilitado preserva o MVP Telegram
+- [x] Porta `PaymentGateway`; implementação falsa **somente nos testes** e nunca selecionável por configuração de produção
+- [x] Máquina de estados da rodada com transições idempotentes e testes de dupla liquidação, reembolso concorrente e retomada após queda
+- [x] Função pura de divisão por maiores restos com vetores de teste compartilhados
+- [x] Retenção: resposta nasce `held`; `get_answer` só devolve `released`; nenhum vazamento por conteúdo, tamanho ou espelho em texto
+- [x] Modelo de tentativas (`dispatch_attempt`, `max_dispatch_attempts`) com a transição `funded → funded` idempotente por rodada e tentativa, coberta por testes
+- [x] Expiração: janela de depósito libera o slot do especialista; resposta recebida depois de `response_deadline_at` ou de rodada encerrada não é registrada; o horário de recebimento no webhook é o critério
+- [x] `send_followup` em call paga retorna erro explícito até o milestone 7
+- [x] Regressão do MVP Telegram com `PAYMENTS_ENABLED=false`
 
 ### Milestone 3 — Programa de escrow
 A camada de maior risco técnico, isolada do backend.

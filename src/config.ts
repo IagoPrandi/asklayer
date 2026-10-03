@@ -1,3 +1,4 @@
+import { loadPaymentConfig, type PaymentConfig } from './payments/config.js';
 const LOG_LEVELS = new Set(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']);
 
 export interface AppConfig {
@@ -6,6 +7,7 @@ export interface AppConfig {
   port: number;
   logLevel: string;
   telegram?: TelegramConfig;
+  payments?: PaymentConfig;
 }
 
 export interface TelegramConfig {
@@ -49,6 +51,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     port,
     logLevel,
   };
+  const payments = loadPaymentConfig(env);
+  if (payments) config.payments = payments;
   if (botToken && webhookSecret) config.telegram = { botToken, webhookSecret };
   return config;
 }

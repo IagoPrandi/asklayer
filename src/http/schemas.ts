@@ -15,6 +15,7 @@ export const createCallBodySchema = {
   required: ['question', 'topic'],
   properties: {
     expertId: uuidSchema,
+    buyerWallet: { type: 'string', minLength: 32, maxLength: 44 },
     question: nonBlankString(4000),
     topic: nonBlankString(120),
   },
