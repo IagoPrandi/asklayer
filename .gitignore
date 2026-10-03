@@ -7,3 +7,9 @@ coverage/
 .env.*
 !.env.example
 *.log
+
+# Solana keypairs and local transaction evidence must stay outside source control.
+*.keypair.json
+.solana-keys/
+bootstrap-result.json
+direct-transfer-result.json

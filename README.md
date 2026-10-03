@@ -128,6 +128,46 @@ npm test
 `TEST_DATABASE_URL` must refer to a database whose name ends in `_test`; tests refuse to truncate any other database.
 The suite exercises all three MCP tools through the official Streamable HTTP client and also launches the stdio server as a child process, matching the transport used by Claude Desktop.
 
+## Solana devnet payment rail (Milestone 1)
+
+Milestone 1 uses Ubuntu under WSL2 for the pinned Solana/Anchor build toolchain and Node.js scripts for network-safe test-token operations. It does not deploy the escrow program or change backend behavior.
+
+The validated versions are recorded in `scripts/solana/toolchain.env`. Validate them, including a real `anchor build` of a temporary smoke program, from Windows PowerShell:
+
+```powershell
+npm run solana:toolchain
+```
+
+The payment scripts accept only `devnet` or loopback `localnet`. They read the RPC genesis hash before doing any work, reject mainnet/testnet, simulate signed token transactions, and require an interactive cluster-name confirmation before submission. The default devnet RPC is configurable through `SOLANA_RPC_URL`; summaries redact the complete endpoint so provider credentials cannot enter logs.
+
+Copy the Solana variables from `.env.example` into your local environment. Set `SOLANA_KEYPAIR_DIR` to an absolute path outside this repository. Then preview the bootstrap without sending transactions:
+
+```powershell
+npm run solana:bootstrap
+```
+
+To execute it, explicitly opt in and type the displayed cluster name when prompted. The bootstrap asks again after each signed transaction has passed simulation and displays its fee payer and estimated fee:
+
+```powershell
+npm run solana:bootstrap -- --execute
+```
+
+The bootstrap creates separate deployer, platform authority, fee-recipient, buyer, demo-expert, and test-mint keypairs. By default, `SOLANA_SOL_FUNDING_MODE=airdrop` requests test SOL for the funded roles. Set it to `deployer` only when the deployer already has enough test SOL; authority and buyer are then funded by separately simulated transfers whose recipient, amount, fee payer, and estimated fee are shown before confirmation. The script creates a legacy SPL test mint with six decimals and funds the buyer. All key files and the private bootstrap manifest remain in `SOLANA_KEYPAIR_DIR`; they are exclusively for devnet/localnet and must never receive mainnet assets.
+
+For the direct buyer-to-expert baseline, set `SOLANA_TEST_MINT`, `SOLANA_EXPERT_WALLET`, `SOLANA_TRANSFER_AMOUNT`, and optionally `SOLANA_BUYER_KEYPAIR`. Preview and simulate first:
+
+```powershell
+npm run solana:transfer
+```
+
+After reviewing the recipient, amount, mint, fee payer, cluster, estimated fee, and token-account rent, submit with interactive confirmation:
+
+```powershell
+npm run solana:transfer -- --execute
+```
+
+The finalized signature, network fee in lamports, latency, and devnet Explorer URL are printed and written outside the repository to `direct-transfer-result.json` in the configured keypair directory.
+
 ## Migration rollback
 
 Migrations are applied automatically and tracked in `schema_migrations`. The matching rollback SQL is stored beside each up migration, including the Telegram webhook idempotency table. Rollback execution is intentionally manual for this MVP so destructive schema changes cannot run accidentally.

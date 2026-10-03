@@ -205,11 +205,11 @@ As camadas vão da mais simples e independente à mais complexa. Cada milestone 
 
 ### Milestone 1 — Fundação: carteiras, token de teste e trilho de pagamento
 Sem programa e sem backend. Mostra o trilho e elimina cedo o maior risco de ambiente.
-- [ ] Validar toolchain Solana + Anchor. O Rust já existe na máquina; Solana CLI e Anchor não, e o WSL tem apenas a distribuição do Docker Desktop. Provisionar WSL2 com Ubuntu **ou** um container de build, o que funcionar primeiro; critério: `anchor build` verde
-- [ ] Configuração de rede com RPC configurável e **guarda contra mainnet**: o startup recusa cluster que não seja devnet ou localnet e confere o genesis hash do RPC
-- [ ] Script de bootstrap: gera chaves separadas por papel (implantador, `authority`, destinatário da taxa, comprador) fora do repositório, pede airdrop de SOL, cria o mint de teste e financia o comprador
-- [ ] Script de transferência direta comprador → carteira de especialista, registrando assinatura, taxa em lamports e latência (linha de base do trilho)
-- [ ] Chaves em caminhos ignorados pelo Git; `.env.example` sem valores reais; documentação de que são chaves exclusivas de devnet
+- [x] Validar toolchain Solana + Anchor. O Rust já existe na máquina; Solana CLI e Anchor não, e o WSL tem apenas a distribuição do Docker Desktop. Provisionar WSL2 com Ubuntu **ou** um container de build, o que funcionar primeiro; critério: `anchor build` verde
+- [x] Configuração de rede com RPC configurável e **guarda contra mainnet**: o startup recusa cluster que não seja devnet ou localnet e confere o genesis hash do RPC
+- [x] Script de bootstrap: gera chaves separadas por papel (implantador, `authority`, destinatário da taxa, comprador) fora do repositório, pede airdrop de SOL, cria o mint de teste e financia o comprador
+- [x] Script de transferência direta comprador → carteira de especialista, registrando assinatura, taxa em lamports e latência (linha de base do trilho)
+- [x] Chaves em caminhos ignorados pelo Git; `.env.example` sem valores reais; documentação de que são chaves exclusivas de devnet
 
 ### Milestone 2 — Domínio de pagamento e retenção da resposta (off-chain)
 Sem Solana. Toda a lógica de negócio é testada contra uma porta de pagamento falsa.

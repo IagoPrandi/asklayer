@@ -1067,3 +1067,134 @@ Changes (new decision D11):
 - Milestones 2, 4, 6, and 7 gained attempt-model, worker, race, and reminder-message items; the risks section notes the longer expert slot reservation.
 
 Consistency review: grepped the PRD for "tentativa" and deadline wording and reconciled the state machine, parameters, data model, MCP payment fields, success criterion, and the settle-retry wording.
+
+## 2026-10-01 - Solana payment MVP Milestone 1 implementation
+
+Status: the Milestone 1 code, toolchain validation, network guard, devnet bootstrap, and direct-transfer measurement path are implemented and locally verified. Live devnet mutations remain intentionally unexecuted until the user confirms the displayed transaction plan; no Milestone 1 checkbox in `PRD-MVP-Pagamentos-Solana.md` was ticked.
+
+Required documents and instructions reviewed before and during implementation:
+
+- `AGENTS.md` and `.claude/CLAUDE.md`
+- `PRD-MVP-Pagamentos-Solana.md`
+- `PRD-MVP-Hackathon-Telegram.md`
+- `PROJETO.md`
+- `README.md` and `WORKLOG.md`
+- The required `PRD.md` filename was requested by repository instructions but does not exist in the repository
+- The `.claude/skills` directory and the applicable `solana-dev` skill, including its core, payment, deployment, and compatibility guidance
+
+Implementation:
+
+- Recorded the Ubuntu WSL2 toolchain pins: Solana CLI 3.1.10, Anchor CLI/`anchor-lang` 1.1.2, Rust 1.98.1, and platform-tools 1.52.
+- Added a reproducible toolchain check that creates a temporary Anchor workspace, pins `anchor-lang` exactly, runs a real `anchor build`, and removes only its validated temporary directory.
+- Added a fail-closed Solana configuration guard. Only devnet or loopback localnet is accepted; devnet must return its canonical genesis hash, localnet rejects public-cluster genesis hashes, and an optional exact genesis pin is supported.
+- Added a bootstrap script using `@solana/kit` and generated System/Token Program clients. It creates distinct devnet/localnet-only keypairs outside the repository, requests test SOL, creates a legacy SPL mint with six decimals, and funds the buyer idempotently.
+- Added a direct buyer-to-expert transfer script that validates mint/account ownership, token balance, recipient, amount, fee payer, and cluster; simulates before confirmation; then records finalized signature, fee in lamports, latency, and Explorer URL outside the repository.
+- Both mutation scripts default to preview mode. Submission requires `--execute` plus an interactive cluster-name confirmation. Signed bootstrap transactions require a second confirmation after their successful simulation and fee estimate are displayed.
+- Added `.env.example` configuration, README operating instructions, package commands, out-of-repository key enforcement, Git ignore defense in depth, and unit coverage for cluster/genesis guards and exact token amount conversion.
+- Replaced the initially evaluated legacy Solana JavaScript dependencies after `npm audit` exposed transitive advisories. The final dependency set uses `@solana/kit` and Codama-generated program clients and audits cleanly.
+
+Verification completed:
+
+- `npm run build`: passed.
+- `npm run typecheck:solana`: passed.
+- `npm run lint`: passed after the final consistency hardening.
+- `npm test` with the repository test Postgres: 4 files and 27 tests passed.
+- `npm audit`: 0 vulnerabilities.
+- `npm run solana:toolchain`: passed with the exact pinned versions and a real `anchor build`.
+- Devnet bootstrap preview: canonical devnet genesis verified and role keys created outside the repository; no transaction sent.
+- Mainnet guard: `SOLANA_CLUSTER=mainnet-beta` rejected before RPC access or key creation.
+- Live airdrop, mint creation, buyer funding, and direct-transfer evidence are pending explicit user confirmation, as required for signing and sending transactions.
+
+Final consistency review:
+
+- Existing user edits in `PRD-MVP-Pagamentos-Solana.md` and `WORKLOG.md` were preserved.
+- No backend payment behavior or Telegram MVP behavior changed.
+- No payment milestone checkbox was changed; user confirmation is still required after live evidence exists.
+
+### Authorized devnet bootstrap attempt
+
+The user explicitly authorized the previously displayed devnet plan (up to 2 SOL for the deployer, 1 SOL for the authority, and 1 SOL for the buyer; create the six-decimal test mint; mint 100 test tokens to the buyer). The execution remains incomplete because all available funding paths stopped before any successful transaction:
+
+- The public devnet RPC rejected both the scripted airdrop and a minimal 0.00001 SOL CLI seed request due to its rate limit.
+- The official `devnet-pow` 0.1.4 client was installed as recommended by the Solana faucet documentation. Its source and runtime behavior confirmed that an empty fee payer first requests 1 SOL from the rate-limited public faucet, so mining cannot start without at least 5,000 lamports.
+- The QuickNode faucet rejected the new wallet for having no mainnet SOL.
+- Pine Stake exposed a 1 SOL minimum while its displayed faucet balance was only 0.48 SOL, leaving submission disabled.
+- DevnetFaucet requires GitHub authentication.
+- The Solana Foundation web faucet accepted the deployer address and a 0.5 SOL request, then required a Cloudflare human-verification challenge. Automation stopped without attempting to bypass it.
+- The Triton public endpoint returned HTTP 403 without provider credentials.
+
+Reconciliation after the attempts: deployer, authority, and buyer remain at 0 SOL; the configured test mint account does not exist; no signature was produced; no token was minted or transferred. Browser sessions were closed. The next required action is a human-completed devnet faucet claim to the public deployer address `jcGzrgkd57PKq9zYppyDAdQu4SD7Jbq2kdj5vkMJAdm`; after that seed arrives, the authorized Proof-of-Work and bootstrap flow can continue. Milestone checkboxes remain untouched pending live evidence and user confirmation.
+
+## 2026-10-02 - Milestone 1 devnet bootstrap continuation
+
+Status: the user reported that the manual faucet deposit to the deployer was completed. The environment could not independently read or use the deposit because the Solana Foundation public devnet RPC returned HTTP 429 for every request. No transaction was signed or sent in this continuation, and the Milestone 1 checkboxes remain untouched.
+
+Required documents and instructions reviewed again before continuing:
+
+- `AGENTS.md`; the required `PRD.md` filename is still absent from the repository
+- `PRD-MVP-Pagamentos-Solana.md`
+- `.claude/skills` and the applicable `solana-dev` core, payments, and deployment guidance
+
+Checks and alternatives attempted:
+
+- The public endpoint returned `Retry-After: 10`; a single retry after 12 seconds still returned HTTP 429.
+- The repository and process environment contain no configured `SOLANA_RPC_URL`, Helius, Alchemy, or QuickNode endpoint.
+- The OMNIA public Solana devnet endpoint documented by the provider returned HTTP 521.
+- Ankr required an API key, the guessed PublicNode devnet hostname returned HTTP 404, Alchemy's documentation demo key returned HTTP 403 on devnet, and Triton's public endpoint had already returned HTTP 403.
+- No alternate endpoint was trusted merely by hostname: every candidate would have to return the canonical devnet genesis hash before it could be used.
+
+Next action: configure a private/dedicated devnet RPC URL as `SOLANA_RPC_URL` in the local `.env` (do not send the credential in chat). The existing cluster guard will verify the canonical devnet genesis hash before balance reads, simulation, signing, or submission. After configuration, reconcile the reported deposit and resume the already authorized bootstrap plan.
+
+### Private RPC validation and reconciled funding plan
+
+The user confirmed that a private devnet RPC was configured locally. The full endpoint is treated as a credential and was not printed or copied into the worklog.
+
+- The endpoint returned the canonical devnet genesis hash `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`.
+- Reconciliation at `confirmed`: deployer `5,000,000,000` lamports, authority `0`, buyer `0`; test mint `2xy2tb2P9t5EYFfqKgdRwCxisj5GMN6wuT7T4LmZAW37` does not exist.
+- A pre-execution review found that bootstrap and direct-transfer summaries exposed the complete RPC URL. Both now use a redacted endpoint description, with a regression test proving path/query credentials are absent. TypeScript checking and the focused 10-test suite pass.
+- Bootstrap now supports explicit `SOLANA_SOL_FUNDING_MODE=deployer`. In this mode, authority and buyer funding uses individually simulated System Program transfers from the funded deployer instead of making additional faucet requests. Each transaction displays cluster, native token, fee payer, recipient, amount, and estimated fee and requires confirmation before submission. The default remains `airdrop`; `.env.example` and README document both modes.
+- The redacted preview passed the devnet guard. Planned mutations are two transfers of up to 1 SOL from deployer to authority and buyer, mint creation, and issuance of 100 six-decimal test tokens to the buyer. Submission is waiting for explicit confirmation of this changed funding source; no transaction was signed or sent in this step.
+
+### Authorized bootstrap completed (2026-10-02, America/Sao_Paulo)
+
+The user approved the four displayed transactions. The payment PRD was reopened; `PRD.md` remains absent. The previously reviewed local `solana-dev` core/payment guidance was applied. Every transaction passed simulation, preflight, and finalized confirmation through the configured devnet RPC; its credential was redacted.
+
+| Operation | Finalized signature | Fee (lamports) | Finalized latency (ms) |
+| --- | --- | ---: | ---: |
+| 1 SOL to authority | `4A3L7Ln8QDr87WUGtiBaVKGfEKLDbt6ci3X8xH7wPDGfmWipgi6HCe4sghtpzo4pMV4TFV3eMath4pUdnYUXDWcj` | 5000 | 4646 |
+| 1 SOL to buyer | `4oN4bdpkST1fPiy6KXjqE9kKnjwnYKS7EQERc8hf8SgGeRCZByAbYtr3yFqCyzV5baqSQsSuykhYsqDwh6S5LHjn` | 5000 | 1846 |
+| Create test mint | `27qm96joHCV2dn3cFWhjFMjrjkAx7RpPkW7NW9LyjsYvtCFqCQbzxwgw7M7ywKbjsnRVmW9GPK1xvCLK6zhcYYuW` | 10000 | 1355 |
+| Create buyer token account and mint 100 tokens | `2Ke8u5WqKb8VnwBfuUaQbh89Q5gwomGCcrEkMYZjcUB4tAJLLCX3sSYVNfyJMi8cGsFk74UA6QFwUTuDWrnrAqNm` | 5000 | 1359 |
+
+Finalized account reconciliation: deployer 2,997,419,760 lamports; authority and buyer 1,000,000,000 lamports each. Mint `2xy2tb2P9t5EYFfqKgdRwCxisj5GMN6wuT7T4LmZAW37` is initialized with six decimals, supply 100,000,000 base units, deployer mint authority, and no freeze authority. Buyer token account `8XfqPwRxGTzoU2BppJYrjPBu9Li4vNoBiR8h1vMndcDb` belongs to the expected buyer and holds all 100 test tokens. Total network fees: 25,000 lamports; remaining debit of 2,555,240 lamports is account rent. The bootstrap manifest is stored outside the repository at `C:\Users\iagoo\.askhuman\solana\devnet\bootstrap-result.json`.
+
+The direct-transfer baseline was prepared and simulated successfully: 5 test tokens from buyer `ER6yt8ZtiEQ6R3YLiag3SqdG55gz5AkTqc8M3SXjfTT4` to demo expert `HKw2zsYGR2u9RQb7xTup8b6X6BXFzmo57rXzmCFHsuo5`, fee payer buyer, estimated network fee 5,000 lamports, new recipient token-account rent 1,488,440 lamports. This fifth transaction has not been submitted; user approval of its concrete summary is pending. Milestone 1 remains unticked until live baseline evidence and user milestone confirmation.
+
+Consistency review: finalized balances and token supply reconcile with all four receipts; no duplicate funding occurred, and RPC credentials and key material are absent from the recorded evidence.
+
+### Milestone 1 live direct-transfer baseline completed (2026-10-02, America/Sao_Paulo)
+
+The user explicitly approved the fifth transaction after its successful simulation and concrete summary. The payment PRD and `.claude/skills/solana-dev` directory were reopened before execution; the required `PRD.md` filename remains absent. The previously reviewed Solana skill's simulation and transaction-review requirements were applied.
+
+- Cluster: devnet, canonical genesis verified through the configured RPC.
+- Buyer / fee payer: `ER6yt8ZtiEQ6R3YLiag3SqdG55gz5AkTqc8M3SXjfTT4`.
+- Recipient: `HKw2zsYGR2u9RQb7xTup8b6X6BXFzmo57rXzmCFHsuo5`.
+- Mint: `2xy2tb2P9t5EYFfqKgdRwCxisj5GMN6wuT7T4LmZAW37`; amount: 5 tokens / 5,000,000 base units.
+- Finalized signature: `5aTMA7Q6FgvunMvjf8xgJSEnyYbgrjye9mXyCauGDgcFPmXUXsXGKk9RqBYX3wd8PBzXc39GjrfPmPqRd7BGcSs6`.
+- Explorer: https://explorer.solana.com/tx/5aTMA7Q6FgvunMvjf8xgJSEnyYbgrjye9mXyCauGDgcFPmXUXsXGKk9RqBYX3wd8PBzXc39GjrfPmPqRd7BGcSs6?cluster=devnet
+- Actual network fee: 5,000 lamports; finalized latency measured from submission through finalized receipt retrieval: 1,313 ms.
+- New recipient token-account rent: 1,488,440 lamports. Buyer SOL balance decreased by exactly rent plus fee to 998,506,560 lamports.
+- Finalized account reconciliation: buyer 95 tokens, expert 5 tokens, total mint supply unchanged at 100 tokens. Recipient token account belongs to the expected expert and references the expected mint.
+- Metrics are stored outside the repository at `C:\Users\iagoo\.askhuman\solana\devnet\direct-transfer-result.json`.
+
+Milestone 1 implementation and live evidence are now complete. Prior verification remains valid (pinned Anchor build, build/lint/typecheck, unit/integration tests, clean dependency audit), including the most recent focused 10-test suite and RPC credential redaction checks. These devnet timings are a single baseline observation, not mainnet performance evidence. No code changed during this execution; the final consistency review reconciled token conservation, expected ownership, SOL debit, and receipt values. PRD milestone checkboxes remain unticked solely pending the user's confirmation of milestone completion, as required by `AGENTS.md`.
+
+### Milestone 1 completion confirmed by the user
+
+The user explicitly requested marking Milestone 1 complete after reviewing its implementation and finalized devnet evidence. All five Milestone 1 checklist items in `PRD-MVP-Pagamentos-Solana.md` are now checked. The payment PRD and worklog were reopened, the required `PRD.md` filename was checked and remains absent, and `.claude/skills` was inspected; no additional skill workflow applies to this documentation-only update. Consistency review confirmed that only Milestone 1 checklist items were changed, with later milestones left untouched. No runtime code or network state was changed.
+
+## 2026-10-02 - Commit and push of Solana Milestone 1
+
+The user authorized committing and pushing the existing changes on `feat/solana-payments`. Required documents opened: `AGENTS.md`, `.claude/CLAUDE.md`, `PRD-MVP-Pagamentos-Solana.md`, `WORKLOG.md`, and the README changes. The required `PRD.md` file was checked and remains absent; `.claude/skills` was inspected, with no additional skill workflow needed for this Git task.
+
+Pre-commit verification passed: backend build, Solana TypeScript checking, lint, all 10 focused Solana tests, and `git diff --cached --check`. The earlier full integration and toolchain verification is recorded above. Final consistency review covered the staged implementation, documentation, dependency/configuration changes, existing user-confirmed milestone checks, and tracked file names: local `.env`, keypairs, and private transaction manifests are excluded. No milestone checkbox or runtime code was changed during this Git task. The reviewed changes and this log entry are included in the commit for publication to `origin/feat/solana-payments`.
