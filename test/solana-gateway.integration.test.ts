@@ -5,12 +5,17 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createServer } from 'node:http';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { z } from 'zod';
 import {
   address,
   generateKeyPairSigner,
   getProgramDerivedAddress,
   type KeyPairSigner,
   type Address,
+  writeKeyPairSigner,
 } from '@solana/kit';
 import {
   TOKEN_PROGRAM_ADDRESS,
@@ -38,6 +43,7 @@ import {
   createSafeRpc,
   type SafeSolanaRpc,
   type SolanaScriptConfig,
+  DEVNET_GENESIS_HASH,
 } from '../src/solana/network.js';
 import {
   configAddress,
@@ -52,7 +58,11 @@ import {
   ASKHUMAN_ESCROW_PROGRAM_ADDRESS as PROGRAM,
   getConfigEncoder,
   getOpenCallInstruction,
+  EscrowStatus,
 } from '../src/solana/generated/index.js';
+import { SolanaBuyer } from '../src/solana/buyer.js';
+import { readEscrow } from '../src/solana/escrow-client.js';
+import { connectCodexMcp } from './helpers/codex-mcp.js';
 
 // Explicit localnet suite: creates only ephemeral local-validator funds.
 // No devnet key files, remote RPC or real Telegram API are used.
@@ -110,7 +120,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
       pool = createPool(isolatedUrl.toString());
       await runMigrations(pool);
       directory = await mkdtemp(path.join(tmpdir(), 'askhuman-m4-'));
-      buyer = await generateKeyPairSigner();
+      buyer = await generateKeyPairSigner(true);
       authority = await generateKeyPairSigner();
       mint = (await generateKeyPairSigner()).address;
       expert = (await generateKeyPairSigner()).address;
@@ -625,5 +635,126 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         await app.close();
       }
     }, 120_000);
+
+    it('signs paid deposits through stdio and Codex CLI, holds answers, and refunds with only the buyer', async () => {
+      await pool.query('TRUNCATE telegram_updates, telegram_messages, messages, calls, experts CASCADE');
+      const deliveries: number[] = [];
+      const messenger: ExpertMessenger = {
+        sendMessage: async () => { const id = 800 + deliveries.length; deliveries.push(id); await Promise.resolve(); return id; },
+        sendNotice: async () => { await Promise.resolve(); },
+      };
+      const liveConfig = { ...config, depositWindowMs: 60_000, responseTimeoutMs: 60_000 };
+      const payments = new PaymentService(pool, messenger, liveConfig, gateway, () => new Date(), telemetry);
+      const calls = new CallService(pool, messenger, payments);
+      await pool.query(`INSERT INTO experts(name,specialty,telegram_user_id,wallet_address) VALUES ('MCP expert','Research',12345,$1)`, [expert]);
+      const app = buildApp({ pool, payments, telegram: { messenger, webhookSecret: 'localnet_webhook_secret' } });
+      const apiUrl = await app.listen({ port: 0, host: '127.0.0.1' });
+      const keyPath = path.join(directory, 'mcp-buyer.json');
+      await writeKeyPairSigner(buyer, keyPath);
+      // Test-only RPC fixture: the devnet genesis response is stubbed so the production
+      // devnet-only startup can exercise real local-validator accounts/transactions.
+      // Production has no localnet override; genuine wrong genesis is tested separately.
+      const proxy = createServer((request, response) => {
+        const chunks: Buffer[] = [];
+        request.on('data', (chunk: Buffer) => chunks.push(chunk));
+        request.on('end', () => {
+          const raw = Buffer.concat(chunks).toString('utf8');
+          const payload = z.object({ id: z.union([z.string(), z.number()]), method: z.string() }).parse(JSON.parse(raw));
+          if (payload.method === 'getGenesisHash') {
+            response.writeHead(200, { 'content-type': 'application/json' });
+            response.end(JSON.stringify({ jsonrpc: '2.0', id: payload.id, result: DEVNET_GENESIS_HASH }));
+            return;
+          }
+          void fetch(network.rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: raw })
+            .then(async (result) => { response.writeHead(result.status, { 'content-type': 'application/json' }); response.end(await result.text()); })
+            .catch(() => { response.writeHead(503); response.end(); });
+        });
+      });
+      await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+      const bound = proxy.address();
+      if (!bound || typeof bound === 'string') throw new Error('RPC test proxy did not start');
+      const env = { ASKHUMAN_API_URL: apiUrl, PAYMENTS_ENABLED: 'true', SOLANA_CLUSTER: 'devnet',
+        SOLANA_RPC_URL: `http://127.0.0.1:${bound.port}`, SOLANA_PROGRAM_ID: PROGRAM,
+        SOLANA_TEST_MINT: mint, SOLANA_FEE_RECIPIENT: fee, SOLANA_BUYER_KEYPAIR: keyPath,
+        ASKHUMAN_MAX_SPEND_PER_CALL: '5500000', SOLANA_AUTHORITY_KEYPAIR: path.join(directory, 'does-not-exist.json'),
+        SOLANA_KEYPAIR_DIR: directory };
+      const transport = new StdioClientTransport({ command: process.execPath,
+        args: ['dist/mcp/stdio.js'], cwd: process.cwd(), env, stderr: 'pipe' });
+      const client = new Client({ name: 'm5-real-payment-test', version: '1.0.0' });
+      let codex: Awaited<ReturnType<typeof connectCodexMcp>> | undefined;
+      try {
+        await client.connect(transport);
+        const summary = z.object({ callId: z.string(), payment: z.object({ escrow: z.string(), depositSignature: z.string() }) });
+        const created = await client.callTool({ name: 'ask_expert', arguments: { question: 'MCP paid question', topic: 'Research' } });
+        expect(created.isError).not.toBe(true);
+        const paid = summary.parse(created.structuredContent);
+        expect(JSON.stringify(created.content)).toContain(paid.payment.depositSignature);
+        expect(deliveries).toHaveLength(1);
+        expect((await payments.getSummary(paid.callId)).depositSignature).toBe(paid.payment.depositSignature);
+        expect(await calls.recordTelegramReply({ updateId: 71, telegramUserId: '12345',
+          replyToMessageId: deliveries[0]!, content: 'Held MCP answer', receivedAt: new Date() })).toBe('accepted');
+        const held = await client.callTool({ name: 'get_answer', arguments: { callId: paid.callId } });
+        expect(held.structuredContent).toMatchObject({ payment: { status: 'settling' }, messages: [] });
+        expect(JSON.stringify(held)).not.toContain('Held MCP answer');
+        await payments.advance(paid.callId);
+        await finalized({ callId: paid.callId, round: 1, buyerWallet: buyer.address, expertWallet: expert,
+          fundAmount: liveConfig.fundAmount, feeAmount: liveConfig.feeAmount,
+          deadline: new Date((await payments.getSummary(paid.callId)).deadlineAt) }, 'settled');
+        await payments.advance(paid.callId);
+        const released = await client.callTool({ name: 'get_answer', arguments: { callId: paid.callId } });
+        expect(released.structuredContent).toMatchObject({ payment: { status: 'settled' }, messages: [{ content: 'Held MCP answer' }] });
+        expect(JSON.stringify(released.content)).toContain('Held MCP answer');
+        const followup = await client.callTool({ name: 'send_followup', arguments: { callId: paid.callId, message: 'Follow-up' } });
+        expect(followup.isError).toBe(true);
+        expect(JSON.stringify(followup)).toContain('PAID_FOLLOWUP_UNAVAILABLE');
+
+        // Codex's actual CLI loads the project's stdio configuration and invokes tools
+        // directly through app-server. No model turn, delegation or private key at backend.
+        codex = await connectCodexMcp(env);
+        const codexCall = await codex.callTool('ask_expert', { question: 'Codex paid question', topic: 'Research' });
+        expect(codexCall.isError).not.toBe(true);
+        const second = summary.parse(codexCall.structuredContent);
+        expect(deliveries).toHaveLength(2);
+        await calls.recordTelegramReply({ updateId: 72, telegramUserId: '12345', replyToMessageId: deliveries[1]!,
+          content: 'Codex held answer', receivedAt: new Date() });
+        const codexHeld = await codex.callTool('get_answer', { callId: second.callId });
+        expect(codexHeld.structuredContent).toMatchObject({ payment: { status: 'settling' }, messages: [] });
+        expect(JSON.stringify(codexHeld)).not.toContain('Codex held answer');
+        await payments.advance(second.callId);
+        const secondSummary = await payments.getSummary(second.callId);
+        await finalized({ callId: second.callId, round: 1, buyerWallet: buyer.address, expertWallet: expert,
+          fundAmount: liveConfig.fundAmount, feeAmount: liveConfig.feeAmount,
+          deadline: new Date(secondSummary.deadlineAt) }, 'settled');
+        await payments.advance(second.callId);
+        expect((await codex.callTool('get_answer', { callId: second.callId })).structuredContent)
+          .toMatchObject({ messages: [{ content: 'Codex held answer' }], payment: { status: 'settled' } });
+        await codex.close(); codex = undefined;
+        await client.close();
+        await app.close(); // Subsequent refund has no running backend.
+
+        const q = await quote();
+        const refundQuote = { ...q, deadline: new Date(Number(await chainTime(rpc) + 2n) * 1000) };
+        await deposit(refundQuote);
+        const escrow = address(await gateway.deriveEscrow(refundQuote));
+        const localBuyer = new SolanaBuyer(rpc, { network, keypairPath: keyPath, mint, feeRecipient: fee, maxSpend: 5_500_000n }, buyer);
+        await localBuyer.initialize();
+        await expect(localBuyer.prepareRefund(escrow)).rejects.toThrow('REFUND_TOO_EARLY');
+        while ((await chainTime(rpc)) <= BigInt(refundQuote.deadline.getTime() / 1000) + 300n) await delay(1000);
+        const result = await localBuyer.executeRefund(escrow);
+        expect(result.refundedAmount).toBe('5500000');
+        const refundTx = await rpc.getTransaction(result.signature, { commitment: 'finalized', encoding: 'json', maxSupportedTransactionVersion: 0 }).send();
+        expect(refundTx?.transaction.message.header.numRequiredSignatures).toBe(1);
+        expect(refundTx?.transaction.message.accountKeys[0]).toBe(buyer.address);
+        expect((await readEscrow(rpc, escrow)).status).toBe(EscrowStatus.Refunded);
+        await writeFile(path.join(directory, 'm5-evidence.json'), JSON.stringify({
+          stdio: paid, codex: second, refund: result, buyerOnlyRefund: true, backendStoppedBeforeRefund: true,
+        }, null, 2), 'utf8');
+      } finally {
+        await codex?.close();
+        await client.close();
+        await app.close();
+        await new Promise<void>((resolve, reject) => proxy.close((error) => error ? reject(error) : resolve()));
+      }
+    }, 480_000);
   },
 );

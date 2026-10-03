@@ -1,5 +1,6 @@
 import { paymentSummarySchema } from '../payments/schema.js';
 import { z } from 'zod';
+import { BuyerPaymentError, type BuyerPaymentSigner } from '../solana/buyer.js';
 
 const callStatusSchema = z.enum(['open', 'answered', 'closed', 'awaiting_deposit']);
 const expertSchema = z.object({
@@ -53,6 +54,7 @@ export class AskHumanApiError extends Error {
     readonly code: string,
     message: string,
     readonly statusCode: number,
+    readonly recovery?: Record<string, string>,
   ) {
     super(message);
     this.name = 'AskHumanApiError';
@@ -63,27 +65,100 @@ interface HttpAskHumanApiOptions {
   baseUrl: string;
   timeoutMs?: number;
   fetchImplementation?: typeof fetch;
+  buyer?: BuyerPaymentSigner;
 }
 
 export class HttpAskHumanApi implements AskHumanApi {
   private readonly baseUrl: URL;
   private readonly timeoutMs: number;
   private readonly fetchImplementation: typeof fetch;
+  private readonly buyer: BuyerPaymentSigner | undefined;
+  private asking = false;
 
   constructor({
     baseUrl,
     timeoutMs = 10_000,
     fetchImplementation = fetch,
+    buyer,
   }: HttpAskHumanApiOptions) {
     this.baseUrl = normalizeBaseUrl(baseUrl);
     this.timeoutMs = timeoutMs;
     this.fetchImplementation = fetchImplementation;
+    this.buyer = buyer;
   }
 
   async askExpert(question: string, topic: string): Promise<CallSummaryResult> {
-    return callSummarySchema.parse(
-      await this.request('/calls', { method: 'POST', body: { question, topic } }),
-    );
+    if (this.buyer && this.asking)
+      throw new AskHumanApiError(
+        'BUYER_CALL_IN_PROGRESS',
+        'A buyer call is already in progress',
+        409,
+      );
+    if (this.buyer) this.asking = true;
+    try {
+      const call = callSummarySchema.parse(
+        await this.request('/calls', {
+          method: 'POST',
+          body: { question, topic, ...(this.buyer ? { buyerWallet: this.buyer.wallet } : {}) },
+        }),
+      );
+      if (!this.buyer) {
+        if (call.payment)
+          throw new AskHumanApiError(
+            'PAYMENT_SIGNER_UNAVAILABLE',
+            'Paid calls require the buyer signer through MCP stdio',
+            503,
+          );
+        return call;
+      }
+      if (!call.payment || call.status !== 'awaiting_deposit')
+        throw new AskHumanApiError(
+          'PAYMENT_QUOTE_REQUIRED',
+          'The backend did not return a paid quote',
+          502,
+        );
+      const depositSignature = await this.buyer.deposit(call.callId, call.payment);
+      try {
+        const confirmation = z
+          .object({ callId: z.string().uuid(), payment: paymentSummarySchema })
+          .parse(
+            await this.request(`/calls/${encodeURIComponent(call.callId)}/payment`, {
+              method: 'POST',
+              body: { signature: depositSignature },
+            }),
+          );
+        if (
+          confirmation.callId !== call.callId ||
+          !samePaymentTerms(call.payment, confirmation.payment) ||
+          !['funded', 'settling', 'settled'].includes(confirmation.payment.status)
+        )
+          throw new AskHumanApiError(
+            'PAYMENT_NOT_ACCEPTED',
+            'The backend has not accepted the deposit',
+            502,
+          );
+        return {
+          ...call,
+          status: confirmation.payment.status === 'settled' ? 'answered' : 'open',
+          payment: {
+            ...confirmation.payment,
+            depositSignature,
+            explorerUrl: this.buyer.explorerUrl(
+              confirmation.payment.settleSignature ?? depositSignature,
+            ),
+          },
+        };
+      } catch (error) {
+        throw new AskHumanApiError(
+          error instanceof AskHumanApiError ? error.code : 'PAYMENT_CONFIRMATION_FAILED',
+          'Deposit was sent. Reconcile this call before opening another paid call.',
+          503,
+          { callId: call.callId, escrow: call.payment.escrow, depositSignature },
+        );
+      }
+    } finally {
+      this.asking = false;
+    }
   }
 
   async sendFollowup(callId: string, message: string): Promise<FollowupResult> {
@@ -96,9 +171,14 @@ export class HttpAskHumanApi implements AskHumanApi {
   }
 
   async getAnswer(callId: string): Promise<CallAnswerResult> {
-    return callAnswerSchema.parse(
+    const result = callAnswerSchema.parse(
       await this.request(`/calls/${encodeURIComponent(callId)}`, { method: 'GET' }),
     );
+    if (result.payment && this.buyer) {
+      const tx = result.payment.settleSignature ?? result.payment.depositSignature;
+      result.payment.explorerUrl = tx ? this.buyer.explorerUrl(tx) : null;
+    }
+    return result;
   }
 
   private async request(
@@ -118,9 +198,8 @@ export class HttpAskHumanApi implements AskHumanApi {
         requestInit.body = JSON.stringify(options.body);
       }
       response = await this.fetchImplementation(url, requestInit);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown network error';
-      throw new AskHumanApiError('BACKEND_UNAVAILABLE', `Backend request failed: ${message}`, 503);
+    } catch {
+      throw new AskHumanApiError('BACKEND_UNAVAILABLE', 'Backend request failed', 503);
     }
 
     const payload: unknown = await response.json().catch(() => undefined);
@@ -130,13 +209,55 @@ export class HttpAskHumanApi implements AskHumanApi {
         .safeParse(payload);
       throw new AskHumanApiError(
         parsedError.success ? parsedError.data.error.code : 'BACKEND_ERROR',
-        parsedError.success ? parsedError.data.error.message : `Backend returned HTTP ${response.status}`,
+        parsedError.success
+          ? parsedError.data.error.message
+          : `Backend returned HTTP ${response.status}`,
         response.status,
       );
     }
 
     return payload;
   }
+}
+
+function samePaymentTerms(
+  left: z.infer<typeof paymentSummarySchema>,
+  right: z.infer<typeof paymentSummarySchema>,
+): boolean {
+  return (
+    left.round === right.round &&
+    left.buyerWallet === right.buyerWallet &&
+    left.expertWallet === right.expertWallet &&
+    left.escrow === right.escrow &&
+    left.fundAmount === right.fundAmount &&
+    left.feeAmount === right.feeAmount &&
+    left.deadlineAt === right.deadlineAt &&
+    left.depositExpiresAt === right.depositExpiresAt &&
+    left.maxDispatchAttempts === right.maxDispatchAttempts
+  );
+}
+
+/** MCP errors expose stable codes and public recovery IDs, never nested exceptions. */
+export function publicToolError(error: unknown) {
+  const known = error instanceof AskHumanApiError || error instanceof BuyerPaymentError;
+  const domain = error instanceof Error && 'code' in error && typeof error.code === 'string';
+  const code = known || domain ? error.code : 'MCP_OPERATION_FAILED';
+  const recovery = known ? error.recovery : undefined;
+  return {
+    isError: true,
+    content: [
+      {
+        type: 'text' as const,
+        text: JSON.stringify({
+          error: {
+            code,
+            message: known || domain ? error.message : 'The MCP operation failed',
+            ...(recovery ? { recovery } : {}),
+          },
+        }),
+      },
+    ],
+  };
 }
 
 function normalizeBaseUrl(value: string): URL {

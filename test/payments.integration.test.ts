@@ -453,6 +453,9 @@ describe('off-chain payment domain', () => {
       payments.retryDispatch(call.callId, 1),
       payments.advance(call.callId),
     ]);
+    // SKIP LOCKED can let the no-op retry worker win the first lock.
+    // Ensure a settlement step occurred before advancing the retry clock.
+    await payments.advance(call.callId);
     move(1001);
     const restarted = new PaymentService(
       pool,
@@ -669,6 +672,7 @@ describe('off-chain payment domain', () => {
       });
       expect(result.isError).toBe(true);
       expect(JSON.stringify(result)).toContain('buyer signer');
+      expect(JSON.stringify(result)).toContain('PAYMENT_SIGNER_UNAVAILABLE');
     } finally {
       await client.close();
     }

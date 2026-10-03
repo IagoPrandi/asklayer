@@ -2,11 +2,15 @@ import { paymentSummarySchema } from '../payments/schema.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { AskHumanApi } from './api-client.js';
+import { publicToolError } from './api-client.js';
 
 const SERVER_NAME = 'askhuman';
 const SERVER_VERSION = '0.2.0';
 
-const callIdSchema = z.string().uuid().describe('The Expert Call identifier returned by ask_expert');
+const callIdSchema = z
+  .string()
+  .uuid()
+  .describe('The Expert Call identifier returned by ask_expert');
 const statusSchema = z.enum(['open', 'answered', 'closed', 'awaiting_deposit']);
 const expertOutputSchema = z.object({
   id: z.string().uuid(),
@@ -28,9 +32,14 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
     {
       title: 'Ask a human expert',
       description:
-        'Open an Expert Call for a question that needs current human knowledge. Returns a call ID for later answer checks and follow-ups.',
+        'Open an Expert Call for a question that needs current human knowledge. With payments enabled, deposit the quoted fund plus fee from the configured devnet buyer wallet, within its local per-call limit. Returns the call ID and payment receipt.',
       inputSchema: {
-        question: z.string().trim().min(1).max(4000).describe('The focused question for the expert'),
+        question: z
+          .string()
+          .trim()
+          .min(1)
+          .max(4000)
+          .describe('The focused question for the expert'),
         topic: z
           .string()
           .trim()
@@ -51,8 +60,15 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
       },
     },
     async ({ question, topic }) => {
-      const result = await api.askExpert(question, topic);
-      return toolResult(result, `Expert Call ${result.callId} is ${result.status}.`);
+      try {
+        const result = await api.askExpert(question, topic);
+        return toolResult(
+          result,
+          modelReadableResult(`Expert Call ${result.callId} is ${result.status}.`, result),
+        );
+      } catch (error) {
+        return publicToolError(error);
+      }
     },
   );
 
@@ -76,8 +92,12 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
       },
     },
     async ({ callId, message }) => {
-      const result = await api.sendFollowup(callId, message);
-      return toolResult(result, `Follow-up accepted; Expert Call ${callId} is ${result.status}.`);
+      try {
+        const result = await api.sendFollowup(callId, message);
+        return toolResult(result, `Follow-up accepted; Expert Call ${callId} is ${result.status}.`);
+      } catch (error) {
+        return publicToolError(error);
+      }
     },
   );
 
@@ -116,19 +136,23 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
       },
     },
     async ({ callId }) => {
-      const answer = await api.getAnswer(callId);
-      const result = {
-        callId: answer.callId,
-        status: answer.status,
-        expert: answer.expert,
-        ...(answer.payment ? { payment: answer.payment } : {}),
-        messages: answer.messages,
-      };
-      const summary =
-        result.messages.length === 0
-          ? `No new expert messages for Expert Call ${callId}; status is ${result.status}.`
-          : `Received ${result.messages.length} new expert message(s) for Expert Call ${callId}.`;
-      return toolResult(result, modelReadableResult(summary, result));
+      try {
+        const answer = await api.getAnswer(callId);
+        const result = {
+          callId: answer.callId,
+          status: answer.status,
+          expert: answer.expert,
+          ...(answer.payment ? { payment: answer.payment } : {}),
+          messages: answer.messages,
+        };
+        const summary =
+          result.messages.length === 0
+            ? `No new expert messages for Expert Call ${callId}; status is ${result.status}.`
+            : `Received ${result.messages.length} new expert message(s) for Expert Call ${callId}.`;
+        return toolResult(result, modelReadableResult(summary, result));
+      } catch (error) {
+        return publicToolError(error);
+      }
     },
   );
 
@@ -142,6 +166,9 @@ function toolResult<T extends Record<string, unknown>>(structuredContent: T, tex
   };
 }
 
-function modelReadableResult<T extends Record<string, unknown>>(summary: string, result: T): string {
+function modelReadableResult<T extends Record<string, unknown>>(
+  summary: string,
+  result: T,
+): string {
   return `${summary}\n\n${JSON.stringify(result, null, 2)}`;
 }

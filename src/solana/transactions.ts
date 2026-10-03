@@ -37,8 +37,7 @@ export interface PreparedTransaction {
 export function formatRpcError(error: unknown): string {
   return JSON.stringify(error, (_key: string, value: unknown) => {
     if (typeof value !== 'bigint') return value;
-    return value <= BigInt(Number.MAX_SAFE_INTEGER) &&
-      value >= BigInt(Number.MIN_SAFE_INTEGER)
+    return value <= BigInt(Number.MAX_SAFE_INTEGER) && value >= BigInt(Number.MIN_SAFE_INTEGER)
       ? Number(value)
       : value.toString();
   });
@@ -50,14 +49,11 @@ export async function prepareAndSimulateTransaction(
   instructions: readonly Instruction[],
   options: { sign?: boolean } = {},
 ): Promise<PreparedTransaction> {
-  const latestBlockhash = (
-    await rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()
-  ).value;
+  const latestBlockhash = (await rpc.getLatestBlockhash({ commitment: 'confirmed' }).send()).value;
   const transactionMessage = pipe(
     createTransactionMessage({ version: 0 }),
     (message) => setTransactionMessageFeePayerSigner(feePayer, message),
-    (message) =>
-      setTransactionMessageLifetimeUsingBlockhash(latestBlockhash, message),
+    (message) => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash, message),
     (message) => appendTransactionMessageInstructions(instructions, message),
   );
   const sign = options.sign ?? true;
@@ -73,9 +69,7 @@ export async function prepareAndSimulateTransaction(
     })
     .send();
   if (simulation.value.err !== null) {
-    throw new Error(
-      `Transaction simulation failed: ${formatRpcError(simulation.value.err)}.`,
-    );
+    throw new Error(`Transaction simulation failed: ${formatRpcError(simulation.value.err)}.`);
   }
 
   const encodedMessage = getBase64Decoder().decode(
@@ -96,11 +90,17 @@ export async function prepareAndSimulateTransaction(
   };
 }
 
-export async function waitForFinalized(
+export async function waitForFinalized(rpc: SafeSolanaRpc, signature: Signature): Promise<void> {
+  return waitForCommitment(rpc, signature, 'finalized');
+}
+
+export async function waitForCommitment(
   rpc: SafeSolanaRpc,
   signature: Signature,
+  commitment: 'confirmed' | 'finalized',
+  timeoutMs = 90_000,
 ): Promise<void> {
-  const deadline = Date.now() + 90_000;
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const response = await rpc
       .getSignatureStatuses([signature], {
@@ -109,15 +109,18 @@ export async function waitForFinalized(
       .send();
     const status = response.value[0];
     if (status?.err !== null && status?.err !== undefined) {
-      throw new Error(
-        `Transaction ${signature} failed: ${formatRpcError(status.err)}.`,
-      );
+      throw new Error(`Transaction ${signature} failed: ${formatRpcError(status.err)}.`);
     }
-    if (status?.confirmationStatus === 'finalized') return;
+    if (
+      status?.err === null &&
+      (status.confirmationStatus === 'finalized' ||
+        (commitment === 'confirmed' && status.confirmationStatus === 'confirmed'))
+    )
+      return;
     await delay(500);
   }
   throw new Error(
-    `Transaction ${signature} was not finalized within 90 seconds.`,
+    `Transaction ${signature} was not ${commitment} within ${timeoutMs} milliseconds.`,
   );
 }
 

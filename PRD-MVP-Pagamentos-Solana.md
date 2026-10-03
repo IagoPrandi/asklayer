@@ -245,12 +245,12 @@ A camada de maior risco técnico, isolada do backend.
 - [x] Logs sem segredos e métricas por etapa: depósito confirmado, `settle` enviado, `settle` finalizado
 
 ### Milestone 5 — Comprador no MCP
-- [ ] MCP stdio carrega a chave do comprador por caminho configurado, restrita à devnet, e aplica `ASKHUMAN_MAX_SPEND_PER_CALL`
-- [ ] `ask_expert` com cotação, assinatura de `open_call`, confirmação no backend e retorno com `payment`
-- [ ] `get_answer` com `payment` e somente mensagens `released`
-- [ ] `/mcp` HTTP falha com `PAYMENT_SIGNER_UNAVAILABLE` quando pagamentos estão habilitados; `.codex/config.toml` migrado para stdio
-- [ ] Comando `solana:refund` para o comprador reaver o valor depois de `deadline + SETTLE_GRACE` **sem o backend** (prova 4)
-- [ ] Validação com Codex CLI via stdio. Claude Desktop segue adiado, como no MVP Telegram
+- [x] MCP stdio carrega a chave do comprador por caminho configurado, restrita à devnet, e aplica `ASKHUMAN_MAX_SPEND_PER_CALL`
+- [x] `ask_expert` com cotação, assinatura de `open_call`, confirmação no backend e retorno com `payment`
+- [x] `get_answer` com `payment` e somente mensagens `released`
+- [x] `/mcp` HTTP falha com `PAYMENT_SIGNER_UNAVAILABLE` quando pagamentos estão habilitados; `.codex/config.toml` migrado para stdio
+- [x] Comando `solana:refund` para o comprador reaver o valor depois de `deadline + SETTLE_GRACE` **sem o backend** (prova 4)
+- [x] Validação com Codex CLI via stdio. Claude Desktop segue adiado, como no MVP Telegram
 
 ### Milestone 6 — Especialista no Telegram
 - [ ] `/wallet <address>` valida o endereço e o associa ao especialista autenticado pelo Telegram ID; trocar a carteira não afeta rodadas já cotadas

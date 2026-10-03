@@ -45,6 +45,7 @@ describe('MCP stdio transport', () => {
       Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
     );
     environment.ASKHUMAN_API_URL = backendUrl;
+    environment.PAYMENTS_ENABLED = 'false';
 
     const transport = new StdioClientTransport({
       command: process.execPath,

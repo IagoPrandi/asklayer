@@ -22,4 +22,6 @@ export const paymentSummarySchema = z.object({
   maxDispatchAttempts: z.number().int(),
   responseDeadlineAt: z.string().nullable(),
   settleSignature: z.string().nullable(),
+  depositSignature: z.string().nullable().optional(),
+  explorerUrl: z.string().url().nullable().optional(),
 });

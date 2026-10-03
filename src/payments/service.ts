@@ -58,6 +58,7 @@ export interface PaymentSummary {
   maxDispatchAttempts: number;
   responseDeadlineAt: string | null;
   settleSignature: string | null;
+  depositSignature: string | null;
 }
 export class PaymentService {
   constructor(
@@ -678,6 +679,7 @@ function summarize(row: RoundRow): PaymentSummary {
     maxDispatchAttempts: row.max_dispatch_attempts,
     responseDeadlineAt: row.response_deadline_at?.toISOString() ?? null,
     settleSignature: row.settle_tx_signature,
+    depositSignature: row.open_tx_signature,
   };
 }
 
