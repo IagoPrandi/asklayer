@@ -226,23 +226,23 @@ Sem Solana. Toda a lógica de negócio é testada contra uma porta de pagamento 
 
 ### Milestone 3 — Programa de escrow
 A camada de maior risco técnico, isolada do backend.
-- [ ] Projeto Anchor com versões fixadas e `initialize_config`, `open_call`, `settle`, `refund` e eventos
-- [ ] Testes com LiteSVM cobrindo todas as invariantes da seção 6, incluindo divisão para 1, 2 e 3 beneficiários com os vetores compartilhados
-- [ ] Revisão com o checklist `security.md` da skill Solana e com o `solana-vulnerability-scanner`; achados registrados com decisão
-- [ ] Deploy na devnet, `program ID` registrado e cliente TypeScript gerado a partir do IDL
-- [ ] Script na devnet: `open_call` → `settle` com 3 beneficiários e `open_call` → `refund` pelo comprador após `deadline + SETTLE_GRACE`, com assinaturas no `WORKLOG.md`; incluir `settle` dentro da folga (aceito) e depois dela (rejeitado)
+- [x] Projeto Anchor com versões fixadas e `initialize_config`, `open_call`, `settle`, `refund` e eventos
+- [x] Testes com LiteSVM cobrindo todas as invariantes da seção 6, incluindo divisão para 1, 2 e 3 beneficiários com os vetores compartilhados
+- [x] Revisão com o checklist `security.md` da skill Solana e com o `solana-vulnerability-scanner`; achados registrados com decisão
+- [x] Deploy na devnet, `program ID` registrado e cliente TypeScript gerado a partir do IDL
+- [x] Script na devnet: `open_call` → `settle` com 3 beneficiários e `open_call` → `refund` pelo comprador após `deadline + SETTLE_GRACE`, com assinaturas no `WORKLOG.md`; incluir `settle` dentro da folga (aceito) e depois dela (rejeitado)
 
 ### Milestone 4 — Backend integrado à Solana
-- [ ] `SolanaEscrowGateway`: PDAs, cotação, leitura e verificação do `Escrow` e do cofre, simulação antes de enviar
-- [ ] `POST /calls` devolve cotação; `POST /calls/:id/payment` verifica a cadeia e só então promove a rodada, enviando a pergunta ao especialista de forma idempotente
-- [ ] Worker de liquidação: `SKIP LOCKED`, `finalized`, retentativas limitadas com backoff e reconciliação pela leitura da cadeia
-- [ ] Registrar `dispatched_at` e `response_deadline_at` no envio e validar que o `deadline` on-chain cobre depósito, todas as tentativas e folga
-- [ ] Teste de corrida: resposta recebida no último segundo do prazo de resposta é liquidada dentro da folga; resposta recebida um segundo depois é rejeitada
-- [ ] Worker de tentativas e reembolso, sob o mesmo lock do webhook: `response_deadline_at` vencido sem resposta aceita reenvia a pergunta enquanto restarem tentativas; sem tentativas restantes ou com falha de envio, dispara `refund`; falha do reembolso mantém a rodada elegível ao reembolso do comprador
-- [ ] Testes: Reply à mensagem da tentativa 1 durante a janela da tentativa 2 é aceito; sem resposta após as duas tentativas a rodada é reembolsada; retry do worker não duplica o reenvio; reenvio concorrente com a chegada de uma resposta resulta em uma única decisão
-- [ ] Liberação da resposta somente depois do `settle` finalizado e dos `payouts` gravados
-- [ ] Testes de integração em validador local ou devnet, incluindo RPC indisponível, transação expirada, depósito divergente e SOL insuficiente na `authority`
-- [ ] Logs sem segredos e métricas por etapa: depósito confirmado, `settle` enviado, `settle` finalizado
+- [x] `SolanaEscrowGateway`: PDAs, cotação, leitura e verificação do `Escrow` e do cofre, simulação antes de enviar
+- [x] `POST /calls` devolve cotação; `POST /calls/:id/payment` verifica a cadeia e só então promove a rodada, enviando a pergunta ao especialista de forma idempotente
+- [x] Worker de liquidação: `SKIP LOCKED`, `finalized`, retentativas limitadas com backoff e reconciliação pela leitura da cadeia
+- [x] Registrar `dispatched_at` e `response_deadline_at` no envio e validar que o `deadline` on-chain cobre depósito, todas as tentativas e folga
+- [x] Teste de corrida: resposta recebida no último segundo do prazo de resposta é liquidada dentro da folga; resposta recebida um segundo depois é rejeitada
+- [x] Worker de tentativas e reembolso, sob o mesmo lock do webhook: `response_deadline_at` vencido sem resposta aceita reenvia a pergunta enquanto restarem tentativas; sem tentativas restantes ou com falha de envio, dispara `refund`; falha do reembolso mantém a rodada elegível ao reembolso do comprador
+- [x] Testes: Reply à mensagem da tentativa 1 durante a janela da tentativa 2 é aceito; sem resposta após as duas tentativas a rodada é reembolsada; retry do worker não duplica o reenvio; reenvio concorrente com a chegada de uma resposta resulta em uma única decisão
+- [x] Liberação da resposta somente depois do `settle` finalizado e dos `payouts` gravados
+- [x] Testes de integração em validador local ou devnet, incluindo RPC indisponível, transação expirada, depósito divergente e SOL insuficiente na `authority`
+- [x] Logs sem segredos e métricas por etapa: depósito confirmado, `settle` enviado, `settle` finalizado
 
 ### Milestone 5 — Comprador no MCP
 - [ ] MCP stdio carrega a chave do comprador por caminho configurado, restrita à devnet, e aplica `ASKHUMAN_MAX_SPEND_PER_CALL`

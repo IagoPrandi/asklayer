@@ -1,11 +1,18 @@
 import { isAddress } from '@solana/kit';
 import type { QueryResultRow } from 'pg';
-import { ConflictError, InputError } from '../domain/errors.js';
+import {
+  ConflictError,
+  InputError,
+  NotFoundError,
+  ServiceUnavailableError,
+} from '../domain/errors.js';
 import type { DatabaseClient, DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
 import type { ExpertMessenger } from '../telegram/client.js';
 import type { PaymentConfig } from './config.js';
 import type { PaymentGateway, PaymentQuote } from './gateway.js';
+import { PaymentGatewayError } from './solana-gateway.js';
+import type { PaymentEvent, PaymentTelemetry } from './telemetry.js';
 
 export type RoundStatus =
   | 'awaiting_deposit'
@@ -38,6 +45,9 @@ export interface RoundRow extends QueryResultRow {
   settle_tx_signature: string | null;
 }
 export interface PaymentSummary {
+  round: number;
+  buyerWallet: string;
+  expertWallet: string;
   status: RoundStatus;
   fundAmount: string;
   feeAmount: string;
@@ -56,6 +66,8 @@ export class PaymentService {
     readonly config: PaymentConfig,
     private readonly gateway: PaymentGateway,
     private readonly now: () => Date = () => new Date(),
+    private readonly telemetry?: PaymentTelemetry,
+    private readonly journalPool: DatabasePool = pool,
   ) {}
 
   async reserve(
@@ -80,8 +92,11 @@ export class PaymentService {
     const now = this.now();
     const expires = new Date(now.getTime() + this.config.depositWindowMs);
     const deadline = new Date(
-      expires.getTime() +
-        this.config.responseTimeoutMs * this.config.maxDispatchAttempts,
+      Math.ceil(
+        (expires.getTime() +
+          this.config.responseTimeoutMs * this.config.maxDispatchAttempts) /
+          1000,
+      ) * 1000,
     );
     const quote: PaymentQuote = {
       callId: input.callId,
@@ -172,27 +187,87 @@ export class PaymentService {
 
   /** Domain operation for M4's deposit verifier. No HTTP settlement/refund endpoint. */
   async confirmDeposit(callId: string, signature: string): Promise<void> {
-    await this.locked(callId, async (client, round) => {
-      if (round.status !== 'awaiting_deposit') return;
-      const observed = await this.gateway.read(
-        quoteFor(round),
-        round.escrow_address,
-      );
-      if (observed.status !== 'open')
-        throw new ConflictError(
-          'DEPOSIT_NOT_VERIFIED',
-          'The escrow deposit has not been verified',
+    await this.locked(
+      callId,
+      async (client, round, afterCommit) => {
+        if (round.status !== 'awaiting_deposit') return;
+        let observed;
+        try {
+          observed = await this.gateway.read(
+            quoteFor(round),
+            round.escrow_address,
+          );
+          if (observed.status === 'open')
+            await this.gateway.verifyDeposit?.(
+              quoteFor(round),
+              round.escrow_address,
+              signature,
+            );
+        } catch (error) {
+          throw new ServiceUnavailableError(
+            paymentErrorCode(error, 'DEPOSIT_VERIFICATION_FAILED'),
+            'The deposit could not be verified on-chain',
+          );
+        }
+        if (observed.status === 'divergent') {
+          await this.transition(client, round, 'refunding');
+          await this.failure(client, round, 'DEPOSIT_MISMATCH');
+          return;
+        }
+        if (observed.status !== 'open')
+          throw new ConflictError(
+            'DEPOSIT_NOT_VERIFIED',
+            'The escrow deposit has not been verified',
+          );
+        await client.query(
+          'UPDATE call_escrows SET open_tx_signature = $2 WHERE id = $1',
+          [round.id, signature],
         );
-      await client.query(
-        'UPDATE call_escrows SET open_tx_signature = $2 WHERE id = $1',
-        [round.id, signature],
-      );
-      if (this.now() > round.deposit_expires_at) {
-        await this.transition(client, round, 'refunding');
-        return;
+        afterCommit({
+          stage: 'deposit_confirmed',
+          callId,
+          escrow: round.escrow_address,
+          signature,
+        });
+        if (this.now() > round.deposit_expires_at) {
+          await this.transition(client, round, 'refunding');
+          return;
+        }
+        await this.dispatch(client, round);
+      },
+      false,
+    );
+  }
+
+  async getSummary(callId: string): Promise<PaymentSummary> {
+    const summary = await withTransaction(this.pool, (client) =>
+      this.summary(client, callId),
+    );
+    if (!summary)
+      throw new NotFoundError('PAYMENT_NOT_FOUND', 'Payment round not found');
+    return summary;
+  }
+
+  /** Bounded scheduler batch; each round rechecks eligibility under the webhook lock. */
+  async runBatch(limit = 20): Promise<void> {
+    const rounds = await this.pool.query<{ call_id: string }>(
+      `SELECT call_id FROM call_escrows
+      WHERE status NOT IN ('settled','refunded','unfunded_expired')
+        AND (next_attempt_at IS NULL OR next_attempt_at <= $1)
+      ORDER BY updated_at LIMIT $2`,
+      [this.now(), limit],
+    );
+    for (const round of rounds.rows) {
+      try {
+        await this.advance(round.call_id);
+      } catch {
+        this.telemetry?.({
+          stage: 'worker_failed',
+          callId: round.call_id,
+          code: 'PAYMENT_WORK_FAILED',
+        });
       }
-      await this.dispatch(client, round);
-    });
+    }
   }
 
   /** Retry with the expected attempt makes duplicate worker delivery a no-op. */
@@ -213,7 +288,7 @@ export class PaymentService {
 
   /** One durable reconciliation step. M4 will schedule and implement the real gateway. */
   async advance(callId: string): Promise<void> {
-    await this.locked(callId, async (client, round) => {
+    await this.locked(callId, async (client, round, afterCommit) => {
       if (['settled', 'refunded', 'unfunded_expired'].includes(round.status))
         return;
       if (round.next_attempt_at && this.now() < round.next_attempt_at) return;
@@ -223,14 +298,30 @@ export class PaymentService {
           quoteFor(round),
           round.escrow_address,
         );
-      } catch {
-        await this.failure(client, round, 'PAYMENT_READ_FAILED');
+      } catch (error) {
+        if (round.status === 'settling') {
+          await client.query(
+            'UPDATE call_escrows SET settle_attempts = settle_attempts + 1 WHERE id = $1',
+            [round.id],
+          );
+          if (
+            round.settle_attempts + 1 >= this.config.maxSettleAttempts ||
+            this.now().getTime() >
+              round.deadline_at.getTime() + this.config.settleGraceMs
+          )
+            await this.transition(client, round, 'settle_failed');
+        }
+        await this.failure(
+          client,
+          round,
+          paymentErrorCode(error, 'PAYMENT_READ_FAILED'),
+        );
         return;
       }
       if (observed.status === 'settled') {
         if (!observed.finalized) return;
         if (
-          round.status !== 'settling' ||
+          !['settling', 'settle_failed', 'refunding'].includes(round.status) ||
           observed.payouts.length !== 1 ||
           observed.payouts[0]!.wallet !== round.expert_wallet ||
           observed.payouts[0]!.amount !== BigInt(round.fund_amount)
@@ -238,8 +329,8 @@ export class PaymentService {
           await this.failure(client, round, 'SETTLEMENT_MISMATCH');
           return;
         }
-        const answer = await client.query<{ id: string }>(
-          `SELECT id FROM messages WHERE call_id = $1
+        const answer = await client.query<{ id: string; created_at: Date }>(
+          `SELECT id,created_at FROM messages WHERE call_id = $1
           AND reply_to_message_id = $2 AND release_status = 'held' FOR UPDATE`,
           [callId, round.question_message_id],
         );
@@ -268,6 +359,16 @@ export class PaymentService {
           "UPDATE calls SET status = 'answered', pending_message_id = NULL WHERE id = $1",
           [callId],
         );
+        afterCommit({
+          stage: 'settle_finalized',
+          callId,
+          escrow: round.escrow_address,
+          signature: observed.signature,
+          durationMs: Math.max(
+            0,
+            this.now().getTime() - answer.rows[0]!.created_at.getTime(),
+          ),
+        });
         return;
       }
       if (observed.status === 'refunded') {
@@ -277,6 +378,11 @@ export class PaymentService {
           [round.id, observed.signature],
         );
         await this.restoreCall(client, round);
+        return;
+      }
+      if (observed.status === 'divergent' && round.status !== 'refunding') {
+        await this.transition(client, round, 'refunding');
+        await this.failure(client, round, 'DEPOSIT_MISMATCH');
         return;
       }
       if (
@@ -295,6 +401,25 @@ export class PaymentService {
         await this.failure(client, round, 'ESCROW_MISSING');
         return;
       }
+      if (round.status === 'awaiting_deposit' && observed.status === 'open') {
+        const signature = await this.gateway.depositSignature?.(
+          round.escrow_address,
+        );
+        if (signature) {
+          await client.query(
+            'UPDATE call_escrows SET open_tx_signature = $2 WHERE id = $1',
+            [round.id, signature],
+          );
+          afterCommit({
+            stage: 'deposit_confirmed',
+            callId,
+            escrow: round.escrow_address,
+            signature,
+          });
+        }
+        await this.dispatch(client, round);
+        return;
+      }
       if (
         round.status === 'funded' &&
         round.response_deadline_at &&
@@ -309,7 +434,11 @@ export class PaymentService {
         await this.transition(client, round, 'refunding');
         return;
       }
-      if (observed.status !== 'open') return;
+      if (
+        observed.status !== 'open' &&
+        !(observed.status === 'divergent' && round.status === 'refunding')
+      )
+        return;
       if (round.status === 'settling') {
         if (
           this.now().getTime() >
@@ -331,14 +460,22 @@ export class PaymentService {
         );
         try {
           await this.gateway.settle(quoteFor(round), round.escrow_address);
-        } catch {
-          await this.failure(client, round, 'SETTLEMENT_FAILED');
+        } catch (error) {
+          await this.failure(
+            client,
+            round,
+            paymentErrorCode(error, 'SETTLEMENT_FAILED'),
+          );
         }
       } else if (round.status === 'refunding') {
         try {
           await this.gateway.refund(quoteFor(round), round.escrow_address);
-        } catch {
-          await this.failure(client, round, 'REFUND_FAILED');
+        } catch (error) {
+          await this.failure(
+            client,
+            round,
+            paymentErrorCode(error, 'REFUND_FAILED'),
+          );
         }
       }
     });
@@ -346,17 +483,36 @@ export class PaymentService {
 
   private async locked(
     callId: string,
-    operation: (client: DatabaseClient, round: RoundRow) => Promise<void>,
+    operation: (
+      client: DatabaseClient,
+      round: RoundRow,
+      afterCommit: (event: PaymentEvent) => void,
+    ) => Promise<void>,
+    skipLocked = true,
   ): Promise<void> {
+    const committedEvents: PaymentEvent[] = [];
     await withTransaction(this.pool, async (client) => {
       const call = await client.query(
-        'SELECT id FROM calls WHERE id = $1 FOR UPDATE SKIP LOCKED',
+        `SELECT id FROM calls WHERE id = $1 FOR UPDATE${skipLocked ? ' SKIP LOCKED' : ''}`,
         [callId],
       );
-      if (!call.rowCount) return;
+      if (!call.rowCount) {
+        if (!skipLocked)
+          throw new NotFoundError('CALL_NOT_FOUND', 'Call not found');
+        return;
+      }
       const round = await this.lockRound(client, callId);
-      if (round) await operation(client, round);
+      if (round)
+        await operation(client, round, (event) => committedEvents.push(event));
+      else if (!skipLocked)
+        throw new NotFoundError('PAYMENT_NOT_FOUND', 'Payment round not found');
+      if (round)
+        await client.query(
+          'UPDATE call_escrows SET updated_at = now() WHERE id = $1',
+          [round.id],
+        );
     });
+    for (const event of committedEvents) this.telemetry?.(event);
   }
   private async transition(
     client: DatabaseClient,
@@ -382,12 +538,25 @@ export class PaymentService {
     round: RoundRow,
     code: string,
   ): Promise<void> {
+    this.telemetry?.({
+      stage: 'payment_failed',
+      callId: round.call_id,
+      escrow: round.escrow_address,
+      code,
+    });
     await client.query(
       'UPDATE call_escrows SET last_error = $2, next_attempt_at = $3, updated_at = now() WHERE id = $1',
       [
         round.id,
         code,
-        new Date(this.now().getTime() + this.config.retryBackoffMs),
+        new Date(
+          this.now().getTime() +
+            Math.min(
+              this.config.settleGraceMs,
+              this.config.retryBackoffMs *
+                (round.status === 'settling' ? 2 ** round.settle_attempts : 1),
+            ),
+        ),
       ],
     );
   }
@@ -397,7 +566,7 @@ export class PaymentService {
   ): Promise<void> {
     if (
       this.now().getTime() + this.config.responseTimeoutMs >
-      round.deadline_at.getTime() + this.config.settleGraceMs
+      round.deadline_at.getTime()
     ) {
       await this.transition(client, round, 'refunding');
       await this.failure(client, round, 'RESPONSE_WINDOW_UNAVAILABLE');
@@ -414,18 +583,48 @@ export class PaymentService {
     );
     const row = info.rows[0]!;
     const attempt = round.dispatch_attempt + 1;
-    let messageId;
-    try {
-      messageId = await this.messenger.sendMessage(
-        row.telegram_user_id,
-        `${attempt > 1 ? 'Reminder: this question is still open.\n\n' : ''}${row.content}\n\nTo answer, use Reply directly on this message. Standalone messages are not recorded.`,
+    const claimed = await this.journalPool.query(
+      `INSERT INTO payment_dispatches (escrow_address,attempt)
+      VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING attempt`,
+      [round.escrow_address, attempt],
+    );
+    let messageId: number;
+    let sentAt: Date;
+    if (!claimed.rowCount) {
+      const saved = (
+        await this.journalPool.query<{
+          telegram_message_id: string | null;
+          sent_at: Date | null;
+        }>(
+          'SELECT telegram_message_id,sent_at FROM payment_dispatches WHERE escrow_address = $1 AND attempt = $2',
+          [round.escrow_address, attempt],
+        )
+      ).rows[0]!;
+      if (saved.telegram_message_id === null || saved.sent_at === null) {
+        await this.transition(client, round, 'refunding');
+        await this.failure(client, round, 'DISPATCH_UNCERTAIN');
+        return;
+      }
+      messageId = Number(saved.telegram_message_id);
+      sentAt = saved.sent_at;
+    } else {
+      try {
+        messageId = await this.messenger.sendMessage(
+          row.telegram_user_id,
+          `${attempt > 1 ? 'Reminder: this question is still open.\n\n' : ''}${row.content}\n\nTo answer, use Reply directly on this message. Standalone messages are not recorded.`,
+        );
+      } catch {
+        await this.transition(client, round, 'refunding');
+        await this.failure(client, round, 'DISPATCH_FAILED');
+        return;
+      }
+      sentAt = this.now();
+      await this.journalPool.query(
+        `UPDATE payment_dispatches SET telegram_message_id = $3, sent_at = $4
+      WHERE escrow_address = $1 AND attempt = $2`,
+        [round.escrow_address, attempt, messageId, sentAt],
       );
-    } catch {
-      await this.transition(client, round, 'refunding');
-      await this.failure(client, round, 'DISPATCH_FAILED');
-      return;
     }
-    const sentAt = this.now();
     await client.query(
       `INSERT INTO telegram_messages (telegram_message_id,call_id,expert_id,source_message_id,escrow_id,dispatch_attempt)
       VALUES ($1,$2,$3,$4,$5,$6)`,
@@ -466,6 +665,9 @@ function quoteFor(row: RoundRow): PaymentQuote {
 }
 function summarize(row: RoundRow): PaymentSummary {
   return {
+    round: row.round,
+    buyerWallet: row.buyer_wallet,
+    expertWallet: row.expert_wallet,
     status: row.status,
     fundAmount: row.fund_amount,
     feeAmount: row.fee_amount,
@@ -477,6 +679,10 @@ function summarize(row: RoundRow): PaymentSummary {
     responseDeadlineAt: row.response_deadline_at?.toISOString() ?? null,
     settleSignature: row.settle_tx_signature,
   };
+}
+
+function paymentErrorCode(error: unknown, defaultCode: string): string {
+  return error instanceof PaymentGatewayError ? error.code : defaultCode;
 }
 
 export async function readPaymentSummary(

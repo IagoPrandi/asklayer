@@ -19,21 +19,35 @@ interface BuildAppOptions {
   telegram?: { messenger: ExpertMessenger; webhookSecret: string };
 }
 
-export function buildApp({ pool, logger = false, telegram, payments }: BuildAppOptions): FastifyInstance {
+export function buildApp({
+  pool,
+  logger = false,
+  telegram,
+  payments,
+}: BuildAppOptions): FastifyInstance {
   const app = Fastify({
     logger,
     bodyLimit: 16 * 1024,
   });
 
-  const callService = new CallService(pool, telegram?.messenger ?? new DisabledTelegramMessenger(), payments);
-  registerRoutes(app, callService);
+  const callService = new CallService(
+    pool,
+    telegram?.messenger ?? new DisabledTelegramMessenger(),
+    payments,
+  );
+  registerRoutes(app, callService, payments);
   registerTelegramWebhook(app, callService, telegram?.webhookSecret);
   registerMcpHttpRoute(app, {
     askExpert: (question, topic) => {
-      if (payments) throw new ServiceUnavailableError('PAYMENT_SIGNER_UNAVAILABLE', 'Paid calls require the buyer signer through MCP stdio');
+      if (payments)
+        throw new ServiceUnavailableError(
+          'PAYMENT_SIGNER_UNAVAILABLE',
+          'Paid calls require the buyer signer through MCP stdio',
+        );
       return callService.createCall({ question, topic });
     },
-    sendFollowup: (callId, message) => callService.addUserMessage(callId, message),
+    sendFollowup: (callId, message) =>
+      callService.addUserMessage(callId, message),
     getAnswer: (callId) => callService.getCall(callId),
   });
 
@@ -57,9 +71,17 @@ export function buildApp({ pool, logger = false, telegram, payments }: BuildAppO
       });
     }
 
-    request.log.error({ err: error }, 'Unhandled request error');
+    if (payments)
+      request.log.error(
+        { code: 'PAYMENT_REQUEST_FAILED' },
+        'Unhandled payment request error',
+      );
+    else request.log.error({ err: error }, 'Unhandled request error');
     return reply.code(500).send({
-      error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred' },
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'An unexpected error occurred',
+      },
     });
   });
 

@@ -1,5 +1,8 @@
 import { z } from 'zod';
 export const paymentSummarySchema = z.object({
+  round: z.number().int().positive(),
+  buyerWallet: z.string(),
+  expertWallet: z.string(),
   status: z.enum([
     'awaiting_deposit',
     'funded',

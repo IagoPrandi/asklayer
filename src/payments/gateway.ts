@@ -10,7 +10,7 @@ export interface PaymentQuote {
   deadline: Date;
 }
 export type PaymentObservation =
-  | { status: 'absent' | 'open' }
+  | { status: 'absent' | 'open' | 'divergent' }
   | {
       status: 'settled';
       finalized: boolean;
@@ -19,6 +19,12 @@ export type PaymentObservation =
     }
   | { status: 'refunded'; finalized: boolean; signature: string };
 export interface PaymentGateway {
+  depositSignature?(escrowAddress: string): Promise<string>;
+  verifyDeposit?(
+    quote: PaymentQuote,
+    escrowAddress: string,
+    signature: string,
+  ): Promise<void>;
   deriveEscrow(quote: PaymentQuote): Promise<string>;
   read(quote: PaymentQuote, escrowAddress: string): Promise<PaymentObservation>;
   settle(quote: PaymentQuote, escrowAddress: string): Promise<void>;

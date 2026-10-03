@@ -1,4 +1,17 @@
 const uuidSchema = { type: 'string', format: 'uuid' } as const;
+export const paymentBodySchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['signature'],
+  properties: {
+    signature: {
+      type: 'string',
+      minLength: 64,
+      maxLength: 88,
+      pattern: '^[1-9A-HJ-NP-Za-km-z]+$',
+    },
+  },
+} as const;
 const nonBlankString = (maxLength: number) =>
   ({ type: 'string', minLength: 1, maxLength, pattern: '\\S' }) as const;
 

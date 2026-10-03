@@ -179,6 +179,161 @@ async function row(callId: string) {
 }
 
 describe('off-chain payment domain', () => {
+  it('confirms through HTTP, rejects an absent deposit and serializes duplicate confirmations', async () => {
+    const call = await create();
+    const path = `/calls/${call.callId}/payment`;
+    const absent = await app.inject({
+      method: 'POST',
+      url: path,
+      payload: { signature: '1'.repeat(88) },
+    });
+    expect(absent.statusCode).toBe(409);
+    expect(messenger.deliveries).toHaveLength(0);
+    gateway.state = { status: 'open' };
+    const results = await Promise.all(
+      [1, 2].map(() =>
+        app.inject({
+          method: 'POST',
+          url: path,
+          payload: { signature: '1'.repeat(88) },
+        }),
+      ),
+    );
+    expect(results.map((r) => r.statusCode)).toEqual([200, 200]);
+    expect(messenger.deliveries).toHaveLength(1);
+    expect(results[0]!.json()).toMatchObject({
+      payment: { expertWallet, buyerWallet: buyer, round: 1, status: 'funded' },
+    });
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: path,
+          payload: { signature: 'invalid' },
+        })
+      ).statusCode,
+    ).toBe(400);
+  });
+  it('routes a divergent deposit to refund without delivering the question', async () => {
+    const call = await create();
+    gateway.state = { status: 'divergent' };
+    await payments.confirmDeposit(call.callId, 'deposit');
+    expect((await row(call.callId)).last_error).toBe('DEPOSIT_MISMATCH');
+    move(1001);
+    await payments.advance(call.callId);
+    await payments.advance(call.callId);
+    expect((await row(call.callId)).status).toBe('refunded');
+    expect(messenger.deliveries).toHaveLength(0);
+  });
+  it('reuses a durable Telegram receipt after the round transaction rolls back', async () => {
+    const call = await create();
+    gateway.state = { status: 'open' };
+    await pool.query(`CREATE FUNCTION fail_test_mapping() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'Simulated mapping failure'; END $$;
+      CREATE TRIGGER fail_test_mapping BEFORE INSERT ON telegram_messages FOR EACH ROW EXECUTE FUNCTION fail_test_mapping();`);
+    try {
+      await expect(
+        payments.confirmDeposit(call.callId, 'deposit'),
+      ).rejects.toThrow('Simulated mapping failure');
+      expect((await row(call.callId)).status).toBe('awaiting_deposit');
+      expect(messenger.deliveries).toHaveLength(1);
+    } finally {
+      await pool.query(
+        'DROP TRIGGER fail_test_mapping ON telegram_messages; DROP FUNCTION fail_test_mapping();',
+      );
+    }
+    await payments.confirmDeposit(call.callId, 'deposit');
+    expect(messenger.deliveries).toHaveLength(1);
+    expect((await row(call.callId)).dispatch_attempt).toBe(1);
+    expect(await reply(call.callId)).toBe('accepted');
+  });
+  it('surfaces an uncertain Telegram send and refunds instead of sending again', async () => {
+    const call = await create();
+    gateway.state = { status: 'open' };
+    await pool.query(
+      'INSERT INTO payment_dispatches(escrow_address,attempt) VALUES ($1,1)',
+      [call.payment!.escrow],
+    );
+    await payments.confirmDeposit(call.callId, 'deposit');
+    expect((await row(call.callId)).status).toBe('refunding');
+    expect((await row(call.callId)).last_error).toBe('DISPATCH_UNCERTAIN');
+    expect(messenger.deliveries).toHaveLength(0);
+  });
+  it('accepts the last-second answer in the last window and settles inside grace', async () => {
+    const call = await funded();
+    move(config.responseTimeoutMs + 1);
+    await payments.retryDispatch(call.callId, 1);
+    const r = await row(call.callId);
+    const received = new Date(r.response_deadline_at!.getTime() - 1000);
+    now = new Date(r.deadline_at.getTime() + 1000);
+    expect(await reply(call.callId, received)).toBe('accepted');
+    await payments.advance(call.callId);
+    move(1001);
+    await payments.advance(call.callId);
+    expect((await row(call.callId)).status).toBe('settled');
+  });
+  it('rejects an answer one second after the last window', async () => {
+    const call = await funded();
+    move(config.responseTimeoutMs + 1);
+    await payments.retryDispatch(call.callId, 1);
+    now = new Date(
+      (await row(call.callId)).response_deadline_at!.getTime() + 1000,
+    );
+    expect(await reply(call.callId)).toBe('ignored_payment_round');
+    expect(
+      (await pool.query("SELECT * FROM messages WHERE author = 'expert'")).rows,
+    ).toHaveLength(0);
+  });
+  it('serializes a timely Reply racing with a reminder into one accepted answer', async () => {
+    const call = await funded();
+    const receipt = new Date(
+      (await row(call.callId)).response_deadline_at!.getTime() - 1000,
+    );
+    move(config.responseTimeoutMs + 1);
+    const result = await Promise.all([
+      reply(call.callId, receipt),
+      payments.retryDispatch(call.callId, 1),
+    ]);
+    expect(result[0]).toBe('accepted');
+    expect((await row(call.callId)).status).toBe('settling');
+    expect(
+      (await pool.query("SELECT * FROM messages WHERE author = 'expert'")).rows,
+    ).toHaveLength(1);
+    expect(gateway.refunds).toBe(0);
+  });
+  it('refunds when the second delivery fails', async () => {
+    const call = await funded();
+    move(config.responseTimeoutMs + 1);
+    messenger.fail = true;
+    await payments.advance(call.callId);
+    expect((await row(call.callId)).last_error).toBe('DISPATCH_FAILED');
+    move(1001);
+    await payments.advance(call.callId);
+    await payments.advance(call.callId);
+    expect((await row(call.callId)).status).toBe('refunded');
+    expect(messenger.deliveries).toHaveLength(1);
+  });
+  it('bounds settlement attempts even if RPC reads keep failing', async () => {
+    const call = await funded();
+    await reply(call.callId);
+    gateway.failRead = true;
+    for (let attempt = 0; attempt < config.maxSettleAttempts; attempt++) {
+      await payments.advance(call.callId);
+      move(5000);
+    }
+    expect((await row(call.callId)).status).toBe('settle_failed');
+    gateway.failRead = false;
+    await payments.advance(call.callId);
+    expect((await row(call.callId)).status).toBe('refunding');
+    expect((await calls.getCall(call.callId)).messages).toEqual([]);
+  });
+  it('resumes an open deposit when the client never confirms it', async () => {
+    const call = await create();
+    gateway.state = { status: 'open' };
+    await payments.runBatch();
+    expect((await row(call.callId)).status).toBe('funded');
+    expect(messenger.deliveries).toHaveLength(1);
+  });
   it('reserves without sending, snapshots the expert wallet and enforces both reservations', async () => {
     const call = await create();
     expect(call.status).toBe('awaiting_deposit');

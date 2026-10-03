@@ -1,0 +1,11 @@
+# Explicit opt-in: read-only authority key mount; never mount buyer/deployer keys.
+services:
+  api:
+    environment:
+      PAYMENTS_ENABLED: "true"
+      SOLANA_AUTHORITY_KEYPAIR: /run/askhuman/authority.json
+    volumes:
+      - type: bind
+        source: ${SOLANA_AUTHORITY_KEYPAIR:?Set an absolute external authority key path}
+        target: /run/askhuman/authority.json
+        read_only: true
