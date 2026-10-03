@@ -1193,6 +1193,12 @@ Milestone 1 implementation and live evidence are now complete. Prior verificatio
 
 The user explicitly requested marking Milestone 1 complete after reviewing its implementation and finalized devnet evidence. All five Milestone 1 checklist items in `PRD-MVP-Pagamentos-Solana.md` are now checked. The payment PRD and worklog were reopened, the required `PRD.md` filename was checked and remains absent, and `.claude/skills` was inspected; no additional skill workflow applies to this documentation-only update. Consistency review confirmed that only Milestone 1 checklist items were changed, with later milestones left untouched. No runtime code or network state was changed.
 
+### Milestone 1 commit and push handoff
+
+The user requested committing and pushing the completed milestone. Repository inspection found that implementation commit `2e2e8c4` (`feat: complete Solana devnet payment rail milestone`) already existed and matched `origin/feat/solana-payments` after fetching. The working tree was clean. This handoff entry is committed separately on the same branch and pushed to origin.
+
+Required documents checked: `AGENTS.md`, `PRD-MVP-Pagamentos-Solana.md`, and `WORKLOG.md`; `PRD.md` remains absent. The `.claude/skills` directory was inspected; no specialized skill is needed for this Git handoff. Review confirmed all five M1 items are checked, `.env` is ignored and untracked, and role keypairs are not tracked. Existing implementation validation and live devnet evidence are recorded above; this task changes documentation only.
+
 ## 2026-10-02 - Commit and push of Solana Milestone 1
 
 The user authorized committing and pushing the existing changes on `feat/solana-payments`. Required documents opened: `AGENTS.md`, `.claude/CLAUDE.md`, `PRD-MVP-Pagamentos-Solana.md`, `WORKLOG.md`, and the README changes. The required `PRD.md` file was checked and remains absent; `.claude/skills` was inspected, with no additional skill workflow needed for this Git task.
