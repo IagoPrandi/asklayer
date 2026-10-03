@@ -9,6 +9,7 @@ import {
 import type { DatabaseClient, DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
 import type { ExpertMessenger } from '../telegram/client.js';
+import { TelegramNoticeService } from '../telegram/notices.js';
 import type { PaymentConfig } from './config.js';
 import type { PaymentGateway, PaymentQuote } from './gateway.js';
 import { PaymentGatewayError } from './solana-gateway.js';
@@ -61,6 +62,7 @@ export interface PaymentSummary {
   depositSignature: string | null;
 }
 export class PaymentService {
+  private readonly notices: TelegramNoticeService;
   constructor(
     private readonly pool: DatabasePool,
     private readonly messenger: ExpertMessenger,
@@ -69,7 +71,9 @@ export class PaymentService {
     private readonly now: () => Date = () => new Date(),
     private readonly telemetry?: PaymentTelemetry,
     private readonly journalPool: DatabasePool = pool,
-  ) {}
+  ) {
+    this.notices = new TelegramNoticeService(pool, messenger);
+  }
 
   async reserve(
     client: DatabaseClient,
@@ -269,6 +273,8 @@ export class PaymentService {
         });
       }
     }
+    // Terminal rounds can still have committed notices pending after a restart.
+    await this.notices.flush(limit);
   }
 
   /** Retry with the expected attempt makes duplicate worker delivery a no-op. */
@@ -370,6 +376,12 @@ export class PaymentService {
             this.now().getTime() - answer.rows[0]!.created_at.getTime(),
           ),
         });
+        await this.queueRoundNotice(
+          client,
+          round,
+          'settled',
+          `Payment finalized: ${formatTestTokens(BigInt(round.fund_amount))} test tokens sent to ${round.expert_wallet}.\n${this.transactionReceipt(observed.signature)}`,
+        );
         return;
       }
       if (observed.status === 'refunded') {
@@ -379,6 +391,12 @@ export class PaymentService {
           [round.id, observed.signature],
         );
         await this.restoreCall(client, round);
+        await this.queueRoundNotice(
+          client,
+          round,
+          'refunded',
+          `This round was refunded to the buyer. Answers are no longer accepted and no expert payment was made.\n${this.transactionReceipt(observed.signature)}`,
+        );
         return;
       }
       if (observed.status === 'divergent' && round.status !== 'refunding') {
@@ -514,12 +532,24 @@ export class PaymentService {
         );
     });
     for (const event of committedEvents) this.telemetry?.(event);
+    await this.notices.flush();
   }
   private async transition(
     client: DatabaseClient,
     round: RoundRow,
     status: RoundStatus,
   ): Promise<void> {
+    if (
+      status === 'refunding' && round.status === 'funded' &&
+      round.response_deadline_at && this.now() > round.response_deadline_at
+    ) {
+      await this.queueRoundNotice(
+        client,
+        round,
+        'expired',
+        'The response deadline has expired. This round is no longer accepting answers. A refund is pending; it has not yet been confirmed.',
+      );
+    }
     await client.query(
       'UPDATE call_escrows SET status = $2, next_attempt_at = NULL, updated_at = now() WHERE id = $1',
       [round.id, status],
@@ -612,7 +642,7 @@ export class PaymentService {
       try {
         messageId = await this.messenger.sendMessage(
           row.telegram_user_id,
-          `${attempt > 1 ? 'Reminder: this question is still open.\n\n' : ''}${row.content}\n\nTo answer, use Reply directly on this message. Standalone messages are not recorded.`,
+          `${attempt > 1 ? 'Reminder\n' : ''}Reward: ${formatTestTokens(BigInt(round.fund_amount))} test tokens\nReply in ${this.config.responseTimeoutMs / 1000}s (${attempt}/${round.max_dispatch_attempts})\n\n${row.content}\n\nUse Reply.`,
         );
       } catch {
         await this.transition(client, round, 'refunding');
@@ -652,6 +682,34 @@ export class PaymentService {
       round.call_id,
     ]);
   }
+
+  private transactionReceipt(signature: string): string {
+    return this.gateway.cluster === 'devnet'
+      ? `Transaction: https://explorer.solana.com/tx/${encodeURIComponent(signature)}?cluster=devnet`
+      : `Transaction${this.gateway.cluster === 'localnet' ? ' (localnet)' : ''}: ${signature}`;
+  }
+
+  private async queueRoundNotice(
+    client: DatabaseClient,
+    round: RoundRow,
+    kind: 'settled' | 'expired' | 'refunded',
+    content: string,
+  ): Promise<void> {
+    const expert = await client.query<{ telegram_user_id: string }>(
+      'SELECT e.telegram_user_id FROM calls c JOIN experts e ON e.id = c.expert_id WHERE c.id = $1',
+      [round.call_id],
+    );
+    await this.notices.enqueue(client, {
+      key: `round:${round.id}:${kind}`,
+      escrowId: round.id,
+      userId: expert.rows[0]!.telegram_user_id,
+      content: `Call ${round.call_id}, round ${round.round}\n${content}`,
+    });
+  }
+}
+
+function formatTestTokens(amount: bigint): string {
+  return `${amount / 1_000_000n}.${(amount % 1_000_000n).toString().padStart(6, '0')}`;
 }
 function quoteFor(row: RoundRow): PaymentQuote {
   return {

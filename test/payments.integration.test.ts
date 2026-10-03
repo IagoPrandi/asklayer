@@ -33,6 +33,7 @@ const config: PaymentConfig = {
 };
 // Test-only fake: never imported by src or selected from environment configuration.
 class FakePaymentGateway implements PaymentGateway {
+  readonly cluster = 'devnet' as const;
   state: PaymentObservation = { status: 'absent' };
   settlements = 0;
   refunds = 0;
@@ -80,6 +81,7 @@ class FakeMessenger implements ExpertMessenger {
   deliveries: { id: number; content: string }[] = [];
   notices: string[] = [];
   fail = false;
+  failNotice = false;
   async sendMessage(_user: string, content: string): Promise<number> {
     await Promise.resolve();
     if (this.fail) throw new Error('Telegram send failed');
@@ -89,6 +91,7 @@ class FakeMessenger implements ExpertMessenger {
   }
   async sendNotice(_user: string, content: string): Promise<void> {
     await Promise.resolve();
+    if (this.failNotice) throw new Error('Telegram credential / private answer');
     this.notices.push(content);
   }
 }
@@ -179,6 +182,247 @@ async function row(callId: string) {
 }
 
 describe('off-chain payment domain', () => {
+  async function walletCommand(content: string, updateId = 700, userId = 12345, chatType = 'private', replyTo?: number) {
+    return app.inject({
+      method: 'POST', url: '/telegram/webhook',
+      headers: { 'x-telegram-bot-api-secret-token': secret },
+      payload: {
+        update_id: updateId,
+        message: {
+          message_id: 77, from: { id: userId }, chat: { id: userId, type: chatType }, text: content,
+          ...(replyTo === undefined ? {} : { reply_to_message: { message_id: replyTo } }),
+        },
+      },
+    });
+  }
+
+  it('registers a wallet by authenticated Telegram ID, deduplicates commands and preserves quotes', async () => {
+    const call = await create();
+    const newWallet = '11111111111111111111111111111114';
+    const results = await Promise.all([
+      walletCommand(`/wallet ${newWallet}`), walletCommand(`/wallet ${newWallet}`),
+    ]);
+    expect(results.map(r => r.statusCode)).toEqual([200, 200]);
+    const expert = (await pool.query<{ wallet_address: string; wallet_updated_at: Date }>('SELECT wallet_address,wallet_updated_at FROM experts WHERE id = $1', [expertId])).rows[0]!;
+    expect(expert.wallet_address).toBe(newWallet);
+    expect(expert.wallet_updated_at).toBeInstanceOf(Date);
+    expect((await row(call.callId)).expert_wallet).toBe(expertWallet);
+    expect(messenger.notices).toHaveLength(1);
+    expect(messenger.notices[0]).toContain('future payment quotes');
+    gateway.state = { status: 'open' };
+    await payments.confirmDeposit(call.callId, 'deposit');
+    await reply(call.callId);
+    await payments.advance(call.callId);
+    move(1001);
+    await payments.advance(call.callId);
+    expect((await pool.query<{ wallet_address: string }>('SELECT wallet_address FROM payouts')).rows[0]!.wallet_address).toBe(expertWallet);
+    gateway.state = { status: 'absent' };
+    expect((await create()).payment!.expertWallet).toBe(newWallet);
+  });
+
+  it.each(['/wallet', '/wallet 0OIl', '/wallet 1111111111111111111111111111111', `/wallet ${expertWallet} extra`, `/wallet ${'1'.repeat(45)}`])(
+    'rejects malformed wallet command %s without changing the wallet or creating an answer', async (command) => {
+      const call = await funded();
+      expect((await walletCommand(command, 700, 12345, 'private', 100)).statusCode).toBe(200);
+      expect((await pool.query<{ wallet_address: string }>('SELECT wallet_address FROM experts')).rows[0]!.wallet_address).toBe(expertWallet);
+      expect(messenger.notices[0]).toContain('Your wallet was not changed');
+      expect((await row(call.callId)).status).toBe('funded');
+      expect((await pool.query("SELECT id FROM messages WHERE author = 'expert'")).rowCount).toBe(0);
+    },
+  );
+
+  it('does not authorize wallet registration for unknown senders, group chats or invalid webhook secrets', async () => {
+    await walletCommand(`/wallet ${buyer}`, 701, 99999);
+    await walletCommand(`/wallet ${buyer}`, 702, 12345, 'group');
+    const invalidSecret = await app.inject({
+      method: 'POST', url: '/telegram/webhook',
+      headers: { 'x-telegram-bot-api-secret-token': 'invalid' },
+      payload: { update_id: 703, message: { message_id: 78, from: { id: 12345 }, chat: { id: 12345, type: 'private' }, text: `/wallet ${buyer}` } },
+    });
+    expect(invalidSecret.statusCode).toBe(401);
+    expect((await pool.query<{ wallet_address: string }>('SELECT wallet_address FROM experts')).rows[0]!.wallet_address).toBe(expertWallet);
+    expect(messenger.notices).toEqual([]);
+  });
+
+  it('treats a wallet command sent as Reply as registration, never as a paid answer', async () => {
+    const call = await funded();
+    await walletCommand(`/wallet@askhuman_bot ${buyer}`, 700, 12345, 'private', 100);
+    expect((await row(call.callId)).status).toBe('funded');
+    expect((await pool.query("SELECT id FROM messages WHERE author = 'expert'")).rowCount).toBe(0);
+    expect((await pool.query<{ wallet_address: string }>('SELECT wallet_address FROM experts')).rows[0]!.wallet_address).toBe(buyer);
+  });
+
+  it.each([undefined, { id: 12345, type: 'supergroup' }, { id: 99999, type: 'private' }])(
+    'requires the sender private chat for wallet registration (%j)', async (chat) => {
+      const response = await app.inject({
+        method: 'POST', url: '/telegram/webhook',
+        headers: { 'x-telegram-bot-api-secret-token': secret },
+        payload: { update_id: 710, message: { message_id: 79, from: { id: 12345 }, text: `/wallet ${buyer}`, ...(chat ? { chat } : {}) } },
+      });
+      expect(response.statusCode).toBe(200);
+      expect((await pool.query<{ wallet_address: string }>('SELECT wallet_address FROM experts')).rows[0]!.wallet_address).toBe(expertWallet);
+      expect(messenger.notices).toEqual([]);
+    },
+  );
+
+  it('does not repeat or reapply a wallet command after uncertain notice delivery', async () => {
+    messenger.failNotice = true;
+    const response = await walletCommand(`/wallet ${buyer}`, 711);
+    expect(response.statusCode).toBe(502);
+    expect(response.json<{ error: { code: string } }>().error.code).toBe('TELEGRAM_NOTICE_UNCERTAIN');
+    expect((await pool.query<{ wallet_address: string }>('SELECT wallet_address FROM experts')).rows[0]!.wallet_address).toBe(buyer);
+    messenger.failNotice = false;
+    expect((await walletCommand(`/wallet ${expertWallet}`, 711)).statusCode).toBe(200);
+    expect((await pool.query<{ wallet_address: string }>('SELECT wallet_address FROM experts')).rows[0]!.wallet_address).toBe(buyer);
+    expect(messenger.notices).toEqual([]);
+    expect((await pool.query<{ status: string }>('SELECT status FROM telegram_notices')).rows[0]!.status).toBe('uncertain');
+  });
+
+  it('includes the reward and response window on each separate replyable attempt', async () => {
+    const call = await funded();
+    expect(messenger.deliveries[0]!.content).toContain('Reward: 0.000005 test tokens');
+    expect(messenger.deliveries[0]!.content).toContain('Reply in 900s (1/2)');
+    expect(messenger.deliveries[0]!.content).toContain('Use Reply.');
+    move(config.responseTimeoutMs + 1);
+    await payments.retryDispatch(call.callId, 1);
+    await payments.retryDispatch(call.callId, 1);
+    expect(messenger.deliveries).toHaveLength(2);
+    expect(messenger.deliveries[1]!.content).toContain('Reminder\nReward: 0.000005 test tokens');
+    expect(messenger.deliveries[1]!.content).toContain('Reply in 900s (2/2)');
+    expect(messenger.deliveries[1]!.id).not.toBe(messenger.deliveries[0]!.id);
+  });
+
+  it('keeps a maximum-length paid question within Telegram limits without truncating it', async () => {
+    const question = 'Q'.repeat(4000);
+    const largeConfig = { ...config, fundAmount: 9_223_372_036_854_775_806n, maxDispatchAttempts: 10 };
+    const largePayments = new PaymentService(pool, messenger, largeConfig, gateway, () => now);
+    const largeCalls = new CallService(pool, messenger, largePayments);
+    const call = await largeCalls.createCall({ expertId, question, topic: 'Research', buyerWallet: buyer });
+    gateway.state = { status: 'open' };
+    await largePayments.confirmDeposit(call.callId, 'deposit');
+    // Check the longer reminder as well as the initial question.
+    move(config.responseTimeoutMs + 1);
+    await largePayments.retryDispatch(call.callId, 1);
+    for (const delivery of messenger.deliveries) {
+      expect(delivery.content).toContain(question);
+      expect(delivery.content.length).toBeLessThanOrEqual(4096);
+      expect(delivery.content).toContain('9223372036854.775806');
+    }
+  });
+
+  it('sends exactly one finalized receipt after payout persistence, without held-answer content', async () => {
+    const call = await funded();
+    await reply(call.callId);
+    gateway.finalized = false;
+    await payments.advance(call.callId);
+    move(1001);
+    await payments.advance(call.callId);
+    expect(messenger.notices).toEqual([]);
+    expect((await pool.query('SELECT * FROM payouts')).rowCount).toBe(0);
+    if (gateway.state.status !== 'settled') throw new Error('Expected test settlement');
+    gateway.state.finalized = true;
+    const originalSend = messenger.sendNotice.bind(messenger);
+    messenger.sendNotice = async (user, content) => {
+      expect((await row(call.callId)).status).toBe('settled');
+      expect((await pool.query('SELECT * FROM payouts')).rowCount).toBe(1);
+      await originalSend(user, content);
+    };
+    await Promise.all([payments.advance(call.callId), payments.advance(call.callId)]);
+    await payments.advance(call.callId);
+    expect(messenger.notices).toHaveLength(1);
+    expect(messenger.notices[0]).toContain('Payment finalized: 0.000005 test tokens');
+    expect(messenger.notices[0]).toContain(expertWallet);
+    expect(messenger.notices[0]).toContain('https://explorer.solana.com/tx/settle-signature?cluster=devnet');
+    expect(messenger.notices[0]).not.toContain(privateAnswer);
+  });
+
+  it('sends distinct expiry and finalized refund notices once, without claiming a failed refund succeeded', async () => {
+    const call = await funded();
+    move(config.responseTimeoutMs + 1);
+    await payments.retryDispatch(call.callId, 1);
+    expect(messenger.notices).toEqual([]);
+    move(config.responseTimeoutMs + 1);
+    await payments.retryDispatch(call.callId, 2);
+    await payments.retryDispatch(call.callId, 2);
+    expect(messenger.notices).toHaveLength(1);
+    expect(messenger.notices[0]).toContain('A refund is pending');
+    gateway.failRefund = true;
+    await payments.advance(call.callId);
+    expect(messenger.notices).toHaveLength(1);
+    gateway.failRefund = false;
+    move(1001);
+    await payments.advance(call.callId);
+    await payments.advance(call.callId);
+    await payments.advance(call.callId);
+    expect(messenger.notices).toHaveLength(2);
+    expect(messenger.notices[1]).toContain('was refunded to the buyer');
+    expect(messenger.notices[1]).toContain('https://explorer.solana.com/tx/refund-signature?cluster=devnet');
+    expect((await calls.getCall(call.callId)).messages).toEqual([]);
+  });
+
+  it('recovers a committed pending receipt for a terminal round through the batch worker', async () => {
+    const call = await funded();
+    await reply(call.callId);
+    await payments.advance(call.callId);
+    move(1001);
+    // Emulate process exit after commit and before any notice claim.
+    await pool.query(`CREATE FUNCTION fail_test_notice_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'Crash before claiming notice'; END $$;
+      CREATE TRIGGER fail_test_notice_claim BEFORE UPDATE ON telegram_notices FOR EACH ROW
+      WHEN (NEW.status = 'sending') EXECUTE FUNCTION fail_test_notice_claim();`);
+    try {
+      await expect(payments.advance(call.callId)).rejects.toThrow('Crash before claiming notice');
+    } finally {
+      await pool.query('DROP TRIGGER fail_test_notice_claim ON telegram_notices; DROP FUNCTION fail_test_notice_claim();');
+    }
+    expect((await row(call.callId)).status).toBe('settled');
+    expect(messenger.notices).toEqual([]);
+    const restarted = new PaymentService(pool, messenger, config, gateway, () => now);
+    await restarted.runBatch();
+    await restarted.runBatch();
+    expect(messenger.notices).toHaveLength(1);
+    expect(gateway.settlements).toBe(1);
+  });
+
+  it('preserves settled funds and release when Telegram fails, records uncertainty and never blindly replays', async () => {
+    const call = await funded();
+    await reply(call.callId);
+    await payments.advance(call.callId);
+    move(1001);
+    messenger.failNotice = true;
+    await expect(payments.advance(call.callId)).rejects.toMatchObject({ code: 'TELEGRAM_NOTICE_UNCERTAIN' });
+    expect((await row(call.callId)).status).toBe('settled');
+    expect((await pool.query('SELECT * FROM payouts')).rowCount).toBe(1);
+    expect((await pool.query('SELECT status,last_error FROM telegram_notices')).rows[0]).toEqual({ status: 'uncertain', last_error: 'TELEGRAM_NOTICE_UNCERTAIN' });
+    expect((await calls.getCall(call.callId)).messages[0]!.content).toBe(privateAnswer);
+    messenger.failNotice = false;
+    await payments.runBatch();
+    await payments.advance(call.callId);
+    expect(messenger.notices).toEqual([]);
+    expect(gateway.settlements).toBe(1);
+  });
+
+  it('never duplicates a receipt after Telegram succeeds and saving the delivery result crashes', async () => {
+    const call = await funded();
+    await reply(call.callId);
+    await payments.advance(call.callId);
+    move(1001);
+    await pool.query(`CREATE FUNCTION fail_test_notice_sent() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'Crash after sending notice'; END $$;
+      CREATE TRIGGER fail_test_notice_sent BEFORE UPDATE ON telegram_notices FOR EACH ROW
+      WHEN (NEW.status = 'sent') EXECUTE FUNCTION fail_test_notice_sent();`);
+    try {
+      await expect(payments.advance(call.callId)).rejects.toThrow('Crash after sending notice');
+    } finally {
+      await pool.query('DROP TRIGGER fail_test_notice_sent ON telegram_notices; DROP FUNCTION fail_test_notice_sent();');
+    }
+    expect(messenger.notices).toHaveLength(1);
+    expect((await row(call.callId)).status).toBe('settled');
+    expect((await pool.query<{ status: string }>('SELECT status FROM telegram_notices')).rows[0]!.status).toBe('sending');
+    await new PaymentService(pool, messenger, config, gateway, () => now).runBatch();
+    expect(messenger.notices).toHaveLength(1);
+    expect(gateway.settlements).toBe(1);
+  });
   it('confirms through HTTP, rejects an absent deposit and serializes duplicate confirmations', async () => {
     const call = await create();
     const path = `/calls/${call.callId}/payment`;
@@ -602,6 +846,7 @@ describe('off-chain payment domain', () => {
       expect((await pool.query('SELECT * FROM payouts')).rows).toHaveLength(0);
       expect((await calls.getCall(call.callId)).messages).toEqual([]);
       expect((await row(call.callId)).status).toBe('settling');
+      expect(messenger.notices).toEqual([]);
     } finally {
       await pool.query(
         'DROP TRIGGER fail_test_release ON messages; DROP FUNCTION fail_test_release();',
@@ -618,6 +863,7 @@ describe('off-chain payment domain', () => {
     expect(gateway.settlements).toBe(1);
     expect((await row(call.callId)).status).toBe('settled');
     expect((await pool.query('SELECT * FROM payouts')).rows).toHaveLength(1);
+    expect(messenger.notices).toHaveLength(1);
   });
   it('preserves refund eligibility when the gateway fails and reconciles a later refund', async () => {
     const call = await funded();

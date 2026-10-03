@@ -19,6 +19,7 @@ export type PaymentObservation =
     }
   | { status: 'refunded'; finalized: boolean; signature: string };
 export interface PaymentGateway {
+  readonly cluster?: 'devnet' | 'localnet';
   depositSignature?(escrowAddress: string): Promise<string>;
   verifyDeposit?(
     quote: PaymentQuote,

@@ -56,6 +56,14 @@ export const telegramUpdateBodySchema = {
           required: ['id'],
           properties: { id: { type: 'integer', minimum: 1 } },
         },
+        chat: {
+          type: 'object',
+          required: ['id', 'type'],
+          properties: {
+            id: { type: 'integer' },
+            type: { type: 'string', enum: ['private', 'group', 'supergroup', 'channel'] },
+          },
+        },
         text: { type: 'string', maxLength: 4096 },
         reply_to_message: {
           type: 'object',

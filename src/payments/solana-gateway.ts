@@ -82,6 +82,10 @@ export function callIdBytes(callId: string): Uint8Array {
 
 /** The backend holds only the authority. It cannot construct or sign deposits. */
 export class SolanaEscrowGateway implements PaymentGateway {
+  get cluster(): 'devnet' | 'localnet' {
+    return this.network.cluster;
+  }
+
   constructor(
     readonly rpc: SafeSolanaRpc,
     private readonly network: SolanaScriptConfig,

@@ -316,7 +316,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
           await provisioningPool?.end();
         }
       }
-    });
+    }, 30_000);
 
     async function quote(): Promise<PaymentQuote> {
       return {
@@ -525,14 +525,18 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         'TRUNCATE telegram_updates, telegram_messages, messages, calls, experts CASCADE',
       );
       const deliveries: number[] = [];
+      const notices: string[] = [];
+      const questions: string[] = [];
       const messenger: ExpertMessenger = {
-        sendMessage: async () => {
+        sendMessage: async (_user, content) => {
           const id = 500 + deliveries.length;
           deliveries.push(id);
+          questions.push(content);
           await Promise.resolve();
           return id;
         },
-        sendNotice: async () => {
+        sendNotice: async (_user, content) => {
+          notices.push(content);
           await Promise.resolve();
         },
       };
@@ -548,8 +552,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
       );
       const calls = new CallService(pool, messenger, payments);
       await pool.query(
-        `INSERT INTO experts(name,specialty,telegram_user_id,wallet_address) VALUES ('Local expert','Research',12345,$1)`,
-        [expert],
+        `INSERT INTO experts(name,specialty,telegram_user_id) VALUES ('Local expert','Research',12345)`,
       );
       const app = buildApp({
         pool,
@@ -558,6 +561,14 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
       });
       const worker = new PaymentWorker(payments, telemetry, 20);
       try {
+        const registered = await app.inject({
+          method: 'POST', url: '/telegram/webhook',
+          headers: { 'x-telegram-bot-api-secret-token': 'localnet_webhook_secret' },
+          payload: { update_id: 54, message: { message_id: 54, from: { id: 12345 }, chat: { id: 12345, type: 'private' }, text: `/wallet ${expert}` } },
+        });
+        expect(registered.statusCode).toBe(200);
+        expect(notices).toHaveLength(1);
+        expect(notices[0]).toContain(`Wallet saved: ${expert}`);
         const created = await app.inject({
           method: 'POST',
           url: '/calls',
@@ -592,6 +603,8 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         });
         expect(response.statusCode).toBe(200);
         expect(deliveries).toHaveLength(1);
+        expect(questions[0]).toContain('Reward: 5.000000 test tokens');
+        expect(questions[0]).toContain('Reply in 5s (1/2)');
         const deadline = (
           await pool.query<RoundRow>(
             'SELECT * FROM call_escrows WHERE call_id = $1',
@@ -609,6 +622,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
           }),
         ).toBe('accepted');
         expect((await calls.getCall(body.callId)).messages).toEqual([]);
+        expect(notices).toHaveLength(1);
         while ((await chainTime(rpc)) <= BigInt(q.deadline.getTime() / 1000))
           await delay(200);
         now = new Date(q.deadline.getTime() + 1000);
@@ -620,6 +634,11 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         }
         await worker.stop();
         expect((await payments.getSummary(body.callId)).status).toBe('settled');
+        expect(notices).toHaveLength(2);
+        expect(notices[1]).toContain('Payment finalized: 5.000000 test tokens');
+        expect(notices[1]).toContain(`Transaction (localnet): ${(await payments.getSummary(body.callId)).settleSignature}`);
+        expect(notices[1]).not.toContain('explorer.solana.com');
+        expect(notices[1]).not.toContain('Held local answer');
         expect((await calls.getCall(body.callId)).messages[0]?.content).toBe(
           'Held local answer',
         );

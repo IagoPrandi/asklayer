@@ -66,6 +66,8 @@ export function buildApp({
     }
 
     if (error instanceof AppError) {
+      if (error.code === 'TELEGRAM_NOTICE_UNCERTAIN')
+        request.log.warn({ code: error.code }, 'Telegram notice delivery requires review');
       return reply.code(error.statusCode).send({
         error: { code: error.code, message: error.message },
       });

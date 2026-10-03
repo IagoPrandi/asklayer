@@ -544,6 +544,24 @@ describe('Telegram webhook', () => {
     expect((await pool.query('SELECT 1 FROM telegram_updates')).rowCount).toBe(1);
   });
 
+  it('allows wallet registration with payments disabled while preserving free question delivery', async () => {
+    const expertId = await insertExpert('B2B SaaS', '700000010');
+    const wallet = '11111111111111111111111111111112';
+    const registered = await app.inject({
+      method: 'POST', url: '/telegram/webhook',
+      headers: { 'x-telegram-bot-api-secret-token': webhookSecret },
+      payload: { update_id: 9010, message: { message_id: 89, from: { id: 700000010 }, chat: { id: 700000010, type: 'private' }, text: `/wallet ${wallet}` } },
+    });
+    expect(registered.statusCode).toBe(200);
+    expect((await pool.query<{ wallet_address: string }>('SELECT wallet_address FROM experts WHERE id = $1', [expertId])).rows[0]!.wallet_address).toBe(wallet);
+    const call = await app.inject({
+      method: 'POST', url: '/calls', payload: { expertId, question: 'Free question?', topic: 'B2B SaaS' },
+    });
+    expect(call.statusCode).toBe(201);
+    expect(telegram.deliveries.at(-1)).toMatchObject({ kind: 'question', content: 'Free question?\n\nTo answer, use Reply directly on this message. Standalone messages are not recorded.' });
+    expect((await pool.query('SELECT * FROM call_escrows')).rowCount).toBe(0);
+  });
+
   it('silently ignores unknown senders and invalid reply mappings without mixing experts', async () => {
     const firstExpertId = await insertExpert('B2B SaaS', '700000010');
     const secondExpertId = await insertExpert('Logistics', '700000011');

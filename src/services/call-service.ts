@@ -1,4 +1,6 @@
 import { readPaymentSummary } from '../payments/service.js';
+import { isAddress } from '@solana/kit';
+import { TelegramNoticeService } from '../telegram/notices.js';
 import type { PaymentService, RoundRow } from '../payments/service.js';
 import { randomUUID } from 'node:crypto';
 import type { QueryResultRow } from 'pg';
@@ -66,6 +68,8 @@ const STANDALONE_MESSAGE_GUIDANCE =
 export type TelegramReplyOutcome =
   | 'accepted'
   | 'guidance_sent'
+  | 'wallet_updated'
+  | 'wallet_invalid'
   | 'ignored_duplicate'
   | 'ignored_unknown_sender'
   | 'ignored_unknown_reply'
@@ -74,11 +78,14 @@ export type TelegramReplyOutcome =
   | 'ignored_unsupported_update';
 
 export class CallService {
+  private readonly notices: TelegramNoticeService;
   constructor(
     private readonly pool: DatabasePool,
     private readonly messenger: ExpertMessenger,
     private readonly payments?: PaymentService,
-  ) {}
+  ) {
+    this.notices = new TelegramNoticeService(pool, messenger);
+  }
 
   async createCall(input: CreateCallInput): Promise<CallSummary> {
     const question = requireText(input.question, 'question');
@@ -316,7 +323,7 @@ export class CallService {
   }
 
   async recordTelegramReply(input: TelegramReplyInput): Promise<TelegramReplyOutcome> {
-    return withTransaction(this.pool, async (client) => {
+    const outcome: TelegramReplyOutcome = await withTransaction(this.pool, async (client) => {
       const updateResult = await client.query(
         `
           INSERT INTO telegram_updates (telegram_update_id)
@@ -350,11 +357,13 @@ export class CallService {
       const roundResult = await client.query<RoundRow>('SELECT * FROM call_escrows WHERE call_id = $1 ORDER BY round DESC LIMIT 1 FOR UPDATE', [mapping.call_id]);
       const round = roundResult.rows[0];
       if (round && !this.payments) {
-        await this.messenger.sendNotice(input.telegramUserId, 'Paid answers are unavailable while payments are disabled. Your reply was not recorded.');
+        await this.queuePaymentReplyGuidance(client, input, round,
+          'Paid answers are unavailable while payments are disabled. Your reply was not recorded.');
         return 'ignored_payment_round';
       }
       if (round && !await this.payments!.acceptReply(client, round, mapping.source_message_id, input.receivedAt ?? new Date())) {
-        await this.messenger.sendNotice(input.telegramUserId, 'This payment round is no longer accepting answers. Your reply was not recorded.');
+        await this.queuePaymentReplyGuidance(client, input, round,
+          'This payment round is no longer accepting answers. Your reply was not recorded. Use Reply on a new question when it arrives.');
         return 'ignored_payment_round';
       }
       if (mapping.status === 'closed') return 'ignored_closed_call';
@@ -373,6 +382,61 @@ export class CallService {
         );
       }
       return 'accepted';
+    });
+    if (outcome === 'ignored_payment_round' || outcome === 'ignored_duplicate')
+      await this.notices.flush();
+    return outcome;
+  }
+
+  /** Identity comes only from the secret-authenticated Telegram webhook's sender. */
+  async handleTelegramWallet(
+    input: StandaloneTelegramTextInput & { content: string },
+  ): Promise<TelegramReplyOutcome> {
+    const outcome: TelegramReplyOutcome = await withTransaction(this.pool, async (client) => {
+      const update = await client.query(
+        'INSERT INTO telegram_updates(telegram_update_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING telegram_update_id',
+        [input.updateId],
+      );
+      if (!update.rowCount) return 'ignored_duplicate';
+      const expert = await client.query<{ id: string }>(
+        'SELECT id FROM experts WHERE telegram_user_id = $1 FOR UPDATE',
+        [input.telegramUserId],
+      );
+      if (!expert.rowCount) return 'ignored_unknown_sender';
+      const parts = input.content.trim().split(/\s+/);
+      const wallet = parts[1];
+      const valid = parts.length === 2 && wallet !== undefined && isAddress(wallet);
+      if (valid) {
+        await client.query(
+          'UPDATE experts SET wallet_address = $2, wallet_updated_at = now() WHERE id = $1',
+          [expert.rows[0]!.id, wallet],
+        );
+      }
+      await this.notices.enqueue(client, {
+        key: `wallet:${input.updateId}`,
+        updateId: input.updateId,
+        userId: input.telegramUserId,
+        content: valid
+          ? `Wallet saved: ${wallet}\nThis address applies only to future payment quotes. Existing rounds keep their quoted wallet. Devnet test tokens only.`
+          : 'Use /wallet <address> with one valid 32-byte Solana address in base58. Your wallet was not changed. Never send a private key or seed phrase.',
+      });
+      return valid ? 'wallet_updated' : 'wallet_invalid';
+    });
+    await this.notices.flush();
+    return outcome;
+  }
+
+  private async queuePaymentReplyGuidance(
+    client: DatabaseClient,
+    input: TelegramReplyInput,
+    round: RoundRow,
+    content: string,
+  ): Promise<void> {
+    await this.notices.enqueue(client, {
+      key: `reply:${input.updateId}`,
+      updateId: input.updateId,
+      userId: input.telegramUserId,
+      content: `Call ${round.call_id}, round ${round.round}\n${content}`,
     });
   }
 

@@ -253,13 +253,13 @@ A camada de maior risco técnico, isolada do backend.
 - [x] Validação com Codex CLI via stdio. Claude Desktop segue adiado, como no MVP Telegram
 
 ### Milestone 6 — Especialista no Telegram
-- [ ] `/wallet <address>` valida o endereço e o associa ao especialista autenticado pelo Telegram ID; trocar a carteira não afeta rodadas já cotadas
-- [ ] Chamada recusada com `EXPERT_WALLET_MISSING` para especialista sem carteira
-- [ ] Pergunta com valor e prazo de resposta, mantendo a instrução de Reply
-- [ ] Lembrete da nova tentativa em inglês, enviado como mensagem própria e idempotente por rodada e tentativa
-- [ ] Recibo após a liquidação, com link da transação no explorer da devnet
-- [ ] Avisos de prazo expirado e rodada reembolsada, idempotentes por rodada
-- [ ] Resposta tardia ou para rodada encerrada recebe orientação, sem ser registrada
+- [x] `/wallet <address>` valida o endereço e o associa ao especialista autenticado pelo Telegram ID; trocar a carteira não afeta rodadas já cotadas
+- [x] Chamada recusada com `EXPERT_WALLET_MISSING` para especialista sem carteira
+- [x] Pergunta com valor e prazo de resposta, mantendo a instrução de Reply
+- [x] Lembrete da nova tentativa em inglês, enviado como mensagem própria e idempotente por rodada e tentativa
+- [x] Recibo após a liquidação, com link da transação no explorer da devnet
+- [x] Avisos de prazo expirado e rodada reembolsada, idempotentes por rodada
+- [x] Resposta tardia ou para rodada encerrada recebe orientação, sem ser registrada
 
 ### Milestone 7 — Rodadas pagas (follow-up)
 - [ ] Follow-up em call paga cria a rodada `n + 1` com nova cotação e novo cofre; só chega ao especialista depois do depósito
