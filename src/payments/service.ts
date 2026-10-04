@@ -79,6 +79,7 @@ export class PaymentService {
     client: DatabaseClient,
     input: {
       callId: string;
+      round?: number;
       questionMessageId: string;
       buyerWallet?: string;
       expertWallet: string | null;
@@ -105,7 +106,7 @@ export class PaymentService {
     );
     const quote: PaymentQuote = {
       callId: input.callId,
-      round: 1,
+      round: input.round ?? 1,
       buyerWallet: input.buyerWallet,
       expertWallet: input.expertWallet,
       fundAmount: this.config.fundAmount,
@@ -120,7 +121,7 @@ export class PaymentService {
         `INSERT INTO call_escrows
         (call_id,round,question_message_id,buyer_wallet,expert_wallet,escrow_address,fund_amount,fee_amount,
          deadline_at,deposit_expires_at,max_dispatch_attempts)
-        VALUES ($1,1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+        VALUES ($1,$11,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
         [
           input.callId,
           input.questionMessageId,
@@ -132,6 +133,7 @@ export class PaymentService {
           deadline,
           expires,
           this.config.maxDispatchAttempts,
+          quote.round,
         ],
       );
       return summarize(result.rows[0]!);

@@ -38,7 +38,10 @@ export const addMessageBodySchema = {
   type: 'object',
   additionalProperties: false,
   required: ['message'],
-  properties: { message: nonBlankString(4000) },
+  properties: {
+    message: nonBlankString(4000),
+    buyerWallet: { type: 'string', minLength: 32, maxLength: 44 },
+  },
 } as const;
 
 export const telegramUpdateBodySchema = {

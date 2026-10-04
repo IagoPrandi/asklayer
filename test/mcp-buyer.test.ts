@@ -184,6 +184,16 @@ beforeEach(async () => {
 });
 
 describe('MCP buyer spending boundary', () => {
+  it('signs round two with its own derived escrow and the same spending ceiling', async () => {
+    const secondQuote = { ...quote, round: 2, escrow: (await roundAddresses(callIdBytes(callId), 2)).escrow };
+    expect(await buyer.deposit(callId, secondQuote)).toBe(tx);
+    expect(getOpenCallInstructionDataDecoder().decode(prepare.mock.calls[0]![2][0]!.data!)).toMatchObject({ round: 2 });
+    expect(secondQuote.escrow).not.toBe(quote.escrow);
+    prepare.mockClear();
+    await expect(buyer.deposit(callId, { ...secondQuote, feeAmount: '500001' }))
+      .rejects.toMatchObject({ code: 'PAYMENT_SPEND_LIMIT_EXCEEDED' });
+    expect(prepare).not.toHaveBeenCalled();
+  });
   it('constructs only the reviewed open_call and accepts exactly the fund-plus-fee limit', async () => {
     expect(await buyer.deposit(callId, quote)).toBe(tx);
     const instruction = prepare.mock.calls[0]![2][0]!;
@@ -208,7 +218,9 @@ describe('MCP buyer spending boundary', () => {
     ['fundAmount', '9223372036854775808', 'PAYMENT_AMOUNT_INVALID'],
     ['buyerWallet', feeRecipient, 'PAYMENT_QUOTE_INVALID'],
     ['status', 'funded', 'PAYMENT_QUOTE_INVALID'],
-    ['round', 2, 'PAYMENT_QUOTE_INVALID'],
+    ['round', 0, 'PAYMENT_QUOTE_INVALID'],
+    ['round', 1.5, 'PAYMENT_QUOTE_INVALID'],
+    ['round', 2147483648, 'PAYMENT_QUOTE_INVALID'],
     ['escrow', feeRecipient, 'PAYMENT_ESCROW_MISMATCH'],
     ['expertWallet', 'invalid', 'DEPOSIT_NOT_CONFIRMED'],
     ['depositExpiresAt', '2000-01-01T00:00:00Z', 'PAYMENT_QUOTE_EXPIRED'],
@@ -341,6 +353,66 @@ describe('MCP paid API orchestration', () => {
     });
   const expert = () => ({ id: randomUUID(), name: 'Expert', specialty: 'Research' });
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  it('funds a follow-up and preserves its message identity and public payment receipt', async () => {
+    const second = { ...quote, round: 2, escrow: (await roundAddresses(callIdBytes(callId), 2)).escrow };
+    const messageId = randomUUID();
+    const deposit = vi.spyOn(buyer, 'deposit').mockResolvedValue(tx);
+    const api = createApi((url, init) => {
+      if (url.endsWith('/payment'))
+        return Promise.resolve(json({ callId, payment: { ...second, status: 'funded' } }));
+      expect(url).toContain(`/calls/${callId}/messages`);
+      expect(JSON.parse(init!.body as string)).toEqual({ message: 'Follow-up', buyerWallet: buyer.wallet });
+      return Promise.resolve(json({ messageId, status: 'awaiting_deposit', payment: second }));
+    });
+    expect(await api.sendFollowup(callId, 'Follow-up')).toMatchObject({ messageId, status: 'open',
+      payment: { round: 2, depositSignature: tx, explorerUrl: `https://explorer.solana.com/tx/${tx}?cluster=devnet` } });
+    expect(deposit).toHaveBeenCalledWith(callId, expect.objectContaining(second));
+  });
+
+  it('keeps follow-up recovery identifiers when confirmation is uncertain', async () => {
+    vi.spyOn(buyer, 'deposit').mockResolvedValue(tx);
+    const second = { ...quote, round: 2 };
+    const request = vi.fn((url: string) => Promise.resolve(url.endsWith('/payment')
+      ? json({ error: { code: 'BACKEND_UNAVAILABLE', message: 'Unavailable' } }, 503)
+      : json({ messageId: randomUUID(), status: 'awaiting_deposit', payment: second })));
+    await expect(createApi(request).sendFollowup(callId, 'Follow-up')).rejects.toMatchObject({
+      code: 'BACKEND_UNAVAILABLE', recovery: { callId, escrow: second.escrow, depositSignature: tx } });
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { status: 'open' },
+    { status: 'awaiting_deposit', payment: { round: 1 } },
+    { status: 'open', payment: { round: 2 } },
+  ])('rejects a missing or invalid paid follow-up quote before signing (%j)', async (terms) => {
+    const deposit = vi.spyOn(buyer, 'deposit');
+    const api = createApi(() => Promise.resolve(json({ messageId: randomUUID(), ...terms,
+      ...(terms.payment ? { payment: { ...quote, ...terms.payment } } : {}) })));
+    await expect(api.sendFollowup(callId, 'Follow-up')).rejects.toMatchObject({
+      code: terms.payment ? 'PAYMENT_QUOTE_INVALID' : 'PAYMENT_QUOTE_REQUIRED' });
+    expect(deposit).not.toHaveBeenCalled();
+  });
+
+  it('shares the buyer concurrency guard between follow-ups and new calls', async () => {
+    let finish: (() => void) | undefined;
+    const request = vi.fn(() => new Promise<Response>(resolve => {
+      finish = () => resolve(json({ messageId: randomUUID(), status: 'open' }));
+    }));
+    const api = createApi(request);
+    const first = api.sendFollowup(callId, 'Follow-up');
+    await expect(api.askExpert('Q', 'Research')).rejects.toMatchObject({ code: 'BUYER_CALL_IN_PROGRESS' });
+    await expect(api.sendFollowup(callId, 'Another')).rejects.toMatchObject({ code: 'BUYER_CALL_IN_PROGRESS' });
+    expect(request).toHaveBeenCalledOnce();
+    finish!();
+    await expect(first).rejects.toMatchObject({ code: 'PAYMENT_QUOTE_REQUIRED' });
+  });
+
+  it('preserves free follow-ups without a signer', async () => {
+    const messageId = randomUUID();
+    const api = new HttpAskHumanApi({ baseUrl: 'http://localhost:3000',
+      fetchImplementation: () => Promise.resolve(json({ messageId, status: 'open' })) });
+    expect(await api.sendFollowup(callId, 'Free')).toEqual({ messageId, status: 'open' });
+  });
   it('quotes with the buyer address, deposits, confirms and mirrors public payment data', async () => {
     const deposit = vi.spyOn(buyer, 'deposit').mockResolvedValue(tx);
     const e = expert();

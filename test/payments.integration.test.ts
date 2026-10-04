@@ -45,7 +45,7 @@ class FakePaymentGateway implements PaymentGateway {
   async deriveEscrow(quote: PaymentQuote): Promise<string> {
     return await Promise.resolve(
       getAddressDecoder().decode(
-        createHash('sha256').update(quote.callId).digest(),
+        createHash('sha256').update(`${quote.callId}:${quote.round}`).digest(),
       ),
     );
   }
@@ -182,6 +182,175 @@ async function row(callId: string) {
 }
 
 describe('off-chain payment domain', () => {
+  async function settledCall() {
+    const call = await funded();
+    expect(await reply(call.callId)).toBe('accepted');
+    await payments.advance(call.callId);
+    move(1001);
+    await payments.advance(call.callId);
+    expect((await payments.getSummary(call.callId)).status).toBe('settled');
+    gateway.state = { status: 'absent' };
+    return call;
+  }
+
+  async function followup(callId: string, wallet = buyer) {
+    return app.inject({ method: 'POST', url: `/calls/${callId}/messages`,
+      payload: { message: 'Follow-up question?', buyerWallet: wallet } });
+  }
+
+  it('settles two consecutive rounds with separate escrows, answers, payouts and receipts', async () => {
+    const call = await settledCall();
+    const first = await payments.getSummary(call.callId);
+    const response = await followup(call.callId);
+    expect(response.statusCode).toBe(201);
+    const second = response.json<{ messageId: string; payment: { round: number; escrow: string } }>();
+    expect(response.json()).toMatchObject({ status: 'awaiting_deposit', payment: { round: 2, dispatchAttempt: 0 } });
+    expect(second.payment.escrow).not.toBe(first.escrow);
+    expect(messenger.deliveries).toHaveLength(1);
+    gateway.state = { status: 'open' };
+    await payments.confirmDeposit(call.callId, 'second-deposit');
+    await payments.confirmDeposit(call.callId, 'second-deposit');
+    expect(messenger.deliveries).toHaveLength(2);
+    expect(messenger.deliveries[1]!.content).toContain('Follow-up question?');
+    expect(await reply(call.callId, now, 100, 2)).toBe('ignored_payment_round');
+    expect(await reply(call.callId, now, 101, 3)).toBe('accepted');
+    const whileHeld = await calls.getCall(call.callId);
+    expect(whileHeld.messages).toHaveLength(1); // Only the previously released answer.
+    expect(whileHeld.messages[0]!.replyTo?.kind).toBe('initial_question');
+    expect(whileHeld.messages[0]!.round).toBe(1);
+    await payments.advance(call.callId);
+    move(1001);
+    await payments.advance(call.callId);
+    const answer = await calls.getCall(call.callId);
+    expect(answer).toMatchObject({ status: 'answered', payment: { round: 2, status: 'settled', depositSignature: 'second-deposit' },
+      messages: [{ round: 2, replyTo: { messageId: second.messageId, content: 'Follow-up question?', kind: 'follow_up' } }] });
+    const payouts = await pool.query<{ round: number; question_message_id: string; reply_to_message_id: string }>(
+      `SELECT ce.round, ce.question_message_id, m.reply_to_message_id FROM payouts p
+       JOIN call_escrows ce ON ce.id = p.escrow_id JOIN messages m ON m.id = p.message_id ORDER BY ce.round`);
+    expect(payouts.rows.map(p => p.round)).toEqual([1, 2]);
+    for (const payout of payouts.rows) expect(payout.reply_to_message_id).toBe(payout.question_message_id);
+    expect(gateway.settlements).toBe(2);
+    expect(messenger.notices.filter(n => n.includes('Payment finalized'))).toHaveLength(2);
+  });
+
+  it('snapshots a new expert wallet only for the follow-up quote', async () => {
+    const call = await settledCall();
+    const newWallet = '11111111111111111111111111111114';
+    await pool.query('UPDATE experts SET wallet_address = $1 WHERE id = $2', [newWallet, expertId]);
+    expect((await followup(call.callId)).json()).toMatchObject({ payment: { expertWallet: newWallet } });
+    expect((await pool.query<{ expert_wallet: string }>('SELECT expert_wallet FROM call_escrows ORDER BY round')).rows.map(r => r.expert_wallet))
+      .toEqual([expertWallet, newWallet]);
+  });
+
+  it('expires an unfunded follow-up, restores answered and reserves round three', async () => {
+    const call = await settledCall();
+    await followup(call.callId);
+    move(config.depositWindowMs + 1);
+    await payments.advance(call.callId);
+    expect(await calls.getCall(call.callId)).toMatchObject({ status: 'answered', payment: { round: 2, status: 'unfunded_expired' } });
+    expect(messenger.deliveries).toHaveLength(1);
+    expect((await followup(call.callId)).json()).toMatchObject({ status: 'awaiting_deposit', payment: { round: 3 } });
+  });
+
+  it('accepts a reply to the first follow-up attempt in the second attempt window', async () => {
+    const call = await settledCall();
+    await followup(call.callId);
+    gateway.state = { status: 'open' };
+    await payments.confirmDeposit(call.callId, 'second-deposit');
+    move(config.responseTimeoutMs + 1);
+    await payments.retryDispatch(call.callId, 1);
+    await payments.retryDispatch(call.callId, 1);
+    expect(messenger.deliveries).toHaveLength(3);
+    expect(await reply(call.callId, now, 101, 2)).toBe('accepted');
+    expect((await payments.getSummary(call.callId)).status).toBe('settling');
+  });
+
+  it('refunds a follow-up after both attempts and restores answered without changing its first payout', async () => {
+    const call = await settledCall();
+    await followup(call.callId);
+    gateway.state = { status: 'open' };
+    await payments.confirmDeposit(call.callId, 'second-deposit');
+    move(config.responseTimeoutMs + 1);
+    await payments.advance(call.callId);
+    move(config.responseTimeoutMs + 1);
+    await payments.advance(call.callId);
+    expect((await payments.getSummary(call.callId)).status).toBe('refunding');
+    await payments.advance(call.callId);
+    await payments.advance(call.callId);
+    expect(await calls.getCall(call.callId)).toMatchObject({ status: 'answered', payment: { round: 2, status: 'refunded' } });
+    expect((await pool.query('SELECT * FROM payouts')).rowCount).toBe(1);
+    expect(gateway.refunds).toBe(1);
+    expect(await reply(call.callId, now, 101, 2)).toBe('ignored_payment_round');
+    gateway.state = { status: 'absent' };
+    expect((await followup(call.callId)).json()).toMatchObject({ payment: { round: 3 } });
+  });
+
+  it('serializes concurrent paid follow-ups and rolls back the losing request', async () => {
+    const call = await settledCall();
+    const results = await Promise.all([followup(call.callId), followup(call.callId)]);
+    expect(results.map(r => r.statusCode).sort()).toEqual([201, 409]);
+    expect(results.find(r => r.statusCode === 409)!.json()).toMatchObject({ error: { code: 'CALL_AWAITING_ANSWER' } });
+    expect((await pool.query('SELECT * FROM call_escrows')).rowCount).toBe(2);
+    expect((await pool.query("SELECT * FROM messages WHERE author = 'user'")).rowCount).toBe(2);
+  });
+
+  it('rejects a missing or different buyer and an expert reserved by another call without creating a round', async () => {
+    const call = await settledCall();
+    const missing = await app.inject({ method: 'POST', url: `/calls/${call.callId}/messages`, payload: { message: 'Follow-up' } });
+    expect(missing.json()).toMatchObject({ error: { code: 'BUYER_WALLET_INVALID' } });
+    expect((await followup(call.callId, expertWallet)).json()).toMatchObject({ error: { code: 'BUYER_WALLET_MISMATCH' } });
+    await create();
+    expect((await followup(call.callId)).json()).toMatchObject({ error: { code: 'EXPERT_HAS_OPEN_CALL' } });
+    expect((await pool.query('SELECT * FROM call_escrows WHERE call_id = $1', [call.callId])).rowCount).toBe(1);
+  });
+
+  it('rejects HTTP MCP follow-up signing before reserving a new round', async () => {
+    const call = await settledCall();
+    const client = new Client({ name: 'm7-http', version: '1.0.0' });
+    try {
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`)) as Transport);
+      const result = await client.callTool({ name: 'send_followup', arguments: { callId: call.callId, message: 'Follow-up' } });
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result)).toContain('PAYMENT_SIGNER_UNAVAILABLE');
+      expect((await pool.query('SELECT * FROM call_escrows')).rowCount).toBe(1);
+    } finally { await client.close(); }
+  });
+
+  it('rolls back a follow-up if the buyer already has another active round', async () => {
+    const call = await settledCall();
+    const otherId = (await pool.query<{ id: string }>(
+      `INSERT INTO experts(name,specialty,telegram_user_id,wallet_address) VALUES ('Another expert','Research',54321,$1) RETURNING id`, [expertWallet],
+    )).rows[0]!.id;
+    await calls.createCall({ expertId: otherId, question: 'Other question', topic: 'Research', buyerWallet: buyer });
+    expect((await followup(call.callId)).json()).toMatchObject({ error: { code: 'BUYER_HAS_ACTIVE_ROUND' } });
+    expect((await calls.getCall(call.callId)).status).toBe('answered');
+    expect((await pool.query('SELECT * FROM call_escrows WHERE call_id = $1', [call.callId])).rowCount).toBe(1);
+    expect((await pool.query("SELECT * FROM messages WHERE call_id = $1 AND author = 'user'", [call.callId])).rowCount).toBe(1);
+  });
+
+  it('rejects a follow-up if the expert no longer has a wallet without changing the previous round', async () => {
+    const call = await settledCall();
+    await pool.query('UPDATE experts SET wallet_address = NULL WHERE id = $1', [expertId]);
+    expect((await followup(call.callId)).json()).toMatchObject({ error: { code: 'EXPERT_WALLET_MISSING' } });
+    expect((await calls.getCall(call.callId)).status).toBe('answered');
+    expect((await pool.query('SELECT * FROM call_escrows')).rowCount).toBe(1);
+  });
+
+  it('restores answered after a failed follow-up delivery and finalized refund', async () => {
+    const call = await settledCall();
+    await followup(call.callId);
+    gateway.state = { status: 'open' };
+    messenger.fail = true;
+    await payments.confirmDeposit(call.callId, 'second-deposit');
+    expect((await payments.getSummary(call.callId)).status).toBe('refunding');
+    move(config.retryBackoffMs + 1);
+    await payments.advance(call.callId);
+    await payments.advance(call.callId);
+    expect((await calls.getCall(call.callId)).status).toBe('answered');
+    expect((await pool.query('SELECT * FROM payouts')).rowCount).toBe(1);
+    expect(messenger.deliveries).toHaveLength(1);
+  });
+
   async function walletCommand(content: string, updateId = 700, userId = 12345, chatType = 'private', replyTo?: number) {
     return app.inject({
       method: 'POST', url: '/telegram/webhook',
@@ -811,7 +980,7 @@ describe('off-chain payment domain', () => {
     expect((await disabled.getCall(call.callId)).messages).toEqual([]);
     await expect(
       disabled.addUserMessage(call.callId, 'Follow up'),
-    ).rejects.toMatchObject({ code: 'PAID_FOLLOWUP_UNAVAILABLE' });
+    ).rejects.toMatchObject({ code: 'PAYMENTS_DISABLED' });
     expect(
       await disabled.recordTelegramReply({
         updateId: 2,

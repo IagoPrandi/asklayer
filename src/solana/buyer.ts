@@ -188,7 +188,7 @@ export class SolanaBuyer implements BuyerPaymentSigner {
         throw new BuyerPaymentError('PAYMENT_SPEND_LIMIT_EXCEEDED');
       if (
         quote.status !== 'awaiting_deposit' ||
-        quote.round !== 1 ||
+        !Number.isInteger(quote.round) || quote.round < 1 || quote.round > 2_147_483_647 ||
         quote.buyerWallet !== this.wallet
       )
         throw new BuyerPaymentError('PAYMENT_QUOTE_INVALID');

@@ -76,7 +76,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
     'send_followup',
     {
       title: 'Send an expert follow-up',
-      description: 'Send a follow-up question in an existing Expert Call.',
+      description: 'Send a follow-up question in an existing Expert Call. In a paid call, open a new escrow round and deposit fund plus fee within the configured per-call limit before dispatch.',
       inputSchema: {
         callId: callIdSchema,
         message: z.string().trim().min(1).max(4000).describe('The follow-up question'),
@@ -84,6 +84,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
       outputSchema: {
         messageId: z.string().uuid(),
         status: statusSchema,
+        payment: paymentSummarySchema.optional(),
       },
       annotations: {
         readOnlyHint: false,
@@ -94,7 +95,8 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
     async ({ callId, message }) => {
       try {
         const result = await api.sendFollowup(callId, message);
-        return toolResult(result, `Follow-up accepted; Expert Call ${callId} is ${result.status}.`);
+        const summary = `Follow-up accepted; Expert Call ${callId} is ${result.status}.`;
+        return toolResult(result, result.payment ? modelReadableResult(summary, result) : summary);
       } catch (error) {
         return publicToolError(error);
       }
@@ -117,6 +119,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
           z.object({
             id: z.string().uuid(),
             author: z.literal('expert'),
+            round: z.number().int().positive().optional(),
             content: z.string(),
             createdAt: z.string(),
             replyTo: z

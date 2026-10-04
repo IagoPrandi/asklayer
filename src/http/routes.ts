@@ -22,6 +22,7 @@ interface CallIdParams {
 
 interface AddMessageBody {
   message: string;
+  buyerWallet?: string;
 }
 
 export function registerRoutes(
@@ -70,6 +71,7 @@ export function registerRoutes(
       const result = await callService.addUserMessage(
         request.params.id,
         request.body.message,
+        request.body.buyerWallet,
       );
       return reply.code(201).send(result);
     },

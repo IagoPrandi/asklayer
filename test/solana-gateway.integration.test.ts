@@ -63,6 +63,9 @@ import {
 import { SolanaBuyer } from '../src/solana/buyer.js';
 import { readEscrow } from '../src/solana/escrow-client.js';
 import { connectCodexMcp } from './helpers/codex-mcp.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { createAskHumanMcpServer } from '../src/mcp/server.js';
+import { HttpAskHumanApi } from '../src/mcp/api-client.js';
 
 // Explicit localnet suite: creates only ephemeral local-validator funds.
 // No devnet key files, remote RPC or real Telegram API are used.
@@ -655,6 +658,66 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
       }
     }, 120_000);
 
+    it('settles two paid MCP rounds with independent real escrows and finalized payouts', async () => {
+      await pool.query('TRUNCATE telegram_updates, telegram_messages, messages, calls, experts CASCADE');
+      const deliveries: number[] = [];
+      const messenger: ExpertMessenger = {
+        sendMessage: async () => { const id = 900 + deliveries.length; deliveries.push(id); await Promise.resolve(); return id; },
+        sendNotice: async () => { await Promise.resolve(); },
+      };
+      const liveConfig = { ...config, depositWindowMs: 60_000, responseTimeoutMs: 60_000 };
+      const payments = new PaymentService(pool, messenger, liveConfig, gateway, () => new Date(), telemetry);
+      const calls = new CallService(pool, messenger, payments);
+      await pool.query(`INSERT INTO experts(name,specialty,telegram_user_id,wallet_address) VALUES ('M7 expert','Research',12345,$1)`, [expert]);
+      const app = buildApp({ pool, payments, telegram: { messenger, webhookSecret: 'localnet_webhook_secret' } });
+      const baseUrl = await app.listen({ port: 0, host: '127.0.0.1' });
+      const signer = new SolanaBuyer(rpc, { network, keypairPath: path.join(directory, 'unused-m7.json'), mint, feeRecipient: fee, maxSpend: 5_500_000n }, buyer);
+      await signer.initialize();
+      const server = createAskHumanMcpServer(new HttpAskHumanApi({ baseUrl, buyer: signer }));
+      const client = new Client({ name: 'm7-real-rounds', version: '1.0.0' });
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      const evidence: { round: number; escrow: string; depositSignature: string; settleSignature: string | null }[] = [];
+      try {
+        await server.connect(serverTransport);
+        await client.connect(clientTransport);
+        const created = await client.callTool({ name: 'ask_expert', arguments: { question: 'First paid question', topic: 'Research' } });
+        expect(created.isError).not.toBe(true);
+        const callId = z.object({ callId: z.string() }).parse(created.structuredContent).callId;
+        for (const round of [1, 2]) {
+          const result = round === 1 ? created : await client.callTool({ name: 'send_followup', arguments: { callId, message: 'Second paid question' } });
+          expect(result.isError).not.toBe(true);
+          const paid = z.object({ payment: z.object({ round: z.number(), escrow: z.string(), depositSignature: z.string() }) }).parse(result.structuredContent);
+          expect(paid.payment.round).toBe(round);
+          expect(JSON.stringify(result.content)).toContain(paid.payment.depositSignature);
+          expect(deliveries).toHaveLength(round);
+          if (round === 2) {
+            expect(await calls.recordTelegramReply({ updateId: 90, telegramUserId: '12345', replyToMessageId: deliveries[0]!, content: 'Old-round answer', receivedAt: new Date() })).toBe('ignored_payment_round');
+          }
+          await calls.recordTelegramReply({ updateId: 90 + round, telegramUserId: '12345', replyToMessageId: deliveries[round - 1]!, content: `Held M7 answer ${round}`, receivedAt: new Date() });
+          const held = await client.callTool({ name: 'get_answer', arguments: { callId } });
+          expect(held.structuredContent).toMatchObject({ messages: [], payment: { round, status: 'settling' } });
+          expect(JSON.stringify(held)).not.toContain(`Held M7 answer ${round}`);
+          await payments.advance(callId);
+          const summary = await payments.getSummary(callId);
+          await finalized({ callId, round, buyerWallet: buyer.address, expertWallet: expert, fundAmount: liveConfig.fundAmount, feeAmount: liveConfig.feeAmount, deadline: new Date(summary.deadlineAt) }, 'settled');
+          await payments.advance(callId);
+          const released = await client.callTool({ name: 'get_answer', arguments: { callId } });
+          expect(released.structuredContent).toMatchObject({ messages: [{ round, content: `Held M7 answer ${round}`, replyTo: { kind: round === 1 ? 'initial_question' : 'follow_up' } }], payment: { round, status: 'settled' } });
+          const settled = await payments.getSummary(callId);
+          evidence.push({ ...paid.payment, settleSignature: settled.settleSignature });
+        }
+        expect(evidence[0]!.escrow).not.toBe(evidence[1]!.escrow);
+        expect(evidence[0]!.depositSignature).not.toBe(evidence[1]!.depositSignature);
+        expect(evidence[0]!.settleSignature).not.toBe(evidence[1]!.settleSignature);
+        expect((await pool.query('SELECT * FROM payouts')).rowCount).toBe(2);
+        await writeFile(path.join(directory, 'm7-evidence.json'), JSON.stringify(evidence, null, 2), 'utf8');
+      } finally {
+        await client.close();
+        await server.close();
+        await app.close();
+      }
+    }, 120_000);
+
     it('signs paid deposits through stdio and Codex CLI, holds answers, and refunds with only the buyer', async () => {
       await pool.query('TRUNCATE telegram_updates, telegram_messages, messages, calls, experts CASCADE');
       const deliveries: number[] = [];
@@ -724,8 +787,19 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         expect(released.structuredContent).toMatchObject({ payment: { status: 'settled' }, messages: [{ content: 'Held MCP answer' }] });
         expect(JSON.stringify(released.content)).toContain('Held MCP answer');
         const followup = await client.callTool({ name: 'send_followup', arguments: { callId: paid.callId, message: 'Follow-up' } });
-        expect(followup.isError).toBe(true);
-        expect(JSON.stringify(followup)).toContain('PAID_FOLLOWUP_UNAVAILABLE');
+        expect(followup.isError).not.toBe(true);
+        const followupPayment = z.object({ payment: z.object({ round: z.literal(2), escrow: z.string(), depositSignature: z.string() }) }).parse(followup.structuredContent);
+        expect(followupPayment.payment.escrow).not.toBe(paid.payment.escrow);
+        expect(deliveries).toHaveLength(2);
+        await calls.recordTelegramReply({ updateId: 73, telegramUserId: '12345', replyToMessageId: deliveries[1]!, content: 'Held stdio follow-up', receivedAt: new Date() });
+        await payments.advance(paid.callId);
+        const followupSummary = await payments.getSummary(paid.callId);
+        await finalized({ callId: paid.callId, round: 2, buyerWallet: buyer.address, expertWallet: expert,
+          fundAmount: liveConfig.fundAmount, feeAmount: liveConfig.feeAmount,
+          deadline: new Date(followupSummary.deadlineAt) }, 'settled');
+        await payments.advance(paid.callId);
+        expect((await client.callTool({ name: 'get_answer', arguments: { callId: paid.callId } })).structuredContent)
+          .toMatchObject({ messages: [{ content: 'Held stdio follow-up' }], payment: { round: 2, status: 'settled' } });
 
         // Codex's actual CLI loads the project's stdio configuration and invokes tools
         // directly through app-server. No model turn, delegation or private key at backend.
@@ -733,8 +807,8 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         const codexCall = await codex.callTool('ask_expert', { question: 'Codex paid question', topic: 'Research' });
         expect(codexCall.isError).not.toBe(true);
         const second = summary.parse(codexCall.structuredContent);
-        expect(deliveries).toHaveLength(2);
-        await calls.recordTelegramReply({ updateId: 72, telegramUserId: '12345', replyToMessageId: deliveries[1]!,
+        expect(deliveries).toHaveLength(3);
+        await calls.recordTelegramReply({ updateId: 72, telegramUserId: '12345', replyToMessageId: deliveries[2]!,
           content: 'Codex held answer', receivedAt: new Date() });
         const codexHeld = await codex.callTool('get_answer', { callId: second.callId });
         expect(codexHeld.structuredContent).toMatchObject({ payment: { status: 'settling' }, messages: [] });

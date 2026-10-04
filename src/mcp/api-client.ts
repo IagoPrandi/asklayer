@@ -17,6 +17,7 @@ const callSummarySchema = z.object({
 const followupSchema = z.object({
   messageId: z.string().uuid(),
   status: callStatusSchema,
+  payment: paymentSummarySchema.optional(),
 });
 const callAnswerSchema = callSummarySchema.extend({
   originalQuestion: z.string(),
@@ -26,6 +27,7 @@ const callAnswerSchema = callSummarySchema.extend({
     z.object({
       id: z.string().uuid(),
       author: z.literal('expert'),
+      round: z.number().int().positive().optional(),
       content: z.string(),
       createdAt: z.string(),
       replyTo: z
@@ -73,7 +75,7 @@ export class HttpAskHumanApi implements AskHumanApi {
   private readonly timeoutMs: number;
   private readonly fetchImplementation: typeof fetch;
   private readonly buyer: BuyerPaymentSigner | undefined;
-  private asking = false;
+  private paying = false;
 
   constructor({
     baseUrl,
@@ -88,13 +90,13 @@ export class HttpAskHumanApi implements AskHumanApi {
   }
 
   async askExpert(question: string, topic: string): Promise<CallSummaryResult> {
-    if (this.buyer && this.asking)
+    if (this.buyer && this.paying)
       throw new AskHumanApiError(
         'BUYER_CALL_IN_PROGRESS',
         'A buyer call is already in progress',
         409,
       );
-    if (this.buyer) this.asking = true;
+    if (this.buyer) this.paying = true;
     try {
       const call = callSummarySchema.parse(
         await this.request('/calls', {
@@ -117,57 +119,83 @@ export class HttpAskHumanApi implements AskHumanApi {
           'The backend did not return a paid quote',
           502,
         );
-      const depositSignature = await this.buyer.deposit(call.callId, call.payment);
-      try {
-        const confirmation = z
-          .object({ callId: z.string().uuid(), payment: paymentSummarySchema })
-          .parse(
-            await this.request(`/calls/${encodeURIComponent(call.callId)}/payment`, {
-              method: 'POST',
-              body: { signature: depositSignature },
-            }),
-          );
-        if (
-          confirmation.callId !== call.callId ||
-          !samePaymentTerms(call.payment, confirmation.payment) ||
-          !['funded', 'settling', 'settled'].includes(confirmation.payment.status)
-        )
-          throw new AskHumanApiError(
-            'PAYMENT_NOT_ACCEPTED',
-            'The backend has not accepted the deposit',
-            502,
-          );
-        return {
-          ...call,
-          status: confirmation.payment.status === 'settled' ? 'answered' : 'open',
-          payment: {
-            ...confirmation.payment,
-            depositSignature,
-            explorerUrl: this.buyer.explorerUrl(
-              confirmation.payment.settleSignature ?? depositSignature,
-            ),
-          },
-        };
-      } catch (error) {
-        throw new AskHumanApiError(
-          error instanceof AskHumanApiError ? error.code : 'PAYMENT_CONFIRMATION_FAILED',
-          'Deposit was sent. Reconcile this call before opening another paid call.',
-          503,
-          { callId: call.callId, escrow: call.payment.escrow, depositSignature },
-        );
-      }
+      if (call.payment.round !== 1)
+        throw new AskHumanApiError('PAYMENT_QUOTE_INVALID', 'An initial call must quote round one', 502);
+      return { ...call, ...await this.fundRound(call.callId, call.payment) };
     } finally {
-      this.asking = false;
+      this.paying = false;
+    }
+  }
+
+  private async fundRound(
+    callId: string,
+    payment: z.infer<typeof paymentSummarySchema>,
+  ) {
+    const buyer = this.buyer;
+    if (!buyer)
+      throw new AskHumanApiError('PAYMENT_SIGNER_UNAVAILABLE', 'Paid calls require the buyer signer through MCP stdio', 503);
+    const depositSignature = await buyer.deposit(callId, payment);
+    try {
+      const confirmation = z
+        .object({ callId: z.string().uuid(), payment: paymentSummarySchema })
+        .parse(
+          await this.request(`/calls/${encodeURIComponent(callId)}/payment`, {
+            method: 'POST',
+            body: { signature: depositSignature },
+          }),
+        );
+      if (
+        confirmation.callId !== callId ||
+        !samePaymentTerms(payment, confirmation.payment) ||
+        !['funded', 'settling', 'settled'].includes(confirmation.payment.status)
+      )
+        throw new AskHumanApiError(
+          'PAYMENT_NOT_ACCEPTED',
+          'The backend has not accepted the deposit',
+          502,
+        );
+      return {
+        status: confirmation.payment.status === 'settled' ? 'answered' as const : 'open' as const,
+        payment: {
+          ...confirmation.payment,
+          depositSignature,
+          explorerUrl: buyer.explorerUrl(
+            confirmation.payment.settleSignature ?? depositSignature,
+          ),
+        },
+      };
+    } catch (error) {
+      throw new AskHumanApiError(
+        error instanceof AskHumanApiError ? error.code : 'PAYMENT_CONFIRMATION_FAILED',
+        'Deposit was sent. Reconcile this call before opening another paid call.',
+        503,
+        { callId, escrow: payment.escrow, depositSignature },
+      );
     }
   }
 
   async sendFollowup(callId: string, message: string): Promise<FollowupResult> {
-    return followupSchema.parse(
-      await this.request(`/calls/${encodeURIComponent(callId)}/messages`, {
-        method: 'POST',
-        body: { message },
-      }),
-    );
+    if (this.buyer && this.paying)
+      throw new AskHumanApiError('BUYER_CALL_IN_PROGRESS', 'A buyer call is already in progress', 409);
+    if (this.buyer) this.paying = true;
+    try {
+      const followup = followupSchema.parse(
+        await this.request(`/calls/${encodeURIComponent(callId)}/messages`, {
+          method: 'POST',
+          body: { message, ...(this.buyer ? { buyerWallet: this.buyer.wallet } : {}) },
+        }),
+      );
+      if (!followup.payment) {
+        if (this.buyer)
+          throw new AskHumanApiError('PAYMENT_QUOTE_REQUIRED', 'The backend did not return a paid quote', 502);
+        return followup;
+      }
+      if (followup.status !== 'awaiting_deposit' || followup.payment.round < 2)
+        throw new AskHumanApiError('PAYMENT_QUOTE_INVALID', 'A paid follow-up must quote a new round awaiting deposit', 502);
+      return { ...followup, ...await this.fundRound(callId, followup.payment) };
+    } finally {
+      this.paying = false;
+    }
   }
 
   async getAnswer(callId: string): Promise<CallAnswerResult> {

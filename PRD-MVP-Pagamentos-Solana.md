@@ -262,11 +262,11 @@ A camada de maior risco técnico, isolada do backend.
 - [x] Resposta tardia ou para rodada encerrada recebe orientação, sem ser registrada
 
 ### Milestone 7 — Rodadas pagas (follow-up)
-- [ ] Follow-up em call paga cria a rodada `n + 1` com nova cotação e novo cofre; só chega ao especialista depois do depósito
-- [ ] `send_followup` no MCP assina o novo depósito dentro do mesmo limite por chamada
-- [ ] Cada resposta fica ligada à rodada e à pergunta respondida; pagamentos de rodadas diferentes não se misturam
-- [ ] Rodada ≥ 2 usa o mesmo modelo de tentativas; expirada ou reembolsada, devolve a call ao estado `answered`
-- [ ] Teste de duas rodadas consecutivas com dois cofres e duas liquidações
+- [x] Follow-up em call paga cria a rodada `n + 1` com nova cotação e novo cofre; só chega ao especialista depois do depósito
+- [x] `send_followup` no MCP assina o novo depósito dentro do mesmo limite por chamada
+- [x] Cada resposta fica ligada à rodada e à pergunta respondida; pagamentos de rodadas diferentes não se misturam
+- [x] Rodada ≥ 2 usa o mesmo modelo de tentativas; expirada ou reembolsada, devolve a call ao estado `answered`
+- [x] Teste de duas rodadas consecutivas com dois cofres e duas liquidações
 
 ### Milestone 8 — Prova de valor e demo
 - [ ] Execução de ≥ 10 ciclos completos na devnet, registrando mediana e pior caso de latência (resposta recebida → finalizado), taxa de rede em lamports, custo de criação de conta de token e taxa de sucesso

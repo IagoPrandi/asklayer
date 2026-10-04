@@ -17,6 +17,7 @@ export interface CallMessage {
 
 export interface ExpertCallMessage extends CallMessage {
   author: 'expert';
+  round?: number;
   replyTo: {
     messageId: string;
     content: string;

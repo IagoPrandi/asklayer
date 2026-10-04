@@ -46,8 +46,14 @@ export function buildApp({
         );
       return callService.createCall({ question, topic });
     },
-    sendFollowup: (callId, message) =>
-      callService.addUserMessage(callId, message),
+    sendFollowup: (callId, message) => {
+      if (payments)
+        throw new ServiceUnavailableError(
+          'PAYMENT_SIGNER_UNAVAILABLE',
+          'Paid follow-ups require the buyer signer through MCP stdio',
+        );
+      return callService.addUserMessage(callId, message);
+    },
     getAnswer: (callId) => callService.getCall(callId),
   });
 
