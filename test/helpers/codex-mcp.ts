@@ -139,8 +139,9 @@ export async function connectCodexMcp(environment: NodeJS.ProcessEnv) {
         }),
       );
     const server = inventory.data.find((item) => item.name === 'askhuman');
-    if (!server || server.toolsError || Object.keys(server.tools).length !== 3)
-      throw new Error('Codex CLI did not discover all three AskHuman stdio tools');
+    const expected = ['ask_expert', 'end_session', 'get_answer', 'get_consultation_context', 'get_session', 'send_followup', 'start_session', 'stop_responses'];
+    if (!server || server.toolsError || JSON.stringify(Object.keys(server.tools).sort()) !== JSON.stringify(expected))
+      throw new Error('Codex CLI did not discover the seven AskHuman stdio tools');
     return {
       close,
       callTool: async (tool: string, arguments_: Record<string, string>) =>

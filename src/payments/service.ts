@@ -11,6 +11,9 @@ import { withTransaction } from '../db/pool.js';
 import type { ExpertMessenger } from '../telegram/client.js';
 import { TelegramNoticeService } from '../telegram/notices.js';
 import type { PaymentConfig } from './config.js';
+import { ConsultationService } from '../consultations/service.js';
+import type { SessionSummary } from '../consultations/schema.js';
+import { depositIntentSchema } from '../consultations/schema.js';
 import type { PaymentGateway, PaymentQuote } from './gateway.js';
 import { PaymentGatewayError } from './solana-gateway.js';
 import type { PaymentEvent, PaymentTelemetry } from './telemetry.js';
@@ -48,6 +51,8 @@ export interface RoundRow extends QueryResultRow {
   last_error: string | null;
 }
 export interface PaymentSummary {
+  sessionId?: string;
+  sessionBudget?: SessionSummary;
   round: number;
   buyerWallet: string;
   expertWallet: string;
@@ -65,6 +70,8 @@ export interface PaymentSummary {
   error?: { code: string; message: string };
 }
 export class PaymentService {
+  depositRent() { return this.gateway.depositRent?.(); }
+  readonly consultations: ConsultationService;
   recordAnswerReceived(callId: string, escrow: string, receivedAt: Date): void {
     this.telemetry?.({ stage: 'answer_received', callId, escrow, occurredAt: receivedAt.toISOString() });
   }
@@ -79,6 +86,38 @@ export class PaymentService {
     private readonly journalPool: DatabasePool = pool,
   ) {
     this.notices = new TelegramNoticeService(pool, messenger);
+    this.consultations = new ConsultationService(pool, config, now,
+      (client, sessionId) => this.stopSessionResponses(client, sessionId));
+  }
+
+  async endSession(sessionId: string) {
+    const session = await this.consultations.get(sessionId, true);
+    await this.notices.flush();
+    return session;
+  }
+
+  /** Account and call locks precede the round lock, as in deposit/worker operations. */
+  private async stopSessionResponses(client: DatabaseClient, sessionId: string): Promise<void> {
+    const calls = await client.query<{ id: string }>(`SELECT c.id FROM calls c
+      WHERE EXISTS(SELECT 1 FROM call_escrows e JOIN budget_rounds b ON b.escrow_id=e.id
+        WHERE e.call_id=c.id AND b.session_id=$1 AND e.status IN ('awaiting_deposit','funded'))
+      ORDER BY c.id FOR UPDATE`, [sessionId]);
+    for (const call of calls.rows) {
+      const rounds = await client.query<RoundRow>(`SELECT e.* FROM call_escrows e
+        JOIN budget_rounds b ON b.escrow_id=e.id WHERE e.call_id=$1 AND b.session_id=$2
+        AND e.status IN ('awaiting_deposit','funded') ORDER BY e.round FOR UPDATE OF e`, [call.id, sessionId]);
+      for (const round of rounds.rows) await this.stopResponses(client, round);
+    }
+  }
+
+  /** Keep commitments until chain proof; an already accepted answer still settles. */
+  async stopResponses(client: DatabaseClient, round: RoundRow): Promise<void> {
+    if (!['awaiting_deposit', 'funded'].includes(round.status)) return;
+    await this.transition(client, round, round.status === 'funded' ? 'refunding' : 'unfunded_expired');
+    await client.query('UPDATE call_escrows SET last_error=$2 WHERE id=$1', [round.id, 'RESPONSE_PERIOD_STOPPED']);
+    await this.restoreCall(client, round);
+    if (round.dispatch_attempt > 0) await this.queueRoundNotice(client, round, 'stopped',
+      'The buyer ended the response period early. Answers and reminders are no longer accepted for this round. No expert payment was made; any deposit remains subject to refund reconciliation.');
   }
 
   async reserve(
@@ -89,6 +128,9 @@ export class PaymentService {
       questionMessageId: string;
       buyerWallet?: string;
       expertWallet: string | null;
+      sessionId?: string;
+      requestId?: string;
+      fingerprint?: string;
     },
   ): Promise<PaymentSummary> {
     if (!input.buyerWallet || !isAddress(input.buyerWallet))
@@ -101,6 +143,9 @@ export class PaymentService {
         'EXPERT_WALLET_MISSING',
         'The expert must register a wallet before a paid call',
       );
+    await this.consultations.authorizeRound(client, input.buyerWallet, input.sessionId);
+    if (!input.requestId || !input.fingerprint)
+      throw new InputError('REQUEST_ID_REQUIRED', 'Paid rounds require a stable request ID');
     const now = this.now();
     const expires = new Date(now.getTime() + this.config.depositWindowMs);
     const deadline = new Date(
@@ -142,7 +187,11 @@ export class PaymentService {
           quote.round,
         ],
       );
-      return summarize(result.rows[0]!);
+      const row = result.rows[0]!;
+      await client.query(`INSERT INTO budget_rounds(escrow_id,scope,session_id,amount,state,request_id,fingerprint)
+        VALUES($1,$2,$3,$4,'reserved',$5,$6)`, [row.id, this.config.budgetScope, input.sessionId,
+        (this.config.fundAmount+this.config.feeAmount).toString(), input.requestId, input.fingerprint]);
+      return (await this.summary(client, input.callId))!;
     } catch (error) {
       if (
         typeof error === 'object' &&
@@ -163,16 +212,17 @@ export class PaymentService {
     client: DatabaseClient,
     callId: string,
   ): Promise<PaymentSummary | undefined> {
-    return readPaymentSummary(client, callId);
+    return readPaymentSummary(client, callId, this.consultations);
   }
 
   async lockRound(
     client: DatabaseClient,
     callId: string,
+    escrowId?: string,
   ): Promise<RoundRow | undefined> {
     const result = await client.query<RoundRow>(
-      'SELECT * FROM call_escrows WHERE call_id = $1 ORDER BY round DESC LIMIT 1 FOR UPDATE',
-      [callId],
+      'SELECT * FROM call_escrows WHERE call_id = $1 AND ($2::uuid IS NULL OR id=$2) ORDER BY round DESC LIMIT 1 FOR UPDATE',
+      [callId, escrowId ?? null],
     );
     return result.rows[0];
   }
@@ -253,26 +303,49 @@ export class PaymentService {
   }
 
   async getSummary(callId: string): Promise<PaymentSummary> {
-    const summary = await withTransaction(this.pool, (client) =>
-      this.summary(client, callId),
-    );
+    const summary = await withTransaction(this.pool, async client => {
+      await this.lockBudgetForCall(client, callId);
+      return this.summary(client, callId);
+    });
     if (!summary)
       throw new NotFoundError('PAYMENT_NOT_FOUND', 'Payment round not found');
     return summary;
   }
 
+  async registerDepositIntent(callId: string, raw: unknown): Promise<PaymentSummary> {
+    const intent = depositIntentSchema.parse(raw);
+    await this.locked(callId, async (client, round) => {
+      if (round.round !== intent.round || round.status !== 'awaiting_deposit' || this.now() >= round.deposit_expires_at)
+        throw new ConflictError('PAYMENT_QUOTE_EXPIRED', 'The quoted round is no longer accepting deposits');
+      const b = (await client.query<{ session_id: string | null; deposit_signature: string | null; last_valid_block_height: string | null }>('SELECT * FROM budget_rounds WHERE escrow_id=$1 FOR UPDATE', [round.id])).rows[0]!;
+      if (b.deposit_signature) {
+        if (b.deposit_signature === intent.signature && b.last_valid_block_height === intent.lastValidBlockHeight) return;
+        throw new ConflictError('DEPOSIT_INTENT_EXISTS', 'A deposit may already have been sent; reconcile the existing signature');
+      }
+      if (!b.session_id) throw new ConflictError('SESSION_REQUIRED', 'Legacy rounds cannot authorize new deposits');
+      const session = await this.consultations.summary(client, b.session_id);
+      if (session.status !== 'active' || this.now() >= new Date(session.waitUntil))
+        throw new ConflictError('SESSION_CLOSED', 'The session no longer authorizes a new deposit');
+      if (session.general.overcommitted || session.general.reconciliationRequired)
+        throw new ConflictError('GENERAL_BUDGET_UNAVAILABLE', 'General spending is blocked until budget commitments are reconciled');
+      await client.query('UPDATE budget_rounds SET deposit_signature=$2,last_valid_block_height=$3 WHERE escrow_id=$1',
+        [round.id, intent.signature, intent.lastValidBlockHeight]);
+    }, false);
+    return this.getSummary(callId);
+  }
+
   /** Bounded scheduler batch; each round rechecks eligibility under the webhook lock. */
   async runBatch(limit = 20): Promise<void> {
-    const rounds = await this.pool.query<{ call_id: string }>(
-      `SELECT call_id FROM call_escrows
-      WHERE status NOT IN ('settled','refunded','unfunded_expired')
+    const rounds = await this.pool.query<{ call_id: string; id: string }>(
+      `SELECT e.call_id,e.id FROM call_escrows e JOIN budget_rounds b ON b.escrow_id=e.id
+      WHERE (e.status NOT IN ('settled','refunded','unfunded_expired') OR b.state IN ('reserved','needs_review'))
         AND (next_attempt_at IS NULL OR next_attempt_at <= $1)
       ORDER BY updated_at LIMIT $2`,
       [this.now(), limit],
     );
     for (const round of rounds.rows) {
       try {
-        await this.advance(round.call_id);
+        await this.advance(round.call_id, round.id);
       } catch {
         this.telemetry?.({
           stage: 'worker_failed',
@@ -302,9 +375,10 @@ export class PaymentService {
   }
 
   /** One durable reconciliation step. M4 will schedule and implement the real gateway. */
-  async advance(callId: string): Promise<void> {
+  async advance(callId: string, escrowId?: string): Promise<void> {
     await this.locked(callId, async (client, round, afterCommit) => {
-      if (['settled', 'refunded', 'unfunded_expired'].includes(round.status))
+      const budget = (await client.query<{ state: string; scope: string | null }>('SELECT state,scope FROM budget_rounds WHERE escrow_id=$1', [round.id])).rows[0]!;
+      if (['settled', 'refunded'].includes(round.status) && budget.state !== 'needs_review')
         return;
       if (round.next_attempt_at && this.now() < round.next_attempt_at) return;
       let observed;
@@ -332,6 +406,20 @@ export class PaymentService {
           paymentErrorCode(error, 'PAYMENT_READ_FAILED'),
         );
         return;
+      }
+      if (budget.state === 'needs_review') {
+        if (round.status === 'settled' && observed.status === 'settled' && observed.finalized && observed.payouts.length === 1 &&
+          observed.payouts[0]!.wallet === round.expert_wallet && observed.payouts[0]!.amount === BigInt(round.fund_amount)) {
+          await client.query("UPDATE budget_rounds SET state='spent',scope=$2 WHERE escrow_id=$1", [round.id, this.config.budgetScope]); return;
+        }
+        if (round.status === 'refunded' && observed.status === 'refunded' && observed.finalized) {
+          await client.query("UPDATE budget_rounds SET state='released',scope=$2 WHERE escrow_id=$1", [round.id, this.config.budgetScope]); return;
+        }
+        if (['settled','refunded'].includes(round.status)) { await this.failure(client, round, 'BUDGET_RECONCILIATION_REQUIRED'); return; }
+        if (observed.status === 'open') {
+          await client.query("UPDATE budget_rounds SET state='reserved',scope=$2 WHERE escrow_id=$1", [round.id, this.config.budgetScope]);
+          budget.scope = this.config.budgetScope;
+        }
       }
       if (observed.status === 'settled') {
         if (!observed.finalized) return;
@@ -370,6 +458,7 @@ export class PaymentService {
           "UPDATE call_escrows SET status = 'settled', settle_tx_signature = $2, last_error = NULL, updated_at = now() WHERE id = $1",
           [round.id, observed.signature],
         );
+        await client.query("UPDATE budget_rounds SET state='spent',scope=$2 WHERE escrow_id=$1", [round.id, this.config.budgetScope]);
         await client.query(
           "UPDATE calls SET status = 'answered', pending_message_id = NULL WHERE id = $1",
           [callId],
@@ -398,6 +487,7 @@ export class PaymentService {
           "UPDATE call_escrows SET status = 'refunded', refund_tx_signature = $2, updated_at = now() WHERE id = $1",
           [round.id, observed.signature],
         );
+        await client.query("UPDATE budget_rounds SET state='released',scope=$2 WHERE escrow_id=$1", [round.id, this.config.budgetScope]);
         await this.restoreCall(client, round);
         await this.queueRoundNotice(
           client,
@@ -410,6 +500,12 @@ export class PaymentService {
       if (observed.status === 'divergent' && round.status !== 'refunding') {
         await this.transition(client, round, 'refunding');
         await this.failure(client, round, 'DEPOSIT_MISMATCH');
+        return;
+      }
+      if (round.status === 'unfunded_expired') {
+        if (observed.status === 'open') { await this.transition(client, round, 'refunding'); return; }
+        if (budget.scope !== null && observed.status === 'absent' && await this.gateway.depositCannotLand?.(quoteFor(round), round.escrow_address))
+          await client.query("UPDATE budget_rounds SET state='released' WHERE escrow_id=$1", [round.id]);
         return;
       }
       if (
@@ -505,7 +601,7 @@ export class PaymentService {
           );
         }
       }
-    });
+    }, true, escrowId);
   }
 
   private async locked(
@@ -516,9 +612,11 @@ export class PaymentService {
       afterCommit: (event: PaymentEvent) => void,
     ) => Promise<void>,
     skipLocked = true,
+    escrowId?: string,
   ): Promise<void> {
     const committedEvents: PaymentEvent[] = [];
     await withTransaction(this.pool, async (client) => {
+      await this.lockBudgetForCall(client, callId);
       const call = await client.query(
         `SELECT id FROM calls WHERE id = $1 FOR UPDATE${skipLocked ? ' SKIP LOCKED' : ''}`,
         [callId],
@@ -528,7 +626,7 @@ export class PaymentService {
           throw new NotFoundError('CALL_NOT_FOUND', 'Call not found');
         return;
       }
-      const round = await this.lockRound(client, callId);
+      const round = await this.lockRound(client, callId, escrowId);
       if (round)
         await operation(client, round, (event) => committedEvents.push(event));
       else if (!skipLocked)
@@ -541,6 +639,10 @@ export class PaymentService {
     });
     for (const event of committedEvents) this.telemetry?.(event);
     await this.notices.flush();
+  }
+  async lockBudgetForCall(client: DatabaseClient, callId: string): Promise<void> {
+    const owner = (await client.query<{ buyer_wallet: string }>('SELECT buyer_wallet FROM call_escrows WHERE call_id=$1 ORDER BY round DESC LIMIT 1', [callId])).rows[0];
+    if (owner) await this.consultations.lockAccount(client, owner.buyer_wallet);
   }
   private async transition(
     client: DatabaseClient,
@@ -568,8 +670,8 @@ export class PaymentService {
     round: RoundRow,
   ): Promise<void> {
     await client.query(
-      'UPDATE calls SET status = $2, pending_message_id = NULL WHERE id = $1',
-      [round.call_id, round.round === 1 ? 'closed' : 'answered'],
+      'UPDATE calls SET status = $2, pending_message_id = NULL WHERE id = $1 AND pending_message_id=$3',
+      [round.call_id, round.round === 1 ? 'closed' : 'answered', round.question_message_id],
     );
   }
   private async failure(
@@ -700,7 +802,7 @@ export class PaymentService {
   private async queueRoundNotice(
     client: DatabaseClient,
     round: RoundRow,
-    kind: 'settled' | 'expired' | 'refunded',
+    kind: 'settled' | 'expired' | 'refunded' | 'stopped',
     content: string,
   ): Promise<void> {
     const expert = await client.query<{ telegram_user_id: string }>(
@@ -731,7 +833,8 @@ function quoteFor(row: RoundRow): PaymentQuote {
   };
 }
 function summarize(row: RoundRow): PaymentSummary {
-  const code = row.status === 'unfunded_expired' ? 'DEPOSIT_EXPIRED' : row.last_error;
+  const code = row.status === 'unfunded_expired' && row.last_error !== 'RESPONSE_PERIOD_STOPPED'
+    ? 'DEPOSIT_EXPIRED' : row.last_error;
   const message = code ? paymentErrorMessage(code) : undefined;
   return {
     round: row.round,
@@ -759,10 +862,17 @@ function paymentErrorCode(error: unknown, defaultCode: string): string {
 export async function readPaymentSummary(
   client: DatabaseClient,
   callId: string,
+  consultations?: ConsultationService,
+  escrowId?: string,
 ): Promise<PaymentSummary | undefined> {
   const result = await client.query<RoundRow>(
-    'SELECT * FROM call_escrows WHERE call_id = $1 ORDER BY round DESC LIMIT 1',
-    [callId],
+    'SELECT * FROM call_escrows WHERE call_id = $1 AND ($2::uuid IS NULL OR id=$2) ORDER BY round DESC LIMIT 1',
+    [callId, escrowId ?? null],
   );
-  return result.rows[0] ? summarize(result.rows[0]) : undefined;
+  const row = result.rows[0];
+  if (!row) return undefined;
+  const budget = (await client.query<{ session_id: string | null; deposit_signature: string | null }>('SELECT session_id,deposit_signature FROM budget_rounds WHERE escrow_id=$1', [row.id])).rows[0];
+  return { ...summarize(row), depositSignature: row.open_tx_signature ?? budget?.deposit_signature ?? null, ...(budget?.session_id && consultations ? {
+    sessionId: budget.session_id, sessionBudget: await consultations.summary(client, budget.session_id),
+  } : {}) };
 }

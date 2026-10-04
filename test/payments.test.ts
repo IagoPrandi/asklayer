@@ -8,6 +8,7 @@ const wallet = '11111111111111111111111111111112';
 const environment = {
   DATABASE_URL: 'postgresql://localhost/test',
   PAYMENTS_ENABLED: 'true',
+  ASKHUMAN_TOTAL_BUDGET: '5500000',
   SOLANA_CLUSTER: 'devnet',
   SOLANA_RPC_URL: 'https://api.devnet.solana.com',
   SOLANA_PROGRAM_ID: wallet,
@@ -46,6 +47,7 @@ describe('payment configuration', () => {
     'SOLANA_PROGRAM_ID',
     'SOLANA_TEST_MINT',
     'SOLANA_FEE_RECIPIENT',
+    'ASKHUMAN_TOTAL_BUDGET',
     'SOLANA_AUTHORITY_KEYPAIR',
   ])('requires %s', (key) => {
     expect(() => loadPaymentConfig({ ...environment, [key]: '' })).toThrow(key);

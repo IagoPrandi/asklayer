@@ -1,6 +1,8 @@
 import { isAddress } from '@solana/kit';
 import path from 'node:path';
 export interface PaymentConfig {
+  totalBudget: bigint;
+  budgetScope: string;
   fundAmount: bigint;
   feeAmount: bigint;
   responseTimeoutMs: number;
@@ -18,6 +20,8 @@ export function loadPaymentConfig(
   if (enabled !== 'true' && enabled !== 'false')
     throw new Error('PAYMENTS_ENABLED must be true or false');
   if (enabled === 'false') return undefined;
+  if (env.ASKHUMAN_MAX_SPEND_PER_CALL !== undefined)
+    throw new Error('ASKHUMAN_MAX_SPEND_PER_CALL has been replaced by ASKHUMAN_TOTAL_BUDGET; migrate the configured authorization explicitly');
   for (const name of [
     'SOLANA_RPC_URL',
     'SOLANA_CLUSTER',
@@ -25,6 +29,7 @@ export function loadPaymentConfig(
     'SOLANA_TEST_MINT',
     'SOLANA_AUTHORITY_KEYPAIR',
     'SOLANA_FEE_RECIPIENT',
+    'ASKHUMAN_TOTAL_BUDGET',
   ]) {
     if (!env[name]?.trim())
       throw new Error(`${name} is required when payments are enabled`);
@@ -81,6 +86,8 @@ export function loadPaymentConfig(
     return value;
   }
   const config: PaymentConfig = {
+    totalBudget: amount('ASKHUMAN_TOTAL_BUDGET', '', true),
+    budgetScope: `${env.SOLANA_CLUSTER}:${env.SOLANA_PROGRAM_ID}:${env.SOLANA_TEST_MINT}`,
     fundAmount: amount('PAYMENT_FUND_AMOUNT', '5000000', true),
     feeAmount: amount('PAYMENT_FEE_AMOUNT', '500000', false),
     responseTimeoutMs:

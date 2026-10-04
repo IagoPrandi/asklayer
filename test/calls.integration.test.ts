@@ -117,6 +117,30 @@ async function insertExpert(
 }
 
 describe('calls API', () => {
+  it('interrupts a free call, preserves unread answers, rejects late replies and notifies only once', async () => {
+    const expertId = await insertExpert('Research', '12345');
+    const call = (await app.inject({ method: 'POST', url: '/calls', payload: { expertId, question: 'Original?', topic: 'Research' } })).json<{ callId: string }>();
+    const respond = (updateId: number, messageId: number) => app.inject({ method: 'POST', url: '/telegram/webhook',
+      headers: { 'x-telegram-bot-api-secret-token': webhookSecret }, payload: { update_id: updateId,
+        message: { message_id: updateId, from: { id: 12345 }, text: 'Expert answer', reply_to_message: { message_id: messageId } } } });
+    await respond(1, 100);
+    await app.inject({ method: 'POST', url: `/calls/${call.callId}/messages`, payload: { message: 'Follow-up?' } });
+    for (let i = 0; i < 2; i++) {
+      const stopped = await app.inject({ method: 'POST', url: `/calls/${call.callId}/stop-responses` });
+      expect(stopped.statusCode).toBe(200);
+      expect(stopped.json()).toMatchObject({ status: 'closed' });
+    }
+    await respond(2, 101);
+    const answers = (await app.inject({ method: 'GET', url: `/calls/${call.callId}` })).json<{ messages: unknown[] }>();
+    expect(answers.messages).toMatchObject([{ content: 'Expert answer', replyTo: { kind: 'initial_question' } }]);
+    expect((await pool.query("SELECT 1 FROM messages WHERE author='expert'")).rowCount).toBe(1);
+    expect(telegram.deliveries.filter(d => d.kind === 'notice')).toHaveLength(1);
+    const another = await app.inject({ method: 'POST', url: '/calls', payload: { expertId, question: 'New question?', topic: 'Research' } });
+    expect(another.statusCode).toBe(201);
+    expect((await app.inject({ method: 'POST', url: `/calls/${randomUUID()}/stop-responses` })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: '/calls/invalid/stop-responses' })).statusCode).toBe(400);
+  });
+
   it('creates a call for an explicitly selected expert', async () => {
     const expertId = await insertExpert();
 
@@ -619,8 +643,13 @@ describe('MCP Streamable HTTP transport', () => {
       const tools = await client.listTools();
       expect(tools.tools.map(({ name }) => name).sort()).toEqual([
         'ask_expert',
+        'end_session',
         'get_answer',
+        'get_consultation_context',
+        'get_session',
         'send_followup',
+        'start_session',
+        'stop_responses',
       ]);
       expect(tools.tools.find(({ name }) => name === 'get_answer')?.annotations).toMatchObject({
         readOnlyHint: false,
@@ -686,6 +715,10 @@ describe('MCP Streamable HTTP transport', () => {
         arguments: { callId, message: 'Which edge cases matter most?' },
       });
       expect(followup.structuredContent).toMatchObject({ status: 'open' });
+      const stopped = await client.callTool({ name: 'stop_responses', arguments: { callId } });
+      expect(stopped.isError).not.toBe(true);
+      expect(stopped.structuredContent).toMatchObject({ callId, status: 'closed' });
+      expect(getMirroredStructuredContent(getToolText(stopped.content))).toEqual(stopped.structuredContent);
     } finally {
       await client.close();
     }

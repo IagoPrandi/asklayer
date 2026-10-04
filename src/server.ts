@@ -33,6 +33,9 @@ try {
       );
     await pool.query('SELECT escrow_address FROM payment_dispatches LIMIT 0');
     await pool.query('SELECT escrow_address FROM payment_submissions LIMIT 0');
+    await pool.query('SELECT scope,buyer_wallet,total_amount FROM budget_accounts LIMIT 0');
+    await pool.query('SELECT id FROM consultation_sessions LIMIT 0');
+    await pool.query('SELECT escrow_id FROM budget_rounds LIMIT 0');
     const gateway = await SolanaEscrowGateway.create(
       journalPool!,
       process.env,

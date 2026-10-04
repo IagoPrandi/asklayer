@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { getAddressDecoder } from '@solana/kit';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -17,12 +17,15 @@ import type {
 import type { PaymentConfig } from '../src/payments/config.js';
 import { createPool, type DatabasePool } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
+import { HttpAskHumanApi } from '../src/mcp/api-client.js';
+import type { BuyerPaymentSigner } from '../src/solana/buyer.js';
 import type { ExpertMessenger } from '../src/telegram/client.js';
 
 const buyer = '11111111111111111111111111111112';
 const expertWallet = '11111111111111111111111111111113';
 const secret = 'payment_webhook_secret_123';
 const config: PaymentConfig = {
+  totalBudget: 9_223_372_036_854_775_807n, budgetScope: 'test:payments',
   fundAmount: 5n,
   feeAmount: 1n,
   depositWindowMs: 120000,
@@ -34,6 +37,7 @@ const config: PaymentConfig = {
 };
 // Test-only fake: never imported by src or selected from environment configuration.
 class FakePaymentGateway implements PaymentGateway {
+  cannotLand = true;
   readonly cluster = 'devnet' as const;
   state: PaymentObservation = { status: 'absent' };
   settlements = 0;
@@ -50,7 +54,9 @@ class FakePaymentGateway implements PaymentGateway {
       ),
     );
   }
-  async read(): Promise<PaymentObservation> {
+  async depositCannotLand(): Promise<boolean> { return await Promise.resolve(this.cannotLand); }
+  async read(_quote: PaymentQuote, _escrowAddress: string): Promise<PaymentObservation> {
+    void _quote; void _escrowAddress;
     if (this.failRead) throw new Error('RPC secret must never appear');
     return await Promise.resolve(this.state);
   }
@@ -105,6 +111,7 @@ let gateway: FakePaymentGateway;
 let messenger: FakeMessenger;
 let now: Date;
 let expertId: string;
+let sessionId: string;
 const privateAnswer = 'PRIVATE_HELD_CONTENT_abcdefghijklmnopqrstuvwxyz';
 beforeAll(async () => {
   const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -116,13 +123,14 @@ beforeAll(async () => {
 beforeEach(async () => {
   if (app) await app.close();
   await pool.query(
-    'TRUNCATE telegram_updates, telegram_messages, messages, calls, experts CASCADE',
+    'TRUNCATE budget_accounts, consultation_sessions, budget_rounds, telegram_updates, telegram_messages, messages, calls, experts CASCADE',
   );
   now = new Date('2026-10-02T12:00:00Z');
   gateway = new FakePaymentGateway();
   messenger = new FakeMessenger();
   payments = new PaymentService(pool, messenger, config, gateway, () => now);
   calls = new CallService(pool, messenger, payments);
+  sessionId = (await payments.consultations.start({ buyerWallet: buyer, requestId: randomUUID(), objective: 'Test research', budgetAmount: config.totalBudget.toString(), maxWaitSeconds: 86400 })).sessionId;
   app = buildApp({
     pool,
     payments,
@@ -146,7 +154,7 @@ async function create() {
     expertId,
     question: 'Question?',
     topic: 'Research',
-    buyerWallet: buyer,
+    buyerWallet: buyer, sessionId, requestId: randomUUID(),
   });
 }
 async function funded() {
@@ -173,6 +181,230 @@ async function reply(
 function move(ms: number) {
   now = new Date(now.getTime() + ms);
 }
+
+describe('persistent consultation budgets', () => {
+  async function setup(total = 18n) {
+    await payments.consultations.get(sessionId, true);
+    payments = new PaymentService(pool, messenger, { ...config, totalBudget: total }, gateway, () => now);
+    calls = new CallService(pool, messenger, payments);
+    await app.close();
+    app = buildApp({ pool, payments, telegram: { messenger, webhookSecret: secret } });
+    url = await app.listen({ host: '127.0.0.1', port: 0 });
+  }
+  async function authorize(amount = '12', seconds = 3600) {
+    const s = await payments.consultations.start({ buyerWallet: buyer, objective: 'Sector research', budgetAmount: amount, maxWaitSeconds: seconds, requestId: randomUUID() });
+    sessionId = s.sessionId;
+    return s;
+  }
+  async function settle() {
+    const call = await funded();
+    await reply(call.callId);
+    await payments.advance(call.callId);
+    move(1001);
+    await payments.advance(call.callId);
+    gateway.state = { status: 'absent' };
+    return call;
+  }
+
+  it('reserves a user budget without creating an escrow, and serializes competing session allocations', async () => {
+    await setup(12n);
+    const outcomes = await Promise.allSettled([authorize('9'), authorize('9')]);
+    expect(outcomes.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(outcomes.find(r => r.status === 'rejected')).toMatchObject({ reason: { code: 'GENERAL_BUDGET_EXCEEDED' } });
+    expect((await pool.query('SELECT * FROM call_escrows')).rowCount).toBe(0);
+    expect(messenger.deliveries).toHaveLength(0);
+  });
+
+  it('uses the same session for initial, follow-up and new calls, stopping before overspending', async () => {
+    await setup(18n);
+    await authorize('12');
+    const first = await settle();
+    expect((await payments.consultations.get(sessionId)).spentAmount).toBe('6');
+    const follow = await calls.addUserMessage(first.callId, 'Clarify the evidence', buyer, { sessionId, requestId: randomUUID() });
+    expect(follow.payment?.sessionBudget).toMatchObject({ spentAmount: '6', reservedAmount: '6', availableAmount: '0' });
+    gateway.state = { status: 'open' };
+    await payments.confirmDeposit(first.callId, 'second-deposit');
+    await reply(first.callId, now, 101, 2);
+    await payments.advance(first.callId); move(1001); await payments.advance(first.callId);
+    gateway.state = { status: 'absent' };
+    await expect(create()).rejects.toMatchObject({ code: 'SESSION_BUDGET_EXCEEDED' });
+    expect((await pool.query('SELECT * FROM call_escrows')).rowCount).toBe(2);
+    const closed = await payments.consultations.get(sessionId, true);
+    expect(closed.general).toMatchObject({ spentAmount: '12', reservedAmount: '0', availableAmount: '6' });
+    await authorize('6');
+    expect((await create()).payment?.sessionBudget).toMatchObject({ reservedAmount: '6', general: { spentAmount: '12', availableAmount: '0' } });
+  });
+
+  it('keeps finalized costs across restart and adds authorization without resetting history', async () => {
+    await setup(12n); await authorize('6'); await settle();
+    await payments.consultations.get(sessionId, true);
+    await setup(18n);
+    const next = await authorize('12');
+    expect(next.general).toMatchObject({ totalAmount: '18', spentAmount: '6', reservedAmount: '12', availableAmount: '0' });
+    await payments.consultations.get(sessionId, true);
+    expect((await calls.getConsultationContext(buyer)).budget).toMatchObject({ spentAmount: '6', availableAmount: '12' });
+  });
+
+  it('blocks new deposits after lowering the ceiling but still finalizes existing work', async () => {
+    await setup(18n); await authorize('12');
+    const call = await funded(); await reply(call.callId);
+    payments = new PaymentService(pool, messenger, { ...config, totalBudget: 5n }, gateway, () => now);
+    calls = new CallService(pool, messenger, payments);
+    expect((await calls.getConsultationContext(buyer)).budget?.overcommitted).toBe(true);
+    await expect(payments.registerDepositIntent(call.callId, { round: 1, signature: '1'.repeat(64), lastValidBlockHeight: '100' })).rejects.toMatchObject({ code: 'PAYMENT_QUOTE_EXPIRED' });
+    await payments.advance(call.callId); move(1001); await payments.advance(call.callId);
+    expect((await payments.consultations.get(sessionId)).spentAmount).toBe('6');
+    await expect(create()).rejects.toMatchObject({ code: 'GENERAL_BUDGET_UNAVAILABLE' });
+  });
+
+  it('ends a session without releasing a possibly sent deposit and reconciles a late deposit', async () => {
+    await setup(12n); await authorize('12');
+    const call = await create();
+    const intent = { round: 1, signature: '1'.repeat(64), lastValidBlockHeight: '100' };
+    await payments.registerDepositIntent(call.callId, intent);
+    await payments.registerDepositIntent(call.callId, intent);
+    await expect(payments.registerDepositIntent(call.callId, { ...intent, signature: '2'.repeat(64) })).rejects.toMatchObject({ code: 'DEPOSIT_INTENT_EXISTS' });
+    const closed = await payments.consultations.get(sessionId, true);
+    expect(closed.general).toMatchObject({ reservedAmount: '6', availableAmount: '6' });
+    await expect(create()).rejects.toMatchObject({ code: 'SESSION_CLOSED' });
+    gateway.cannotLand = false; move(config.depositWindowMs+1);
+    await payments.advance(call.callId); await payments.advance(call.callId);
+    expect((await payments.consultations.get(sessionId)).general.reservedAmount).toBe('6');
+    gateway.state = { status: 'open' }; await payments.advance(call.callId);
+    expect((await payments.getSummary(call.callId)).status).toBe('refunding');
+    await payments.advance(call.callId); await payments.advance(call.callId);
+    expect((await payments.consultations.get(sessionId)).general).toMatchObject({ reservedAmount: '0', availableAmount: '12', spentAmount: '0' });
+  });
+
+  it('retains refund reservations until finality and releases proven unused rounds', async () => {
+    await setup(12n); await authorize('6');
+    const call = await create(); gateway.cannotLand = false;
+    move(config.depositWindowMs+1); await payments.advance(call.callId); await payments.advance(call.callId);
+    expect((await payments.consultations.get(sessionId)).reservedAmount).toBe('6');
+    gateway.state = { status: 'refunded', signature: 'refund', finalized: false };
+    await payments.advance(call.callId);
+    expect((await payments.consultations.get(sessionId)).reservedAmount).toBe('6');
+    gateway.state = { status: 'refunded', signature: 'refund', finalized: true };
+    await payments.advance(call.callId);
+    expect((await payments.consultations.get(sessionId)).availableAmount).toBe('6');
+    const next = await create(); gateway.state = { status: 'absent' };
+    move(config.depositWindowMs+1); await payments.advance(next.callId);
+    gateway.cannotLand = true; await payments.advance(next.callId);
+    expect((await payments.consultations.get(sessionId)).reservedAmount).toBe('0');
+  });
+
+  it('preserves exact operation identity and refuses conflicting retries', async () => {
+    await setup();
+    const input = { buyerWallet: buyer, objective: 'Research', budgetAmount: '12', maxWaitSeconds: 3600, requestId: randomUUID() };
+    const first = await payments.consultations.start(input);
+    expect((await payments.consultations.start(input)).sessionId).toBe(first.sessionId);
+    await expect(payments.consultations.start({ ...input, budgetAmount: '6' })).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    const request = { buyerWallet: buyer, sessionId: first.sessionId, requestId: randomUUID(), topic: 'Research', question: 'Which constraints?', expertId };
+    const quoted = await calls.createCall(request);
+    expect((await calls.createCall(request)).callId).toBe(quoted.callId);
+    await expect(calls.createCall({ ...request, question: 'Another question?' })).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    expect((await pool.query('SELECT * FROM call_escrows')).rowCount).toBe(1);
+  });
+
+  it('discovers exact prices and specialists, supports independent selection and exposes sessions for resumption', async () => {
+    await setup(); await authorize('6');
+    const other = (await pool.query<{ id: string }>("INSERT INTO experts(name,specialty,telegram_user_id,wallet_address) VALUES('Another expert','Research',67890,$1) RETURNING id", [expertWallet])).rows[0]!.id;
+    const context = await calls.getConsultationContext(buyer);
+    expect(context.pricing).toMatchObject({ fundAmount: '5', feeAmount: '1', totalAmount: '6', fixed: true });
+    expect(context.timing).toMatchObject({ responseWindowSeconds: 900, maxDispatchAttempts: 2, humanPollSeconds: 30, settlementPollSeconds: 5 });
+    expect(context.solCosts.includedInTokenBudget).toBe(false);
+    expect(context.sessions.map(s => s.sessionId)).toContain(sessionId);
+    const call = await calls.createCall({ question: 'Independent perspective?', topic: 'Research', expertId: other, buyerWallet: buyer, sessionId, requestId: randomUUID() });
+    expect(call.expert.id).toBe(other);
+    const before = await pool.query('SELECT delivered_to_agent FROM messages');
+    await payments.consultations.get(sessionId);
+    expect((await pool.query('SELECT delivered_to_agent FROM messages')).rows).toEqual(before.rows);
+  });
+
+  it('blocks incompatible or inconclusive imported history until verified', async () => {
+    await setup(); await authorize('6'); const call = await settle();
+    await payments.consultations.get(sessionId, true);
+    await pool.query("UPDATE budget_rounds SET session_id=NULL,scope=NULL,state='needs_review' WHERE escrow_id=(SELECT id FROM call_escrows WHERE call_id=$1)", [call.callId]);
+    expect((await calls.getConsultationContext(buyer)).budget?.reconciliationRequired).toBe(true);
+    await expect(authorize('6')).rejects.toMatchObject({ code: 'BUDGET_RECONCILIATION_REQUIRED' });
+    gateway.state = { status: 'settled', finalized: true, signature: 'verified', payouts: [{ wallet: expertWallet, amount: 5n }] };
+    await payments.runBatch();
+    expect((await calls.getConsultationContext(buyer)).budget).toMatchObject({ reconciliationRequired: false, spentAmount: '6' });
+    await pool.query("UPDATE budget_rounds SET scope='another:asset'");
+    await expect(calls.getConsultationContext(buyer)).rejects.toMatchObject({ code: 'BUDGET_SCOPE_MISMATCH' });
+  });
+
+  it('never infers a legacy asset scope or zero cost from absence on the configured chain', async () => {
+    await setup(); await authorize('6'); const call = await create();
+    await pool.query("UPDATE budget_rounds SET scope=NULL,session_id=NULL,state='needs_review'");
+    await pool.query("UPDATE call_escrows SET status='unfunded_expired' WHERE call_id=$1", [call.callId]);
+    gateway.cannotLand = true; gateway.state = { status: 'absent' };
+    await payments.runBatch();
+    const history = (await pool.query<{ scope: string | null; state: string }>('SELECT scope,state FROM budget_rounds')).rows[0];
+    expect(history).toEqual({ scope: null, state: 'needs_review' });
+    expect((await calls.getConsultationContext(buyer)).budget?.reconciliationRequired).toBe(true);
+    await expect(authorize('6')).rejects.toMatchObject({ code: 'BUDGET_RECONCILIATION_REQUIRED' });
+  });
+
+  it('uses an explicit waiting allowance and refuses new rounds after it expires', async () => {
+    await setup(); await authorize('12', 1); move(1001);
+    await expect(create()).rejects.toMatchObject({ code: 'SESSION_WAIT_EXPIRED' });
+    expect((await pool.query('SELECT * FROM call_escrows')).rowCount).toBe(0);
+  });
+
+  it('reconciles an expired older round without clearing the newer follow-up question', async () => {
+    await setup(18n); await authorize('18');
+    const call = await settle();
+    const second = await calls.addUserMessage(call.callId, 'Second question', buyer, { sessionId, requestId: randomUUID() });
+    gateway.cannotLand = false; move(config.depositWindowMs+1); await payments.advance(call.callId);
+    const third = await calls.addUserMessage(call.callId, 'Third question', buyer, { sessionId, requestId: randomUUID() });
+    gateway.read = async (_quote, escrow) => await Promise.resolve(escrow === second.payment!.escrow
+      ? { status: 'refunded', finalized: true, signature: 'older-refund' } : { status: 'absent' });
+    await payments.runBatch();
+    const current = (await pool.query<{ status: string; pending_message_id: string }>('SELECT status,pending_message_id FROM calls WHERE id=$1', [call.callId])).rows[0];
+    expect(current).toEqual({ status: 'awaiting_deposit', pending_message_id: third.messageId });
+    expect((await payments.consultations.get(sessionId))).toMatchObject({ spentAmount: '6', reservedAmount: '6', availableAmount: '6' });
+  });
+
+  it('keeps a persisted deposit across a lost HTTP acknowledgement and never deposits twice on retry', async () => {
+    await setup(12n);
+    let deposits = 0;
+    const signature = '1'.repeat(64);
+    const signer: BuyerPaymentSigner = {
+      wallet: buyer, totalBudget: 12n, explorerUrl: () => null,
+      deposit: async (_callId, _quote, register) => {
+        await register(signature, '100'); deposits++; gateway.state = { status: 'open' }; return signature;
+      },
+    };
+    const api = new HttpAskHumanApi({ baseUrl: url, buyer: signer, fetchImplementation: async (input, init) => {
+      if (new URL(input instanceof Request ? input.url : input.toString()).pathname.endsWith('/payment'))
+        throw new Error('Synthetic lost acknowledgement');
+      return fetch(input, init);
+    } });
+    const s = await api.startSession({ requestId: randomUUID(), objective: 'One focused research question', budgetAmount: '6', maxWaitSeconds: 3600 });
+    const options = { sessionId: s.sessionId, requestId: randomUUID(), expertId };
+    await expect(api.askExpert('Which constraint matters most?', 'Research', options)).rejects.toMatchObject({ code: 'BACKEND_UNAVAILABLE', recovery: { depositSignature: signature } });
+    await expect(api.askExpert('Which constraint matters most?', 'Research', options)).rejects.toMatchObject({ code: 'DEPOSIT_INTENT_EXISTS' });
+    expect(deposits).toBe(1);
+    const callId = (await api.getSession(s.sessionId)).calls[0]!.callId;
+    await new PaymentService(pool, messenger, { ...config, totalBudget: 12n }, gateway, () => now).advance(callId);
+    expect(await api.askExpert('Which constraint matters most?', 'Research', options)).toMatchObject({ callId, status: 'open', payment: { depositSignature: signature } });
+    expect(deposits).toBe(1);
+    expect((await pool.query('SELECT * FROM budget_rounds')).rowCount).toBe(1);
+  });
+
+  it('validates session API inputs and refuses an unavailable specialty without creating paid work', async () => {
+    await setup();
+    const response = await app.inject({ method: 'POST', url: '/sessions', payload: { buyerWallet: buyer,
+      requestId: randomUUID(), objective: 'Research', budgetAmount: '1.5', maxWaitSeconds: 60 } });
+    expect(response.statusCode).toBe(400);
+    await authorize('6');
+    await expect(calls.createCall({ question: 'Medical guidance?', topic: 'Medicine', buyerWallet: buyer,
+      sessionId, requestId: randomUUID() })).rejects.toMatchObject({ code: 'EXPERT_NOT_FOUND' });
+    expect((await payments.consultations.get(sessionId)).reservedAmount).toBe('0');
+    expect(messenger.deliveries).toHaveLength(0);
+  });
+});
 async function row(callId: string) {
   return (
     await pool.query<RoundRow & { last_error: string | null }>(
@@ -181,6 +413,124 @@ async function row(callId: string) {
     )
   ).rows[0]!;
 }
+
+describe('early response interruption', () => {
+  it('stops a funded round before its deadline without a reminder or premature budget release', async () => {
+    const call = await funded();
+    const deadline = (await row(call.callId)).response_deadline_at!;
+    expect(now.getTime()).toBeLessThan(deadline.getTime());
+    const api = new HttpAskHumanApi({ baseUrl: url });
+    expect(await api.stopResponses(call.callId)).toMatchObject({ status: 'closed', payment: {
+      status: 'refunding', error: { code: 'RESPONSE_PERIOD_STOPPED' }, sessionBudget: { reservedAmount: '6' },
+    } });
+    await api.stopResponses(call.callId);
+    expect(messenger.notices.filter(n => n.includes('ended the response period early'))).toHaveLength(1);
+    expect(gateway.refunds).toBe(0);
+    expect(await reply(call.callId)).toBe('ignored_payment_round');
+    move(config.responseTimeoutMs + 1);
+    await payments.retryDispatch(call.callId, 1);
+    expect(messenger.deliveries).toHaveLength(1);
+    expect((await calls.getCall(call.callId)).messages).toEqual([]);
+    gateway.state = { status: 'refunded', signature: 'independent-refund', finalized: false };
+    await payments.advance(call.callId);
+    expect((await payments.consultations.get(sessionId)).reservedAmount).toBe('6');
+    gateway.state = { status: 'refunded', signature: 'independent-refund', finalized: true };
+    await payments.advance(call.callId);
+    expect((await payments.consultations.get(sessionId)).reservedAmount).toBe('0');
+  });
+
+  it('ends session response collection through MCP, preserving pending commitments', async () => {
+    const call = await funded();
+    const client = new Client({ name: 'early-end', version: '1.0.0' });
+    try {
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`)) as Transport);
+      const ended = await client.callTool({ name: 'end_session', arguments: { sessionId } });
+      expect(ended.isError).not.toBe(true);
+      expect(ended.structuredContent).toMatchObject({ status: 'closed', reservedAmount: '6', calls: [{ status: 'refunding' }] });
+      expect((await payments.getSummary(call.callId)).status).toBe('refunding');
+      await expect(create()).rejects.toMatchObject({ code: 'SESSION_CLOSED' });
+      expect(await reply(call.callId)).toBe('ignored_payment_round');
+      await payments.endSession(sessionId);
+      expect(messenger.notices.filter(n => n.includes('ended the response period early'))).toHaveLength(1);
+    } finally { await client.close(); }
+  });
+
+  it('retires an unfunded quote and refunds a late deposit without dispatching a question', async () => {
+    const call = await create();
+    await payments.registerDepositIntent(call.callId, { round: 1, signature: '1'.repeat(64), lastValidBlockHeight: '100' });
+    await new HttpAskHumanApi({ baseUrl: url }).endSession(sessionId);
+    expect((await payments.getSummary(call.callId))).toMatchObject({ status: 'unfunded_expired', error: { code: 'RESPONSE_PERIOD_STOPPED' } });
+    expect((await payments.consultations.get(sessionId)).reservedAmount).toBe('6');
+    gateway.state = { status: 'open' };
+    await payments.confirmDeposit(call.callId, 'late-deposit');
+    await payments.advance(call.callId);
+    expect((await payments.getSummary(call.callId)).status).toBe('refunding');
+    expect(messenger.deliveries).toEqual([]);
+    expect(gateway.settlements).toBe(0);
+  });
+
+  it('preserves an answer accepted before session interruption until finalized settlement', async () => {
+    const call = await funded();
+    expect(await reply(call.callId)).toBe('accepted');
+    await app.inject({ method: 'POST', url: `/sessions/${sessionId}/end` });
+    await calls.stopResponses(call.callId);
+    expect((await payments.getSummary(call.callId)).status).toBe('settling');
+    expect((await calls.getCall(call.callId)).messages).toEqual([]);
+    await payments.advance(call.callId); move(1001); await payments.advance(call.callId);
+    expect(now.getTime()).toBeLessThan((await row(call.callId)).response_deadline_at!.getTime());
+    expect((await calls.getCall(call.callId)).messages).toMatchObject([{ content: privateAnswer }]);
+    expect((await calls.getCall(call.callId)).messages).toEqual([]);
+    expect((await payments.consultations.get(sessionId)).spentAmount).toBe('6');
+    expect(gateway.refunds).toBe(0);
+  });
+
+  it('serializes a reply racing with interruption without losing an accepted answer', async () => {
+    const call = await funded();
+    const [outcome] = await Promise.all([reply(call.callId), payments.endSession(sessionId)]);
+    const answerCount = (await pool.query("SELECT 1 FROM messages WHERE call_id=$1 AND author='expert'", [call.callId])).rowCount;
+    if (outcome === 'accepted') {
+      expect((await payments.getSummary(call.callId)).status).toBe('settling');
+      expect(answerCount).toBe(1);
+    } else {
+      expect(outcome).toBe('ignored_payment_round');
+      expect((await payments.getSummary(call.callId)).status).toBe('refunding');
+      expect(answerCount).toBe(0);
+    }
+    expect((await payments.consultations.get(sessionId)).reservedAmount).toBe('6');
+  });
+
+  it('does not stop a newer follow-up financed by another session when ending the old session again', async () => {
+    const call = await funded();
+    await reply(call.callId);
+    await payments.advance(call.callId); move(1001); await payments.advance(call.callId);
+    await payments.endSession(sessionId);
+    const oldSession = sessionId;
+    sessionId = (await payments.consultations.start({ buyerWallet: buyer, requestId: randomUUID(), objective: 'Follow-up research', budgetAmount: '6', maxWaitSeconds: 3600 })).sessionId;
+    await calls.addUserMessage(call.callId, 'More detail?', buyer, { sessionId, requestId: randomUUID() });
+    gateway.state = { status: 'open' };
+    await payments.confirmDeposit(call.callId, 'followup-deposit');
+    await payments.endSession(oldSession);
+    expect((await payments.getSummary(call.callId))).toMatchObject({ status: 'funded', sessionId });
+    const stopped = await calls.stopResponses(call.callId);
+    expect(stopped).toMatchObject({ status: 'answered', payment: { status: 'refunding', round: 2 } });
+    expect((await calls.getCall(call.callId)).messages).toMatchObject([{ round: 1, content: privateAnswer }]);
+    expect(await reply(call.callId, now, 101, 2)).toBe('ignored_payment_round');
+    expect((await pool.query('SELECT 1 FROM payouts')).rowCount).toBe(1);
+  });
+
+  it('retains the stop when its Telegram notice fails and never repeats an uncertain notice', async () => {
+    const call = await funded();
+    messenger.failNotice = true;
+    const result = await app.inject({ method: 'POST', url: `/calls/${call.callId}/stop-responses` });
+    expect(result.statusCode).toBe(502);
+    expect(result.json()).toMatchObject({ error: { code: 'TELEGRAM_NOTICE_UNCERTAIN' } });
+    expect((await payments.getSummary(call.callId)).status).toBe('refunding');
+    messenger.failNotice = false;
+    await calls.stopResponses(call.callId);
+    expect(messenger.notices).toEqual([]);
+    expect(await reply(call.callId)).toBe('ignored_payment_round');
+  });
+});
 
 describe('off-chain payment domain', () => {
   async function settledCall() {
@@ -196,7 +546,7 @@ describe('off-chain payment domain', () => {
 
   async function followup(callId: string, wallet = buyer) {
     return app.inject({ method: 'POST', url: `/calls/${callId}/messages`,
-      payload: { message: 'Follow-up question?', buyerWallet: wallet } });
+      payload: { message: 'Follow-up question?', buyerWallet: wallet, sessionId, requestId: randomUUID() } });
   }
 
   it('settles two consecutive rounds with separate escrows, answers, payouts and receipts', async () => {
@@ -323,7 +673,7 @@ describe('off-chain payment domain', () => {
     const otherId = (await pool.query<{ id: string }>(
       `INSERT INTO experts(name,specialty,telegram_user_id,wallet_address) VALUES ('Another expert','Research',54321,$1) RETURNING id`, [expertWallet],
     )).rows[0]!.id;
-    await calls.createCall({ expertId: otherId, question: 'Other question', topic: 'Research', buyerWallet: buyer });
+    await calls.createCall({ expertId: otherId, question: 'Other question', topic: 'Research', buyerWallet: buyer, sessionId, requestId: randomUUID() });
     expect((await followup(call.callId)).json()).toMatchObject({ error: { code: 'BUYER_HAS_ACTIVE_ROUND' } });
     expect((await calls.getCall(call.callId)).status).toBe('answered');
     expect((await pool.query('SELECT * FROM call_escrows WHERE call_id = $1', [call.callId])).rowCount).toBe(1);
@@ -468,7 +818,7 @@ describe('off-chain payment domain', () => {
     const largeConfig = { ...config, fundAmount: 9_223_372_036_854_775_806n, maxDispatchAttempts: 10 };
     const largePayments = new PaymentService(pool, messenger, largeConfig, gateway, () => now);
     const largeCalls = new CallService(pool, messenger, largePayments);
-    const call = await largeCalls.createCall({ expertId, question, topic: 'Research', buyerWallet: buyer });
+    const call = await largeCalls.createCall({ expertId, question, topic: 'Research', buyerWallet: buyer, sessionId, requestId: randomUUID() });
     gateway.state = { status: 'open' };
     await largePayments.confirmDeposit(call.callId, 'deposit');
     // Check the longer reminder as well as the initial question.
@@ -764,7 +1114,7 @@ describe('off-chain payment domain', () => {
       calls.createCall({
         question: 'Other?',
         topic: 'Other',
-        buyerWallet: buyer,
+        buyerWallet: buyer, sessionId, requestId: randomUUID(),
       }),
     ).rejects.toMatchObject({ code: 'BUYER_HAS_ACTIVE_ROUND' });
     await pool.query('UPDATE experts SET wallet_address = $1 WHERE id = $2', [

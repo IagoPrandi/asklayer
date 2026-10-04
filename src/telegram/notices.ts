@@ -18,13 +18,14 @@ export class TelegramNoticeService {
       content: string;
       escrowId?: string;
       updateId?: number;
+      callId?: string;
     },
   ): Promise<void> {
     await client.query(
       `INSERT INTO telegram_notices
-        (idempotency_key,telegram_user_id,content,escrow_id,telegram_update_id)
-       VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
-      [notice.key, notice.userId, notice.content, notice.escrowId ?? null, notice.updateId ?? null],
+        (idempotency_key,telegram_user_id,content,escrow_id,telegram_update_id,call_id)
+       VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
+      [notice.key, notice.userId, notice.content, notice.escrowId ?? null, notice.updateId ?? null, notice.callId ?? null],
     );
   }
 

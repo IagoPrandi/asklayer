@@ -65,6 +65,8 @@ let corruptDiscriminator: boolean;
 let solBalance: bigint;
 let testTokenBalance: bigint;
 const send = vi.fn();
+const registerIntent = vi.fn(async () => { await Promise.resolve(); });
+const requestId = randomUUID();
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -81,7 +83,7 @@ beforeEach(async () => {
     keypairPath: path.join(tmpdir(), 'unused.json'),
     mint,
     feeRecipient,
-    maxSpend: 5_500_000n,
+    totalBudget: 5_500_000n,
   };
   callId = randomUUID();
   quote = {
@@ -99,6 +101,11 @@ beforeEach(async () => {
     responseDeadlineAt: null,
     settleSignature: null,
   };
+  quote.sessionId = randomUUID();
+  quote.sessionBudget = { sessionId: quote.sessionId, buyerWallet: keypair.address, objective: 'Research',
+    status: 'active', budgetAmount: '5500000', spentAmount: '0', reservedAmount: '5500000', availableAmount: '0',
+    maxWaitSeconds: 3600, createdAt: new Date().toISOString(), waitUntil: new Date(Date.now()+3600000).toISOString(),
+    general: { totalAmount: '5500000', spentAmount: '0', reservedAmount: '5500000', availableAmount: '0', overcommitted: false, reconciliationRequired: false } };
   genesis = DEVNET_GENESIS_HASH;
   accountOwner = PROGRAM;
   configMint = mint;
@@ -195,15 +202,35 @@ beforeEach(async () => {
 });
 
 describe('MCP buyer spending boundary', () => {
+  it('requires session authorization and matching backend ceiling before signing', async () => {
+    const noSession = { ...quote }; delete noSession.sessionBudget;
+    await expect(buyer.deposit(callId, noSession, registerIntent)).rejects.toMatchObject({ code: 'SESSION_AUTHORIZATION_REQUIRED' });
+    quote.sessionBudget!.general.totalAmount = '5500001';
+    await expect(buyer.deposit(callId, quote, registerIntent)).rejects.toMatchObject({ code: 'BUDGET_CONFIG_MISMATCH' });
+    expect(prepare).not.toHaveBeenCalled(); expect(send).not.toHaveBeenCalled();
+  });
+  it('records intent before broadcast and retains the signature if intent recording fails', async () => {
+    const failure = vi.fn(async () => { await Promise.resolve(); throw new BuyerPaymentError('GENERAL_BUDGET_UNAVAILABLE'); });
+    await expect(buyer.deposit(callId, quote, failure)).rejects.toMatchObject({ code: 'GENERAL_BUDGET_UNAVAILABLE', recovery: { callId, depositSignature: tx } });
+    expect(failure).toHaveBeenCalledWith(tx, '100'); expect(send).not.toHaveBeenCalled();
+    await buyer.deposit(callId, quote, registerIntent);
+    expect(registerIntent.mock.invocationCallOrder[0]).toBeLessThan(send.mock.invocationCallOrder[0]!);
+  });
+  it('refuses a prior deposit intent and an exhausted session without signing again', async () => {
+    await expect(buyer.deposit(callId, { ...quote, depositSignature: tx }, registerIntent)).rejects.toMatchObject({ code: 'DEPOSIT_INTENT_EXISTS' });
+    quote.sessionBudget!.spentAmount = '5500000';
+    await expect(buyer.deposit(callId, quote, registerIntent)).rejects.toMatchObject({ code: 'SESSION_BUDGET_EXCEEDED' });
+    expect(prepare).not.toHaveBeenCalled(); expect(send).not.toHaveBeenCalled();
+  });
   it('rejects insufficient SOL including both rents before signing or submitting', async () => {
     solBalance = 4_004_999n;
-    await expect(buyer.deposit(callId, quote)).rejects.toMatchObject({ code: 'BUYER_SOL_INSUFFICIENT' });
+    await expect(buyer.deposit(callId, quote, registerIntent)).rejects.toMatchObject({ code: 'BUYER_SOL_INSUFFICIENT' });
     expect(prepare).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
   });
   it('rejects insufficient test tokens before signing or submitting', async () => {
     testTokenBalance = 5_499_999n;
-    await expect(buyer.deposit(callId, quote)).rejects.toMatchObject({ code: 'BUYER_TEST_TOKENS_INSUFFICIENT' });
+    await expect(buyer.deposit(callId, quote, registerIntent)).rejects.toMatchObject({ code: 'BUYER_TEST_TOKENS_INSUFFICIENT' });
     expect(prepare).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
   });
@@ -220,16 +247,16 @@ describe('MCP buyer spending boundary', () => {
   });
   it('signs round two with its own derived escrow and the same spending ceiling', async () => {
     const secondQuote = { ...quote, round: 2, escrow: (await roundAddresses(callIdBytes(callId), 2)).escrow };
-    expect(await buyer.deposit(callId, secondQuote)).toBe(tx);
+    expect(await buyer.deposit(callId, secondQuote, registerIntent)).toBe(tx);
     expect(getOpenCallInstructionDataDecoder().decode(prepare.mock.calls[0]![2][0]!.data!)).toMatchObject({ round: 2 });
     expect(secondQuote.escrow).not.toBe(quote.escrow);
     prepare.mockClear();
-    await expect(buyer.deposit(callId, { ...secondQuote, feeAmount: '500001' }))
+    await expect(buyer.deposit(callId, { ...secondQuote, feeAmount: '500001' }, registerIntent))
       .rejects.toMatchObject({ code: 'PAYMENT_SPEND_LIMIT_EXCEEDED' });
     expect(prepare).not.toHaveBeenCalled();
   });
   it('constructs only the reviewed open_call and accepts exactly the fund-plus-fee limit', async () => {
-    expect(await buyer.deposit(callId, quote)).toBe(tx);
+    expect(await buyer.deposit(callId, quote, registerIntent)).toBe(tx);
     const instruction = prepare.mock.calls[0]![2][0]!;
     expect(instruction.programAddress).toBe(PROGRAM);
     const decoded = getOpenCallInstructionDataDecoder().decode(instruction.data!);
@@ -261,7 +288,7 @@ describe('MCP buyer spending boundary', () => {
     ['deadlineAt', 'invalid', 'PAYMENT_QUOTE_EXPIRED'],
     ['deadlineAt', '2000-01-01T00:00:00Z', 'PAYMENT_QUOTE_EXPIRED'],
   ])('rejects unsafe %s before signing', async (field, value, code) => {
-    await expect(buyer.deposit(callId, { ...quote, [field]: value })).rejects.toMatchObject({
+    await expect(buyer.deposit(callId, { ...quote, [field]: value }, registerIntent)).rejects.toMatchObject({
       code,
     });
     expect(prepare).not.toHaveBeenCalled();
@@ -269,18 +296,23 @@ describe('MCP buyer spending boundary', () => {
   });
   it('rejects a deadline beyond the program maximum', async () => {
     quote.deadlineAt = new Date(Math.ceil(Date.now() / 1000) * 1000 + 86_500_000).toISOString();
-    await expect(buyer.deposit(callId, quote)).rejects.toThrow('PAYMENT_DEADLINE_INVALID');
+    await expect(buyer.deposit(callId, quote, registerIntent)).rejects.toThrow('PAYMENT_DEADLINE_INVALID');
     expect(prepare).not.toHaveBeenCalled();
   });
   it('refuses a wrong genesis, changed Config mint and counterfeit Config owner', async () => {
     genesis = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
-    await expect(buyer.deposit(callId, quote)).rejects.toThrow('DEPOSIT_NOT_CONFIRMED');
-    genesis = DEVNET_GENESIS_HASH;
+    await expect(buyer.deposit(callId, quote, registerIntent)).rejects.toThrow('DEPOSIT_NOT_CONFIRMED');
+    quote.sessionId = randomUUID();
+  quote.sessionBudget = { sessionId: quote.sessionId, buyerWallet: keypair.address, objective: 'Research',
+    status: 'active', budgetAmount: '5500000', spentAmount: '0', reservedAmount: '5500000', availableAmount: '0',
+    maxWaitSeconds: 3600, createdAt: new Date().toISOString(), waitUntil: new Date(Date.now()+3600000).toISOString(),
+    general: { totalAmount: '5500000', spentAmount: '0', reservedAmount: '5500000', availableAmount: '0', overcommitted: false, reconciliationRequired: false } };
+  genesis = DEVNET_GENESIS_HASH;
     configMint = feeRecipient;
-    await expect(buyer.deposit(callId, quote)).rejects.toThrow('CONFIG_MISMATCH');
+    await expect(buyer.deposit(callId, quote, registerIntent)).rejects.toThrow('CONFIG_MISMATCH');
     configMint = mint;
     accountOwner = TOKEN_PROGRAM_ADDRESS;
-    await expect(buyer.deposit(callId, quote)).rejects.toThrow('DEPOSIT_NOT_CONFIRMED');
+    await expect(buyer.deposit(callId, quote, registerIntent)).rejects.toThrow('DEPOSIT_NOT_CONFIRMED');
     expect(prepare).not.toHaveBeenCalled();
   });
   it('checks executable program, Config discriminator and six-decimal mint during startup', async () => {
@@ -293,13 +325,13 @@ describe('MCP buyer spending boundary', () => {
   });
   it('never submits a rejected simulation or surfaces nested RPC credentials', async () => {
     prepare.mockRejectedValue(new Error('https://rpc.invalid/SECRET_KEY'));
-    const error = await buyer.deposit(callId, quote).catch((error: unknown) => error);
+    const error = await buyer.deposit(callId, quote, registerIntent).catch((error: unknown) => error);
     expect(send).not.toHaveBeenCalled();
     expect(JSON.stringify(publicToolError(error))).not.toContain('SECRET_KEY');
   });
   it('preserves the signature and call identifiers on ambiguous submission without resigning', async () => {
     send.mockReturnValue({ send: () => Promise.reject(new Error('RPC_SECRET')) });
-    const error = await buyer.deposit(callId, quote).catch((error: unknown) => error);
+    const error = await buyer.deposit(callId, quote, registerIntent).catch((error: unknown) => error);
     expect(error).toMatchObject({
       code: 'DEPOSIT_NOT_CONFIRMED',
       recovery: { callId, escrow: quote.escrow, depositSignature: tx },
@@ -317,16 +349,16 @@ describe('buyer startup configuration and refund eligibility', () => {
     SOLANA_TEST_MINT: mint,
     SOLANA_FEE_RECIPIENT: feeRecipient,
     SOLANA_BUYER_KEYPAIR: path.join(tmpdir(), 'buyer.json'),
-    ASKHUMAN_MAX_SPEND_PER_CALL: '5500000',
+    ASKHUMAN_TOTAL_BUDGET: '5500000',
   });
   it('requires a bounded local spending limit and devnet even when payments were enabled', () => {
-    expect(loadBuyerConfig(env()).maxSpend).toBe(5_500_000n);
+    expect(loadBuyerConfig(env()).totalBudget).toBe(5_500_000n);
     for (const cluster of ['mainnet', 'testnet', 'localnet'])
       expect(() => loadBuyerConfig({ ...env(), SOLANA_CLUSTER: cluster })).toThrow(
         'BUYER_DEVNET_REQUIRED',
       );
     for (const value of ['', '0', '-1', '5.50', '1e9', '9223372036854775808'])
-      expect(() => loadBuyerConfig({ ...env(), ASKHUMAN_MAX_SPEND_PER_CALL: value })).toThrow();
+      expect(() => loadBuyerConfig({ ...env(), ASKHUMAN_TOTAL_BUDGET: value })).toThrow();
     expect(() =>
       loadBuyerConfig({ ...env(), SOLANA_BUYER_KEYPAIR: path.resolve('buyer.json') }),
     ).toThrow('BUYER_CONFIG_INVALID');
@@ -395,12 +427,12 @@ describe('MCP paid API orchestration', () => {
       if (url.endsWith('/payment'))
         return Promise.resolve(json({ callId, payment: { ...second, status: 'funded' } }));
       expect(url).toContain(`/calls/${callId}/messages`);
-      expect(JSON.parse(init!.body as string)).toEqual({ message: 'Follow-up', buyerWallet: buyer.wallet });
+      expect(JSON.parse(init!.body as string)).toEqual({ message: 'Follow-up', buyerWallet: buyer.wallet, sessionId: quote.sessionId, requestId });
       return Promise.resolve(json({ messageId, status: 'awaiting_deposit', payment: second }));
     });
-    expect(await api.sendFollowup(callId, 'Follow-up')).toMatchObject({ messageId, status: 'open',
+    expect(await api.sendFollowup(callId, 'Follow-up', { sessionId: quote.sessionId!, requestId })).toMatchObject({ messageId, status: 'open',
       payment: { round: 2, depositSignature: tx, explorerUrl: `https://explorer.solana.com/tx/${tx}?cluster=devnet` } });
-    expect(deposit).toHaveBeenCalledWith(callId, expect.objectContaining(second));
+    expect(deposit).toHaveBeenCalledWith(callId, expect.objectContaining(second), expect.any(Function));
   });
 
   it('keeps follow-up recovery identifiers when confirmation is uncertain', async () => {
@@ -409,7 +441,7 @@ describe('MCP paid API orchestration', () => {
     const request = vi.fn((url: string) => Promise.resolve(url.endsWith('/payment')
       ? json({ error: { code: 'BACKEND_UNAVAILABLE', message: 'Unavailable' } }, 503)
       : json({ messageId: randomUUID(), status: 'awaiting_deposit', payment: second })));
-    await expect(createApi(request).sendFollowup(callId, 'Follow-up')).rejects.toMatchObject({
+    await expect(createApi(request).sendFollowup(callId, 'Follow-up', { sessionId: quote.sessionId!, requestId })).rejects.toMatchObject({
       code: 'BACKEND_UNAVAILABLE', recovery: { callId, escrow: second.escrow, depositSignature: tx } });
     expect(request).toHaveBeenCalledTimes(2);
   });
@@ -422,7 +454,7 @@ describe('MCP paid API orchestration', () => {
     const deposit = vi.spyOn(buyer, 'deposit');
     const api = createApi(() => Promise.resolve(json({ messageId: randomUUID(), ...terms,
       ...(terms.payment ? { payment: { ...quote, ...terms.payment } } : {}) })));
-    await expect(api.sendFollowup(callId, 'Follow-up')).rejects.toMatchObject({
+    await expect(api.sendFollowup(callId, 'Follow-up', { sessionId: quote.sessionId!, requestId })).rejects.toMatchObject({
       code: terms.payment ? 'PAYMENT_QUOTE_INVALID' : 'PAYMENT_QUOTE_REQUIRED' });
     expect(deposit).not.toHaveBeenCalled();
   });
@@ -433,9 +465,9 @@ describe('MCP paid API orchestration', () => {
       finish = () => resolve(json({ messageId: randomUUID(), status: 'open' }));
     }));
     const api = createApi(request);
-    const first = api.sendFollowup(callId, 'Follow-up');
-    await expect(api.askExpert('Q', 'Research')).rejects.toMatchObject({ code: 'BUYER_CALL_IN_PROGRESS' });
-    await expect(api.sendFollowup(callId, 'Another')).rejects.toMatchObject({ code: 'BUYER_CALL_IN_PROGRESS' });
+    const first = api.sendFollowup(callId, 'Follow-up', { sessionId: quote.sessionId!, requestId });
+    await expect(api.askExpert('Q', 'Research', { sessionId: quote.sessionId!, requestId })).rejects.toMatchObject({ code: 'BUYER_CALL_IN_PROGRESS' });
+    await expect(api.sendFollowup(callId, 'Another', { sessionId: quote.sessionId!, requestId })).rejects.toMatchObject({ code: 'BUYER_CALL_IN_PROGRESS' });
     expect(request).toHaveBeenCalledOnce();
     finish!();
     await expect(first).rejects.toMatchObject({ code: 'PAYMENT_QUOTE_REQUIRED' });
@@ -445,7 +477,7 @@ describe('MCP paid API orchestration', () => {
     const messageId = randomUUID();
     const api = new HttpAskHumanApi({ baseUrl: 'http://localhost:3000',
       fetchImplementation: () => Promise.resolve(json({ messageId, status: 'open' })) });
-    expect(await api.sendFollowup(callId, 'Free')).toEqual({ messageId, status: 'open' });
+    expect(await api.sendFollowup(callId, 'Free', { sessionId: quote.sessionId!, requestId })).toEqual({ messageId, status: 'open' });
   });
   it('quotes with the buyer address, deposits, confirms and mirrors public payment data', async () => {
     const deposit = vi.spyOn(buyer, 'deposit').mockResolvedValue(tx);
@@ -458,12 +490,12 @@ describe('MCP paid API orchestration', () => {
         expect(payload).toEqual({ signature: tx });
         return Promise.resolve(json({ callId, payment: { ...quote, status: 'funded' } }));
       }
-      expect(payload).toEqual({ question: 'Q', topic: 'Research', buyerWallet: buyer.wallet });
+      expect(payload).toEqual({ question: 'Q', topic: 'Research', buyerWallet: buyer.wallet, sessionId: quote.sessionId, requestId });
       return Promise.resolve(
         json({ callId, expert: e, status: 'awaiting_deposit', payment: quote }),
       );
     });
-    expect(await api.askExpert('Q', 'Research')).toMatchObject({
+    expect(await api.askExpert('Q', 'Research', { sessionId: quote.sessionId!, requestId })).toMatchObject({
       callId,
       status: 'open',
       payment: {
@@ -479,7 +511,7 @@ describe('MCP paid API orchestration', () => {
     const api = createApi(() =>
       Promise.resolve(json({ callId, expert: expert(), status: 'open' })),
     );
-    await expect(api.askExpert('Q', 'Research')).rejects.toThrow('paid quote');
+    await expect(api.askExpert('Q', 'Research', { sessionId: quote.sessionId!, requestId })).rejects.toThrow('paid quote');
     expect(deposit).not.toHaveBeenCalled();
   });
   it('keeps recovery IDs when backend confirmation fails and never creates a replacement call', async () => {
@@ -492,7 +524,7 @@ describe('MCP paid API orchestration', () => {
       ),
     );
     const api = createApi(request);
-    await expect(api.askExpert('Q', 'Research')).rejects.toMatchObject({
+    await expect(api.askExpert('Q', 'Research', { sessionId: quote.sessionId!, requestId })).rejects.toMatchObject({
       code: 'DEPOSIT_NOT_VERIFIED',
       recovery: { callId, escrow: quote.escrow, depositSignature: tx },
     });
@@ -511,7 +543,7 @@ describe('MCP paid API orchestration', () => {
             : json({ callId, expert: expert(), status: 'awaiting_deposit', payment: quote }),
         ),
       );
-      await expect(api.askExpert('Q', 'Research')).rejects.toMatchObject({
+      await expect(api.askExpert('Q', 'Research', { sessionId: quote.sessionId!, requestId })).rejects.toMatchObject({
         code: 'PAYMENT_NOT_ACCEPTED',
       });
     }
@@ -546,8 +578,8 @@ describe('MCP paid API orchestration', () => {
         }),
     );
     const api = createApi(request);
-    const first = api.askExpert('Q', 'Research');
-    await expect(api.askExpert('Second Q', 'Research')).rejects.toMatchObject({
+    const first = api.askExpert('Q', 'Research', { sessionId: quote.sessionId!, requestId });
+    await expect(api.askExpert('Second Q', 'Research', { sessionId: quote.sessionId!, requestId })).rejects.toMatchObject({
       code: 'BUYER_CALL_IN_PROGRESS',
     });
     expect(request).toHaveBeenCalledOnce();
@@ -563,8 +595,8 @@ describe('MCP paid API orchestration', () => {
       fetchImplementation: request,
     });
     const result = await Promise.all([
-      api.askExpert('Q1', 'Research'),
-      api.askExpert('Q2', 'Research'),
+      api.askExpert('Q1', 'Research', { sessionId: quote.sessionId!, requestId }),
+      api.askExpert('Q2', 'Research', { sessionId: quote.sessionId!, requestId }),
     ]);
     expect(result).toHaveLength(2);
     expect(request).toHaveBeenCalledTimes(2);

@@ -28,6 +28,8 @@ export const createCallBodySchema = {
   required: ['question', 'topic'],
   properties: {
     expertId: uuidSchema,
+    sessionId: uuidSchema,
+    requestId: uuidSchema,
     buyerWallet: { type: 'string', minLength: 32, maxLength: 44 },
     question: nonBlankString(4000),
     topic: nonBlankString(120),
@@ -40,6 +42,8 @@ export const addMessageBodySchema = {
   required: ['message'],
   properties: {
     message: nonBlankString(4000),
+    sessionId: uuidSchema,
+    requestId: uuidSchema,
     buyerWallet: { type: 'string', minLength: 32, maxLength: 44 },
   },
 } as const;

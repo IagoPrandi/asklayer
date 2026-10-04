@@ -191,8 +191,11 @@ Nenhum endpoint dispara `settle` ou `refund`. `POST /calls/:id/payment` apenas p
 
 | Tool | Mudança |
 |---|---|
-| `ask_expert(question, topic)` | Assina o depósito dentro da chamada. Retorna `call_id`, `status` e `payment` (`fundAmount`, `feeAmount`, `escrow`, `depositSignature`, `explorerUrl`). Recusa cotação acima de `ASKHUMAN_MAX_SPEND_PER_CALL`. |
-| `send_followup(call_id, message)` | Em call paga, assina novo depósito (milestone 7). |
+| `get_consultation_context()` | Expõe especialidades, disponibilidade, preço fixo, prazos, custos de SOL separados e orçamento geral para planejar a consulta. |
+| `start_session(objective, budgetAmount, maxWaitSeconds, requestId)` | Reserva a parcela autorizada pelo usuário dentro do teto geral persistente `ASKHUMAN_TOTAL_BUDGET`, sem depositar tokens. |
+| `get_session(sessionId)` / `end_session(sessionId)` | Consulta gastos sem consumir respostas / encerra novos gastos e libera apenas a autorização não comprometida. |
+| `ask_expert(question, topic, sessionId?, requestId?, expertId?)` | Em modo pago exige sessão e operação idempotente, reserva o custo e registra a intenção antes do depósito. Retorna `callId`, `status` e `payment`, incluindo sessão, orçamento e recibo. |
+| `send_followup(callId, message, sessionId?, requestId?)` | Em call paga abre uma nova rodada dentro do orçamento autorizado; o lembrete automático da mesma rodada não cria uma cobrança. |
 | `get_answer(call_id)` | Retorna `payment` (`status`, `dispatchAttempt`, `maxDispatchAttempts`, `responseDeadlineAt`, `settleSignature`, `explorerUrl`) e apenas mensagens `released`. Com a rodada em `settling`, `messages` vem vazio e `payment.status` explica a retenção. |
 
 A retenção é aplicada na camada de serviço, antes da serialização: o conteúdo retido não pode aparecer em `structuredContent`, no espelho em texto do resultado MCP, em logs, nem por tamanho ou prévia.
@@ -306,7 +309,7 @@ Fora do caminho crítico. Só deve ser iniciada se houver pelo menos dois especi
 | Liquidação ou reembolso duplicado | Status on-chain, chaves únicas no banco e reconciliação antes de reenviar |
 | Troca de carteira do especialista para desviar pagamento | Carteira copiada na cotação e registrada no `Escrow`; `/wallet` só vale para rodadas futuras. Risco residual: conta de Telegram comprometida |
 | Resposta vaza antes do pagamento | Retenção na camada de serviço; testes cobrem `structuredContent`, espelho em texto e logs |
-| Agente gasta além do limite | Limite por chamada, uma rodada ativa por comprador, guarda contra mainnet |
+| Agente gasta além do limite | Teto geral acumulado e orçamento por sessão, reservas persistentes e locks antes do depósito, uma rodada ativa por comprador e guarda contra mainnet. A proteção depende da base preservada e da configuração local; não limita gastos externos à integração. |
 | Corrida entre `settle` e `refund` | Webhook e worker de reembolso disputam o mesmo lock da rodada; on-chain, status e limites são verificados pelo programa e apenas uma transação vence; a folga evita perder resposta aceita a tempo |
 | Vazamento de chaves | Chaves por papel, fora do repositório, referenciadas por caminho; varredura de segredos antes do merge |
 
@@ -331,3 +334,28 @@ Critérios mensuráveis:
 Answer Validation Gate (`PRD-MVP-Hackathon-Telegram.md`, seção 11); fundo compartilhado e janela de participação (milestone 9 e `PROJETO.md`); orçamento reutilizável do agente; x402 `exact` para Knowledge Objects; USDC real e mainnet, que exigem auditoria do programa, multisig para a `upgrade authority`, executor isolado e revisão regulatória.
 
 Nenhum item acima ou da seção 8 deve ser marcado como concluído antes da implementação, da verificação e da confirmação do usuário.
+
+## 13. Consultation planning and persistent application budgets
+
+This authorized application evolution replaces the original per-deposit spending policy; existing checked milestones remain historical acceptance evidence. It does not introduce the future reusable on-chain budget account, change escrow bytecode, or extend authorization to mainnet.
+
+The MCP client must understand the user objective, clarify costly ambiguity, reformulate precise questions, discover exact eligible experts and current fixed prices, and obtain an explicit budget and waiting allowance for the request. It allocates paid rounds incrementally by expected information gain, uses follow-ups for the same expert and a selected different expert for independent perspectives, and stops when evidence is sufficient or money/time is exhausted. Paid/routed answers are not automatically true or medically certified.
+
+ASKHUMAN_TOTAL_BUDGET is cumulative across sessions for a wallet in the retained cluster/program/mint environment. The user renews it only through local configuration; increases preserve spending history. Both backend and buyer must agree. A session reserves a user-authorized portion of available general authorization; each initial question and follow-up reserves fund plus platform fee inside that session. SOL costs are disclosed separately. Only finalized settlement is spent, only verified refund/unused expiry releases round commitments, and closing a session releases only unused allowance. Lowered ceilings block new work but keep recovery running.
+
+Migration 009 preserves prior rounds as needing chain reconciliation before spending can resume. Stable operation UUIDs prevent duplicate sessions/quotes on retries. Deposit intent (signature and block validity) is saved before broadcasting; reported validity never alone proves that authorization can be released. Expired quotes remain committed until the finalized program deadline and verified escrow absence, or a verified finalized refund. Independent accounting history cannot disappear through ordinary call deletion.
+
+New MCP tools: get_consultation_context, start_session, get_session, end_session and stop_responses. Paid ask_expert/send_followup require sessionId and requestId; ask_expert optionally selects expertId. Payment results include their session and current accounting in both structured and text representations. Session reads never consume answers. The free mode is preserved, with explicit early interruption available through stop_responses.
+
+Human polling uses 30-second intervals; settlement polling uses 5-second intervals, within the session's agreed waitUntil. The user can interrupt response collection before the window ends through stop_responses for a call, or end_session for all pending rounds financed by that session. These operations block subsequent answers and reminders, preserve answers accepted before interruption and retain pending financial commitments. Stopping polling alone does not interrupt backend attempts. Ending collection does not cancel escrow, immediately refund money, or guarantee autonomous client resumption. New spending after the waiting allowance requires another explicitly authorized session. Individual answer availability already occurs after finalized settlement, independently of the response-window end, and remains unchanged.
+
+### Acceptance checklist - pending user confirmation
+
+- [ ] Exact expert/price/window discovery and objective-driven MCP question preparation.
+- [ ] Persistent cumulative and per-session limits, concurrent reservation safety and local-only renewal.
+- [ ] Stable operation IDs, recorded deposit intents, recovery across restart and conservative historical reconciliation.
+- [ ] Correct attribution of initial/new/follow-up rounds to their financing sessions, including finality/refunds and closure with pending work.
+- [ ] Waiting and reporting instructions, simulated conversation review, free-mode regression and real local-validator verification.
+- [ ] Early response interruption through MCP/API, no subsequent replies/reminders, accepted-answer preservation, race safety and conservative refund/late-deposit recovery.
+
+See README for public endpoint/input contracts and WORKLOG for validation evidence. No item is complete until the user confirms it.

@@ -61,8 +61,13 @@ describe('MCP stdio transport', () => {
       const tools = await client.listTools();
       expect(tools.tools.map(({ name }) => name).sort()).toEqual([
         'ask_expert',
+        'end_session',
         'get_answer',
+        'get_consultation_context',
+        'get_session',
         'send_followup',
+        'start_session',
+        'stop_responses',
       ]);
 
       const result = await client.callTool({

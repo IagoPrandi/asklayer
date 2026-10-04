@@ -39,23 +39,34 @@ export function buildApp({
   registerRoutes(app, callService, payments);
   registerTelegramWebhook(app, callService, telegram?.webhookSecret);
   registerMcpHttpRoute(app, {
-    askExpert: (question, topic) => {
+    getConsultationContext: () => callService.getConsultationContext(),
+    startSession: () => Promise.reject(new ServiceUnavailableError('PAYMENT_SIGNER_UNAVAILABLE', 'Paid sessions require the buyer signer through MCP stdio')),
+    getSession: sessionId => {
+      if (!payments) throw new ServiceUnavailableError('PAYMENTS_DISABLED', 'Financial sessions require payments to be enabled');
+      return payments.consultations.get(sessionId);
+    },
+    endSession: sessionId => {
+      if (!payments) throw new ServiceUnavailableError('PAYMENTS_DISABLED', 'Financial sessions require payments to be enabled');
+      return payments.endSession(sessionId);
+    },
+    askExpert: (question, topic, options) => {
       if (payments)
         throw new ServiceUnavailableError(
           'PAYMENT_SIGNER_UNAVAILABLE',
           'Paid calls require the buyer signer through MCP stdio',
         );
-      return callService.createCall({ question, topic });
+      return callService.createCall({ question, topic, ...options });
     },
-    sendFollowup: (callId, message) => {
+    sendFollowup: (callId, message, options) => {
       if (payments)
         throw new ServiceUnavailableError(
           'PAYMENT_SIGNER_UNAVAILABLE',
           'Paid follow-ups require the buyer signer through MCP stdio',
         );
-      return callService.addUserMessage(callId, message);
+      return callService.addUserMessage(callId, message, undefined, options);
     },
     getAnswer: (callId) => callService.getCall(callId),
+    stopResponses: (callId) => callService.stopResponses(callId),
   });
 
   app.setErrorHandler((error: FastifyError, request, reply) => {

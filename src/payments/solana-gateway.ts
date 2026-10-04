@@ -222,6 +222,27 @@ export class SolanaEscrowGateway implements PaymentGateway {
     );
   }
 
+  async depositCannotLand(quote: PaymentQuote, escrowAddress: string): Promise<boolean> {
+    return this.safe('DEPOSIT_RECONCILIATION_FAILED', async () => {
+      const slot = await this.rpc.getSlot({ commitment: 'finalized' }).send();
+      const time = await this.rpc.getBlockTime(slot).send();
+      if (time === null || time <= BigInt(Math.floor(quote.deadline.getTime()/1000))) return false;
+      // Do not trust a client-supplied block height to release money. After the
+      // finalized program deadline, no open_call for these terms can succeed.
+      return await this.readAccounts(quote, escrowAddress, 'finalized') === null &&
+        await this.readAccounts(quote, escrowAddress, 'confirmed') === null;
+    });
+  }
+
+  async depositRent(): Promise<{ escrowRentLamports: string; vaultRentLamports: string }> {
+    return this.safe('PAYMENT_COST_QUERY_FAILED', async () => {
+      const [escrow, vault] = await Promise.all([
+        this.rpc.getMinimumBalanceForRentExemption(267n).send(), this.rpc.getMinimumBalanceForRentExemption(165n).send(),
+      ]);
+      return { escrowRentLamports: escrow.toString(), vaultRentLamports: vault.toString() };
+    });
+  }
+
   async read(
     quote: PaymentQuote,
     escrowAddress: string,

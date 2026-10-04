@@ -98,6 +98,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         : file;
     const shellQuote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
     const config: PaymentConfig = {
+      totalBudget: 550_000_000n, budgetScope: 'test:local-solana',
       fundAmount: 5_000_000n,
       feeAmount: 500_000n,
       depositWindowMs: 20_000,
@@ -525,7 +526,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
 
     it('drives HTTP → real deposit → held reply → scheduled settlement → released answer', async () => {
       await pool.query(
-        'TRUNCATE telegram_updates, telegram_messages, messages, calls, experts CASCADE',
+        'TRUNCATE budget_accounts, consultation_sessions, budget_rounds, telegram_updates, telegram_messages, messages, calls, experts CASCADE',
       );
       const deliveries: number[] = [];
       const notices: string[] = [];
@@ -578,7 +579,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
           payload: {
             question: 'Local integration?',
             topic: 'Research',
-            buyerWallet: buyer.address,
+            buyerWallet: buyer.address, sessionId: (await payments.consultations.start({ buyerWallet: buyer.address, requestId: randomUUID(), objective: 'Local integration', budgetAmount: '550000000', maxWaitSeconds: 86400 })).sessionId, requestId: randomUUID(),
           },
         });
         expect(created.statusCode).toBe(201);
@@ -659,19 +660,19 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
     }, 120_000);
 
     it('settles two paid MCP rounds with independent real escrows and finalized payouts', async () => {
-      await pool.query('TRUNCATE telegram_updates, telegram_messages, messages, calls, experts CASCADE');
+      await pool.query('TRUNCATE budget_accounts, consultation_sessions, budget_rounds, telegram_updates, telegram_messages, messages, calls, experts CASCADE');
       const deliveries: number[] = [];
       const messenger: ExpertMessenger = {
         sendMessage: async () => { const id = 900 + deliveries.length; deliveries.push(id); await Promise.resolve(); return id; },
         sendNotice: async () => { await Promise.resolve(); },
       };
-      const liveConfig = { ...config, depositWindowMs: 60_000, responseTimeoutMs: 60_000 };
+      const liveConfig = { ...config, totalBudget: 11_000_000n, depositWindowMs: 60_000, responseTimeoutMs: 60_000 };
       const payments = new PaymentService(pool, messenger, liveConfig, gateway, () => new Date(), telemetry);
       const calls = new CallService(pool, messenger, payments);
       await pool.query(`INSERT INTO experts(name,specialty,telegram_user_id,wallet_address) VALUES ('M7 expert','Research',12345,$1)`, [expert]);
       const app = buildApp({ pool, payments, telegram: { messenger, webhookSecret: 'localnet_webhook_secret' } });
       const baseUrl = await app.listen({ port: 0, host: '127.0.0.1' });
-      const signer = new SolanaBuyer(rpc, { network, keypairPath: path.join(directory, 'unused-m7.json'), mint, feeRecipient: fee, maxSpend: 5_500_000n }, buyer);
+      const signer = new SolanaBuyer(rpc, { network, keypairPath: path.join(directory, 'unused-m7.json'), mint, feeRecipient: fee, totalBudget: 11_000_000n }, buyer);
       await signer.initialize();
       const server = createAskHumanMcpServer(new HttpAskHumanApi({ baseUrl, buyer: signer }));
       const client = new Client({ name: 'm7-real-rounds', version: '1.0.0' });
@@ -680,11 +681,19 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
       try {
         await server.connect(serverTransport);
         await client.connect(clientTransport);
-        const created = await client.callTool({ name: 'ask_expert', arguments: { question: 'First paid question', topic: 'Research' } });
+        let sessionId = (await payments.consultations.start({ buyerWallet: buyer.address, requestId: randomUUID(), objective: 'Local MCP rounds', budgetAmount: '5500000', maxWaitSeconds: 86400 })).sessionId;
+        const created = await client.callTool({ name: 'ask_expert', arguments: { sessionId, requestId: randomUUID(), question: 'First paid question', topic: 'Research' } });
         expect(created.isError).not.toBe(true);
         const callId = z.object({ callId: z.string() }).parse(created.structuredContent).callId;
         for (const round of [1, 2]) {
-          const result = round === 1 ? created : await client.callTool({ name: 'send_followup', arguments: { callId, message: 'Second paid question' } });
+          if (round === 2) {
+            const ended = await client.callTool({ name: 'end_session', arguments: { sessionId } });
+            expect(ended.structuredContent).toMatchObject({ general: { spentAmount: '5500000', availableAmount: '5500000' } });
+            const resumed = await client.callTool({ name: 'start_session', arguments: { requestId: randomUUID(), objective: 'Clarify the initial answer', budgetAmount: '5500000', maxWaitSeconds: 3600 } });
+            expect(resumed.isError).not.toBe(true);
+            sessionId = z.object({ sessionId: z.string().uuid() }).parse(resumed.structuredContent).sessionId;
+          }
+          const result = round === 1 ? created : await client.callTool({ name: 'send_followup', arguments: { callId, sessionId, requestId: randomUUID(), message: 'Second paid question' } });
           expect(result.isError).not.toBe(true);
           const paid = z.object({ payment: z.object({ round: z.number(), escrow: z.string(), depositSignature: z.string() }) }).parse(result.structuredContent);
           expect(paid.payment.round).toBe(round);
@@ -710,6 +719,15 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         expect(evidence[0]!.depositSignature).not.toBe(evidence[1]!.depositSignature);
         expect(evidence[0]!.settleSignature).not.toBe(evidence[1]!.settleSignature);
         expect((await pool.query('SELECT * FROM payouts')).rowCount).toBe(2);
+        expect((await payments.consultations.get(sessionId)).general.spentAmount).toBe('11000000');
+        const exhausted = await client.callTool({ name: 'ask_expert', arguments: { sessionId, requestId: randomUUID(), question: 'Unauthorized third round', topic: 'Research' } });
+        expect(exhausted.isError).toBe(true);
+        expect(JSON.stringify(exhausted)).toContain('SESSION_BUDGET_EXCEEDED');
+        expect(deliveries).toHaveLength(2);
+        await client.callTool({ name: 'end_session', arguments: { sessionId } });
+        const over = await client.callTool({ name: 'start_session', arguments: { requestId: randomUUID(), objective: 'Another session', budgetAmount: '5500000', maxWaitSeconds: 3600 } });
+        expect(over.isError).toBe(true);
+        expect(JSON.stringify(over)).toContain('GENERAL_BUDGET_EXCEEDED');
         await writeFile(path.join(directory, 'm7-evidence.json'), JSON.stringify(evidence, null, 2), 'utf8');
       } finally {
         await client.close();
@@ -719,7 +737,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
     }, 120_000);
 
     it('signs paid deposits through stdio and Codex CLI, holds answers, and refunds with only the buyer', async () => {
-      await pool.query('TRUNCATE telegram_updates, telegram_messages, messages, calls, experts CASCADE');
+      await pool.query('TRUNCATE budget_accounts, consultation_sessions, budget_rounds, telegram_updates, telegram_messages, messages, calls, experts CASCADE');
       const deliveries: number[] = [];
       const messenger: ExpertMessenger = {
         sendMessage: async () => { const id = 800 + deliveries.length; deliveries.push(id); await Promise.resolve(); return id; },
@@ -758,7 +776,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
       const env = { ASKHUMAN_API_URL: apiUrl, PAYMENTS_ENABLED: 'true', SOLANA_CLUSTER: 'devnet',
         SOLANA_RPC_URL: `http://127.0.0.1:${bound.port}`, SOLANA_PROGRAM_ID: PROGRAM,
         SOLANA_TEST_MINT: mint, SOLANA_FEE_RECIPIENT: fee, SOLANA_BUYER_KEYPAIR: keyPath,
-        ASKHUMAN_MAX_SPEND_PER_CALL: '5500000', SOLANA_AUTHORITY_KEYPAIR: path.join(directory, 'does-not-exist.json'),
+        ASKHUMAN_TOTAL_BUDGET: '550000000', SOLANA_AUTHORITY_KEYPAIR: path.join(directory, 'does-not-exist.json'),
         SOLANA_KEYPAIR_DIR: directory };
       const transport = new StdioClientTransport({ command: process.execPath,
         args: ['dist/mcp/stdio.js'], cwd: process.cwd(), env, stderr: 'pipe' });
@@ -766,8 +784,9 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
       let codex: Awaited<ReturnType<typeof connectCodexMcp>> | undefined;
       try {
         await client.connect(transport);
+        const sessionId = (await payments.consultations.start({ buyerWallet: buyer.address, requestId: randomUUID(), objective: 'Stdio and Codex rounds', budgetAmount: '550000000', maxWaitSeconds: 86400 })).sessionId;
         const summary = z.object({ callId: z.string(), payment: z.object({ escrow: z.string(), depositSignature: z.string() }) });
-        const created = await client.callTool({ name: 'ask_expert', arguments: { question: 'MCP paid question', topic: 'Research' } });
+        const created = await client.callTool({ name: 'ask_expert', arguments: { sessionId, requestId: randomUUID(), question: 'MCP paid question', topic: 'Research' } });
         expect(created.isError).not.toBe(true);
         const paid = summary.parse(created.structuredContent);
         expect(JSON.stringify(created.content)).toContain(paid.payment.depositSignature);
@@ -786,7 +805,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         const released = await client.callTool({ name: 'get_answer', arguments: { callId: paid.callId } });
         expect(released.structuredContent).toMatchObject({ payment: { status: 'settled' }, messages: [{ content: 'Held MCP answer' }] });
         expect(JSON.stringify(released.content)).toContain('Held MCP answer');
-        const followup = await client.callTool({ name: 'send_followup', arguments: { callId: paid.callId, message: 'Follow-up' } });
+        const followup = await client.callTool({ name: 'send_followup', arguments: { callId: paid.callId, sessionId, requestId: randomUUID(), message: 'Follow-up' } });
         expect(followup.isError).not.toBe(true);
         const followupPayment = z.object({ payment: z.object({ round: z.literal(2), escrow: z.string(), depositSignature: z.string() }) }).parse(followup.structuredContent);
         expect(followupPayment.payment.escrow).not.toBe(paid.payment.escrow);
@@ -804,7 +823,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         // Codex's actual CLI loads the project's stdio configuration and invokes tools
         // directly through app-server. No model turn, delegation or private key at backend.
         codex = await connectCodexMcp(env);
-        const codexCall = await codex.callTool('ask_expert', { question: 'Codex paid question', topic: 'Research' });
+        const codexCall = await codex.callTool('ask_expert', { sessionId, requestId: randomUUID(), question: 'Codex paid question', topic: 'Research' });
         expect(codexCall.isError).not.toBe(true);
         const second = summary.parse(codexCall.structuredContent);
         expect(deliveries).toHaveLength(3);
@@ -829,7 +848,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         const refundQuote = { ...q, deadline: new Date(Number(await chainTime(rpc) + 2n) * 1000) };
         await deposit(refundQuote);
         const escrow = address(await gateway.deriveEscrow(refundQuote));
-        const localBuyer = new SolanaBuyer(rpc, { network, keypairPath: keyPath, mint, feeRecipient: fee, maxSpend: 5_500_000n }, buyer);
+        const localBuyer = new SolanaBuyer(rpc, { network, keypairPath: keyPath, mint, feeRecipient: fee, totalBudget: 550_000_000n }, buyer);
         await localBuyer.initialize();
         await expect(localBuyer.prepareRefund(escrow)).rejects.toThrow('REFUND_TOO_EARLY');
         while ((await chainTime(rpc)) <= BigInt(refundQuote.deadline.getTime() / 1000) + 300n) await delay(1000);

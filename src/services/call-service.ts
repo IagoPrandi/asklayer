@@ -2,7 +2,9 @@ import { readPaymentSummary } from '../payments/service.js';
 import { isAddress } from '@solana/kit';
 import { TelegramNoticeService } from '../telegram/notices.js';
 import type { PaymentService, PaymentSummary, RoundRow } from '../payments/service.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
+import type { ConsultationOptions } from '../consultations/schema.js';
+import { consultationContext } from '../consultations/service.js';
 import type { QueryResultRow } from 'pg';
 import { ConflictError, InputError, NotFoundError, ServiceUnavailableError } from '../domain/errors.js';
 import type { CallAnswer, CallStatus, CallSummary, Expert } from '../domain/types.js';
@@ -42,6 +44,8 @@ interface MessageRow extends QueryResultRow {
 }
 
 interface CreateCallInput {
+  sessionId?: string;
+  requestId?: string;
   buyerWallet?: string;
   expertId?: string;
   question: string;
@@ -79,6 +83,12 @@ export type TelegramReplyOutcome =
   | 'ignored_unsupported_update';
 
 export class CallService {
+  async getConsultationContext(wallet?: string) {
+    const context = await consultationContext(this.pool, this.payments?.consultations, wallet);
+    const rent = await this.payments?.depositRent();
+    if (rent) Object.assign(context.solCosts, rent);
+    return context;
+  }
   private readonly notices: TelegramNoticeService;
   constructor(
     private readonly pool: DatabasePool,
@@ -95,6 +105,9 @@ export class CallService {
     const originalMessageId = randomUUID();
 
     return withTransaction(this.pool, async (client) => {
+      const replay = await this.preparePaidRequest(client, input.buyerWallet, input, ['initial', question, topic, input.expertId ?? null]);
+      if (replay) return { callId: replay.call_id, status: replay.call_status, expert: { id: replay.expert_id, name: replay.name, specialty: replay.specialty },
+        payment: (await readPaymentSummary(client, replay.call_id, this.payments!.consultations, replay.escrow_id))! };
       const expert = input.expertId
         ? await this.lockExpertById(client, input.expertId)
         : await this.lockAvailableExpertByTopic(client, topic);
@@ -136,6 +149,7 @@ export class CallService {
         const payment = await this.payments.reserve(client, {
           callId: call.id, questionMessageId: originalMessageId, expertWallet: expert.wallet_address,
           ...(input.buyerWallet ? { buyerWallet: input.buyerWallet } : {}),
+          ...this.paidTerms(input, ['initial', question, topic, input.expertId ?? null]),
         });
         return { callId: call.id, status: call.status, expert: toExpert(expert), payment };
       }
@@ -158,6 +172,7 @@ export class CallService {
 
   async getCall(callId: string): Promise<CallAnswer> {
     return withTransaction(this.pool, async (client) => {
+      await this.payments?.lockBudgetForCall(client, callId);
       const callResult = await client.query<CallRow>(
         `
           SELECT c.id, c.status, c.original_question, c.topic, c.created_at,
@@ -205,7 +220,7 @@ export class CallService {
         );
       }
 
-      const payment = await readPaymentSummary(client, callId);
+      const payment = await readPaymentSummary(client, callId, this.payments?.consultations);
       return {
         ...(payment ? { payment } : {}),
         callId: call.id,
@@ -239,14 +254,44 @@ export class CallService {
     });
   }
 
+  async stopResponses(callId: string): Promise<CallSummary> {
+    const result = await withTransaction(this.pool, async client => {
+      if (this.payments) await this.payments.lockBudgetForCall(client, callId);
+      const call = (await client.query<CallRow>(`SELECT c.*, e.name expert_name, e.specialty expert_specialty
+        FROM calls c JOIN experts e ON e.id=c.expert_id WHERE c.id=$1 FOR UPDATE OF c`, [callId])).rows[0];
+      if (!call) throw new NotFoundError('CALL_NOT_FOUND', 'Call not found');
+      const round = (await client.query<RoundRow>('SELECT * FROM call_escrows WHERE call_id=$1 ORDER BY round DESC LIMIT 1 FOR UPDATE', [callId])).rows[0];
+      if (round) {
+        if (!this.payments) throw new ServiceUnavailableError('PAYMENTS_DISABLED', 'Stopping paid responses requires payments to be enabled');
+        await this.payments.stopResponses(client, round);
+      } else if (call.status !== 'closed') {
+        await client.query("UPDATE calls SET status='closed', pending_message_id=NULL WHERE id=$1", [callId]);
+        await this.notices.enqueue(client, { key: `call:${callId}:stopped`, callId,
+          userId: (await client.query<{ telegram_user_id: string }>('SELECT telegram_user_id FROM experts WHERE id=$1', [call.expert_id])).rows[0]!.telegram_user_id,
+          content: `Call ${callId}\nThe buyer ended the response period. Answers are no longer accepted for this call.` });
+      }
+      const status = (await client.query<{ status: CallStatus }>('SELECT status FROM calls WHERE id=$1', [callId])).rows[0]!.status;
+      const payment = await readPaymentSummary(client, callId, this.payments?.consultations);
+      return { callId, status, expert: { id: call.expert_id, name: call.expert_name, specialty: call.expert_specialty }, ...(payment ? { payment } : {}) };
+    });
+    await this.notices.flush();
+    return result;
+  }
+
   async addUserMessage(
     callId: string,
     rawContent: string,
     buyerWallet?: string,
+    options: ConsultationOptions = {},
   ): Promise<{ messageId: string; status: CallStatus; payment?: PaymentSummary }> {
     const content = requireText(rawContent, 'message');
 
     return withTransaction(this.pool, async (client) => {
+      if (this.payments && buyerWallet) {
+        const replay = await this.preparePaidRequest(client, buyerWallet, options, ['followup', callId, content]);
+        if (replay) return { messageId: replay.question_message_id, status: replay.call_status,
+          payment: (await readPaymentSummary(client, replay.call_id, this.payments.consultations, replay.escrow_id))! };
+      }
       const callResult = await client.query<{
         status: CallStatus;
         expert_id: string;
@@ -329,6 +374,7 @@ export class CallService {
         const payment = await this.payments!.reserve(client, {
           callId, round: paidRound.round + 1, questionMessageId: message.id,
           buyerWallet: buyerWallet!, expertWallet: expert.rows[0]!.wallet_address,
+          ...this.paidTerms(options, ['followup', callId, content]),
         });
         return { messageId: message.id, status: 'awaiting_deposit', payment };
       }
@@ -418,6 +464,26 @@ export class CallService {
     if (outcome === 'ignored_payment_round' || outcome === 'ignored_duplicate')
       await this.notices.flush();
     return outcome;
+  }
+
+  private paidTerms(options: ConsultationOptions, terms: unknown[]) {
+    return { ...(options.sessionId ? { sessionId: options.sessionId } : {}), ...(options.requestId ? { requestId: options.requestId } : {}),
+      fingerprint: createHash('sha256').update(JSON.stringify([options.sessionId ?? null, ...terms])).digest('hex') };
+  }
+
+  private async preparePaidRequest(client: DatabaseClient, wallet: string | undefined, options: ConsultationOptions, terms: unknown[]) {
+    if (!this.payments) return undefined;
+    if (!wallet || !isAddress(wallet)) throw new InputError('BUYER_WALLET_INVALID', 'A valid buyer wallet is required');
+    await this.payments.consultations.lockAccount(client, wallet);
+    if (!options.requestId) throw new InputError('REQUEST_ID_REQUIRED', 'Paid rounds require a stable request ID');
+    const existing = (await client.query<{ escrow_id: string; fingerprint: string; buyer_wallet: string; call_id: string; question_message_id: string; call_status: CallStatus; expert_id: string; name: string; specialty: string }>(
+      `SELECT b.escrow_id,b.fingerprint,e.buyer_wallet,e.call_id,e.question_message_id,c.status call_status,c.expert_id,x.name,x.specialty
+       FROM budget_rounds b JOIN call_escrows e ON e.id=b.escrow_id JOIN calls c ON c.id=e.call_id JOIN experts x ON x.id=c.expert_id
+       WHERE b.scope=$1 AND b.request_id=$2`, [this.payments.config.budgetScope, options.requestId])).rows[0];
+    if (existing && (existing.buyer_wallet !== wallet || existing.fingerprint !== this.paidTerms(options, terms).fingerprint))
+      throw new ConflictError('IDEMPOTENCY_CONFLICT', 'The request ID was already used with different consultation terms');
+    if (!existing && terms[0] === 'initial') await this.payments.consultations.authorizeRound(client, wallet, options.sessionId);
+    return existing;
   }
 
   /** Identity comes only from the secret-authenticated Telegram webhook's sender. */

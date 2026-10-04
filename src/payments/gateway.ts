@@ -19,6 +19,8 @@ export type PaymentObservation =
     }
   | { status: 'refunded'; finalized: boolean; signature: string };
 export interface PaymentGateway {
+  depositRent?(): Promise<{ escrowRentLamports: string; vaultRentLamports: string }>;
+  depositCannotLand?(quote: PaymentQuote, escrowAddress: string): Promise<boolean>;
   readonly cluster?: 'devnet' | 'localnet';
   depositSignature?(escrowAddress: string): Promise<string>;
   verifyDeposit?(

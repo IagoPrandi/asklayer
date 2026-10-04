@@ -67,7 +67,7 @@ async function main() {
       rpc.getMinimumBalanceForRentExemption(165n).send(),
     ]);
     const total = (config.fundAmount + config.feeAmount) * BigInt(CYCLES);
-    if (config.fundAmount + config.feeAmount > buyer.config.maxSpend) throw new BuyerPaymentError('PAYMENT_SPEND_LIMIT_EXCEEDED');
+    if (total > buyer.config.totalBudget) throw new BuyerPaymentError('PAYMENT_SPEND_LIMIT_EXCEEDED');
     await assertBuyerTokenFunding(rpc, buyerToken, address(buyer.wallet), buyer.config.mint, total);
     const recipientAccounts = await Promise.all([...new Set([expertToken, feeToken])].map((account) => fetchEncodedAccount(rpc, account, { commitment: 'finalized' })));
     const recipientRent = BigInt(recipientAccounts.filter((account) => !account.exists).length) * tokenRent;
@@ -139,6 +139,9 @@ async function main() {
       const transport = new StdioClientTransport({ command: process.execPath, args: ['node_modules/tsx/dist/cli.mjs', 'src/mcp/stdio.ts'],
         cwd: process.cwd(), env: Object.fromEntries(Object.entries({ ...env, ASKHUMAN_API_URL: baseUrl, PAYMENTS_ENABLED: 'true' }).filter((entry): entry is [string, string] => typeof entry[1] === 'string')), stderr: 'pipe' });
       await client.connect(transport);
+      const authorized = await client.callTool({ name: 'start_session', arguments: { requestId: randomUUID(), objective: 'Authorized ten-cycle devnet benchmark', budgetAmount: total.toString(), maxWaitSeconds: 86400 } });
+      if (authorized.isError) throw new Error('BENCHMARK_SESSION_AUTHORIZATION_FAILED');
+      const { sessionId } = z.object({ sessionId: z.string().uuid() }).parse(authorized.structuredContent);
       let callId: string | undefined;
       for (let round = 1; round <= CYCLES; round++) {
         const cycle: BenchmarkCycle = { round, status: 'started' };
@@ -146,8 +149,8 @@ async function main() {
         await save();
         try {
           const paid = await client.callTool(round === 1
-            ? { name: 'ask_expert', arguments: { question: 'Which procurement constraint should a B2B research pilot investigate?', topic: 'M8 benchmark' } }
-            : { name: 'send_followup', arguments: { callId, message: `Benchmark follow-up ${round}: how should the pilot validate this constraint?` } }, undefined, { timeout: 120_000 });
+            ? { name: 'ask_expert', arguments: { sessionId, requestId: randomUUID(), question: 'Which procurement constraint should a B2B research pilot investigate?', topic: 'M8 benchmark' } }
+            : { name: 'send_followup', arguments: { callId, sessionId, requestId: randomUUID(), message: `Benchmark follow-up ${round}: how should the pilot validate this constraint?` } }, undefined, { timeout: 120_000 });
           if (paid.isError) {
             const text = paid.content as { type: string; text?: string }[];
             const error = z.object({ error: z.object({ code: z.string().regex(/^[A-Z_]+$/), recovery: z.object({ callId: z.string().uuid().optional(), escrow: z.string().optional(), depositSignature: z.string().optional() }).optional() }) }).parse(JSON.parse(text.find((part) => part.type === 'text')!.text!));

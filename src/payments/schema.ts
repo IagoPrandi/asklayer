@@ -1,5 +1,8 @@
 import { z } from 'zod';
+import { sessionSummarySchema } from '../consultations/schema.js';
 export const paymentSummarySchema = z.object({
+  sessionId: z.string().uuid().optional(),
+  sessionBudget: sessionSummarySchema.optional(),
   round: z.number().int().positive(),
   buyerWallet: z.string(),
   expertWallet: z.string(),
