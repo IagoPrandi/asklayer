@@ -7,6 +7,30 @@ Backend, Telegram bot integration, and MCP server for routing AI-agent questions
 - Node.js 22 or newer
 - Docker with Docker Compose
 
+## Start a real Codex + Telegram + devnet test
+
+After installing dependencies and configuring `.env` once, run:
+
+```powershell
+npm run test:live
+```
+
+The launcher validates the existing devnet program, mint, buyer/authority identities, token balance and SOL; starts PostgreSQL; builds the application; applies migrations and the expert seed; starts or verifies the local API; repairs the project MCP working directory; verifies all eight stdio tools; starts a temporary Cloudflare tunnel exposing only the authenticated Telegram webhook; and registers that webhook. Docker, `cloudflared` and Codex must be installed and available on PATH. No Solana/Anchor rebuild or deployment is needed for the already deployed environment.
+
+Keep this terminal open. In a second terminal in this project, run `codex`, inspect `/mcp` and ask for `get_consultation_context`. Authorize a session budget and waiting allowance before a paid question. The launcher never opens a paid call, requests an airdrop, increases spending authorization, replaces wallets or edits `.env`. It displays existing spending/reservations and available experts. The existing backend worker can settle/refund previously funded rounds when the API starts; startup is not a cancellation or accounting reset. Experts still need their real Telegram IDs in the seed and must send `/start` and `/wallet <devnet-address>` once. If none are ready, the launcher explains this setup requirement and keeps the webhook available for registration.
+
+One-time `.env` requirements are the Telegram token/secret, a loopback `DATABASE_URL` matching `POSTGRES_DB` and `POSTGRES_PORT`, `PAYMENTS_ENABLED=true`, the existing devnet payment settings and external buyer/authority key paths, and an explicit `ASKHUMAN_TOTAL_BUDGET`. Do not use `ASKHUMAN_MAX_SPEND_PER_CALL`. Existing settings and payment setup are described below. `ASKHUMAN_API_URL`, if set, must match `http://127.0.0.1:<PORT>`; the launcher binds its own API to loopback. A reused API must match the configured general budget, price and response windows; restart it explicitly after changing those settings.
+
+For a preflight without starting persistent services or registering a webhook:
+
+```powershell
+npm run test:live -- --check
+```
+
+Preflight reads devnet and checks the compiled MCP server; if the API is already running, it also reads consultation context. Install dependencies with `npm install` and build once with `npm run build` before using this mode on a fresh checkout. API context reads can initialize/synchronize the configured budget account; they do not authorize a session or spend tokens.
+
+Ctrl+C stops only the launcher's own API, proxy and tunnel; PostgreSQL and any reused API are preserved. A temporary webhook stops being reachable when its tunnel stops. Stopping services does not cancel calls or refund escrows: finish/end your consultation session first, and keep or restart the API for outstanding financial recovery. The launcher replaces this bot's webhook while running, so use a dedicated test bot. The public tunnel is temporary and the URL is registered automatically on each startup.
+
 ## Run with Docker
 
 1. Copy `.env.example` to `.env` and replace the local-only database password in both the password and connection URL values.
@@ -84,7 +108,7 @@ For a local protocol check without Claude Desktop, run `npx @modelcontextprotoco
 
 ### Codex CLI (stdio)
 
-The project-scoped `.codex/config.toml` starts `node --env-file-if-exists=.env dist/mcp/stdio.js` from the repository root. Build first with `npm run build` and keep the API running separately. Project configuration is loaded only for trusted projects. The stdio configuration follows the [official MCP transport documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
+The project-scoped `.codex/config.toml` starts `node --env-file-if-exists=.env dist/mcp/stdio.js` from the repository root. Set its `cwd` to the absolute path of your checkout, including after moving or cloning the project: Codex's app-server daemon can resolve `cwd = "."` from its own directory, leaving both `.env` and the compiled server unavailable. Build first with `npm run build` and keep the API running separately. Project configuration is loaded only for trusted projects. The stdio configuration follows the [official MCP transport documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
 
 With the backend running, verify the connection and start Codex from the repository root:
 
@@ -252,7 +276,7 @@ The default suite covers wallet authorization/validation, immutable quotes, dupl
 
 On the buyer's host, configure `PAYMENTS_ENABLED=true`, `SOLANA_CLUSTER=devnet`, `SOLANA_RPC_URL`, `SOLANA_PROGRAM_ID`, `SOLANA_TEST_MINT`, `SOLANA_FEE_RECIPIENT`, and an absolute `SOLANA_BUYER_KEYPAIR` path outside the repository. Symlinks into the repository and reuse of the authority key are rejected. Set `ASKHUMAN_API_URL` to the separately running API and `ASKHUMAN_TOTAL_BUDGET` to a positive integer in token base units. The example cumulative ceiling `5500000` authorizes one 5.00 fund plus a 0.50 platform fee across all sessions, until the ceiling is increased locally. Network fees and account rent are additional SOL costs. Use a dedicated devnet wallet; do not place key contents in MCP configuration or source control.
 
-Build with `npm run build`, then start Codex from this repository. `npm run start:mcp` and the project Codex configuration load the local `.env`; explicit process environment values take precedence. When running from another directory, set the MCP `cwd` to the absolute repository path. Startup fails explicitly for missing buyer settings, a wrong genesis, a mismatched Config, an unavailable program, or an invalid mint. The stdio process does not require the database, Telegram secrets or the authority key.
+Build with `npm run build`, then start Codex from this repository. `npm run start:mcp` and the project Codex configuration load the local `.env`; explicit process environment values take precedence. Keep the MCP `cwd` set to the absolute repository path even when launching Codex from this repository, because its daemon may start elsewhere. Startup fails explicitly for missing buyer settings, a wrong genesis, a mismatched Config, an unavailable program, or an invalid mint. The stdio process does not require the database, Telegram secrets or the authority key.
 
 Authorize a session first; approving `ask_expert` authorizes one deposit within that session and the persistent general ceiling. The tool requests a quote with the buyer address, checks fund plus fee, buyer, beneficiary, round, PDA and deadlines, builds the generated `open_call` instruction locally, simulates, persists the deposit signature and validity before broadcast, submits, waits for **confirmed**, and asks the backend to verify the deposit before dispatch. Its JSON and text results contain the same payment receipt, including `depositSignature` and a devnet Explorer link. `get_answer` returns payment/attempt status and released messages only; settlement must be **finalized** before release. `send_followup` applies the same signing and confirmation flow to each new paid round.
 

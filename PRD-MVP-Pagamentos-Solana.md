@@ -359,3 +359,9 @@ Human polling uses 30-second intervals; settlement polling uses 5-second interva
 - [ ] Early response interruption through MCP/API, no subsequent replies/reminders, accepted-answer preservation, race safety and conservative refund/late-deposit recovery.
 
 See README for public endpoint/input contracts and WORKLOG for validation evidence. No item is complete until the user confirms it.
+
+## 14. Real-test startup automation
+
+The authorized local launcher (`npm run test:live`) reduces repeated startup to one command plus opening Codex. It reuses configured devnet identities and explicit budgets, prepares PostgreSQL/build/migrations/seed, verifies or starts the loopback API, repairs MCP cwd, checks stdio tools, and registers a temporary authenticated Telegram webhook through restricted public ingress. It never requests new deposits or creates consultation sessions during startup. The existing backend worker can reconcile and settle/refund previously funded rounds when the API starts. Missing settings, inconsistent backend configuration and infrastructure failures remain explicit. First-time specialist enrollment and financial authorization remain human actions. Cleanup preserves the database and any reused API, and never reports service shutdown as escrow cancellation or refund.
+
+- [ ] Local live-test launcher, restricted webhook ingress, preflight and documented lifecycle verified and accepted by the user.
