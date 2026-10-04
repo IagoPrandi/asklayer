@@ -8,6 +8,7 @@ import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { CallService } from '../src/services/call-service.js';
 import { PaymentService, type RoundRow } from '../src/payments/service.js';
+import { PaymentGatewayError } from '../src/payments/solana-gateway.js';
 import type {
   PaymentGateway,
   PaymentObservation,
@@ -248,6 +249,7 @@ describe('off-chain payment domain', () => {
     move(config.depositWindowMs + 1);
     await payments.advance(call.callId);
     expect(await calls.getCall(call.callId)).toMatchObject({ status: 'answered', payment: { round: 2, status: 'unfunded_expired' } });
+    expect((await calls.getCall(call.callId)).payment?.error).toMatchObject({ code: 'DEPOSIT_EXPIRED' });
     expect(messenger.deliveries).toHaveLength(1);
     expect((await followup(call.callId)).json()).toMatchObject({ status: 'awaiting_deposit', payment: { round: 3 } });
   });
@@ -989,6 +991,23 @@ describe('off-chain payment domain', () => {
         content: 'Other',
       }),
     ).toBe('ignored_payment_round');
+  });
+  it('reports actionable worker failures without exposing a held answer or raw stored errors', async () => {
+    const call = await funded();
+    await reply(call.callId);
+    gateway.read = async () => { await Promise.resolve(); throw new PaymentGatewayError('RPC_UNAVAILABLE'); };
+    await payments.advance(call.callId);
+    const result = await calls.getCall(call.callId);
+    expect(result).toMatchObject({ messages: [], payment: { status: 'settling', error: { code: 'RPC_UNAVAILABLE' } } });
+    expect(result.payment?.error?.message).toContain('reconcile');
+    expect(JSON.stringify(result)).not.toContain(privateAnswer);
+    await expect(pool.query('UPDATE call_escrows SET last_error = $2 WHERE call_id = $1', [call.callId, 'https://secret.invalid/PRIVATE']))
+      .rejects.toMatchObject({ code: '23514' });
+    await pool.query('UPDATE call_escrows SET last_error = $2 WHERE call_id = $1', [call.callId, 'UNRECOGNIZED_SECRET_ERROR']);
+    const sanitized = await calls.getCall(call.callId);
+    expect(sanitized.payment).not.toHaveProperty('error');
+    expect(JSON.stringify(sanitized)).not.toContain('secret.invalid');
+    expect(JSON.stringify(sanitized)).not.toContain('UNRECOGNIZED_SECRET_ERROR');
   });
   it('moves a failed dispatch to refunding rather than rolling back a verified deposit', async () => {
     const call = await create();

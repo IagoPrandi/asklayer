@@ -350,6 +350,8 @@ export class CallService {
   }
 
   async recordTelegramReply(input: TelegramReplyInput): Promise<TelegramReplyOutcome> {
+    const receivedAt = input.receivedAt ?? new Date();
+    let acceptedRound: RoundRow | undefined;
     const outcome: TelegramReplyOutcome = await withTransaction(this.pool, async (client) => {
       const updateResult = await client.query(
         `
@@ -388,7 +390,7 @@ export class CallService {
           'Paid answers are unavailable while payments are disabled. Your reply was not recorded.');
         return 'ignored_payment_round';
       }
-      if (round && !await this.payments!.acceptReply(client, round, mapping.source_message_id, input.receivedAt ?? new Date())) {
+      if (round && !await this.payments!.acceptReply(client, round, mapping.source_message_id, receivedAt)) {
         await this.queuePaymentReplyGuidance(client, input, round,
           'This payment round is no longer accepting answers. Your reply was not recorded. Use Reply on a new question when it arrives.');
         return 'ignored_payment_round';
@@ -408,8 +410,11 @@ export class CallService {
           [mapping.call_id],
         );
       }
+      acceptedRound = round;
       return 'accepted';
     });
+    if (acceptedRound)
+      this.payments!.recordAnswerReceived(acceptedRound.call_id, acceptedRound.escrow_address, receivedAt);
     if (outcome === 'ignored_payment_round' || outcome === 'ignored_duplicate')
       await this.notices.flush();
     return outcome;

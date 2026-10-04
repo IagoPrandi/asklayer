@@ -47,6 +47,8 @@ import {
   type SolanaScriptConfig,
 } from '../solana/network.js';
 import { prepareAndSimulateTransaction } from '../solana/transactions.js';
+import { SolanaOperationError } from '../solana/errors.js';
+import { assertSolFunding } from '../solana/funding.js';
 import type { DatabasePool } from '../db/pool.js';
 import type {
   PaymentGateway,
@@ -135,7 +137,7 @@ export class SolanaEscrowGateway implements PaymentGateway {
     } catch (error) {
       throw error instanceof PaymentGatewayError
         ? error
-        : new PaymentGatewayError('PAYMENT_STARTUP_FAILED');
+        : new PaymentGatewayError(error instanceof SolanaOperationError ? error.code : 'PAYMENT_STARTUP_FAILED');
     }
   }
 
@@ -497,8 +499,14 @@ export class SolanaEscrowGateway implements PaymentGateway {
           kind === 'settle'
             ? [buyer, this.feeRecipient, address(quote.expertWallet)]
             : [buyer];
+        const uniqueOwners = [...new Set(owners)];
+        const accounts = await Promise.all(uniqueOwners.map(async (owner) =>
+          fetchEncodedAccount(this.rpc, await ata(owner), { commitment: 'confirmed' })));
+        const rent = await this.rpc.getMinimumBalanceForRentExemption(165n).send();
+        const requiredRent = BigInt(accounts.filter((account) => !account.exists).length) * rent;
+        await assertSolFunding(this.rpc, this.authority.address, requiredRent + 5_000n, 'AUTHORITY_SOL_INSUFFICIENT');
         const instructions: Instruction[] = await Promise.all(
-          owners.map(async (owner) =>
+          uniqueOwners.map(async (owner) =>
             getCreateAssociatedTokenIdempotentInstruction({
               payer: this.authority,
               ata: await ata(owner),
@@ -546,6 +554,7 @@ export class SolanaEscrowGateway implements PaymentGateway {
           this.authority,
           instructions,
         );
+        await assertSolFunding(this.rpc, this.authority.address, requiredRent + BigInt(prepared.estimatedFeeLamports), 'AUTHORITY_SOL_INSUFFICIENT');
         if (!prepared.signature)
           throw new PaymentGatewayError('SIGNATURE_MISSING');
         await this.pool.query(
@@ -601,7 +610,7 @@ export class SolanaEscrowGateway implements PaymentGateway {
     } catch (error) {
       throw error instanceof PaymentGatewayError
         ? error
-        : new PaymentGatewayError(code);
+        : new PaymentGatewayError(error instanceof SolanaOperationError ? error.code : code);
     }
   }
 }

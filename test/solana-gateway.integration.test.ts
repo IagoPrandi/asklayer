@@ -483,7 +483,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
       const q = await quote();
       await expect(
         unavailable.read(q, await gateway.deriveEscrow(q)),
-      ).rejects.toThrow('PAYMENT_READ_FAILED');
+      ).rejects.toThrow('RPC_UNAVAILABLE');
       const escrow = await gateway.deriveEscrow(q);
       await deposit(q);
       // A signed transaction from an old blockhash is actually simulated by RPC.

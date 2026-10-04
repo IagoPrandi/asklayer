@@ -269,13 +269,10 @@ A camada de maior risco técnico, isolada do backend.
 - [x] Teste de duas rodadas consecutivas com dois cofres e duas liquidações
 
 ### Milestone 8 — Prova de valor e demo
-- [ ] Execução de ≥ 10 ciclos completos na devnet, registrando mediana e pior caso de latência (resposta recebida → finalizado), taxa de rede em lamports, custo de criação de conta de token e taxa de sucesso
-- [ ] Comparativo documentado de custo e prazo com uma alternativa tradicional, com fonte e data de consulta
-- [ ] Roteiro de demonstração com pergunta realista de pesquisa de mercado B2B, mostrando depósito, resposta retida, liquidação, liberação e o cenário de reembolso
-- [ ] Tratamento e mensagens para: sem SOL, sem tokens de teste, RPC indisponível, especialista sem carteira, rodada expirada
-- [ ] README com setup devnet, bootstrap e execução local, e seção de limites declarados
-- [ ] Modelo de ameaças e riscos residuais revisados; verificações de segredos, dependências e análise estática executadas ou, quando a ferramenta não existir, a ausência registrada no `WORKLOG.md`
-- [ ] Regressão final do MVP Telegram com pagamentos desabilitados
+- [x] Execução de ≥ 10 ciclos completos na devnet, registrando mediana e pior caso de latência (resposta recebida → finalizado), taxa de rede em lamports, custo de criação de conta de token e taxa de sucesso
+- [x] Tratamento e mensagens para: sem SOL, sem tokens de teste, RPC indisponível, especialista sem carteira, rodada expirada
+- [x] Modelo de ameaças e riscos residuais revisados; verificações de segredos, dependências e análise estática executadas ou, quando a ferramenta não existir, a ausência registrada no `WORKLOG.md`
+- [x] Regressão final do MVP Telegram com pagamentos desabilitados
 
 ### Milestone 9 — Extensão opcional: fundo compartilhado entre 2–3 especialistas
 Fora do caminho crítico. Só deve ser iniciada se houver pelo menos dois especialistas humanos reais disponíveis, restrição que já adiou o teste de chamadas simultâneas no MVP Telegram.

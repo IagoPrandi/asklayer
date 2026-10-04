@@ -14,6 +14,7 @@ import type { PaymentConfig } from './config.js';
 import type { PaymentGateway, PaymentQuote } from './gateway.js';
 import { PaymentGatewayError } from './solana-gateway.js';
 import type { PaymentEvent, PaymentTelemetry } from './telemetry.js';
+import { paymentErrorMessage } from '../solana/errors.js';
 
 export type RoundStatus =
   | 'awaiting_deposit'
@@ -44,6 +45,7 @@ export interface RoundRow extends QueryResultRow {
   next_attempt_at: Date | null;
   open_tx_signature: string | null;
   settle_tx_signature: string | null;
+  last_error: string | null;
 }
 export interface PaymentSummary {
   round: number;
@@ -60,8 +62,12 @@ export interface PaymentSummary {
   responseDeadlineAt: string | null;
   settleSignature: string | null;
   depositSignature: string | null;
+  error?: { code: string; message: string };
 }
 export class PaymentService {
+  recordAnswerReceived(callId: string, escrow: string, receivedAt: Date): void {
+    this.telemetry?.({ stage: 'answer_received', callId, escrow, occurredAt: receivedAt.toISOString() });
+  }
   private readonly notices: TelegramNoticeService;
   constructor(
     private readonly pool: DatabasePool,
@@ -725,6 +731,8 @@ function quoteFor(row: RoundRow): PaymentQuote {
   };
 }
 function summarize(row: RoundRow): PaymentSummary {
+  const code = row.status === 'unfunded_expired' ? 'DEPOSIT_EXPIRED' : row.last_error;
+  const message = code ? paymentErrorMessage(code) : undefined;
   return {
     round: row.round,
     buyerWallet: row.buyer_wallet,
@@ -740,6 +748,7 @@ function summarize(row: RoundRow): PaymentSummary {
     responseDeadlineAt: row.response_deadline_at?.toISOString() ?? null,
     settleSignature: row.settle_tx_signature,
     depositSignature: row.open_tx_signature,
+    ...(code && message && !['settled', 'refunded'].includes(row.status) ? { error: { code, message } } : {}),
   };
 }
 

@@ -1,5 +1,6 @@
 import { paymentSummarySchema } from '../payments/schema.js';
 import { z } from 'zod';
+import { paymentErrorMessage } from '../solana/errors.js';
 import { BuyerPaymentError, type BuyerPaymentSigner } from '../solana/buyer.js';
 
 const callStatusSchema = z.enum(['open', 'answered', 'closed', 'awaiting_deposit']);
@@ -269,7 +270,7 @@ function samePaymentTerms(
 export function publicToolError(error: unknown) {
   const known = error instanceof AskHumanApiError || error instanceof BuyerPaymentError;
   const domain = error instanceof Error && 'code' in error && typeof error.code === 'string';
-  const code = known || domain ? error.code : 'MCP_OPERATION_FAILED';
+  const code = known ? error.code : domain ? String(error.code) : 'MCP_OPERATION_FAILED';
   const recovery = known ? error.recovery : undefined;
   return {
     isError: true,
@@ -279,7 +280,7 @@ export function publicToolError(error: unknown) {
         text: JSON.stringify({
           error: {
             code,
-            message: known || domain ? error.message : 'The MCP operation failed',
+            message: paymentErrorMessage(code) ?? (known || domain ? error.message : 'The MCP operation failed'),
             ...(recovery ? { recovery } : {}),
           },
         }),

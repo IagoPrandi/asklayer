@@ -6,6 +6,7 @@ export interface PaymentEvent {
   durationMs?: number;
   code?: string;
   feeLamports?: number;
+  occurredAt?: string;
 }
 /** Only allowlisted public fields reach logs. Never pass RPC exceptions or content. */
 export type PaymentTelemetry = (event: PaymentEvent) => void;

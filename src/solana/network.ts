@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { SolanaOperationError } from './errors.js';
 
 import {
   createDefaultRpcTransport,
@@ -38,7 +39,7 @@ const createDevnetCompatibleRpc = (rpcUrl: string) => {
       signal: options.signal
         ? AbortSignal.any([options.signal, AbortSignal.timeout(10_000)])
         : AbortSignal.timeout(10_000),
-    })) as typeof transport;
+    }).catch(() => { throw new SolanaOperationError('RPC_UNAVAILABLE'); })) as typeof transport;
   return createSolanaRpcFromTransport(bounded);
 };
 export type SafeSolanaRpc = ReturnType<typeof createDevnetCompatibleRpc>;

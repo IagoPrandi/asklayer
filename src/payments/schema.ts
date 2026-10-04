@@ -24,4 +24,5 @@ export const paymentSummarySchema = z.object({
   settleSignature: z.string().nullable(),
   depositSignature: z.string().nullable().optional(),
   explorerUrl: z.string().url().nullable().optional(),
+  error: z.object({ code: z.string(), message: z.string() }).optional(),
 });

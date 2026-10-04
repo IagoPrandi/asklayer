@@ -1,5 +1,6 @@
 import type { PaymentService } from './payments/service.js';
 import { ServiceUnavailableError } from './domain/errors.js';
+import { paymentErrorMessage } from './solana/errors.js';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { DatabasePool } from './db/pool.js';
 import { AppError } from './domain/errors.js';
@@ -75,7 +76,7 @@ export function buildApp({
       if (error.code === 'TELEGRAM_NOTICE_UNCERTAIN')
         request.log.warn({ code: error.code }, 'Telegram notice delivery requires review');
       return reply.code(error.statusCode).send({
-        error: { code: error.code, message: error.message },
+        error: { code: error.code, message: payments ? paymentErrorMessage(error.code) ?? error.message : error.message },
       });
     }
 

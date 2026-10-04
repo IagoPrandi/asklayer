@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, writeFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { z } from 'zod';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   address,
@@ -11,7 +12,7 @@ import {
   type Address,
 } from '@solana/kit';
 import { LOADER_V3_PROGRAM_ADDRESS } from '@solana-program/loader-v3';
-import { TOKEN_PROGRAM_ADDRESS, getMintEncoder } from '@solana-program/token';
+import { AccountState, TOKEN_PROGRAM_ADDRESS, getMintEncoder, getTokenEncoder, findAssociatedTokenPda } from '@solana-program/token';
 import {
   SolanaBuyer,
   loadBuyerConfig,
@@ -61,11 +62,16 @@ let refundBuyer: string;
 let refundDeadline: bigint;
 let onChainNow: bigint;
 let corruptDiscriminator: boolean;
+let solBalance: bigint;
+let testTokenBalance: bigint;
 const send = vi.fn();
 
 beforeEach(async () => {
   vi.clearAllMocks();
   keypair = await generateKeyPairSigner();
+  solBalance = 1_000_000_000n;
+  testTokenBalance = 100_000_000n;
+  const buyerToken = (await findAssociatedTokenPda({ owner: keypair.address, mint, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];
   config = {
     network: {
       cluster: 'devnet',
@@ -107,6 +113,8 @@ beforeEach(async () => {
     getGenesisHash: () => ({ send: () => Promise.resolve(genesis) }),
     getSlot: () => ({ send: () => Promise.resolve(1n) }),
     getBlockTime: () => ({ send: () => Promise.resolve(onChainNow) }),
+    getBalance: () => ({ send: () => Promise.resolve({ value: solBalance }) }),
+    getMinimumBalanceForRentExemption: () => ({ send: () => Promise.resolve(2_000_000n) }),
     sendTransaction: send,
     getAccountInfo: (pubkey: string) => ({
       send: () => {
@@ -150,7 +158,10 @@ beforeEach(async () => {
                     );
                     return data;
                   })()
-                : new Uint8Array();
+                : pubkey === buyerToken
+                  ? getTokenEncoder().encode({ mint, owner: keypair.address, amount: testTokenBalance,
+                    state: AccountState.Initialized, delegate: null, isNative: null, delegatedAmount: 0n, closeAuthority: null })
+                  : new Uint8Array();
         const data = Uint8Array.from(bytes);
         if (corruptDiscriminator && pubkey === configPda) data[0] = 0;
         return Promise.resolve({
@@ -159,7 +170,7 @@ beforeEach(async () => {
             owner:
               pubkey === PROGRAM
                 ? LOADER_V3_PROGRAM_ADDRESS
-                : pubkey === mint
+                : pubkey === mint || pubkey === buyerToken
                   ? TOKEN_PROGRAM_ADDRESS
                   : accountOwner,
             executable: pubkey === PROGRAM,
@@ -184,6 +195,29 @@ beforeEach(async () => {
 });
 
 describe('MCP buyer spending boundary', () => {
+  it('rejects insufficient SOL including both rents before signing or submitting', async () => {
+    solBalance = 4_004_999n;
+    await expect(buyer.deposit(callId, quote)).rejects.toMatchObject({ code: 'BUYER_SOL_INSUFFICIENT' });
+    expect(prepare).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+  it('rejects insufficient test tokens before signing or submitting', async () => {
+    testTokenBalance = 5_499_999n;
+    await expect(buyer.deposit(callId, quote)).rejects.toMatchObject({ code: 'BUYER_TEST_TOKENS_INSUFFICIENT' });
+    expect(prepare).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+  it('preserves public recovery IDs with actionable English payment errors', () => {
+    for (const code of ['BUYER_SOL_INSUFFICIENT', 'AUTHORITY_SOL_INSUFFICIENT', 'BUYER_TEST_TOKENS_INSUFFICIENT', 'RPC_UNAVAILABLE', 'EXPERT_WALLET_MISSING', 'PAYMENT_QUOTE_EXPIRED']) {
+      const result = publicToolError(new BuyerPaymentError(code, { callId, escrow: quote.escrow }));
+      const error = z.object({ error: z.object({ code: z.string(), message: z.string(), recovery: z.record(z.string(), z.string()) }) })
+        .parse(JSON.parse(result.content[0]!.text)).error;
+      expect(error.code).toBe(code);
+      expect(error.message).not.toBe(code);
+      expect(error.recovery).toEqual({ callId, escrow: quote.escrow });
+      expect(error.message).not.toContain('https://');
+    }
+  });
   it('signs round two with its own derived escrow and the same spending ceiling', async () => {
     const secondQuote = { ...quote, round: 2, escrow: (await roundAddresses(callIdBytes(callId), 2)).escrow };
     expect(await buyer.deposit(callId, secondQuote)).toBe(tx);

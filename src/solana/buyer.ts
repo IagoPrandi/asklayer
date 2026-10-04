@@ -38,6 +38,8 @@ import {
   SETTLE_GRACE_SECONDS,
 } from './escrow-client.js';
 import { prepareAndSimulateTransaction, waitForCommitment } from './transactions.js';
+import { SolanaOperationError } from './errors.js';
+import { assertSolFunding, assertBuyerTokenFunding } from './funding.js';
 import { callIdBytes } from '../payments/solana-gateway.js';
 import type { paymentSummarySchema } from '../payments/schema.js';
 import type { z } from 'zod';
@@ -159,7 +161,7 @@ export class SolanaBuyer implements BuyerPaymentSigner {
     } catch (error) {
       throw error instanceof BuyerPaymentError
         ? error
-        : new BuyerPaymentError('BUYER_STARTUP_FAILED');
+        : new BuyerPaymentError(error instanceof SolanaOperationError ? error.code : 'BUYER_STARTUP_FAILED');
     }
   }
 
@@ -218,6 +220,12 @@ export class SolanaBuyer implements BuyerPaymentSigner {
           tokenProgram: TOKEN_PROGRAM_ADDRESS,
         })
       )[0];
+      await assertBuyerTokenFunding(this.rpc, buyerToken, this.wallet, this.config.mint, fund + fee);
+      const [escrowRent, vaultRent] = await Promise.all([
+        this.rpc.getMinimumBalanceForRentExemption(267n).send(),
+        this.rpc.getMinimumBalanceForRentExemption(165n).send(),
+      ]);
+      await assertSolFunding(this.rpc, this.wallet, escrowRent + vaultRent + 5_000n, 'BUYER_SOL_INSUFFICIENT');
       const prepared = await prepareAndSimulateTransaction(this.rpc, this.signer, [
         getOpenCallInstruction({
           buyer: this.signer,
@@ -233,6 +241,7 @@ export class SolanaBuyer implements BuyerPaymentSigner {
           experts: [expert],
         }),
       ]);
+      await assertSolFunding(this.rpc, this.wallet, escrowRent + vaultRent + BigInt(prepared.estimatedFeeLamports), 'BUYER_SOL_INSUFFICIENT');
       tx = prepared.signature;
       if (!tx) throw new BuyerPaymentError('DEPOSIT_SIGNATURE_MISSING');
       if (Date.now() >= expiresMs) throw new BuyerPaymentError('PAYMENT_QUOTE_EXPIRED');
@@ -249,7 +258,7 @@ export class SolanaBuyer implements BuyerPaymentSigner {
       return tx;
     } catch (error) {
       throw new BuyerPaymentError(
-        error instanceof BuyerPaymentError ? error.code : 'DEPOSIT_NOT_CONFIRMED',
+        error instanceof BuyerPaymentError || error instanceof SolanaOperationError ? error.code : 'DEPOSIT_NOT_CONFIRMED',
         { ...recovery, ...(tx ? { depositSignature: tx } : {}) },
       );
     }
@@ -333,7 +342,7 @@ export class SolanaBuyer implements BuyerPaymentSigner {
       };
     } catch (error) {
       throw new BuyerPaymentError(
-        error instanceof BuyerPaymentError ? error.code : 'REFUND_NOT_CONFIRMED',
+        error instanceof BuyerPaymentError || error instanceof SolanaOperationError ? error.code : 'REFUND_NOT_CONFIRMED',
         { escrow: escrowAddress, refundSignature: tx },
       );
     }
