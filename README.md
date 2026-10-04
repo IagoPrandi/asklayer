@@ -71,6 +71,18 @@ Use real Telegram user IDs for the seed by setting `SEED_EXPERT_1_TELEGRAM_ID`, 
 
 All public resource IDs are UUIDs. A database constraint permits only one open call per expert.
 
+### Expert identity in outputs (breaking change)
+
+Every `expert` object (`POST /calls`, `GET /calls/:id`, `POST /calls/:id/stop-responses`, `GET /consultation-context` and the matching MCP tools) is now:
+
+```text
+{ id, alias, specialty, identity: "hidden" | "name" | "name_and_contact", name?, contact? }
+```
+
+Experts are anonymous by default: without an active, paid identity window the object carries only `id`, `alias` (a stable two-word English alias such as `Silver Heron`), `specialty` and `identity: "hidden"`. `name` exists only when `identity` is not `hidden`, and `contact` only with `name_and_contact`. Absent fields are omitted, never `null`. Clients that read `expert.name` as required must be updated. Identity is evaluated at every read with the database clock: once the window ends, the next read returns `hidden` even if no worker has run, so a name shown earlier may disappear later. The Telegram ID is never exposed, and the window end is not exposed either. The contact is declared by the expert and unverified. Wallets remain public on-chain.
+
+Each `GET /consultation-context` expert also includes `available`, `billing` (`{ "mode": "paid" }` or `{ "mode": "free", "reason": "expert_choice" | "payments_disabled" }`) and `paymentReady` (`null` for a free expert, `false` for a charging expert without a wallet). The catalog is ordered by specialty and alias. Redaction happens once in the service layer (`presentExpert`), before any serialization; MCP output schemas are strict and reject an expert object whose fields do not match its `identity`.
+
 ## MCP tools
 
 - `ask_expert(question, topic)` — opens an Expert Call and returns its ID and status.
@@ -337,7 +349,7 @@ Historical rounds are imported conservatively as `needs_review`. The worker veri
 
 New API endpoints:
 
-- `GET /consultation-context?buyerWallet=<address>`: exact expert catalog, price, clocks, active/pending sessions and general authorization. Without a buyer wallet, financial balances are not returned.
+- `GET /consultation-context?buyerWallet=<address>`: exact expert catalog (anonymous by default; see [Expert identity in outputs](#expert-identity-in-outputs-breaking-change)), price, clocks, active/pending sessions and general authorization. Without a buyer wallet, financial balances are not returned.
 - `POST /sessions`: `{ buyerWallet, requestId, objective, budgetAmount, maxWaitSeconds }`; reserves authorization only.
 - `GET /sessions/:id`: spending and round identifiers; no expert answer consumption.
 - `POST /sessions/:id/end`: idempotently stop pending response collection and reminders, close new spending and release unused session authorization. Only rounds financed by this session are interrupted.

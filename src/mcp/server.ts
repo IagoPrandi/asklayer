@@ -4,21 +4,16 @@ import { z } from 'zod';
 import type { AskHumanApi } from './api-client.js';
 import { publicToolError } from './api-client.js';
 import { CONSULTATION_INSTRUCTIONS } from './instructions.js';
-import { consultationContextSchema, sessionDetailSchema, startSessionSchema } from '../consultations/schema.js';
+import { consultationContextSchema, publicExpertSchema, sessionDetailSchema, startSessionSchema } from '../consultations/schema.js';
 
 const SERVER_NAME = 'askhuman';
-const SERVER_VERSION = '0.2.0';
+const SERVER_VERSION = '0.3.0';
 
 const callIdSchema = z
   .string()
   .uuid()
   .describe('The Expert Call identifier returned by ask_expert');
 const statusSchema = z.enum(['open', 'answered', 'closed', 'awaiting_deposit']);
-const expertOutputSchema = z.object({
-  id: z.string().uuid(),
-  name: z.string(),
-  specialty: z.string(),
-});
 
 export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
   const server = new McpServer(
@@ -51,7 +46,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
     title: 'Stop collecting expert responses',
     description: 'Interrupt the current call response period before its deadline, in free or paid mode. Stop new answers and reminders; already accepted answers remain available after payment finality. Deposits follow normal refund deadlines. This does not end the session budget.',
     inputSchema: { callId: callIdSchema },
-    outputSchema: { callId: z.string().uuid(), status: statusSchema, expert: expertOutputSchema, payment: paymentSummarySchema.optional() },
+    outputSchema: { callId: z.string().uuid(), status: statusSchema, expert: publicExpertSchema, payment: paymentSummarySchema.optional() },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
   }, async ({ callId }) => {
     try {
@@ -86,7 +81,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
       outputSchema: {
         callId: z.string().uuid(),
         status: statusSchema,
-        expert: expertOutputSchema,
+        expert: publicExpertSchema,
         payment: paymentSummarySchema.optional(),
       },
       annotations: {
@@ -158,7 +153,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
       outputSchema: {
         callId: z.string().uuid(),
         status: statusSchema,
-        expert: expertOutputSchema,
+        expert: publicExpertSchema,
         payment: paymentSummarySchema.optional(),
         messages: z.array(
           z.object({

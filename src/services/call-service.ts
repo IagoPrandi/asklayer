@@ -7,15 +7,14 @@ import type { ConsultationOptions } from '../consultations/schema.js';
 import { consultationContext } from '../consultations/service.js';
 import type { QueryResultRow } from 'pg';
 import { ConflictError, InputError, NotFoundError, ServiceUnavailableError } from '../domain/errors.js';
-import type { CallAnswer, CallStatus, CallSummary, Expert } from '../domain/types.js';
+import type { CallAnswer, CallStatus, CallSummary } from '../domain/types.js';
+import { readPublicExpert, type IdentityClock } from '../preferences/public-expert.js';
 import type { DatabaseClient, DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
 import type { ExpertMessenger } from '../telegram/client.js';
 
 interface ExpertRow extends QueryResultRow {
   id: string;
-  name: string;
-  specialty: string;
   telegram_user_id: string;
   wallet_address: string | null;
 }
@@ -27,8 +26,6 @@ interface CallRow extends QueryResultRow {
   topic: string;
   created_at: Date;
   expert_id: string;
-  expert_name: string;
-  expert_specialty: string;
   original_message_id: string;
 }
 
@@ -84,7 +81,7 @@ export type TelegramReplyOutcome =
 
 export class CallService {
   async getConsultationContext(wallet?: string) {
-    const context = await consultationContext(this.pool, this.payments?.consultations, wallet);
+    const context = await consultationContext(this.pool, this.payments?.consultations, wallet, this.clock);
     const rent = await this.payments?.depositRent();
     if (rent) Object.assign(context.solCosts, rent);
     return context;
@@ -94,6 +91,8 @@ export class CallService {
     private readonly pool: DatabasePool,
     private readonly messenger: ExpertMessenger,
     private readonly payments?: PaymentService,
+    /** Test clock for identity reads; production uses the database clock. */
+    private readonly clock?: IdentityClock,
   ) {
     this.notices = new TelegramNoticeService(pool, messenger);
   }
@@ -106,7 +105,7 @@ export class CallService {
 
     return withTransaction(this.pool, async (client) => {
       const replay = await this.preparePaidRequest(client, input.buyerWallet, input, ['initial', question, topic, input.expertId ?? null]);
-      if (replay) return { callId: replay.call_id, status: replay.call_status, expert: { id: replay.expert_id, name: replay.name, specialty: replay.specialty },
+      if (replay) return { callId: replay.call_id, status: replay.call_status, expert: await readPublicExpert(client, replay.expert_id, replay.call_id, this.clock),
         payment: (await readPaymentSummary(client, replay.call_id, this.payments!.consultations, replay.escrow_id))! };
       const expert = input.expertId
         ? await this.lockExpertById(client, input.expertId)
@@ -151,7 +150,7 @@ export class CallService {
           ...(input.buyerWallet ? { buyerWallet: input.buyerWallet } : {}),
           ...this.paidTerms(input, ['initial', question, topic, input.expertId ?? null]),
         });
-        return { callId: call.id, status: call.status, expert: toExpert(expert), payment };
+        return { callId: call.id, status: call.status, expert: await readPublicExpert(client, expert.id, call.id, this.clock), payment };
       }
 
       const telegramMessageId = await this.messenger.sendMessage(
@@ -166,7 +165,7 @@ export class CallService {
         originalMessageId,
       );
 
-      return { callId: call.id, status: call.status, expert: toExpert(expert) };
+      return { callId: call.id, status: call.status, expert: await readPublicExpert(client, expert.id, call.id, this.clock) };
     });
   }
 
@@ -176,12 +175,10 @@ export class CallService {
       const callResult = await client.query<CallRow>(
         `
           SELECT c.id, c.status, c.original_question, c.topic, c.created_at,
-                 c.original_message_id,
-                 e.id AS expert_id, e.name AS expert_name, e.specialty AS expert_specialty
+                 c.original_message_id, c.expert_id
           FROM calls c
-          JOIN experts e ON e.id = c.expert_id
           WHERE c.id = $1
-          FOR SHARE OF c
+          FOR SHARE
         `,
         [callId],
       );
@@ -228,11 +225,7 @@ export class CallService {
         originalQuestion: call.original_question,
         topic: call.topic,
         createdAt: call.created_at.toISOString(),
-        expert: {
-          id: call.expert_id,
-          name: call.expert_name,
-          specialty: call.expert_specialty,
-        },
+        expert: await readPublicExpert(client, call.expert_id, call.id, this.clock),
         messages: messagesResult.rows.map((message) => ({
           ...(message.payment_round === null ? {} : { round: message.payment_round }),
           id: message.id,
@@ -257,8 +250,7 @@ export class CallService {
   async stopResponses(callId: string): Promise<CallSummary> {
     const result = await withTransaction(this.pool, async client => {
       if (this.payments) await this.payments.lockBudgetForCall(client, callId);
-      const call = (await client.query<CallRow>(`SELECT c.*, e.name expert_name, e.specialty expert_specialty
-        FROM calls c JOIN experts e ON e.id=c.expert_id WHERE c.id=$1 FOR UPDATE OF c`, [callId])).rows[0];
+      const call = (await client.query<CallRow>('SELECT * FROM calls WHERE id=$1 FOR UPDATE', [callId])).rows[0];
       if (!call) throw new NotFoundError('CALL_NOT_FOUND', 'Call not found');
       const round = (await client.query<RoundRow>('SELECT * FROM call_escrows WHERE call_id=$1 ORDER BY round DESC LIMIT 1 FOR UPDATE', [callId])).rows[0];
       if (round) {
@@ -272,7 +264,7 @@ export class CallService {
       }
       const status = (await client.query<{ status: CallStatus }>('SELECT status FROM calls WHERE id=$1', [callId])).rows[0]!.status;
       const payment = await readPaymentSummary(client, callId, this.payments?.consultations);
-      return { callId, status, expert: { id: call.expert_id, name: call.expert_name, specialty: call.expert_specialty }, ...(payment ? { payment } : {}) };
+      return { callId, status, expert: await readPublicExpert(client, call.expert_id, callId, this.clock), ...(payment ? { payment } : {}) };
     });
     await this.notices.flush();
     return result;
@@ -476,9 +468,9 @@ export class CallService {
     if (!wallet || !isAddress(wallet)) throw new InputError('BUYER_WALLET_INVALID', 'A valid buyer wallet is required');
     await this.payments.consultations.lockAccount(client, wallet);
     if (!options.requestId) throw new InputError('REQUEST_ID_REQUIRED', 'Paid rounds require a stable request ID');
-    const existing = (await client.query<{ escrow_id: string; fingerprint: string; buyer_wallet: string; call_id: string; question_message_id: string; call_status: CallStatus; expert_id: string; name: string; specialty: string }>(
-      `SELECT b.escrow_id,b.fingerprint,e.buyer_wallet,e.call_id,e.question_message_id,c.status call_status,c.expert_id,x.name,x.specialty
-       FROM budget_rounds b JOIN call_escrows e ON e.id=b.escrow_id JOIN calls c ON c.id=e.call_id JOIN experts x ON x.id=c.expert_id
+    const existing = (await client.query<{ escrow_id: string; fingerprint: string; buyer_wallet: string; call_id: string; question_message_id: string; call_status: CallStatus; expert_id: string }>(
+      `SELECT b.escrow_id,b.fingerprint,e.buyer_wallet,e.call_id,e.question_message_id,c.status call_status,c.expert_id
+       FROM budget_rounds b JOIN call_escrows e ON e.id=b.escrow_id JOIN calls c ON c.id=e.call_id
        WHERE b.scope=$1 AND b.request_id=$2`, [this.payments.config.budgetScope, options.requestId])).rows[0];
     if (existing && (existing.buyer_wallet !== wallet || existing.fingerprint !== this.paidTerms(options, terms).fingerprint))
       throw new ConflictError('IDEMPOTENCY_CONFLICT', 'The request ID was already used with different consultation terms');
@@ -584,7 +576,7 @@ export class CallService {
 
   private async lockExpertById(client: DatabaseClient, expertId: string): Promise<ExpertRow> {
     const result = await client.query<ExpertRow>(
-      'SELECT id, name, specialty, telegram_user_id, wallet_address FROM experts WHERE id = $1 FOR UPDATE',
+      'SELECT id, telegram_user_id, wallet_address FROM experts WHERE id = $1 FOR UPDATE',
       [expertId],
     );
     const expert = result.rows[0];
@@ -598,7 +590,7 @@ export class CallService {
   ): Promise<ExpertRow> {
     const result = await client.query<ExpertRow>(
       `
-        SELECT e.id, e.name, e.specialty, e.telegram_user_id, e.wallet_address
+        SELECT e.id, e.telegram_user_id, e.wallet_address
         FROM experts e
         WHERE lower(e.specialty) = lower($1)
           AND NOT EXISTS (
@@ -635,10 +627,6 @@ function requireText(value: string, field: string): string {
 
 function formatTelegramQuestion(content: string): string {
   return `${content}\n\n${REPLY_INSTRUCTION}`;
-}
-
-function toExpert(row: ExpertRow): Expert {
-  return { id: row.id, name: row.name, specialty: row.specialty };
 }
 
 function isUniqueViolation(error: unknown): error is { code: '23505' } {

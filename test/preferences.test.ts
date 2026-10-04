@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { publicExpertSchema } from '../src/consultations/schema.js';
 import {
   matchIdentityPayment,
   parseContact,
+  presentExpert,
   resolveBilling,
   resolveIdentity,
   type CallPreferenceState,
@@ -47,6 +49,36 @@ describe('effective identity', () => {
     ['invalid clock fails closed', expert(), null, new Date(Number.NaN), { identity: 'hidden', source: 'locked', windowActive: false }],
   ] as const)('%s', (_name, state, callState, at, expected) => {
     expect(resolveIdentity(state, callState, at)).toEqual(expected);
+  });
+});
+
+describe('expert presentation', () => {
+  const profile = { id: '6f1d8a2e-3b4c-4d5e-8f60-718293a4b5c6', alias: 'Silver Heron', name: 'Private Name', specialty: 'B2B SaaS' };
+  const base = { id: profile.id, alias: 'Silver Heron', specialty: 'B2B SaaS' };
+
+  it.each([
+    ['no window', expert({ identityWindowExpiresAt: null }), null, { ...base, identity: 'hidden' }],
+    ['lapsed window, unmaterialized', expert({ identityWindowExpiresAt: earlier }), null, { ...base, identity: 'hidden' }],
+    ['name only', expert({ identityDisclosure: 'name' }), null, { ...base, identity: 'name', name: 'Private Name' }],
+    ['name and contact', expert(), null, { ...base, identity: 'name_and_contact', name: 'Private Name', contact: 'expert@example.com' }],
+    ['contact missing', expert({ contact: null }), null, { ...base, identity: 'name', name: 'Private Name' }],
+    ['call override hides', expert(), call({ identityOverride: 'hidden' }), { ...base, identity: 'hidden' }],
+    ['unreadable disclosure', expert({ identityDisclosure: 'everything' }), null, { ...base, identity: 'hidden' }],
+  ] as const)('%s', (_name, state, callState, expected) => {
+    const presented = presentExpert({ ...profile, telegram_user_id: '918273645', wallet_address: wallet } as typeof profile, state, callState, now);
+    // Exact keys: absent fields are omitted, and nothing beyond the contract leaks through.
+    expect(presented).toStrictEqual(expected);
+    expect(publicExpertSchema.safeParse(presented).success).toBe(true);
+  });
+
+  it.each([
+    ['name while hidden', { ...base, identity: 'hidden', name: 'Private Name' }],
+    ['contact without name_and_contact', { ...base, identity: 'name', name: 'Private Name', contact: 'expert@example.com' }],
+    ['missing name', { ...base, identity: 'name' }],
+    ['null name', { ...base, identity: 'hidden', name: null }],
+    ['an extra field', { ...base, identity: 'hidden', telegramUserId: '918273645' }],
+  ])('the output schema rejects %s', (_name, value) => {
+    expect(publicExpertSchema.safeParse(value).success).toBe(false);
   });
 });
 

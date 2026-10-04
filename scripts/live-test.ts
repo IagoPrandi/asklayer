@@ -165,7 +165,7 @@ export async function runLiveTest(args = process.argv.slice(2)) {
     }
     const ready = context.experts.filter(expert => expert.available && expert.paymentReady);
     if (ready.length === 0) log('Expert setup required: a seeded expert must send /start and /wallet <devnet-address>, or finish their pending call.');
-    else log(`Available paid experts: ${ready.map(expert => `${expert.name} (${expert.specialty})`).join(', ')}.`);
+    else log(`Available paid experts: ${ready.map(expert => `${expert.alias} (${expert.specialty})`).join(', ')}.`);
     return context;
   };
   const verifyMcp = async () => {

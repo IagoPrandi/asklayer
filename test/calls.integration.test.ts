@@ -151,7 +151,11 @@ describe('calls API', () => {
     });
 
     expect(response.statusCode).toBe(201);
-    expect(response.json()).toMatchObject({ status: 'open', expert: { id: expertId } });
+    expect(response.json()).toMatchObject({ status: 'open' });
+    // Anonymous by default: alias and specialty only, no name key at all.
+    const { expert } = response.json<{ expert: { alias: string } }>();
+    expect(expert.alias).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/);
+    expect(expert).toStrictEqual({ id: expertId, alias: expert.alias, specialty: 'B2B SaaS', identity: 'hidden' });
     expect(telegram.deliveries).toEqual([
       expect.objectContaining({
         kind: 'question',

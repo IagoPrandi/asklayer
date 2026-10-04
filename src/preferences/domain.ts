@@ -69,6 +69,46 @@ export function resolveIdentity(
   return { identity, source, windowActive: true };
 }
 
+/** Platform-held profile. Only `presentExpert` turns it into anything an agent can read. */
+export interface ExpertProfile {
+  id: string;
+  alias: string;
+  name: string;
+  specialty: string;
+}
+
+/** The expert object in every API and MCP output. Absent fields are omitted, never null. */
+export interface PublicExpert {
+  id: string;
+  alias: string;
+  specialty: string;
+  identity: IdentityDisclosure;
+  name?: string;
+  contact?: string;
+}
+
+/**
+ * The single redaction point (D1, D2): name and contact are added only as the effective
+ * identity allows at `now`. The Telegram ID and wallet are never part of the result.
+ */
+export function presentExpert(
+  profile: ExpertProfile,
+  expert: ExpertPreferenceState,
+  call: CallPreferenceState | null,
+  now: Date,
+): PublicExpert {
+  const { identity } = resolveIdentity(expert, call, now);
+  const contact = identity === 'name_and_contact' ? parseContact(expert.contact) : undefined;
+  return {
+    id: profile.id,
+    alias: profile.alias,
+    specialty: profile.specialty,
+    identity,
+    ...(identity === 'hidden' ? {} : { name: profile.name }),
+    ...(contact?.ok ? { contact: contact.contact } : {}),
+  };
+}
+
 /** Evaluated at quote time only. Round 1 has no call yet, so callers pass `null`. */
 export function resolveBilling(
   paymentsEnabled: boolean,

@@ -314,8 +314,12 @@ describe('persistent consultation budgets', () => {
     expect(context.timing).toMatchObject({ responseWindowSeconds: 900, maxDispatchAttempts: 2, humanPollSeconds: 30, settlementPollSeconds: 5 });
     expect(context.solCosts.includedInTokenBudget).toBe(false);
     expect(context.sessions.map(s => s.sessionId)).toContain(sessionId);
+    // Anonymous by default, charging on with a wallet: paid and payment-ready.
+    expect(context.experts.map(({ id, identity, billing, paymentReady }) => ({ id, identity, billing, paymentReady })).sort((a, b) => a.id.localeCompare(b.id)))
+      .toEqual([expertId, other].sort().map(id => ({ id, identity: 'hidden', billing: { mode: 'paid' }, paymentReady: true })));
+    expect(JSON.stringify(context)).not.toMatch(/Paid expert|Another expert/);
     const call = await calls.createCall({ question: 'Independent perspective?', topic: 'Research', expertId: other, buyerWallet: buyer, sessionId, requestId: randomUUID() });
-    expect(call.expert.id).toBe(other);
+    expect(call.expert).toStrictEqual({ id: other, alias: call.expert.alias, specialty: 'Research', identity: 'hidden' });
     const before = await pool.query('SELECT delivered_to_agent FROM messages');
     await payments.consultations.get(sessionId);
     expect((await pool.query('SELECT delivered_to_agent FROM messages')).rows).toEqual(before.rows);

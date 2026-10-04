@@ -1,19 +1,14 @@
 import { paymentSummarySchema } from '../payments/schema.js';
 import { z } from 'zod';
-import { consultationContextSchema, sessionDetailSchema, type ConsultationOptions, type StartSessionInput, type SessionDetail, type ConsultationContext } from '../consultations/schema.js';
+import { consultationContextSchema, publicExpertSchema, sessionDetailSchema, type ConsultationOptions, type StartSessionInput, type SessionDetail, type ConsultationContext } from '../consultations/schema.js';
 import { paymentErrorMessage } from '../solana/errors.js';
 import { BuyerPaymentError, type BuyerPaymentSigner } from '../solana/buyer.js';
 
 const callStatusSchema = z.enum(['open', 'answered', 'closed', 'awaiting_deposit']);
-const expertSchema = z.object({
-  id: z.string().uuid(),
-  name: z.string(),
-  specialty: z.string(),
-});
 const callSummarySchema = z.object({
   callId: z.string().uuid(),
   status: callStatusSchema,
-  expert: expertSchema,
+  expert: publicExpertSchema,
   payment: paymentSummarySchema.optional(),
 });
 const followupSchema = z.object({

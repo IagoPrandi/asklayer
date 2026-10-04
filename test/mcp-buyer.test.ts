@@ -417,7 +417,7 @@ describe('MCP paid API orchestration', () => {
         ),
       buyer: signer ?? buyer,
     });
-  const expert = () => ({ id: randomUUID(), name: 'Expert', specialty: 'Research' });
+  const expert = () => ({ id: randomUUID(), alias: 'Silver Heron', specialty: 'Research', identity: 'hidden' });
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   it('funds a follow-up and preserves its message identity and public payment receipt', async () => {
     const second = { ...quote, round: 2, escrow: (await roundAddresses(callIdBytes(callId), 2)).escrow };

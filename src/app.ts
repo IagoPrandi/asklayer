@@ -5,6 +5,7 @@ import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { DatabasePool } from './db/pool.js';
 import { AppError } from './domain/errors.js';
 import { registerRoutes } from './http/routes.js';
+import type { IdentityClock } from './preferences/public-expert.js';
 import { registerMcpHttpRoute } from './mcp/http.js';
 import { CallService } from './services/call-service.js';
 import {
@@ -16,8 +17,10 @@ import { registerTelegramWebhook } from './telegram/webhook.js';
 interface BuildAppOptions {
   pool: DatabasePool;
   payments?: PaymentService;
-  logger?: boolean | { level: string; redact: string[] };
+  logger?: boolean | { level: string; redact: string[]; stream?: { write(line: string): void } };
   telegram?: { messenger: ExpertMessenger; webhookSecret: string };
+  /** Test clock for identity reads; production uses the database clock. */
+  clock?: IdentityClock;
 }
 
 export function buildApp({
@@ -25,6 +28,7 @@ export function buildApp({
   logger = false,
   telegram,
   payments,
+  clock,
 }: BuildAppOptions): FastifyInstance {
   const app = Fastify({
     logger,
@@ -35,6 +39,7 @@ export function buildApp({
     pool,
     telegram?.messenger ?? new DisabledTelegramMessenger(),
     payments,
+    clock,
   );
   registerRoutes(app, callService, payments);
   registerTelegramWebhook(app, callService, telegram?.webhookSecret);

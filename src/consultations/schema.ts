@@ -1,4 +1,32 @@
 import { z } from 'zod';
+import { IDENTITY_DISCLOSURES } from '../preferences/domain.js';
+
+const expertFields = {
+  id: z.string().uuid(),
+  alias: z.string().describe('Stable anonymous alias; the complete identity when identity is hidden'),
+  specialty: z.string(),
+  identity: z.enum(IDENTITY_DISCLOSURES).describe('What the expert discloses at this read; it can return to hidden at any later read'),
+  name: z.string().optional().describe('Present only when the expert currently discloses a name'),
+  contact: z.string().optional().describe('Expert-declared, unverified contact; present only with name_and_contact'),
+};
+/** Name only when not hidden; contact only with name_and_contact. Anything else is a leak. */
+const disclosureMatches = (expert: { identity: string; name?: string | undefined; contact?: string | undefined }) =>
+  (expert.identity === 'hidden') === (expert.name === undefined) &&
+  (expert.identity === 'name_and_contact') === (expert.contact !== undefined);
+const DISCLOSURE_MISMATCH = 'Expert identity fields must match the effective disclosure';
+
+export const publicExpertSchema = z.object(expertFields).strict().refine(disclosureMatches, DISCLOSURE_MISMATCH);
+const contextExpertSchema = z.object({
+  ...expertFields,
+  available: z.boolean(),
+  billing: z.discriminatedUnion('mode', [
+    z.object({ mode: z.literal('paid') }).strict(),
+    z.object({ mode: z.literal('free'), reason: z.enum(['expert_choice', 'payments_disabled']) }).strict(),
+  ]),
+  paymentReady: z.boolean().nullable().describe('Null for a free expert; false when a charging expert has no wallet'),
+}).strict()
+  .refine(disclosureMatches, DISCLOSURE_MISMATCH)
+  .refine((expert) => (expert.billing.mode === 'free') === (expert.paymentReady === null), 'paymentReady must be null exactly for free experts');
 
 export const amountSchema = z.string().regex(/^\d+$/).max(19).refine(v => BigInt(v) <= 9_223_372_036_854_775_807n, 'Amount exceeds the supported range');
 export const generalBudgetSchema = z.object({
@@ -24,7 +52,7 @@ export const consultationContextSchema = z.object({
   paymentsEnabled: z.boolean(), buyerWallet: z.string().nullable(),
   budget: generalBudgetSchema.nullable(),
   sessions: z.array(z.object({ sessionId: z.string().uuid(), objective: z.string(), status: z.enum(['active','closed']), waitUntil: z.string() })),
-  experts: z.array(z.object({ id: z.string().uuid(), name: z.string(), specialty: z.string(), available: z.boolean(), paymentReady: z.boolean() })),
+  experts: z.array(contextExpertSchema),
   pricing: z.object({ fundAmount: amountSchema, feeAmount: amountSchema, totalAmount: amountSchema,
     decimals: z.literal(6), unit: z.literal('paid_round'), currency: z.literal('devnet_test_token'), fixed: z.literal(true),
   }).nullable(),
