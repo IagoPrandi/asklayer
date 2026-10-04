@@ -1,3 +1,6 @@
+import type { PaymentService } from './payments/service.js';
+import { ServiceUnavailableError } from './domain/errors.js';
+import { paymentErrorMessage } from './solana/errors.js';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { DatabasePool } from './db/pool.js';
 import { AppError } from './domain/errors.js';
@@ -12,23 +15,58 @@ import { registerTelegramWebhook } from './telegram/webhook.js';
 
 interface BuildAppOptions {
   pool: DatabasePool;
+  payments?: PaymentService;
   logger?: boolean | { level: string; redact: string[] };
   telegram?: { messenger: ExpertMessenger; webhookSecret: string };
 }
 
-export function buildApp({ pool, logger = false, telegram }: BuildAppOptions): FastifyInstance {
+export function buildApp({
+  pool,
+  logger = false,
+  telegram,
+  payments,
+}: BuildAppOptions): FastifyInstance {
   const app = Fastify({
     logger,
     bodyLimit: 16 * 1024,
   });
 
-  const callService = new CallService(pool, telegram?.messenger ?? new DisabledTelegramMessenger());
-  registerRoutes(app, callService);
+  const callService = new CallService(
+    pool,
+    telegram?.messenger ?? new DisabledTelegramMessenger(),
+    payments,
+  );
+  registerRoutes(app, callService, payments);
   registerTelegramWebhook(app, callService, telegram?.webhookSecret);
   registerMcpHttpRoute(app, {
-    askExpert: (question, topic) => callService.createCall({ question, topic }),
-    sendFollowup: (callId, message) => callService.addUserMessage(callId, message),
+    getConsultationContext: () => callService.getConsultationContext(),
+    startSession: () => Promise.reject(new ServiceUnavailableError('PAYMENT_SIGNER_UNAVAILABLE', 'Paid sessions require the buyer signer through MCP stdio')),
+    getSession: sessionId => {
+      if (!payments) throw new ServiceUnavailableError('PAYMENTS_DISABLED', 'Financial sessions require payments to be enabled');
+      return payments.consultations.get(sessionId);
+    },
+    endSession: sessionId => {
+      if (!payments) throw new ServiceUnavailableError('PAYMENTS_DISABLED', 'Financial sessions require payments to be enabled');
+      return payments.endSession(sessionId);
+    },
+    askExpert: (question, topic, options) => {
+      if (payments)
+        throw new ServiceUnavailableError(
+          'PAYMENT_SIGNER_UNAVAILABLE',
+          'Paid calls require the buyer signer through MCP stdio',
+        );
+      return callService.createCall({ question, topic, ...options });
+    },
+    sendFollowup: (callId, message, options) => {
+      if (payments)
+        throw new ServiceUnavailableError(
+          'PAYMENT_SIGNER_UNAVAILABLE',
+          'Paid follow-ups require the buyer signer through MCP stdio',
+        );
+      return callService.addUserMessage(callId, message, undefined, options);
+    },
     getAnswer: (callId) => callService.getCall(callId),
+    stopResponses: (callId) => callService.stopResponses(callId),
   });
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
@@ -46,14 +84,24 @@ export function buildApp({ pool, logger = false, telegram }: BuildAppOptions): F
     }
 
     if (error instanceof AppError) {
+      if (error.code === 'TELEGRAM_NOTICE_UNCERTAIN')
+        request.log.warn({ code: error.code }, 'Telegram notice delivery requires review');
       return reply.code(error.statusCode).send({
-        error: { code: error.code, message: error.message },
+        error: { code: error.code, message: payments ? paymentErrorMessage(error.code) ?? error.message : error.message },
       });
     }
 
-    request.log.error({ err: error }, 'Unhandled request error');
+    if (payments)
+      request.log.error(
+        { code: 'PAYMENT_REQUEST_FAILED' },
+        'Unhandled payment request error',
+      );
+    else request.log.error({ err: error }, 'Unhandled request error');
     return reply.code(500).send({
-      error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred' },
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'An unexpected error occurred',
+      },
     });
   });
 

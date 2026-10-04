@@ -7,6 +7,30 @@ Backend, Telegram bot integration, and MCP server for routing AI-agent questions
 - Node.js 22 or newer
 - Docker with Docker Compose
 
+## Start a real Codex + Telegram + devnet test
+
+After installing dependencies and configuring `.env` once, run:
+
+```powershell
+npm run test:live
+```
+
+The launcher validates the existing devnet program, mint, buyer/authority identities, token balance and SOL; starts PostgreSQL; builds the application; applies migrations and the expert seed; starts or verifies the local API; repairs the project MCP working directory; verifies all eight stdio tools; starts a temporary Cloudflare tunnel exposing only the authenticated Telegram webhook; and registers that webhook. Docker, `cloudflared` and Codex must be installed and available on PATH. No Solana/Anchor rebuild or deployment is needed for the already deployed environment.
+
+Keep this terminal open. In a second terminal in this project, run `codex`, inspect `/mcp` and ask for `get_consultation_context`. Authorize a session budget and waiting allowance before a paid question. The launcher never opens a paid call, requests an airdrop, increases spending authorization, replaces wallets or edits `.env`. It displays existing spending/reservations and available experts. The existing backend worker can settle/refund previously funded rounds when the API starts; startup is not a cancellation or accounting reset. Experts still need their real Telegram IDs in the seed and must send `/start` and `/wallet <devnet-address>` once. If none are ready, the launcher explains this setup requirement and keeps the webhook available for registration.
+
+One-time `.env` requirements are the Telegram token/secret, a loopback `DATABASE_URL` matching `POSTGRES_DB` and `POSTGRES_PORT`, `PAYMENTS_ENABLED=true`, the existing devnet payment settings and external buyer/authority key paths, and an explicit `ASKHUMAN_TOTAL_BUDGET`. Do not use `ASKHUMAN_MAX_SPEND_PER_CALL`. Existing settings and payment setup are described below. `ASKHUMAN_API_URL`, if set, must match `http://127.0.0.1:<PORT>`; the launcher binds its own API to loopback. A reused API must match the configured general budget, price and response windows; restart it explicitly after changing those settings.
+
+For a preflight without starting persistent services or registering a webhook:
+
+```powershell
+npm run test:live -- --check
+```
+
+Preflight reads devnet and checks the compiled MCP server; if the API is already running, it also reads consultation context. Install dependencies with `npm install` and build once with `npm run build` before using this mode on a fresh checkout. API context reads can initialize/synchronize the configured budget account; they do not authorize a session or spend tokens.
+
+Ctrl+C stops only the launcher's own API, proxy and tunnel; PostgreSQL and any reused API are preserved. A temporary webhook stops being reachable when its tunnel stops. Stopping services does not cancel calls or refund escrows: finish/end your consultation session first, and keep or restart the API for outstanding financial recovery. The launcher replaces this bot's webhook while running, so use a dedicated test bot. The public tunnel is temporary and the URL is registered automatically on each startup.
+
 ## Run with Docker
 
 1. Copy `.env.example` to `.env` and replace the local-only database password in both the password and connection URL values.
@@ -40,6 +64,7 @@ Use real Telegram user IDs for the seed by setting `SEED_EXPERT_1_TELEGRAM_ID`, 
 - `POST /calls` — create a call with `{ "question", "topic", "expertId"? }`. Without `expertId`, `topic` must exactly match an available expert specialty, case-insensitively.
 - `GET /calls/:id` — return the call and unread expert messages with the exact answered prompt in `replyTo`, atomically marking those messages as delivered.
 - `POST /calls/:id/messages` — add a user follow-up with `{ "message" }` and reopen an answered call. A second prompt is rejected while the current question is still pending.
+- `POST /calls/:id/stop-responses` — idempotently interrupt response collection before its deadline. Preserve already accepted answers; stop new replies and reminders. Paid deposits remain committed until verified financial recovery.
 - `GET /health` — liveness check.
 - `POST /mcp` — stateless MCP Streamable HTTP endpoint.
 - `POST /telegram/webhook` — authenticated Telegram update receiver. Standalone text from a known expert is not stored and receives one Reply instruction per Telegram `update_id`; unknown senders and invalid updates are acknowledged without exposing call data.
@@ -51,6 +76,7 @@ All public resource IDs are UUIDs. A database constraint permits only one open c
 - `ask_expert(question, topic)` — opens an Expert Call and returns its ID and status.
 - `send_followup(callId, message)` — adds a follow-up to an existing call.
 - `get_answer(callId)` — returns unread expert messages, their `replyTo` prompt attribution, and marks them as delivered.
+- `stop_responses(callId)` — interrupt a free or paid call's response period early, without ending its session allowance. Free calls close; paid questions that have no accepted answer retire their quote or enter refund recovery. Already accepted paid answers still settle.
 
 `get_answer` is intentionally not annotated as read-only because reading unread messages changes their delivery state.
 Its MCP result includes the same call, expert, answer, and `replyTo` data in both `structuredContent`
@@ -80,9 +106,9 @@ On Windows, the configuration file is normally `%APPDATA%\\Claude\\claude_deskto
 
 For a local protocol check without Claude Desktop, run `npx @modelcontextprotocol/inspector@latest` and connect to `http://127.0.0.1:3000/mcp` using Streamable HTTP.
 
-### Codex CLI (Streamable HTTP)
+### Codex CLI (stdio)
 
-The repository includes a project-scoped `.codex/config.toml` that connects Codex CLI to `http://127.0.0.1:3000/mcp`. Project-scoped MCP configuration is loaded only for trusted projects.
+The project-scoped `.codex/config.toml` starts `node --env-file-if-exists=.env dist/mcp/stdio.js` from the repository root. Set its `cwd` to the absolute path of your checkout, including after moving or cloning the project: Codex's app-server daemon can resolve `cwd = "."` from its own directory, leaving both `.env` and the compiled server unavailable. Build first with `npm run build` and keep the API running separately. Project configuration is loaded only for trusted projects. The stdio configuration follows the [official MCP transport documentation](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
 
 With the backend running, verify the connection and start Codex from the repository root:
 
@@ -93,7 +119,7 @@ codex
 
 Inside the Codex terminal UI, run `/mcp` to inspect the active server. The project configuration uses `default_tools_approval_mode = "writes"`, so tools that change delivery state require approval.
 
-Codex CLI also supports the stdio entry point documented for Claude Desktop. Streamable HTTP is used in the project configuration so the same running backend process exposes both the API and MCP server.
+With payments disabled, stdio preserves the Telegram MVP behavior. Paid `ask_expert` requires the buyer settings described below; HTTP `/mcp` returns the explicit MCP tool error `PAYMENT_SIGNER_UNAVAILABLE`. HTTP `get_answer` remains available and filters held answers. Claude Desktop validation remains deferred.
 
 Authentication is outside this hackathon MVP. Keep the endpoint bound to the local interface; do not expose the unauthenticated MCP endpoint publicly.
 
@@ -126,8 +152,203 @@ npm test
 ```
 
 `TEST_DATABASE_URL` must refer to a database whose name ends in `_test`; tests refuse to truncate any other database.
-The suite exercises all three MCP tools through the official Streamable HTTP client and also launches the stdio server as a child process, matching the transport used by Claude Desktop.
+The suite exercises the MCP tools through the official Streamable HTTP client and also launches the stdio server as a child process, matching the transport used by Claude Desktop.
+
+## Solana devnet payment rail (Milestone 1)
+
+Milestone 1 uses Ubuntu under WSL2 for the pinned Solana/Anchor build toolchain and Node.js scripts for network-safe test-token operations. It does not deploy the escrow program or change backend behavior.
+
+The validated versions are recorded in `scripts/solana/toolchain.env`. Validate them, including a real `anchor build` of a temporary smoke program, from Windows PowerShell:
+
+```powershell
+npm run solana:toolchain
+```
+
+Milestone 3 adds the Anchor escrow program, shared split fixtures, generated Kit client and standalone devnet scripts. It does not enable the production payment gateway (M4).
+
+```powershell
+npm run solana:test
+npm run solana:deploy
+npm run solana:escrow-demo
+```
+
+`solana:test` builds the SBF binary and IDL with pinned versions in a Linux WSL build cache, runs LiteSVM against the actual binary, regenerates the TypeScript client, and verifies it against five real simulated receipts. The Linux cache avoids Windows ELF permission restrictions. `Cargo.lock` pins transitive Rust dependencies; generated TypeScript is checked into `src/solana/generated` and is typechecked, with regeneration rather than manual edits. IDL and regeneration commands are in `idl/askhuman_escrow.json` and `npm run solana:generate`.
+
+Program ID: [`8A9mwY3bUwuyX2fAMFKKq3XCLNb1qEx5QUFeywvGVw8K`](https://explorer.solana.com/address/8A9mwY3bUwuyX2fAMFKKq3XCLNb1qEx5QUFeywvGVw8K?cluster=devnet). Deployment and the two-round demo finalized on devnet on 2026-10-03; signatures, balances and deadline evidence are recorded in `WORKLOG.md`. The program uses legacy SPL Token with six decimals and rejects freeze authorities. Read [the security review](programs/askhuman_escrow/SECURITY.md) before deploying.
+
+Both commands default to preview. First deployment requires the external `SOLANA_KEYPAIR_DIR/escrow-program.json` matching the IDL and the existing bootstrap role keys. All role keys are devnet/localnet only. The deploy preview reports program and buffer addresses, binary SHA-256, RPC rent estimates, fee budget, available SOL and an unsigned buffer-initialization simulation. The loader returns temporary buffer rent before allocating ProgramData. Execution is explicit:
+
+```powershell
+npm run solana:deploy -- --execute
+npm run solana:escrow-demo -- --execute
+```
+
+After the displayed plan, each execution asks for the cluster name in a TTY. The deploy script simulates every upload/deploy transaction, records finalized receipts outside the repository and verifies exact deployed bytes. If interrupted during upload, rerun to reconcile the buffer's authority and bytes; an existing program is reported explicitly rather than automatically upgraded.
+
+The demo initializes configuration only as the deployer's upgrade authority; deposits 5.00 + 0.50 test tokens in each of two independent escrows; rejects premature buyer refund in simulation; settles the first after its deadline within the five-minute grace, paying 1.666667, 1.666667 and 1.666666 tokens to three experts plus 0.50 to the fee recipient; then rejects settlement after grace and refunds all 5.50 tokens from the second escrow with only the buyer signature. It verifies finalized balances, terminal receipts and closed vaults. Real clock advancement takes at least five minutes. Plans and transaction evidence are saved outside the repository before/after their respective steps; reconcile those addresses if interrupted, rather than treating a failed run as a successful demo.
+
+For an interruption after the first deposit and before any second-round plan or settlement, set `SOLANA_DEMO_RESUME_PATH` to that run's external evidence JSON and rerun the demo. It checks the manifest identity, derived PDAs, open receipt and remaining settlement window, then reuses that deposit. The preview shows the remaining deposit amount. Other interrupted states require explicit chain reconciliation and are rejected by this limited resume mode.
+
+The payment scripts accept only `devnet` or loopback `localnet`. They read the RPC genesis hash before doing any work, reject mainnet/testnet, simulate signed token transactions, and require an interactive cluster-name confirmation before submission. The default devnet RPC is configurable through `SOLANA_RPC_URL`; summaries redact the complete endpoint so provider credentials cannot enter logs.
+
+Copy the Solana variables from `.env.example` into your local environment. Set `SOLANA_KEYPAIR_DIR` to an absolute path outside this repository. Then preview the bootstrap without sending transactions:
+
+```powershell
+npm run solana:bootstrap
+```
+
+To execute it, explicitly opt in and type the displayed cluster name when prompted. The bootstrap asks again after each signed transaction has passed simulation and displays its fee payer and estimated fee:
+
+```powershell
+npm run solana:bootstrap -- --execute
+```
+
+The bootstrap creates separate deployer, platform authority, fee-recipient, buyer, demo-expert, and test-mint keypairs. By default, `SOLANA_SOL_FUNDING_MODE=airdrop` requests test SOL for the funded roles. Set it to `deployer` only when the deployer already has enough test SOL; authority and buyer are then funded by separately simulated transfers whose recipient, amount, fee payer, and estimated fee are shown before confirmation. The script creates a legacy SPL test mint with six decimals and funds the buyer. All key files and the private bootstrap manifest remain in `SOLANA_KEYPAIR_DIR`; they are exclusively for devnet/localnet and must never receive mainnet assets.
+
+For the direct buyer-to-expert baseline, set `SOLANA_TEST_MINT`, `SOLANA_EXPERT_WALLET`, `SOLANA_TRANSFER_AMOUNT`, and optionally `SOLANA_BUYER_KEYPAIR`. Preview and simulate first:
+
+```powershell
+npm run solana:transfer
+```
+
+After reviewing the recipient, amount, mint, fee payer, cluster, estimated fee, and token-account rent, submit with interactive confirmation:
+
+```powershell
+npm run solana:transfer -- --execute
+```
+
+The finalized signature, network fee in lamports, latency, and devnet Explorer URL are printed and written outside the repository to `direct-transfer-result.json` in the configured keypair directory.
 
 ## Migration rollback
 
 Migrations are applied automatically and tracked in `schema_migrations`. The matching rollback SQL is stored beside each up migration, including the Telegram webhook idempotency table. Rollback execution is intentionally manual for this MVP so destructive schema changes cannot run accidentally.
+
+## Payment domain and Solana backend (Milestones 2–4)
+
+`PAYMENTS_ENABLED` accepts only `true` or `false` and defaults to `false`. Disabled payments preserve the Telegram MVP. Apply migrations 004–008 before running this version: the enum addition commits separately from indexes and constraints that use it. Existing messages keep `release_status=not_required`. The Docker entrypoint applies migrations automatically; for direct development execution use `node --env-file=.env --import tsx src/db/migrate.ts`.
+
+Enabled payments require the Solana configuration, Telegram configuration and positive bounded timing parameters in `.env.example`; amounts are integer token base units. The authority key path must be absolute and resolve outside the repository, including symlinks. `SETTLE_GRACE` is fixed at five minutes, and the on-chain deadline cannot exceed 24 hours. Startup checks the RPC genesis, executable program, SPL mint and immutable Config against the authority, mint and fee recipient. Misconfiguration fails startup. No fake adapter can be selected through environment variables. The backend loads only the authority key; MCP stdio loads only the buyer key.
+
+`PaymentService` uses the production `SolanaEscrowGateway`. It reserves one round per buyer and one pending call per expert, snapshots wallets, verifies deposits through `PaymentGateway`, handles attempts, reconciles settlement/refund outcomes, and releases an answer atomically with payouts only after finalized settlement. The gateway independently checks escrow identity, owner, discriminator, exact account size, PDA, mint, beneficiaries, amounts, deadline and vault authority/balance. No HTTP endpoint orders settlement or refund. Paid follow-ups reserve a new round and escrow before any Telegram delivery (see Milestone 7 below).
+
+Held answers are filtered in the service SQL before serialization or consumption, including when payments are later disabled. MCP receives payment status and empty messages while settlement is pending. Webhook receipt time, rather than Telegram's timestamp or the processing time, determines acceptance. A reminder maps to the same domain prompt; duplicate processing of a committed attempt does not send another message. Workers and webhook acquire the call lock before the round lock. Reconciliation reads the gateway before financial resubmission, including after an external submission succeeded but its receipt was not saved.
+
+`programs/askhuman_escrow/tests/vectors/payment-splits.json` contains shared integer vectors used by both backend and M3 program tests. Equal-weight remainder units follow beneficiary registration order, as required by section 6 of the payment PRD. Run the complete suite with `TEST_DATABASE_URL` pointing to a disposable database whose name ends in `_test`; the suite validates migrations, payment concurrency, finality, retention, expiry and the disabled Telegram regression.
+
+`POST /calls` with `buyerWallet`, `sessionId` and stable `requestId` returns `awaiting_deposit` and a payment quote containing round, snapshotted wallets, base-unit amounts, escrow and deadlines. After the buyer deposits, `POST /calls/:id/payment` with `{ "signature": "<base58 signature>" }` verifies the actual successful deposit transaction and chain state before dispatching. Repeating confirmation cannot dispatch twice. A missing confirmation is recovered by the worker's independent chain verification. A divergent deposit belonging to this buyer and round goes to refund without dispatch; an untrusted account identity is never used for automatic transfers.
+
+The worker starts with the enabled backend and runs bounded, sequential batches. Multiple replicas coordinate using call/round locks shared with the webhook and `SKIP LOCKED`. Submission simulates before sending and stores the signed transaction and blockhash lifetime in an independent journal. A retry reuses that signature while pending; replacement requires finalized failure or finalized block-height expiry. Confirmed terminal states are held until finalized. Reconciliation also finds independently submitted buyer refunds through successful program instructions in the escrow's transaction history. The journal uses a separate connection pool so it can commit while a round transaction holds its locks. RPC requests have a ten-second timeout.
+
+The Telegram API and PostgreSQL cannot commit atomically. Migration 007 adds durable dispatch intents and receipts: a saved Telegram receipt repairs a rolled-back mapping without resending. An intent without a receipt is explicitly `DISPATCH_UNCERTAIN` and leads to refund; the backend cannot safely determine whether Telegram delivered it. This prevents repeated sends while preserving the uncertainty in logs and round state. Failed reminders also lead to refund. Dispatch windows must fit before the quoted deadline, leaving the program's five-minute grace for settlement. Settlement retries use capped exponential backoff; refund failures retain the round for reconciliation and independent buyer refund after grace.
+
+Structured payment logs contain public call/escrow/signature fields, stage counters, durations and short error codes. Stages include `deposit_confirmed`, `settle_sent`, `settle_finalized` (emitted after the payout/release database commit), and `payment_failed`. Exceptions, RPC URLs, wire transactions, key material and held answer content are excluded.
+
+For Docker payments, set the external host `SOLANA_AUTHORITY_KEYPAIR` path and use `docker compose -f docker-compose.yml -f docker-compose.payments.yml up --build`. The override mounts only that key read-only at `/run/askhuman/authority.json`. Configure the remaining Solana variables and Telegram credentials in `.env`. MCP stdio runs on the buyer's host, outside the backend container. Experts register their wallet using `/wallet` in the bot's private chat before a paid call is quoted.
+
+Run `npm run test:solana-backend` with `TEST_DATABASE_URL` pointing to a disposable `_test` database and the compiled `target/deploy/askhuman_escrow.so` available. The test role must be able to create/drop databases: this suite creates a separate randomly named `_test` database and removes only that database after completion. Windows uses the pinned Ubuntu WSL `solana-test-validator`; Linux uses the executable on PATH. This opt-in suite starts an isolated validator on loopback port 18999, generates ephemeral identities and genesis fixtures, sends only localnet transactions, then stops its own validator. Its temporary fixtures, validator logs and payment event evidence remain outside the repository. The suite covers actual deposits, simulated settlement, finalized receipts, restart reconciliation, divergent deposits/refunds, unavailable RPC, expired blockhash and insufficient authority SOL, plus HTTP → held Reply → worker → payout/release within settlement grace. The M5 case also requires `codex` on PATH (or `CODEX_CLI_PATH`), validates paid tools through stdio and the actual Codex CLI app-server without a model turn, and waits five minutes for buyer-only refund with the backend stopped. A test-only loopback RPC proxy stubs the devnet genesis response while forwarding transactions to localnet; production has no localnet bypass and wrong-genesis unit tests remain enforced. The suite is skipped by default because it requires the local Solana toolchain. No devnet transaction is sent by this test command.
+
+## Expert payments in Telegram (Milestone 6)
+
+An expert already registered in `experts` starts the bot and sends `/wallet <address>` in its **private chat**. The webhook secret authenticates the update; `message.from.id` identifies the expert. The command requires a single 32-byte base58 Solana address. Unknown senders are ignored, and group chats, missing chat information or a private chat that does not match the sender cannot change wallets. A command sent as Reply still registers a wallet and never becomes an answer. Invalid input produces an English usage notice without changing the current wallet. Registration is also available with payments disabled. Telegram's sender and chat fields follow the [Bot API message contract](https://core.telegram.org/bots/api#message).
+
+The confirmation shows the saved address and explains that it affects **future quotes only**. A quoted round keeps its `expert_wallet` even if the expert changes wallets before deposit or settlement. A paid call for an expert without a wallet returns `EXPERT_WALLET_MISSING` and creates no call or question delivery.
+
+After the deposit is verified, each question shows the expert's reward in test tokens with six decimal places, the response window in seconds and the attempt number. The platform fee is separate from the expert's reward. Each attempt is its own ForceReply message; the second starts with `Reminder`. Use Reply on either attempt of that round while the current window is open. The timer starts at dispatch, and webhook receipt time determines eligibility. The complete 4,000-character question remains within Telegram's message limit, including payment information and the Reply instruction.
+
+The expert receives a receipt only after finalized settlement, payout persistence and answer release have committed. It includes the quoted payout wallet, amount, call/round and a devnet Explorer transaction link. Localnet receipts identify the local signature and do not claim public Explorer evidence. Expiry produces a separate notice when the round stops accepting answers; it describes a pending refund without claiming success. The refund notice is sent only after the refund is finalized. Late replies and replies to settled/refunded rounds receive guidance without becoming answers. No receipt, notice or payment log contains held-answer content.
+
+Migration 008 adds `telegram_notices`. Wallet confirmations and rejected-answer guidance are deduplicated by update ID; receipts, expiry and refund notices are deduplicated by round and kind. Notices are queued in the same transaction as the domain decision and claimed in a separate committed transaction before sending. The payment worker drains pending notices even for terminal rounds after a restart. With payments disabled, wallet/rejected-paid-reply handlers drain the queue when invoked. Ordinary free questions, replies and standalone-text guidance retain their existing behavior.
+
+Telegram's [sendMessage parameters](https://core.telegram.org/bots/api#sendmessage) provide no client idempotency key. Therefore a send failure is recorded as `uncertain` with `TELEGRAM_NOTICE_UNCERTAIN`; a crash after claiming may leave `sending`. Neither is automatically resent. The wallet update or finalized payment remains committed; HTTP handlers report a sanitized delivery error and workers log failure. Review these records before any manual retry, since the expert may already have received the notice:
+
+```sql
+SELECT idempotency_key, status, claimed_at, sent_at, last_error
+FROM telegram_notices
+WHERE status IN ('pending', 'sending', 'uncertain')
+ORDER BY created_at;
+```
+
+Do not reset `sending` or `uncertain` to `pending` without checking delivery and stopping active senders. This policy prevents duplicate notices at the cost of potentially missing a notice after ambiguous delivery; financial receipts and answer availability remain verifiable through the API and chain. Rollback 008 removes the notice journal: stop the backend and preserve delivery records before a manual rollback. Never roll it back while sends are in progress.
+
+The default suite covers wallet authorization/validation, immutable quotes, duplicate commands/attempts/notices, maximum-length questions, finality, refund failures, crashes around notice delivery and free-mode regression. The opt-in `drives HTTP` local-validator case also registers the expert through `/wallet`, executes real local deposits and settlement, and verifies the finalized Telegram receipt using a test messenger. It sends no real Telegram messages.
+
+## Buyer payments through MCP stdio (Milestone 5)
+
+On the buyer's host, configure `PAYMENTS_ENABLED=true`, `SOLANA_CLUSTER=devnet`, `SOLANA_RPC_URL`, `SOLANA_PROGRAM_ID`, `SOLANA_TEST_MINT`, `SOLANA_FEE_RECIPIENT`, and an absolute `SOLANA_BUYER_KEYPAIR` path outside the repository. Symlinks into the repository and reuse of the authority key are rejected. Set `ASKHUMAN_API_URL` to the separately running API and `ASKHUMAN_TOTAL_BUDGET` to a positive integer in token base units. The example cumulative ceiling `5500000` authorizes one 5.00 fund plus a 0.50 platform fee across all sessions, until the ceiling is increased locally. Network fees and account rent are additional SOL costs. Use a dedicated devnet wallet; do not place key contents in MCP configuration or source control.
+
+Build with `npm run build`, then start Codex from this repository. `npm run start:mcp` and the project Codex configuration load the local `.env`; explicit process environment values take precedence. Keep the MCP `cwd` set to the absolute repository path even when launching Codex from this repository, because its daemon may start elsewhere. Startup fails explicitly for missing buyer settings, a wrong genesis, a mismatched Config, an unavailable program, or an invalid mint. The stdio process does not require the database, Telegram secrets or the authority key.
+
+Authorize a session first; approving `ask_expert` authorizes one deposit within that session and the persistent general ceiling. The tool requests a quote with the buyer address, checks fund plus fee, buyer, beneficiary, round, PDA and deadlines, builds the generated `open_call` instruction locally, simulates, persists the deposit signature and validity before broadcast, submits, waits for **confirmed**, and asks the backend to verify the deposit before dispatch. Its JSON and text results contain the same payment receipt, including `depositSignature` and a devnet Explorer link. `get_answer` returns payment/attempt status and released messages only; settlement must be **finalized** before release. `send_followup` applies the same signing and confirmation flow to each new paid round.
+
+If submission or backend confirmation is uncertain, the tool returns an error with public `recovery` identifiers (`callId`, `escrow`, and the deposit signature when available). Do not open a replacement paid call on the assumption that nothing was deposited. Inspect that call using `get_answer` and, when the deposit transaction is confirmed, repeat `POST /calls/:id/payment` with its signature. The backend worker also discovers unconfirmed-by-client deposits independently. A refused quote sends no funds; its expert slot expires after the deposit window. Budget reservation remains until the finalized program deadline and verified absence prove that no deposit can land, or a finalized refund is observed. No automatic resigning or replacement deposit occurs.
+
+To recover an open escrow without the API, database, Telegram or platform authority, wait until the on-chain clock is **strictly after** its `deadline + 300 seconds`. Preview with the escrow address returned by the tool:
+
+```bash
+npm run solana:refund -- <escrow-address>
+npm run solana:refund -- <escrow-address> --execute
+```
+
+The preview validates devnet, Config, receipt identity, buyer, mint, open status and clock eligibility, then simulates an unsigned refund. Execution displays the buyer recipient, mint and estimated network fee and requires typing `devnet` in a TTY. Only the buyer signs and pays the network fee. The command returns the finalized refund signature and amount, verifies zero platform fee/payouts and a closed vault, and retains public recovery identifiers on uncertain submission. Run it using the buyer settings above; backend credentials are unnecessary. This commitment handling follows [Solana's transaction submission documentation](https://solana.com/docs/rpc/http/sendtransaction).
+
+Rollback 007 drops recovery journals and must never run with pending external operations. Rollback 006 explicitly rejects incompatible pending calls or repeated prompt mappings; enum rollback 004 retains PostgreSQL's unused enum value.
+
+## Paid follow-up rounds (Milestone 7)
+
+After a paid call returns to `answered`, `send_followup(callId, message, sessionId, requestId)` requests a fresh quote, signs a new `open_call` deposit through the buyer's MCP stdio process, and confirms the deposit with the backend. Each new round reserves fund plus fee within its authorized session and the cumulative `ASKHUMAN_TOTAL_BUDGET`; prior spending and pending commitments remain counted across sessions. SOL network fees/account rent remain additional costs. HTTP MCP returns `PAYMENT_SIGNER_UNAVAILABLE` before reserving a paid follow-up. Missing quotes and unconfirmed deposits fail explicitly.
+
+Direct API clients call `POST /calls/:id/messages` with `{ "message": "Follow-up question", "buyerWallet": "<original-buyer-address>", "sessionId": "<authorized-session-id>", "requestId": "<stable-operation-uuid>" }`. The response contains `messageId`, `status: "awaiting_deposit"` and the new `payment` quote. The buyer wallet must match the original paid call; this consistency check does not authenticate API callers. The specialist stays the same, and their currently registered wallet is snapshotted for the new round. Deposit through `open_call`, then call `POST /calls/:id/payment` with the new signature. No question reaches Telegram until its own escrow is verified.
+
+Rounds increment monotonically, including after an unfunded expiry or refund. The call and expert locks serialize new quotes with replies, workers and competing calls; the existing buyer constraint prevents another active paid round. Follow-ups are rejected while a question or financial operation is pending. Each paid answer includes its own `round` and exact `replyTo` prompt, even when previous released answers have not yet been consumed. `payment` describes the latest round. Payouts, dispatch attempts and notices retain their round-specific database identifiers; a Reply to an earlier round cannot settle a newer one.
+
+A follow-up uses the same reminder, finality and refund rules as round one. If its deposit window expires without funding, or its refund finalizes, the call returns to `answered` and can reserve another round. Previously released answers and payouts remain available. Uncertain submission returns the same public recovery identifiers as `ask_expert`; reconcile the quoted escrow instead of submitting a replacement deposit. Calls without payment history retain the free Telegram flow when payments are disabled. No new migration, program deployment or generated client is required for M7.
+
+The default tests cover consecutive rounds, separate payouts/answer attribution, stale Replies, quote wallet snapshots, concurrent follow-ups, buyer/expert reservation conflicts, expiry, retry, delivery failure and refund. The opt-in local-validator suite also exercises two MCP rounds against the real program, with separate deposit/settlement signatures and held answers; its stdio/Codex scenario now includes a funded follow-up. These use ephemeral local funds and a test messenger, with no live Telegram delivery or devnet benchmark claims.
+
+## Devnet payment benchmark (Milestone 8)
+
+`npm run solana:benchmark` previews ten paid rounds without signing, submitting transactions or creating a database. Configure the existing buyer/backend settings above, `PAYMENTS_ENABLED=true`, `SOLANA_CLUSTER=devnet`, `TEST_DATABASE_URL` ending in `_test`, and `SOLANA_BENCHMARK_EXPERT_WALLET` with the recipient's public address. The database role must be allowed to create an isolated benchmark database. The buyer needs ten times fund plus fee in test tokens, ten permanent escrow receipts' rent, one temporary vault's rent and network fees. The authority needs network fees and rent for any missing recipient token accounts. Stop other processes using these wallets during the measurement.
+
+The preview validates canonical devnet genesis, executable program, immutable configuration and both signing roles, reads funding and account rent, and runs an unsigned `open_call` simulation. It prints public recipients, mint, token amounts, fee payers, rent, a dedicated database name and output location. `npm run solana:benchmark -- --execute` requires typing `devnet` in an interactive terminal after that plan. It does not mint tokens or request an airdrop. Existing keypairs remain outside the repository; it never needs a Telegram token or sends a real Telegram message.
+
+Execution uses the production MCP **stdio** buyer as a child process, the real HTTP API on loopback, migrations in a new database, authenticated webhook Replies, the production worker and real Solana transactions. Telegram delivery and expert answers are explicitly synthetic, so this measures the financial pipeline without human-response or Telegram-network latency. One initial call and nine follow-ups create ten distinct escrows. Each answer must remain absent from MCP's structured and text results while held, then appear only after finalized settlement, payout persistence and release. A synthetic messenger also verifies the finalized receipt notice. Every submitted payment is simulated first.
+
+`answer_received` telemetry records the authenticated webhook's receipt timestamp after the answer transaction commits. The benchmark measures from that timestamp to the backend's `settle_finalized` event after payout/release commit. This includes worker polling and database overhead; it is the time the application observes finality, rather than a claimed precise consensus timestamp. Existing `settle_finalized.durationMs` still measures from answer insertion; the benchmark uses the explicit receipt timestamp. Synthetic test clocks and local-validator timings are never reported as devnet results.
+
+The external run directory contains `results.json` and a Markdown table in `report.md`, including public transaction links, each cycle's latency, median/worst latency, attempted/completed counts, success rate and the ten-cycle minimum. Network fees come from finalized transaction metadata, including failed transactions in the escrow's bounded history. Rent comes from actual pre/post lamport balances: permanent escrow receipts, temporary vault accounts and newly created recipient token accounts are separate. The closed vault returns its rent to the buyer; existing recipient accounts incur zero creation rent. Fund, platform fee and network fee are distinct. No fiat conversion or mainnet estimate is implied. RPC references: [getTransaction](https://solana.com/docs/rpc/http/gettransaction) and [getMinimumBalanceForRentExemption](https://solana.com/docs/rpc/http/getminimumbalanceforrentexemption), checked on 2026-10-03.
+
+The script stops on the first failed cycle, preserves available call/escrow/signature identifiers and reports failed and unattempted cycles separately. A failed or incomplete sample cannot meet the minimum of ten successes. Failed-cycle costs remain unmeasured until reconciled and are never inferred to be zero. A persistent `buyer-<address>.active.json` marker prevents a second run in the same output directory after interruption. Inspect its referenced database, public report and chain receipts before removing that marker; use the same output directory for that buyer. The dedicated database is retained, including private transaction journals, for recovery. Do not publish database credentials, key files, journals or signed wire bytes. After successful reconciliation and evidence export, the operator can remove that specific database. The benchmark does not modify the configured application/test database or clean up recovery state automatically.
+
+Payment failures retain stable codes and English guidance. `BUYER_SOL_INSUFFICIENT` includes both new escrow/vault rent and the network fee; `BUYER_TEST_TOKENS_INSUFFICIENT` includes fund plus fee; `AUTHORITY_SOL_INSUFFICIENT` includes missing recipient accounts' rent. Funding is checked before signing a new transaction and again against the simulated transaction's estimated fee. Balance checks do not reserve funds: simulation and the program still enforce correctness. `RPC_UNAVAILABLE` hides provider credentials and retains public recovery IDs. `EXPERT_WALLET_MISSING` instructs registration with `/wallet <address>`. Expired quotes return `PAYMENT_QUOTE_EXPIRED`; unfunded expired rounds expose `payment.error` with `DEPOSIT_EXPIRED`. Known worker funding/RPC errors also appear as an optional `payment.error` on active rounds while answers remain hidden. Unknown stored errors are not serialized. An already sent deposit's confirmation error keeps its reconciliation guidance.
+
+Run the default suite with `node --env-file=.env node_modules/vitest/vitest.mjs run`; `TEST_DATABASE_URL` must identify a dedicated test database. It includes the free Telegram/MCP regression with payments disabled. The explicit local-validator suite remains `npm run test:solana-backend`. Internal threat-model updates and tool limitations are in [the escrow security review](programs/askhuman_escrow/SECURITY.md). The authorized devnet run completed ten successful cycles on 2026-10-03: median 6,561.5 ms, worst 7,672 ms and 100,000 lamports in total network fees. The [recorded benchmark](docs/solana-devnet-benchmark-2026-10-03.md) includes all twenty transaction links, ten escrow addresses, actual rent and independent verification. These are devnet results with synthetic Telegram replies; they do not represent mainnet performance. M8 implementation, verification and all four checklist items are complete, confirmed by the user.
+
+## Consultation planning, budgets and waiting
+
+MCP initialization instructions now teach clients to clarify the user objective, reformulate focused questions without inventing context, discover exact specialties and prices, obtain a session budget and waiting allowance, and spend incrementally according to expected information gain. Follow-ups deepen the same expert answer; another perspective requires a different discovered expert ID. More answers do not certify factual accuracy or medical qualifications. These instructions guide the client model; infrastructure tests cannot prove that every model follows them.
+
+Migration 009 adds budget accounts, consultation sessions and a durable per-round accounting ledger. Configure **ASKHUMAN_TOTAL_BUDGET** identically on backend and stdio buyer. Remove **ASKHUMAN_MAX_SPEND_PER_CALL** explicitly: paid startup rejects the obsolete variable rather than silently reinterpreting it. Amounts are integer base-unit strings (six decimal places). A 5.00 fund plus 0.50 platform fee costs `5500000` per round. To authorize ten such rounds in this environment, the cumulative ceiling must be at least `55000000`, plus previously spent or committed authorization. Wallet balance is not authorization. SOL fees and account rent are separate. Consultation context exposes current escrow/vault rent when the real RPC adapter is available; null means not measured, never zero. Network fees are calculated during deposit simulation. The buyer checks current rent and simulated fees before deposit.
+
+The ceiling is scoped to the buyer wallet and configured cluster/program/mint in the **same retained database**. It is an application spending guard, not a new on-chain budget account, and does not govern transactions submitted outside this integration or another database. Backend/database administration and local configuration are trusted. Never delete budget history to refill authorization. Raising the configured cumulative ceiling adds permission without clearing spending; lowering it below commitments blocks new spending while workers continue financial recovery. All replicas must use identical configuration. Switching this database to another asset/network fails explicitly; recover with the matching environment.
+
+Session authorization reserves its full allowance from the general ceiling. Paid rounds reserve fund plus fee within that allowance. Only finalized settlement becomes spending; confirmed-but-not-finalized payments remain reserved. Finalized refunds release reservations. Ending a session stops pending response collection and reminders and releases only its unused allocation. Already accepted answers still settle; ending never cancels escrow or immediately refunds funds. Active and closed-with-pending sessions are discoverable in consultation context for resumption.
+
+Historical rounds are imported conservatively as `needs_review`. The worker verifies them using the configured chain and finalized receipts before classifying spending/refunds. Inconclusive history blocks new spending and is not discarded. A matching verified escrow establishes a legacy asset scope; absence on the currently configured network alone cannot prove the provenance of a legacy record. Missing legacy accounts require explicit operator reconciliation and remain committed. Expired quotes keep their money reservation until finalized chain time is past the program deadline and the escrow is verifiably absent. A client-reported block height is recorded for recovery but is not trusted to release authorization early. Old rounds are processed by their own ID even after a newer follow-up exists.
+
+New API endpoints:
+
+- `GET /consultation-context?buyerWallet=<address>`: exact expert catalog, price, clocks, active/pending sessions and general authorization. Without a buyer wallet, financial balances are not returned.
+- `POST /sessions`: `{ buyerWallet, requestId, objective, budgetAmount, maxWaitSeconds }`; reserves authorization only.
+- `GET /sessions/:id`: spending and round identifiers; no expert answer consumption.
+- `POST /sessions/:id/end`: idempotently stop pending response collection and reminders, close new spending and release unused session authorization. Only rounds financed by this session are interrupted.
+- `POST /calls/:id/payment-intent`: `{ round, signature, lastValidBlockHeight }`; persist before broadcasting a deposit.
+
+Paid `POST /calls` and follow-ups additionally require `sessionId` and `requestId`. Use one stable UUID per operation and reuse it only with identical terms. Initial calls may specify a discovered `expertId`. A follow-up can be financed by a newly authorized session for the same buyer after the prior round ends. Retrying a completed operation returns its original round; a recorded deposit intent is never automatically signed again. Financial responses include `payment.sessionId` and `payment.sessionBudget` in both MCP representations. Paid HTTP MCP creation remains unavailable without the stdio signer; free calls retain their original request/response shapes.
+
+The chat should announce actual response windows before spending, poll every 30 seconds during human waiting and every 5 seconds during settlement, and end response collection at the agreed session `waitUntil`. New rounds are rejected after that allowance ends. The user can interrupt earlier with `stop_responses` for a call or `end_session` for the paid session. When the client stops waiting, it must return session/call/round identifiers and explain outstanding commitments. Stopping polling alone leaves backend attempts running; explicitly ending collection blocks new answers and reminders while settlement of accepted answers and refund recovery continue. The chat does not promise automatic background resumption. Use `get_answer` for released replies and `get_session` for accounting.
+
+Interruption shares the call/round locks with expert replies: an answer accepted first is preserved for payment and delivery; if the stop commits first, the reply is rejected. Telegram stop notices are persisted and deduplicated; an uncertain notice send is reported explicitly and does not undo interruption or trigger a blind resend. Quoted on-chain deadlines remain unchanged, and deposits or uncertain deposit intents keep their budget reservations until verified refund or unused expiry. No immediate refund is promised. Responses already become available individually through `get_answer` (after finalized settlement in paid mode), without waiting for the response window to end; that delivery behavior is unchanged.
+
+Apply migration 010 before using early interruption: it adds call-linked durable notices for free calls. Rollback refuses existing call-linked notice history; it never silently deletes that history. Restart/rebuild both the backend and MCP stdio process to load the new tool and session-ending behavior.
+
+The manual simulated-conversation review is recorded in [consultation agent evaluation](docs/consultation-agent-evaluation.md); it does not claim a live evaluation of an external model.

@@ -45,6 +45,7 @@ describe('MCP stdio transport', () => {
       Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined),
     );
     environment.ASKHUMAN_API_URL = backendUrl;
+    environment.PAYMENTS_ENABLED = 'false';
 
     const transport = new StdioClientTransport({
       command: process.execPath,
@@ -60,8 +61,13 @@ describe('MCP stdio transport', () => {
       const tools = await client.listTools();
       expect(tools.tools.map(({ name }) => name).sort()).toEqual([
         'ask_expert',
+        'end_session',
         'get_answer',
+        'get_consultation_context',
+        'get_session',
         'send_followup',
+        'start_session',
+        'stop_responses',
       ]);
 
       const result = await client.callTool({

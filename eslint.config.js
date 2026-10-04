@@ -5,7 +5,7 @@ export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
-    ignores: ['.claude/**', 'dist/**', 'node_modules/**'],
+    ignores: ['.claude/**', 'dist/**', 'node_modules/**', 'src/solana/generated/**'],
   },
   {
     files: ['**/*.ts'],

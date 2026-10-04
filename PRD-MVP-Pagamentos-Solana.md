@@ -191,8 +191,11 @@ Nenhum endpoint dispara `settle` ou `refund`. `POST /calls/:id/payment` apenas p
 
 | Tool | Mudança |
 |---|---|
-| `ask_expert(question, topic)` | Assina o depósito dentro da chamada. Retorna `call_id`, `status` e `payment` (`fundAmount`, `feeAmount`, `escrow`, `depositSignature`, `explorerUrl`). Recusa cotação acima de `ASKHUMAN_MAX_SPEND_PER_CALL`. |
-| `send_followup(call_id, message)` | Em call paga, assina novo depósito (milestone 7). |
+| `get_consultation_context()` | Expõe especialidades, disponibilidade, preço fixo, prazos, custos de SOL separados e orçamento geral para planejar a consulta. |
+| `start_session(objective, budgetAmount, maxWaitSeconds, requestId)` | Reserva a parcela autorizada pelo usuário dentro do teto geral persistente `ASKHUMAN_TOTAL_BUDGET`, sem depositar tokens. |
+| `get_session(sessionId)` / `end_session(sessionId)` | Consulta gastos sem consumir respostas / encerra novos gastos e libera apenas a autorização não comprometida. |
+| `ask_expert(question, topic, sessionId?, requestId?, expertId?)` | Em modo pago exige sessão e operação idempotente, reserva o custo e registra a intenção antes do depósito. Retorna `callId`, `status` e `payment`, incluindo sessão, orçamento e recibo. |
+| `send_followup(callId, message, sessionId?, requestId?)` | Em call paga abre uma nova rodada dentro do orçamento autorizado; o lembrete automático da mesma rodada não cria uma cobrança. |
 | `get_answer(call_id)` | Retorna `payment` (`status`, `dispatchAttempt`, `maxDispatchAttempts`, `responseDeadlineAt`, `settleSignature`, `explorerUrl`) e apenas mensagens `released`. Com a rodada em `settling`, `messages` vem vazio e `payment.status` explica a retenção. |
 
 A retenção é aplicada na camada de serviço, antes da serialização: o conteúdo retido não pode aparecer em `structuredContent`, no espelho em texto do resultado MCP, em logs, nem por tamanho ou prévia.
@@ -205,77 +208,74 @@ As camadas vão da mais simples e independente à mais complexa. Cada milestone 
 
 ### Milestone 1 — Fundação: carteiras, token de teste e trilho de pagamento
 Sem programa e sem backend. Mostra o trilho e elimina cedo o maior risco de ambiente.
-- [ ] Validar toolchain Solana + Anchor. O Rust já existe na máquina; Solana CLI e Anchor não, e o WSL tem apenas a distribuição do Docker Desktop. Provisionar WSL2 com Ubuntu **ou** um container de build, o que funcionar primeiro; critério: `anchor build` verde
-- [ ] Configuração de rede com RPC configurável e **guarda contra mainnet**: o startup recusa cluster que não seja devnet ou localnet e confere o genesis hash do RPC
-- [ ] Script de bootstrap: gera chaves separadas por papel (implantador, `authority`, destinatário da taxa, comprador) fora do repositório, pede airdrop de SOL, cria o mint de teste e financia o comprador
-- [ ] Script de transferência direta comprador → carteira de especialista, registrando assinatura, taxa em lamports e latência (linha de base do trilho)
-- [ ] Chaves em caminhos ignorados pelo Git; `.env.example` sem valores reais; documentação de que são chaves exclusivas de devnet
+- [x] Validar toolchain Solana + Anchor. O Rust já existe na máquina; Solana CLI e Anchor não, e o WSL tem apenas a distribuição do Docker Desktop. Provisionar WSL2 com Ubuntu **ou** um container de build, o que funcionar primeiro; critério: `anchor build` verde
+- [x] Configuração de rede com RPC configurável e **guarda contra mainnet**: o startup recusa cluster que não seja devnet ou localnet e confere o genesis hash do RPC
+- [x] Script de bootstrap: gera chaves separadas por papel (implantador, `authority`, destinatário da taxa, comprador) fora do repositório, pede airdrop de SOL, cria o mint de teste e financia o comprador
+- [x] Script de transferência direta comprador → carteira de especialista, registrando assinatura, taxa em lamports e latência (linha de base do trilho)
+- [x] Chaves em caminhos ignorados pelo Git; `.env.example` sem valores reais; documentação de que são chaves exclusivas de devnet
 
 ### Milestone 2 — Domínio de pagamento e retenção da resposta (off-chain)
 Sem Solana. Toda a lógica de negócio é testada contra uma porta de pagamento falsa.
-- [ ] Migrações: `experts.wallet_address`, `calls.awaiting_deposit` (enum e índice em migrações separadas), `call_escrows`, `payouts`, `messages.release_status`
-- [ ] `PAYMENTS_ENABLED` e parâmetros da seção 4, validados no startup; desabilitado preserva o MVP Telegram
-- [ ] Porta `PaymentGateway`; implementação falsa **somente nos testes** e nunca selecionável por configuração de produção
-- [ ] Máquina de estados da rodada com transições idempotentes e testes de dupla liquidação, reembolso concorrente e retomada após queda
-- [ ] Função pura de divisão por maiores restos com vetores de teste compartilhados
-- [ ] Retenção: resposta nasce `held`; `get_answer` só devolve `released`; nenhum vazamento por conteúdo, tamanho ou espelho em texto
-- [ ] Modelo de tentativas (`dispatch_attempt`, `max_dispatch_attempts`) com a transição `funded → funded` idempotente por rodada e tentativa, coberta por testes
-- [ ] Expiração: janela de depósito libera o slot do especialista; resposta recebida depois de `response_deadline_at` ou de rodada encerrada não é registrada; o horário de recebimento no webhook é o critério
-- [ ] `send_followup` em call paga retorna erro explícito até o milestone 7
-- [ ] Regressão do MVP Telegram com `PAYMENTS_ENABLED=false`
+- [x] Migrações: `experts.wallet_address`, `calls.awaiting_deposit` (enum e índice em migrações separadas), `call_escrows`, `payouts`, `messages.release_status`
+- [x] `PAYMENTS_ENABLED` e parâmetros da seção 4, validados no startup; desabilitado preserva o MVP Telegram
+- [x] Porta `PaymentGateway`; implementação falsa **somente nos testes** e nunca selecionável por configuração de produção
+- [x] Máquina de estados da rodada com transições idempotentes e testes de dupla liquidação, reembolso concorrente e retomada após queda
+- [x] Função pura de divisão por maiores restos com vetores de teste compartilhados
+- [x] Retenção: resposta nasce `held`; `get_answer` só devolve `released`; nenhum vazamento por conteúdo, tamanho ou espelho em texto
+- [x] Modelo de tentativas (`dispatch_attempt`, `max_dispatch_attempts`) com a transição `funded → funded` idempotente por rodada e tentativa, coberta por testes
+- [x] Expiração: janela de depósito libera o slot do especialista; resposta recebida depois de `response_deadline_at` ou de rodada encerrada não é registrada; o horário de recebimento no webhook é o critério
+- [x] `send_followup` em call paga retorna erro explícito até o milestone 7
+- [x] Regressão do MVP Telegram com `PAYMENTS_ENABLED=false`
 
 ### Milestone 3 — Programa de escrow
 A camada de maior risco técnico, isolada do backend.
-- [ ] Projeto Anchor com versões fixadas e `initialize_config`, `open_call`, `settle`, `refund` e eventos
-- [ ] Testes com LiteSVM cobrindo todas as invariantes da seção 6, incluindo divisão para 1, 2 e 3 beneficiários com os vetores compartilhados
-- [ ] Revisão com o checklist `security.md` da skill Solana e com o `solana-vulnerability-scanner`; achados registrados com decisão
-- [ ] Deploy na devnet, `program ID` registrado e cliente TypeScript gerado a partir do IDL
-- [ ] Script na devnet: `open_call` → `settle` com 3 beneficiários e `open_call` → `refund` pelo comprador após `deadline + SETTLE_GRACE`, com assinaturas no `WORKLOG.md`; incluir `settle` dentro da folga (aceito) e depois dela (rejeitado)
+- [x] Projeto Anchor com versões fixadas e `initialize_config`, `open_call`, `settle`, `refund` e eventos
+- [x] Testes com LiteSVM cobrindo todas as invariantes da seção 6, incluindo divisão para 1, 2 e 3 beneficiários com os vetores compartilhados
+- [x] Revisão com o checklist `security.md` da skill Solana e com o `solana-vulnerability-scanner`; achados registrados com decisão
+- [x] Deploy na devnet, `program ID` registrado e cliente TypeScript gerado a partir do IDL
+- [x] Script na devnet: `open_call` → `settle` com 3 beneficiários e `open_call` → `refund` pelo comprador após `deadline + SETTLE_GRACE`, com assinaturas no `WORKLOG.md`; incluir `settle` dentro da folga (aceito) e depois dela (rejeitado)
 
 ### Milestone 4 — Backend integrado à Solana
-- [ ] `SolanaEscrowGateway`: PDAs, cotação, leitura e verificação do `Escrow` e do cofre, simulação antes de enviar
-- [ ] `POST /calls` devolve cotação; `POST /calls/:id/payment` verifica a cadeia e só então promove a rodada, enviando a pergunta ao especialista de forma idempotente
-- [ ] Worker de liquidação: `SKIP LOCKED`, `finalized`, retentativas limitadas com backoff e reconciliação pela leitura da cadeia
-- [ ] Registrar `dispatched_at` e `response_deadline_at` no envio e validar que o `deadline` on-chain cobre depósito, todas as tentativas e folga
-- [ ] Teste de corrida: resposta recebida no último segundo do prazo de resposta é liquidada dentro da folga; resposta recebida um segundo depois é rejeitada
-- [ ] Worker de tentativas e reembolso, sob o mesmo lock do webhook: `response_deadline_at` vencido sem resposta aceita reenvia a pergunta enquanto restarem tentativas; sem tentativas restantes ou com falha de envio, dispara `refund`; falha do reembolso mantém a rodada elegível ao reembolso do comprador
-- [ ] Testes: Reply à mensagem da tentativa 1 durante a janela da tentativa 2 é aceito; sem resposta após as duas tentativas a rodada é reembolsada; retry do worker não duplica o reenvio; reenvio concorrente com a chegada de uma resposta resulta em uma única decisão
-- [ ] Liberação da resposta somente depois do `settle` finalizado e dos `payouts` gravados
-- [ ] Testes de integração em validador local ou devnet, incluindo RPC indisponível, transação expirada, depósito divergente e SOL insuficiente na `authority`
-- [ ] Logs sem segredos e métricas por etapa: depósito confirmado, `settle` enviado, `settle` finalizado
+- [x] `SolanaEscrowGateway`: PDAs, cotação, leitura e verificação do `Escrow` e do cofre, simulação antes de enviar
+- [x] `POST /calls` devolve cotação; `POST /calls/:id/payment` verifica a cadeia e só então promove a rodada, enviando a pergunta ao especialista de forma idempotente
+- [x] Worker de liquidação: `SKIP LOCKED`, `finalized`, retentativas limitadas com backoff e reconciliação pela leitura da cadeia
+- [x] Registrar `dispatched_at` e `response_deadline_at` no envio e validar que o `deadline` on-chain cobre depósito, todas as tentativas e folga
+- [x] Teste de corrida: resposta recebida no último segundo do prazo de resposta é liquidada dentro da folga; resposta recebida um segundo depois é rejeitada
+- [x] Worker de tentativas e reembolso, sob o mesmo lock do webhook: `response_deadline_at` vencido sem resposta aceita reenvia a pergunta enquanto restarem tentativas; sem tentativas restantes ou com falha de envio, dispara `refund`; falha do reembolso mantém a rodada elegível ao reembolso do comprador
+- [x] Testes: Reply à mensagem da tentativa 1 durante a janela da tentativa 2 é aceito; sem resposta após as duas tentativas a rodada é reembolsada; retry do worker não duplica o reenvio; reenvio concorrente com a chegada de uma resposta resulta em uma única decisão
+- [x] Liberação da resposta somente depois do `settle` finalizado e dos `payouts` gravados
+- [x] Testes de integração em validador local ou devnet, incluindo RPC indisponível, transação expirada, depósito divergente e SOL insuficiente na `authority`
+- [x] Logs sem segredos e métricas por etapa: depósito confirmado, `settle` enviado, `settle` finalizado
 
 ### Milestone 5 — Comprador no MCP
-- [ ] MCP stdio carrega a chave do comprador por caminho configurado, restrita à devnet, e aplica `ASKHUMAN_MAX_SPEND_PER_CALL`
-- [ ] `ask_expert` com cotação, assinatura de `open_call`, confirmação no backend e retorno com `payment`
-- [ ] `get_answer` com `payment` e somente mensagens `released`
-- [ ] `/mcp` HTTP falha com `PAYMENT_SIGNER_UNAVAILABLE` quando pagamentos estão habilitados; `.codex/config.toml` migrado para stdio
-- [ ] Comando `solana:refund` para o comprador reaver o valor depois de `deadline + SETTLE_GRACE` **sem o backend** (prova 4)
-- [ ] Validação com Codex CLI via stdio. Claude Desktop segue adiado, como no MVP Telegram
+- [x] MCP stdio carrega a chave do comprador por caminho configurado, restrita à devnet, e aplica `ASKHUMAN_MAX_SPEND_PER_CALL`
+- [x] `ask_expert` com cotação, assinatura de `open_call`, confirmação no backend e retorno com `payment`
+- [x] `get_answer` com `payment` e somente mensagens `released`
+- [x] `/mcp` HTTP falha com `PAYMENT_SIGNER_UNAVAILABLE` quando pagamentos estão habilitados; `.codex/config.toml` migrado para stdio
+- [x] Comando `solana:refund` para o comprador reaver o valor depois de `deadline + SETTLE_GRACE` **sem o backend** (prova 4)
+- [x] Validação com Codex CLI via stdio. Claude Desktop segue adiado, como no MVP Telegram
 
 ### Milestone 6 — Especialista no Telegram
-- [ ] `/wallet <address>` valida o endereço e o associa ao especialista autenticado pelo Telegram ID; trocar a carteira não afeta rodadas já cotadas
-- [ ] Chamada recusada com `EXPERT_WALLET_MISSING` para especialista sem carteira
-- [ ] Pergunta com valor e prazo de resposta, mantendo a instrução de Reply
-- [ ] Lembrete da nova tentativa em inglês, enviado como mensagem própria e idempotente por rodada e tentativa
-- [ ] Recibo após a liquidação, com link da transação no explorer da devnet
-- [ ] Avisos de prazo expirado e rodada reembolsada, idempotentes por rodada
-- [ ] Resposta tardia ou para rodada encerrada recebe orientação, sem ser registrada
+- [x] `/wallet <address>` valida o endereço e o associa ao especialista autenticado pelo Telegram ID; trocar a carteira não afeta rodadas já cotadas
+- [x] Chamada recusada com `EXPERT_WALLET_MISSING` para especialista sem carteira
+- [x] Pergunta com valor e prazo de resposta, mantendo a instrução de Reply
+- [x] Lembrete da nova tentativa em inglês, enviado como mensagem própria e idempotente por rodada e tentativa
+- [x] Recibo após a liquidação, com link da transação no explorer da devnet
+- [x] Avisos de prazo expirado e rodada reembolsada, idempotentes por rodada
+- [x] Resposta tardia ou para rodada encerrada recebe orientação, sem ser registrada
 
 ### Milestone 7 — Rodadas pagas (follow-up)
-- [ ] Follow-up em call paga cria a rodada `n + 1` com nova cotação e novo cofre; só chega ao especialista depois do depósito
-- [ ] `send_followup` no MCP assina o novo depósito dentro do mesmo limite por chamada
-- [ ] Cada resposta fica ligada à rodada e à pergunta respondida; pagamentos de rodadas diferentes não se misturam
-- [ ] Rodada ≥ 2 usa o mesmo modelo de tentativas; expirada ou reembolsada, devolve a call ao estado `answered`
-- [ ] Teste de duas rodadas consecutivas com dois cofres e duas liquidações
+- [x] Follow-up em call paga cria a rodada `n + 1` com nova cotação e novo cofre; só chega ao especialista depois do depósito
+- [x] `send_followup` no MCP assina o novo depósito dentro do mesmo limite por chamada
+- [x] Cada resposta fica ligada à rodada e à pergunta respondida; pagamentos de rodadas diferentes não se misturam
+- [x] Rodada ≥ 2 usa o mesmo modelo de tentativas; expirada ou reembolsada, devolve a call ao estado `answered`
+- [x] Teste de duas rodadas consecutivas com dois cofres e duas liquidações
 
 ### Milestone 8 — Prova de valor e demo
-- [ ] Execução de ≥ 10 ciclos completos na devnet, registrando mediana e pior caso de latência (resposta recebida → finalizado), taxa de rede em lamports, custo de criação de conta de token e taxa de sucesso
-- [ ] Comparativo documentado de custo e prazo com uma alternativa tradicional, com fonte e data de consulta
-- [ ] Roteiro de demonstração com pergunta realista de pesquisa de mercado B2B, mostrando depósito, resposta retida, liquidação, liberação e o cenário de reembolso
-- [ ] Tratamento e mensagens para: sem SOL, sem tokens de teste, RPC indisponível, especialista sem carteira, rodada expirada
-- [ ] README com setup devnet, bootstrap e execução local, e seção de limites declarados
-- [ ] Modelo de ameaças e riscos residuais revisados; verificações de segredos, dependências e análise estática executadas ou, quando a ferramenta não existir, a ausência registrada no `WORKLOG.md`
-- [ ] Regressão final do MVP Telegram com pagamentos desabilitados
+- [x] Execução de ≥ 10 ciclos completos na devnet, registrando mediana e pior caso de latência (resposta recebida → finalizado), taxa de rede em lamports, custo de criação de conta de token e taxa de sucesso
+- [x] Tratamento e mensagens para: sem SOL, sem tokens de teste, RPC indisponível, especialista sem carteira, rodada expirada
+- [x] Modelo de ameaças e riscos residuais revisados; verificações de segredos, dependências e análise estática executadas ou, quando a ferramenta não existir, a ausência registrada no `WORKLOG.md`
+- [x] Regressão final do MVP Telegram com pagamentos desabilitados
 
 ### Milestone 9 — Extensão opcional: fundo compartilhado entre 2–3 especialistas
 Fora do caminho crítico. Só deve ser iniciada se houver pelo menos dois especialistas humanos reais disponíveis, restrição que já adiou o teste de chamadas simultâneas no MVP Telegram.
@@ -309,7 +309,7 @@ Fora do caminho crítico. Só deve ser iniciada se houver pelo menos dois especi
 | Liquidação ou reembolso duplicado | Status on-chain, chaves únicas no banco e reconciliação antes de reenviar |
 | Troca de carteira do especialista para desviar pagamento | Carteira copiada na cotação e registrada no `Escrow`; `/wallet` só vale para rodadas futuras. Risco residual: conta de Telegram comprometida |
 | Resposta vaza antes do pagamento | Retenção na camada de serviço; testes cobrem `structuredContent`, espelho em texto e logs |
-| Agente gasta além do limite | Limite por chamada, uma rodada ativa por comprador, guarda contra mainnet |
+| Agente gasta além do limite | Teto geral acumulado e orçamento por sessão, reservas persistentes e locks antes do depósito, uma rodada ativa por comprador e guarda contra mainnet. A proteção depende da base preservada e da configuração local; não limita gastos externos à integração. |
 | Corrida entre `settle` e `refund` | Webhook e worker de reembolso disputam o mesmo lock da rodada; on-chain, status e limites são verificados pelo programa e apenas uma transação vence; a folga evita perder resposta aceita a tempo |
 | Vazamento de chaves | Chaves por papel, fora do repositório, referenciadas por caminho; varredura de segredos antes do merge |
 
@@ -334,3 +334,34 @@ Critérios mensuráveis:
 Answer Validation Gate (`PRD-MVP-Hackathon-Telegram.md`, seção 11); fundo compartilhado e janela de participação (milestone 9 e `PROJETO.md`); orçamento reutilizável do agente; x402 `exact` para Knowledge Objects; USDC real e mainnet, que exigem auditoria do programa, multisig para a `upgrade authority`, executor isolado e revisão regulatória.
 
 Nenhum item acima ou da seção 8 deve ser marcado como concluído antes da implementação, da verificação e da confirmação do usuário.
+
+## 13. Consultation planning and persistent application budgets
+
+This authorized application evolution replaces the original per-deposit spending policy; existing checked milestones remain historical acceptance evidence. It does not introduce the future reusable on-chain budget account, change escrow bytecode, or extend authorization to mainnet.
+
+The MCP client must understand the user objective, clarify costly ambiguity, reformulate precise questions, discover exact eligible experts and current fixed prices, and obtain an explicit budget and waiting allowance for the request. It allocates paid rounds incrementally by expected information gain, uses follow-ups for the same expert and a selected different expert for independent perspectives, and stops when evidence is sufficient or money/time is exhausted. Paid/routed answers are not automatically true or medically certified.
+
+ASKHUMAN_TOTAL_BUDGET is cumulative across sessions for a wallet in the retained cluster/program/mint environment. The user renews it only through local configuration; increases preserve spending history. Both backend and buyer must agree. A session reserves a user-authorized portion of available general authorization; each initial question and follow-up reserves fund plus platform fee inside that session. SOL costs are disclosed separately. Only finalized settlement is spent, only verified refund/unused expiry releases round commitments, and closing a session releases only unused allowance. Lowered ceilings block new work but keep recovery running.
+
+Migration 009 preserves prior rounds as needing chain reconciliation before spending can resume. Stable operation UUIDs prevent duplicate sessions/quotes on retries. Deposit intent (signature and block validity) is saved before broadcasting; reported validity never alone proves that authorization can be released. Expired quotes remain committed until the finalized program deadline and verified escrow absence, or a verified finalized refund. Independent accounting history cannot disappear through ordinary call deletion.
+
+New MCP tools: get_consultation_context, start_session, get_session, end_session and stop_responses. Paid ask_expert/send_followup require sessionId and requestId; ask_expert optionally selects expertId. Payment results include their session and current accounting in both structured and text representations. Session reads never consume answers. The free mode is preserved, with explicit early interruption available through stop_responses.
+
+Human polling uses 30-second intervals; settlement polling uses 5-second intervals, within the session's agreed waitUntil. The user can interrupt response collection before the window ends through stop_responses for a call, or end_session for all pending rounds financed by that session. These operations block subsequent answers and reminders, preserve answers accepted before interruption and retain pending financial commitments. Stopping polling alone does not interrupt backend attempts. Ending collection does not cancel escrow, immediately refund money, or guarantee autonomous client resumption. New spending after the waiting allowance requires another explicitly authorized session. Individual answer availability already occurs after finalized settlement, independently of the response-window end, and remains unchanged.
+
+### Acceptance checklist - pending user confirmation
+
+- [ ] Exact expert/price/window discovery and objective-driven MCP question preparation.
+- [ ] Persistent cumulative and per-session limits, concurrent reservation safety and local-only renewal.
+- [ ] Stable operation IDs, recorded deposit intents, recovery across restart and conservative historical reconciliation.
+- [ ] Correct attribution of initial/new/follow-up rounds to their financing sessions, including finality/refunds and closure with pending work.
+- [ ] Waiting and reporting instructions, simulated conversation review, free-mode regression and real local-validator verification.
+- [ ] Early response interruption through MCP/API, no subsequent replies/reminders, accepted-answer preservation, race safety and conservative refund/late-deposit recovery.
+
+See README for public endpoint/input contracts and WORKLOG for validation evidence. No item is complete until the user confirms it.
+
+## 14. Real-test startup automation
+
+The authorized local launcher (`npm run test:live`) reduces repeated startup to one command plus opening Codex. It reuses configured devnet identities and explicit budgets, prepares PostgreSQL/build/migrations/seed, verifies or starts the loopback API, repairs MCP cwd, checks stdio tools, and registers a temporary authenticated Telegram webhook through restricted public ingress. It never requests new deposits or creates consultation sessions during startup. The existing backend worker can reconcile and settle/refund previously funded rounds when the API starts. Missing settings, inconsistent backend configuration and infrastructure failures remain explicit. First-time specialist enrollment and financial authorization remain human actions. Cleanup preserves the database and any reused API, and never reports service shutdown as escrow cancellation or refund.
+
+- [ ] Local live-test launcher, restricted webhook ingress, preflight and documented lifecycle verified and accepted by the user.

@@ -1,6 +1,10 @@
 [mcp_servers.askhuman]
-url = "http://127.0.0.1:3000/mcp"
+command = "node"
+args = ["--env-file-if-exists=.env", "dist/mcp/stdio.js"]
+# Set this absolute path to your checkout; Codex's daemon may start elsewhere.
+cwd = "C:/Users/iagoo/PESSOAL/projetos/hackthon-colosseum-askhuman"
+env_vars = ["ASKHUMAN_API_URL", "PAYMENTS_ENABLED", "SOLANA_CLUSTER", "SOLANA_RPC_URL", "SOLANA_EXPECTED_GENESIS_HASH", "SOLANA_PROGRAM_ID", "SOLANA_TEST_MINT", "SOLANA_FEE_RECIPIENT", "SOLANA_BUYER_KEYPAIR", "ASKHUMAN_TOTAL_BUDGET"]
 enabled = true
 default_tools_approval_mode = "writes"
-startup_timeout_sec = 10
-tool_timeout_sec = 60
+startup_timeout_sec = 60
+tool_timeout_sec = 120

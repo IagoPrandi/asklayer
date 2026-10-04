@@ -8,6 +8,7 @@ interface TelegramUpdate {
   message?: {
     message_id: number;
     from?: { id: number };
+    chat?: { id: number; type: string };
     text?: string;
     reply_to_message?: { message_id: number };
   };
@@ -22,6 +23,7 @@ export function registerTelegramWebhook(
     '/telegram/webhook',
     { schema: { body: telegramUpdateBodySchema } },
     async (request, reply) => {
+      const receivedAt = new Date();
       if (!webhookSecret) {
         return reply.code(503).send({ error: { code: 'TELEGRAM_NOT_CONFIGURED' } });
       }
@@ -37,12 +39,21 @@ export function registerTelegramWebhook(
       const content = message?.text?.trim();
       let outcome: TelegramReplyOutcome = 'ignored_unsupported_update';
 
-      if (message && telegramUserId !== undefined && replyToMessageId !== undefined && content) {
+      if (message && telegramUserId !== undefined && content && /^\/wallet(?:@[A-Za-z0-9_]+)?(?:\s|$)/.test(content)) {
+        if (message.chat?.type === 'private' && message.chat.id === telegramUserId) {
+          outcome = await callService.handleTelegramWallet({
+            updateId: request.body.update_id,
+            telegramUserId: String(telegramUserId),
+            content,
+          });
+        }
+      } else if (message && telegramUserId !== undefined && replyToMessageId !== undefined && content) {
         outcome = await callService.recordTelegramReply({
           updateId: request.body.update_id,
           telegramUserId: String(telegramUserId),
           replyToMessageId,
           content,
+          receivedAt,
         });
       } else if (message && telegramUserId !== undefined && content) {
         outcome = await callService.handleStandaloneTelegramText({
@@ -60,6 +71,11 @@ export function registerTelegramWebhook(
         request.log.info(
           { updateId: request.body.update_id, reason: outcome },
           'Sent Telegram reply guidance',
+        );
+      } else if (outcome === 'wallet_updated' || outcome === 'wallet_invalid') {
+        request.log.info(
+          { updateId: request.body.update_id, reason: outcome },
+          'Processed Telegram wallet command',
         );
       }
       return reply.code(200).send({ ok: true });

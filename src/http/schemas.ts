@@ -1,4 +1,17 @@
 const uuidSchema = { type: 'string', format: 'uuid' } as const;
+export const paymentBodySchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['signature'],
+  properties: {
+    signature: {
+      type: 'string',
+      minLength: 64,
+      maxLength: 88,
+      pattern: '^[1-9A-HJ-NP-Za-km-z]+$',
+    },
+  },
+} as const;
 const nonBlankString = (maxLength: number) =>
   ({ type: 'string', minLength: 1, maxLength, pattern: '\\S' }) as const;
 
@@ -15,6 +28,9 @@ export const createCallBodySchema = {
   required: ['question', 'topic'],
   properties: {
     expertId: uuidSchema,
+    sessionId: uuidSchema,
+    requestId: uuidSchema,
+    buyerWallet: { type: 'string', minLength: 32, maxLength: 44 },
     question: nonBlankString(4000),
     topic: nonBlankString(120),
   },
@@ -24,7 +40,12 @@ export const addMessageBodySchema = {
   type: 'object',
   additionalProperties: false,
   required: ['message'],
-  properties: { message: nonBlankString(4000) },
+  properties: {
+    message: nonBlankString(4000),
+    sessionId: uuidSchema,
+    requestId: uuidSchema,
+    buyerWallet: { type: 'string', minLength: 32, maxLength: 44 },
+  },
 } as const;
 
 export const telegramUpdateBodySchema = {
@@ -41,6 +62,14 @@ export const telegramUpdateBodySchema = {
           type: 'object',
           required: ['id'],
           properties: { id: { type: 'integer', minimum: 1 } },
+        },
+        chat: {
+          type: 'object',
+          required: ['id', 'type'],
+          properties: {
+            id: { type: 'integer' },
+            type: { type: 'string', enum: ['private', 'group', 'supergroup', 'channel'] },
+          },
         },
         text: { type: 'string', maxLength: 4096 },
         reply_to_message: {

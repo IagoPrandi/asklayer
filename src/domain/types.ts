@@ -1,4 +1,5 @@
-export type CallStatus = 'open' | 'answered' | 'closed';
+import type { PaymentSummary } from '../payments/service.js';
+export type CallStatus = 'open' | 'answered' | 'closed' | 'awaiting_deposit';
 export type MessageAuthor = 'user' | 'expert';
 
 export interface Expert {
@@ -16,6 +17,7 @@ export interface CallMessage {
 
 export interface ExpertCallMessage extends CallMessage {
   author: 'expert';
+  round?: number;
   replyTo: {
     messageId: string;
     content: string;
@@ -24,6 +26,7 @@ export interface ExpertCallMessage extends CallMessage {
 }
 
 export interface CallSummary {
+  payment?: PaymentSummary;
   callId: string;
   status: CallStatus;
   expert: Expert;

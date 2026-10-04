@@ -1,0 +1,31 @@
+import { z } from 'zod';
+import { sessionSummarySchema } from '../consultations/schema.js';
+export const paymentSummarySchema = z.object({
+  sessionId: z.string().uuid().optional(),
+  sessionBudget: sessionSummarySchema.optional(),
+  round: z.number().int().positive(),
+  buyerWallet: z.string(),
+  expertWallet: z.string(),
+  status: z.enum([
+    'awaiting_deposit',
+    'funded',
+    'settling',
+    'settled',
+    'unfunded_expired',
+    'refunding',
+    'refunded',
+    'settle_failed',
+  ]),
+  fundAmount: z.string(),
+  feeAmount: z.string(),
+  escrow: z.string(),
+  deadlineAt: z.string(),
+  depositExpiresAt: z.string(),
+  dispatchAttempt: z.number().int(),
+  maxDispatchAttempts: z.number().int(),
+  responseDeadlineAt: z.string().nullable(),
+  settleSignature: z.string().nullable(),
+  depositSignature: z.string().nullable().optional(),
+  explorerUrl: z.string().url().nullable().optional(),
+  error: z.object({ code: z.string(), message: z.string() }).optional(),
+});
