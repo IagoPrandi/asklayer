@@ -209,7 +209,7 @@ A mesma função de banco gera o alias no backfill da migração e em experts cr
 
 **Modo de cobrança de cada rodada:** rodada paga é a que possui linha em `call_escrows` para a pergunta; rodada gratuita é a que não possui. Não há coluna duplicada. O `round` das rodadas pagas continua único por chamada e crescente; rodadas gratuitas entre elas não consomem número.
 
-**`expert_preference_events`** (append-only): `id`, `expert_id`, `call_id` (nullable), `setting` (`identity` | `charges` | `contact` | `identity_window`), `old_value`, `new_value`, `origin` (`expert` | `system`), `telegram_update_id` (nullable, único quando presente), `created_at`. Para `contact`, os valores são apenas `set` e `cleared`; para `identity_window`, `started`, `extended`, `expired` ou `rejected:<código>`.
+**`expert_preference_events`** (append-only): `id`, `expert_id`, `call_id` (nullable), `setting` (`identity` | `charges` | `contact` | `identity_window`), `old_value`, `new_value`, `origin` (`expert` | `system`), `telegram_update_id` (nullable, único quando presente), `window_id` e `payment_request_id` (nullable; garantem por índice único que cada janela expira uma vez e cada pedido é creditado uma vez), `created_at`. Para `contact`, os valores são apenas `set` e `cleared`; para `identity_window`, `started`, `extended`, `expired` ou `rejected:<código>`. Atualizações e exclusões são recusadas por trigger.
 
 Alterações de preferência e pagamento travam a linha do especialista (e a da chamada, quando houver) na mesma ordem de lock usada pela criação de chamada e pelo follow-up, o que serializa a mudança contra a cotação e a expiração e evita deadlock. A leitura da cadeia acontece **fora** da transação, e os efeitos dentro dela.
 
@@ -261,13 +261,13 @@ Cada milestone entrega algo demonstrável e reduz o risco do seguinte. Nenhum it
 
 ### Milestone 1 — Domínio de preferências, alias e janela de identidade (off-chain, sem Telegram e sem Solana)
 Toda a lógica é testada com relógio injetável e um verificador de pagamento falso **somente nos testes**, nunca selecionável por configuração de produção.
-- [ ] Migração 011 (e `down`): colunas em `experts` e `calls`, enum de divulgação, função geradora de alias, backfill dos especialistas existentes, `expert_identity_windows`, `expert_identity_payment_requests` e `expert_preference_events`
-- [ ] Todos os especialistas existentes migram com `identity_disclosure = hidden`, `charges = true`, sem janela e com alias único; teste de unicidade e de colisão simulada
-- [ ] Função pura de resolução da identidade e da cobrança efetivas, com testes de tabela (sem janela, janela ativa, janela vencida, sobrescrita, contato ausente, pagamentos desabilitados, carteira ausente)
-- [ ] Abertura e extensão da janela com divulgação inicial conforme D7; materialização da expiração (divulgação global a `hidden`, sobrescritas removidas) idempotente por janela e sob lock
-- [ ] Pagamento recebido depois do fim e antes da materialização materializa a expiração primeiro; teste de corrida entre expiração e pagamento
-- [ ] Validação do contato (e-mail, URL `https`, `@usuário`), com testes de rejeição de texto livre, múltiplas linhas, caracteres de controle e tamanho
-- [ ] Serviço de preferências com locks na ordem existente, idempotência por `update_id` e evento de auditoria
+- [x] Migração 011 (e `down`): colunas em `experts` e `calls`, enum de divulgação, função geradora de alias, backfill dos especialistas existentes, `expert_identity_windows`, `expert_identity_payment_requests` e `expert_preference_events`
+- [x] Todos os especialistas existentes migram com `identity_disclosure = hidden`, `charges = true`, sem janela e com alias único; teste de unicidade e de colisão simulada
+- [x] Função pura de resolução da identidade e da cobrança efetivas, com testes de tabela (sem janela, janela ativa, janela vencida, sobrescrita, contato ausente, pagamentos desabilitados, carteira ausente)
+- [x] Abertura e extensão da janela com divulgação inicial conforme D7; materialização da expiração (divulgação global a `hidden`, sobrescritas removidas) idempotente por janela e sob lock
+- [x] Pagamento recebido depois do fim e antes da materialização materializa a expiração primeiro; teste de corrida entre expiração e pagamento
+- [x] Validação do contato (e-mail, URL `https`, `@usuário`), com testes de rejeição de texto livre, múltiplas linhas, caracteres de controle e tamanho
+- [x] Serviço de preferências com locks na ordem existente, idempotência por `update_id` e evento de auditoria
 
 ### Milestone 2 — Redação de identidade em todas as saídas
 - [ ] Objeto `expert` redigido na camada de serviço e usado por todas as rotas HTTP e tools do MCP
