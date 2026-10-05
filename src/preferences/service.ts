@@ -3,6 +3,9 @@ import type { QueryResultRow } from 'pg';
 import type { DatabaseClient, DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
 import { NotFoundError, ServiceUnavailableError } from '../domain/errors.js';
+import type { IdentityRequest } from '../identity-windows/gateway.js';
+import type { TelegramNoticeService } from '../telegram/notices.js';
+import type { PaymentTelemetry } from '../payments/telemetry.js';
 import {
   isWindowActive,
   matchIdentityPayment,
@@ -23,7 +26,8 @@ export interface IdentityPaymentVerifier {
   /** Throws when the chain cannot be read conclusively; nothing is granted then (D13). */
   findByReference(
     reference: string,
-  ): Promise<{ status: 'absent' } | { status: 'found'; payment: ObservedIdentityPayment }>;
+    request?: IdentityRequest,
+  ): Promise<{ status: 'absent'; blockhashExpired?: boolean } | { status: 'found'; payment: ObservedIdentityPayment; blockhashExpired?: boolean }>;
 }
 
 export interface PreferenceServiceOptions {
@@ -31,6 +35,8 @@ export interface PreferenceServiceOptions {
   verifier?: IdentityPaymentVerifier;
   /** Test clock. Production uses the database clock. */
   now?: () => Date;
+  notices?: TelegramNoticeService;
+  telemetry?: PaymentTelemetry;
 }
 
 /** Expert identity comes only from the authenticated Telegram sender; `callId` from a Reply. */
@@ -101,7 +107,7 @@ interface CallRow extends QueryResultRow {
   charges_override: boolean | null;
 }
 
-interface PaymentRequestRow extends QueryResultRow {
+export interface PaymentRequestRow extends QueryResultRow {
   id: string;
   expert_id: string;
   payer_wallet: string;
@@ -112,6 +118,17 @@ interface PaymentRequestRow extends QueryResultRow {
   period_seconds: number;
   status: 'pending' | 'credited' | 'expired';
   window_id: string | null;
+  request_expires_at: Date;
+  tx_blockhash: string | null;
+  tx_last_valid_block_height: string | null;
+  tx_message: string | null;
+}
+
+export function identityRequest(row: PaymentRequestRow): IdentityRequest {
+  return { payerWallet: row.payer_wallet, reference: row.reference, mint: row.mint,
+    amount: BigInt(row.amount), destinationOwner: row.destination_owner,
+    txMessage: row.tx_message, txBlockhash: row.tx_blockhash,
+    txLastValidBlockHeight: row.tx_last_valid_block_height };
 }
 
 interface PreferenceEvent {
@@ -135,14 +152,40 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * an append-only event. Chain reads happen outside transactions; effects happen inside.
  */
 export class PreferenceService {
+  private readonly transactionStages = new WeakMap<DatabaseClient, string[]>();
   constructor(
     private readonly pool: DatabasePool,
     private readonly options: PreferenceServiceOptions,
   ) {}
 
+  /** Platform-only terms, snapshotted under the same expert lock as preferences. */
+  async createPaymentRequest(expertId: string, terms: {
+    reference: string; mint: string; destinationOwner: string; amount: bigint;
+    periodSeconds: number; requestTtlSeconds: number;
+  }): Promise<PaymentRequestRow> {
+    if (!this.options.paymentsEnabled || !this.options.verifier)
+      throw new ServiceUnavailableError('IDENTITY_PAYMENTS_UNAVAILABLE', 'Identity window payments are unavailable');
+    return this.transaction(async client => {
+      const { expert } = await this.lockExpert(client, expertId);
+      const now = await this.clock(client);
+      await this.materializeIfDue(client, expert, now);
+      const pending = (await client.query<PaymentRequestRow>(
+        "SELECT * FROM expert_identity_payment_requests WHERE expert_id=$1 AND status='pending'", [expertId])).rows[0];
+      if (pending) return pending;
+      if (!expert.wallet_address || !isAddress(expert.wallet_address))
+        throw new ServiceUnavailableError('IDENTITY_WALLET_REQUIRED', 'Add your wallet with /wallet before unlocking identity controls.');
+      return (await client.query<PaymentRequestRow>(
+        `INSERT INTO expert_identity_payment_requests
+         (expert_id,payer_wallet,reference,mint,amount,destination_owner,period_seconds,request_expires_at,created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+        [expertId, expert.wallet_address, terms.reference, terms.mint, String(terms.amount), terms.destinationOwner,
+          terms.periodSeconds, new Date(now.getTime()+terms.requestTtlSeconds*1000), now])).rows[0]!;
+    });
+  }
+
   /** Idempotent by Telegram update ID: a replayed update changes nothing. */
   async apply(context: PreferenceCommandContext, command: PreferenceCommand): Promise<PreferenceOutcome> {
-    return withTransaction(this.pool, async (client) => {
+    return this.transaction(async (client) => {
       const claimed = await client.query(
         'INSERT INTO telegram_updates (telegram_update_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING telegram_update_id',
         [context.updateId],
@@ -244,20 +287,42 @@ export class PreferenceService {
     ).rows[0];
     if (!request) throw notFound;
     if (request.status !== 'pending')
-      return withTransaction(this.pool, (client) => this.finishedOutcome(client, request));
+      return this.transaction((client) => this.finishedOutcome(client, request));
     if (!this.options.verifier)
       throw new ServiceUnavailableError('IDENTITY_PAYMENTS_UNAVAILABLE', 'Identity window payments are unavailable');
 
     let observation: Awaited<ReturnType<IdentityPaymentVerifier['findByReference']>>;
     try {
-      observation = await this.options.verifier.findByReference(request.reference);
+      observation = await this.options.verifier.findByReference(request.reference, identityRequest(request));
     } catch {
       throw new ServiceUnavailableError(
         'IDENTITY_PAYMENT_VERIFICATION_FAILED',
         'The identity window payment could not be verified on-chain',
       );
     }
-    if (observation.status === 'absent') return { status: 'pending' };
+    if (observation.status === 'absent' || (observation.status === 'found' &&
+        observation.payment.finalized && !observation.payment.succeeded && observation.blockhashExpired === true)) {
+      return this.transaction(async client => {
+        await this.lockExpert(client, request.expert_id);
+        const locked = (await client.query<PaymentRequestRow>(
+          'SELECT * FROM expert_identity_payment_requests WHERE id=$1 FOR UPDATE', [requestId])).rows[0]!;
+        if (locked.status !== 'pending') return this.finishedOutcome(client, locked);
+        const now = await this.clock(client);
+        // A concurrent POST might have issued the transaction during the chain read.
+        const unchanged = locked.tx_message === request.tx_message;
+        if (unchanged && ((locked.tx_message === null && now >= locked.request_expires_at) ||
+            (locked.tx_message !== null && observation.blockhashExpired === true))) {
+          await client.query("UPDATE expert_identity_payment_requests SET status='expired' WHERE id=$1", [requestId]);
+          this.transactionStages.get(client)!.push('identity_request_expired');
+          await this.options.notices?.enqueue(client, { key: `identity-request-expired:${requestId}`,
+            identityPaymentRequestId: requestId,
+            userId: (await client.query<{ telegram_user_id: string }>('SELECT telegram_user_id FROM experts WHERE id=$1', [request.expert_id])).rows[0]!.telegram_user_id,
+            content: 'Your identity payment request expired. No token payment was made through this request. An included failed transaction may still cost a SOL network fee. Use /unlock to request a new payment.' });
+          return { status: 'expired' };
+        }
+        return { status: 'pending' };
+      });
+    }
     const payment = observation.payment;
     const match = matchIdentityPayment(
       {
@@ -270,7 +335,7 @@ export class PreferenceService {
     );
     if (!match.ok && match.code === 'NOT_FINALIZED') return { status: 'pending' };
 
-    return withTransaction(this.pool, async (client) => {
+    return this.transaction(async (client) => {
       let { expert } = await this.lockExpert(client, request.expert_id);
       const locked = (
         await client.query<PaymentRequestRow>(
@@ -371,7 +436,7 @@ export class PreferenceService {
     );
     let materialized = 0;
     for (const { id } of due.rows) {
-      const done = await withTransaction(this.pool, async (client) => {
+      const done = await this.transaction(async (client) => {
         const { expert } = await this.lockExpert(client, id);
         return this.materializeIfDue(client, expert, await this.clock(client));
       });
@@ -550,6 +615,34 @@ export class PreferenceService {
         event.at,
       ],
     );
+    if (event.setting === 'identity_window' && ['started', 'extended', 'expired'].includes(event.newValue)) {
+      const expert = (await client.query<{ telegram_user_id: string; identity_disclosure: string; expires_at: Date; contact: string | null }>(
+        `SELECT e.telegram_user_id,e.identity_disclosure,e.contact,w.expires_at
+         FROM experts e JOIN expert_identity_windows w ON w.id=$2 AND w.expert_id=e.id WHERE e.id=$1`,
+        [event.expertId, event.windowId])).rows[0]!;
+      const disclosure = event.newValue === 'started' ? (parseContact(expert.contact).ok ? 'name_and_contact' : 'name') : expert.identity_disclosure;
+      await this.options.notices?.enqueue(client, {
+        key: event.newValue === 'expired' ? `identity-window-expired:${event.windowId}` : `identity-payment-credited:${event.paymentRequestId}`,
+        userId: expert.telegram_user_id,
+        ...(event.newValue === 'expired' ? { identityWindowId: event.windowId! } : { identityPaymentRequestId: event.paymentRequestId! }),
+        content: event.newValue === 'expired'
+          ? 'Your identity window ended. Your identity is hidden and all call identity overrides have been cleared. Data already delivered cannot be recalled.'
+          : `Your identity window was ${event.newValue}. Identity visible to agents: ${disclosure}. Window ends at ${expert.expires_at.toISOString()} UTC. Data already delivered cannot be recalled.`,
+      });
+      this.transactionStages.get(client)!.push(`identity_window_${event.newValue}`);
+    }
+  }
+
+  /** Emit window metrics only after their database transaction commits. */
+  private async transaction<T>(operation: (client: DatabaseClient) => Promise<T>): Promise<T> {
+    const stages: string[] = [];
+    const result = await withTransaction(this.pool, async client => {
+      this.transactionStages.set(client, stages);
+      try { return await operation(client); }
+      finally { this.transactionStages.delete(client); }
+    });
+    for (const stage of stages) this.options.telemetry?.({ stage });
+    return result;
   }
 }
 

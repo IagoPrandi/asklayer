@@ -73,17 +73,24 @@ export function updateMcpCwd(text: string, root: string): string {
 export function webhookProxy(apiUrl: string, secret: string): Server {
   const expected = createHash('sha256').update(secret).digest();
   return createServer((req, res) => {
-    if (req.method !== 'POST' || req.url !== '/telegram/webhook') {
+    const webhook = req.method === 'POST' && req.url === '/telegram/webhook';
+    const payment = ['GET', 'POST', 'OPTIONS'].includes(req.method ?? '') &&
+      /^\/identity-windows\/pay\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\?icon=1)?$/i.test(req.url ?? '');
+    const checkout = req.method === 'GET' && (
+      req.url === '/identity-windows/checkout.js' ||
+      /^\/identity-windows\/checkout\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/status)?$/i.test(req.url ?? '')
+    );
+    if (!webhook && !payment && !checkout) {
       res.writeHead(404).end();
       return;
     }
     const provided = req.headers['x-telegram-bot-api-secret-token'];
-    if (typeof provided !== 'string' || !timingSafeEqual(expected, createHash('sha256').update(provided).digest())) {
+    if (webhook && (typeof provided !== 'string' || !timingSafeEqual(expected, createHash('sha256').update(provided).digest()))) {
       res.writeHead(401).end();
       return;
     }
-    const upstream = httpRequest(new URL('/telegram/webhook', apiUrl), {
-      method: 'POST', headers: req.headers, timeout: 10_000,
+    const upstream = httpRequest(new URL(req.url!, apiUrl), {
+      method: req.method, headers: req.headers, timeout: 10_000,
     }, reply => {
       res.writeHead(reply.statusCode ?? 502, reply.headers);
       reply.pipe(res);
@@ -278,6 +285,11 @@ export async function runLiveTest(args = process.argv.slice(2)) {
         return blocked.status === 404 && webhook.status === 401;
       } catch { return false; } // Tunnel propagation is bounded by waitFor; never report readiness on failure.
     }, 'Public webhook route');
+    const identityIngress = await fetch(`${config.apiUrl}/internal/identity-window-ingress`, {
+      method: 'PUT', headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': config.telegram!.webhookSecret },
+      body: JSON.stringify({ origin: publicUrl }), signal: AbortSignal.timeout(5000),
+    });
+    if (!identityIngress.ok) throw new Error('The API could not configure the identity payment ingress. Rebuild and restart the API.');
     await new TelegramClient(config.telegram!.botToken).setWebhook(`${publicUrl}/telegram/webhook`, config.telegram!.webhookSecret);
     log(`Telegram webhook registered: ${publicUrl}/telegram/webhook`);
     log('Live environment ready. Keep this terminal open; open another terminal in this project and run codex.');

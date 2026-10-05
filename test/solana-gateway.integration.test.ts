@@ -16,6 +16,11 @@ import {
   type KeyPairSigner,
   type Address,
   writeKeyPairSigner,
+  getTransactionDecoder,
+  getCompiledTransactionMessageDecoder,
+  getBase64EncodedWireTransaction,
+  getSignatureFromTransaction,
+  signTransaction,
 } from '@solana/kit';
 import {
   TOKEN_PROGRAM_ADDRESS,
@@ -23,6 +28,7 @@ import {
   findAssociatedTokenPda,
   getMintEncoder,
   getTokenEncoder,
+  getCreateAssociatedTokenIdempotentInstruction,
 } from '@solana-program/token';
 import { getTransferSolInstruction } from '@solana-program/system';
 import { createPool, type DatabasePool } from '../src/db/pool.js';
@@ -66,6 +72,10 @@ import { connectCodexMcp } from './helpers/codex-mcp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createAskHumanMcpServer } from '../src/mcp/server.js';
 import { HttpAskHumanApi } from '../src/mcp/api-client.js';
+import { SolanaIdentityWindowGateway } from '../src/identity-windows/solana-gateway.js';
+import { IdentityWindowService } from '../src/identity-windows/service.js';
+import type { PaymentRequestRow } from '../src/preferences/service.js';
+import { waitForFinalized } from '../src/solana/transactions.js';
 
 // Explicit localnet suite: creates only ephemeral local-validator funds.
 // No devnet key files, remote RPC or real Telegram API are used.
@@ -367,6 +377,116 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
       }
       throw new Error(`Escrow did not finalize as ${desired}`);
     }
+
+    it('buys an identity window end to end, rejects a wallet payment and abandons an issued transaction without moving tokens', async () => {
+      const [feeToken] = await findAssociatedTokenPda({ owner: fee, mint, tokenProgram: TOKEN_PROGRAM_ADDRESS });
+      await sendPreparedTransaction(rpc, await prepareAndSimulateTransaction(rpc, buyer, [
+        getCreateAssociatedTokenIdempotentInstruction({ payer: buyer, owner: fee, mint, ata: feeToken }),
+      ]));
+      const balance = async () => ({
+        payerTokens: (await rpc.getTokenAccountBalance(buyerToken, { commitment: 'finalized' }).send()).value.amount,
+        recipientTokens: (await rpc.getTokenAccountBalance(feeToken, { commitment: 'finalized' }).send()).value.amount,
+        payerLamports: String((await rpc.getBalance(buyer.address, { commitment: 'finalized' }).send()).value),
+      });
+      const messenger: ExpertMessenger = { sendMessage: () => Promise.resolve(1), sendNotice: () => Promise.resolve() };
+      const identityGateway = new SolanaIdentityWindowGateway(rpc);
+      let clock = new Date();
+      const windows = new IdentityWindowService(pool, messenger, { price: 1000000n, periodSeconds: 60, requestTtlSeconds: 600, publicUrl: 'https://local-test.example' }, identityGateway, telemetry, () => clock);
+      const app = buildApp({ pool, identityWindows: windows, telegram: { messenger, webhookSecret: 'local-identity-secret' } });
+      let next = 99000;
+      const create = async (user: number) => {
+        await pool.query("INSERT INTO experts (name,specialty,telegram_user_id,wallet_address) VALUES ('Hidden local specialist','Identity Test',$1,$2)", [user, buyer.address]);
+        const result = await app.inject({ method: 'POST', url: '/telegram/webhook', headers: { 'x-telegram-bot-api-secret-token': 'local-identity-secret' }, payload: {
+          update_id: ++next, message: { message_id: 1, from: { id: user }, chat: { id: user, type: 'private' }, text: '/unlock' },
+        } });
+        expect(result.statusCode).toBe(200);
+        return (await pool.query<PaymentRequestRow>("SELECT r.* FROM expert_identity_payment_requests r JOIN experts e ON e.id=r.expert_id WHERE e.telegram_user_id=$1 AND r.status='pending'", [user])).rows[0]!;
+      };
+      const deliver = async (request: PaymentRequestRow) => {
+        const url = `/identity-windows/pay/${request.id}`;
+        expect((await app.inject({ url })).statusCode).toBe(200);
+        const response = await app.inject({ method: 'POST', url, payload: { account: buyer.address } });
+        expect(response.statusCode).toBe(200);
+        const data = z.object({ transaction: z.string() }).parse(response.json());
+        expect(z.object({ transaction: z.string() }).parse((await app.inject({ method: 'POST', url, payload: { account: buyer.address } })).json()).transaction).toBe(data.transaction);
+        return data.transaction;
+      };
+      const evidence: Record<string, unknown> = { cluster: 'isolated localnet', payer: buyer.address, mint, recipient: fee };
+      try {
+        const bought = await create(99101);
+        const before = await balance(); const unsigned = await deliver(bought);
+        expect(await balance()).toEqual(before); // Backend builds/simulates; it never signs.
+        const tx = getTransactionDecoder().decode(Buffer.from(unsigned, 'base64'));
+        const decoded = getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
+        if (decoded.version !== 'legacy') throw new Error('Expected legacy Solana Pay transaction');
+        expect(decoded.instructions).toHaveLength(3); // Fixed budget, zero priority price, one transfer.
+        const signed = await signTransaction([buyer.keyPair], tx);
+        const signature = getSignatureFromTransaction(signed);
+        const wire = getBase64EncodedWireTransaction(signed);
+        await rpc.sendTransaction(wire, { encoding: 'base64', preflightCommitment: 'confirmed' }).send();
+        await waitForFinalized(rpc, signature);
+        await windows.runBatch();
+        expect((await pool.query('SELECT status,signature FROM expert_identity_payment_requests WHERE id=$1', [bought.id])).rows[0]).toEqual({ status: 'credited', signature });
+        expect(await windows.confirm(bought.id)).toMatchObject({ status: 'credited', effect: 'already_credited' });
+        const after = await balance();
+        expect(BigInt(before.payerTokens)-BigInt(after.payerTokens)).toBe(1000000n);
+        expect(BigInt(after.recipientTokens)-BigInt(before.recipientTokens)).toBe(1000000n);
+        evidence.purchase = { requestId: bought.id, signature, before, after };
+
+        const refused = await create(99102); const refusalBefore = await balance();
+        await deliver(refused); // Wallet declines signing/submission.
+        await windows.runBatch();
+        expect((await pool.query<{ identity_window_id: string | null }>('SELECT identity_window_id FROM experts WHERE id=$1', [refused.expert_id])).rows[0]!.identity_window_id).toBeNull();
+        expect(await balance()).toEqual(refusalBefore);
+        evidence.refused = { requestId: refused.id, signature: null, before: refusalBefore, after: await balance() };
+
+        const simulationBefore = await balance();
+        const failingSimulation = new IdentityWindowService(pool, messenger,
+          { price: 2000000000n, periodSeconds: 60, requestTtlSeconds: 600, publicUrl: 'https://local-test.example' }, identityGateway);
+        const simulationRequest = await failingSimulation.preferences.createPaymentRequest(refused.expert_id, {
+          reference: (await generateKeyPairSigner()).address, mint, destinationOwner: fee,
+          amount: 2000000000n, periodSeconds: 60, requestTtlSeconds: 600,
+        });
+        // Use a separate expert, because /unlock must keep the existing pending terms.
+        const simulationExpert = (await pool.query<{ id: string }>(
+          "INSERT INTO experts (name,specialty,telegram_user_id,wallet_address) VALUES ('Simulation test','Identity Test',99104,$1) RETURNING id", [buyer.address])).rows[0]!;
+        const unaffordable = await failingSimulation.preferences.createPaymentRequest(simulationExpert.id, {
+          reference: (await generateKeyPairSigner()).address, mint, destinationOwner: fee,
+          amount: 2000000000n, periodSeconds: 60, requestTtlSeconds: 600,
+        });
+        expect(simulationRequest.id).toBe(refused.id);
+        await expect(failingSimulation.transaction(unaffordable.id, buyer.address)).rejects.toThrow('IDENTITY_SIMULATION_FAILED');
+        expect((await pool.query<{ tx_message: string | null }>('SELECT tx_message FROM expert_identity_payment_requests WHERE id=$1', [unaffordable.id])).rows[0]!.tx_message).toBeNull();
+        expect(await balance()).toEqual(simulationBefore);
+        evidence.simulationRejected = { requestId: unaffordable.id, signature: null, before: simulationBefore, after: await balance() };
+
+        const rpcBefore = await balance();
+        const unavailableRpc = new IdentityWindowService(pool, messenger, { price: 1000000n, periodSeconds: 60, requestTtlSeconds: 600 },
+          new SolanaIdentityWindowGateway(createSafeRpc({ ...network, rpcUrl: 'http://127.0.0.1:1' })));
+        await expect(unavailableRpc.confirm(refused.id)).rejects.toThrow('could not be verified');
+        expect(await balance()).toEqual(rpcBefore);
+        evidence.rpcUnavailable = { requestId: refused.id, signature: null, before: rpcBefore, after: await balance() };
+
+        const abandoned = await create(99103); const abandonBefore = await balance();
+        await deliver(abandoned);
+        clock = new Date(clock.getTime()+601000);
+        expect(await windows.confirm(abandoned.id)).toEqual({ status: 'pending' });
+        const stored = (await pool.query<PaymentRequestRow>('SELECT * FROM expert_identity_payment_requests WHERE id=$1', [abandoned.id])).rows[0]!;
+        const deadline = Date.now()+90000;
+        while (!await identityGateway.isBlockhashExpired(stored.tx_last_valid_block_height!)) {
+          if (Date.now()>deadline) throw new Error('Local blockhash did not expire');
+          await delay(500);
+        }
+        await windows.runBatch();
+        expect((await pool.query<{ status: string }>('SELECT status FROM expert_identity_payment_requests WHERE id=$1', [abandoned.id])).rows[0]!.status).toBe('expired');
+        expect((await pool.query<{ identity_window_id: string | null }>('SELECT identity_window_id FROM experts WHERE id=$1', [abandoned.expert_id])).rows[0]!.identity_window_id).toBeNull();
+        expect(await balance()).toEqual(abandonBefore);
+        evidence.abandoned = { requestId: abandoned.id, signature: null, before: abandonBefore, after: await balance() };
+        const output = path.join(directory, 'identity-window-evidence.json');
+        await writeFile(output, JSON.stringify(evidence, null, 2), 'utf8');
+        console.log(`Identity window local evidence: ${output}\n${JSON.stringify(evidence)}`);
+      } finally { await app.close(); }
+    }, 150000);
 
     it('verifies an actual deposit, simulates settlement, reconciles with a new gateway and checks finalized payouts', async () => {
       const q = await quote();

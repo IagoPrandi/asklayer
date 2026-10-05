@@ -129,6 +129,9 @@ carteira do especialista
         recusa se `account` ≠ carteira cadastrada, pedido expirado ou já creditado
         devolve a transação montada: uma única transferência do token (`transferChecked`) do pagador ao
         `fee_recipient`, com a referência como conta somente leitura; o pagador é o pagador da taxa
+        novos pedidos incluem antes dela um limite fixo de 200.000 unidades de computação e preço de
+        prioridade zero, para impedir que a Phantom acrescente instruções ao assinar; a taxa SOL normal
+        continua aplicável; pedidos já emitidos preservam integralmente sua transação anterior
         repetições devolvem **a mesma** transação (mesmo blockhash) até a validade dela esgotar,
         para que assinar duas vezes não gere dois pagamentos
   → a carteira simula, mostra o valor e o especialista assina; se recusar, falhar ou não for incluída,
@@ -270,24 +273,24 @@ Toda a lógica é testada com relógio injetável e um verificador de pagamento 
 - [x] Serviço de preferências com locks na ordem existente, idempotência por `update_id` e evento de auditoria
 
 ### Milestone 2 — Redação de identidade em todas as saídas
-- [ ] Objeto `expert` redigido na camada de serviço e usado por todas as rotas HTTP e tools do MCP
-- [ ] `get_consultation_context` com `alias`, `identity`, `billing` e `paymentReady` anulável
-- [ ] Testes de vazamento sobre `structuredContent`, espelho em texto, corpo HTTP, mensagens de erro e logs, com especialista sem janela, com `name` e com `name_and_contact`
-- [ ] Fim da janela aplicado nas leituras seguintes sem depender do worker; teste com relógio avançado e worker parado
-- [ ] Esquemas do MCP, instruções do agente e README atualizados para o contrato incompatível (`name` opcional) e para a identidade volátil
-- [ ] Regressão do MVP Telegram e do MVP de Pagamentos com especialistas anônimos (padrão)
+- [x] Objeto `expert` redigido na camada de serviço e usado por todas as rotas HTTP e tools do MCP
+- [x] `get_consultation_context` com `alias`, `identity`, `billing` e `paymentReady` anulável
+- [x] Testes de vazamento sobre `structuredContent`, espelho em texto, corpo HTTP, mensagens de erro e logs, com especialista sem janela, com `name` e com `name_and_contact`
+- [x] Fim da janela aplicado nas leituras seguintes sem depender do worker; teste com relógio avançado e worker parado
+- [x] Esquemas do MCP, instruções do agente e README atualizados para o contrato incompatível (`name` opcional) e para a identidade volátil
+- [x] Regressão do MVP Telegram e do MVP de Pagamentos com especialistas anônimos (padrão)
 
 ### Milestone 3 — Compra e verificação da janela de identidade (devnet)
-- [ ] `IDENTITY_WINDOW_PRICE`, `IDENTITY_WINDOW_SECONDS` e `IDENTITY_WINDOW_REQUEST_TTL_SECONDS` validados no startup junto com `PAYMENTS_ENABLED`; valor e token nunca vêm do especialista; `/unlock` indisponível com pagamentos desabilitados
-- [ ] Pedido de pagamento: cópia da configuração no momento do pedido, um pedido pendente por especialista, `/unlock` repetido reaproveita o pedido
-- [ ] Endpoints `GET`/`POST /identity-windows/pay/:requestId`: recusam conta diferente da carteira cadastrada, pedido expirado ou já creditado; devolvem sempre a mesma transação até o blockhash expirar; só os endpoints do pedido e o webhook ficam na exposição restrita
-- [ ] Transação montada com uma única transferência do token ao `fee_recipient` e a referência do pedido; teste de que alterar valor, token, destino ou instruções a torna não creditável
-- [ ] Confirmação por referência com `finalized`: sucesso, valor exato, mint, pagador e destino do pedido; assinatura única; assinar o mesmo pedido duas vezes nunca credita duas vezes
-- [ ] Testes de nenhuma movimentação: recusa da carteira, falha na simulação, transação não incluída, blockhash expirado e RPC indisponível deixam o pedido pendente ou expirado, sem janela e sem alteração de saldo
-- [ ] Pedido só expira depois de esgotada a validade do blockhash e confirmada a ausência da transação; teste de transação que pousa perto do fim do prazo
-- [ ] Expiração da janela materializada pelo worker existente, com aviso ao especialista, idempotente por janela
-- [ ] Teste em validador local ou devnet com uma compra real de ponta a ponta, uma recusada e uma abandonada, e registro das assinaturas e dos saldos no `WORKLOG.md`
-- [ ] Logs sem segredos e métricas: pedido criado, transação entregue, compra confirmada, pedido expirado, janela aberta, estendida, expirada
+- [x] `IDENTITY_WINDOW_PRICE`, `IDENTITY_WINDOW_SECONDS` e `IDENTITY_WINDOW_REQUEST_TTL_SECONDS` validados no startup junto com `PAYMENTS_ENABLED`; valor e token nunca vêm do especialista; `/unlock` indisponível com pagamentos desabilitados
+- [x] Pedido de pagamento: cópia da configuração no momento do pedido, um pedido pendente por especialista, `/unlock` repetido reaproveita o pedido
+- [x] Endpoints `GET`/`POST /identity-windows/pay/:requestId`: recusam conta diferente da carteira cadastrada, pedido expirado ou já creditado; devolvem sempre a mesma transação até o blockhash expirar; só os endpoints do pedido e o webhook ficam na exposição restrita
+- [x] Transação montada com uma única transferência do token ao `fee_recipient` e a referência do pedido; teste de que alterar valor, token, destino ou instruções a torna não creditável
+- [x] Confirmação por referência com `finalized`: sucesso, valor exato, mint, pagador e destino do pedido; assinatura única; assinar o mesmo pedido duas vezes nunca credita duas vezes
+- [x] Testes de nenhuma movimentação: recusa da carteira, falha na simulação, transação não incluída, blockhash expirado e RPC indisponível deixam o pedido pendente ou expirado, sem janela e sem alteração de saldo
+- [x] Pedido só expira depois de esgotada a validade do blockhash e confirmada a ausência da transação; teste de transação que pousa perto do fim do prazo
+- [x] Expiração da janela materializada pelo worker existente, com aviso ao especialista, idempotente por janela
+- [x] Teste em validador local ou devnet com uma compra real de ponta a ponta, uma recusada e uma abandonada, e registro das assinaturas e dos saldos no `WORKLOG.md`
+- [x] Logs sem segredos e métricas: pedido criado, transação entregue, compra confirmada, pedido expirado, janela aberta, estendida, expirada
 
 ### Milestone 4 — Comandos do especialista no Telegram
 - [ ] `/settings`, `/unlock`, `/identity`, `/charge` e `/contact` globais, em conversa privada e por Telegram ID, no mesmo padrão do `/wallet`

@@ -6,6 +6,8 @@ import { PaymentService } from './payments/service.js';
 import { SolanaEscrowGateway } from './payments/solana-gateway.js';
 import { PaymentWorker } from './payments/worker.js';
 import type { PaymentEvent } from './payments/telemetry.js';
+import { IdentityWindowService } from './identity-windows/service.js';
+import { SolanaIdentityWindowGateway } from './identity-windows/solana-gateway.js';
 
 const config = loadConfig();
 const pool = createPool(config.databaseUrl);
@@ -25,6 +27,7 @@ const telemetry = (event: PaymentEvent): void => {
 };
 let payments: PaymentService | undefined;
 let worker: PaymentWorker | undefined;
+let identityWindows: IdentityWindowService | undefined;
 try {
   if (config.payments) {
     if (!telegram)
@@ -36,6 +39,8 @@ try {
     await pool.query('SELECT scope,buyer_wallet,total_amount FROM budget_accounts LIMIT 0');
     await pool.query('SELECT id FROM consultation_sessions LIMIT 0');
     await pool.query('SELECT escrow_id FROM budget_rounds LIMIT 0');
+    await pool.query('SELECT tx_message,last_checked_at FROM expert_identity_payment_requests LIMIT 0');
+    await pool.query('SELECT identity_window_id,identity_payment_request_id FROM telegram_notices LIMIT 0');
     const gateway = await SolanaEscrowGateway.create(
       journalPool!,
       process.env,
@@ -50,7 +55,13 @@ try {
       telemetry,
       journalPool,
     );
-    worker = new PaymentWorker(payments, telemetry);
+    identityWindows = new IdentityWindowService(pool, telegram.messenger, config.identityWindows,
+      new SolanaIdentityWindowGateway(gateway.rpc), telemetry);
+    worker = new PaymentWorker(payments, telemetry, 1000, identityWindows);
+  } else if (telegram) {
+    // Paid windows continue to expire even when purchases/payments are disabled.
+    identityWindows = new IdentityWindowService(pool, telegram.messenger, undefined, undefined, telemetry);
+    worker = new PaymentWorker(identityWindows, telemetry, 5000);
   }
 } catch (error) {
   await pool.end();
@@ -75,6 +86,7 @@ const app = buildApp({
   },
   ...(telegram ? { telegram } : {}),
   ...(payments ? { payments } : {}),
+  ...(identityWindows ? { identityWindows } : {}),
 });
 
 const shutdown = async (signal: string): Promise<void> => {

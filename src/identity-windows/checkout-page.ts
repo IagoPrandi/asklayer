@@ -1,0 +1,28 @@
+/** Static markup; request data is fetched and rendered with textContent. */
+export function checkoutPage(id: string): string {
+  // The route accepts only UUIDs. Keep this boundary safe for other callers too.
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('Invalid checkout request');
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Identity window · AskHuman</title>
+<style>
+:root{color-scheme:light;--ink:#18332e;--muted:#526760;--line:#d6ded6;--accent:#21634e;--paper:#f6f7f1;--space:24px}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+main{max-width:1040px;margin:auto;padding:40px 24px 64px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:24px;margin-bottom:48px}.brand{font-weight:750;letter-spacing:-.6px;font-size:22px}.network{border:1px solid #adc5b8;border-radius:24px;padding:5px 14px;font-size:13px;color:var(--accent)}
+.layout{display:grid;grid-template-columns:1fr 1fr;gap:48px}h1{font-size:clamp(32px,5vw,46px);line-height:1.12;letter-spacing:-1.7px;margin:0 0 20px}h2{font-size:18px;margin:0 0 16px}.intro{color:var(--muted);max-width:36ch;margin:0 0 32px}.eyebrow{font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent);font-weight:700;margin:0 0 14px}
+.disclosure{border-top:1px solid var(--line);padding-top:24px;font-size:14px;color:var(--muted)}.disclosure strong{color:var(--ink)}.card{background:white;border:1px solid var(--line);border-radius:18px;padding:28px;min-width:0}.price{font-size:38px;line-height:1.2;letter-spacing:-1px;font-weight:700;margin:12px 0 4px}.duration{margin:0 0 24px;color:var(--muted)}dl{margin:0}dl>div{border-top:1px solid var(--line);padding:14px 0}dt{font-size:12px;color:var(--muted);margin-bottom:4px}dd{margin:0;font-size:13px;overflow-wrap:anywhere}code{font-family:ui-monospace,monospace;font-size:12px}
+button,.button{font:inherit;font-weight:650;border-radius:9px;padding:12px 18px;border:1px solid var(--accent);width:100%;cursor:pointer;background:var(--accent);color:white;text-align:center;text-decoration:none;display:block}button.secondary{background:white;color:var(--accent);margin-bottom:10px}button:disabled{opacity:.55;cursor:not-allowed}button:focus-visible,a:focus-visible{outline:3px solid #ba6c29;outline-offset:4px}.actions{margin-top:24px}.check{display:flex;gap:10px;align-items:flex-start;font-size:13px;margin:20px 0}.check input{margin-top:5px;flex-shrink:0;accent-color:var(--accent)}.status{font-size:14px;padding:14px;background:#edf4ef;border-radius:8px;overflow-wrap:anywhere;margin-top:18px}.status.error{background:#fff0e9;color:#8f381b}.fine{font-size:12px;color:var(--muted);margin:14px 0 0}.wallet{font-size:12px;overflow-wrap:anywhere;color:var(--muted)}.receipt{margin-top:16px;overflow-wrap:anywhere;font-size:13px}.receipt a{color:var(--accent)}[hidden]{display:none!important}
+@media(max-width:740px){main{padding:24px 16px 40px}header{margin-bottom:32px}.layout{grid-template-columns:1fr;gap:24px}.intro{max-width:48ch}.card{padding:22px}}
+</style><script src="/identity-windows/checkout.js" defer></script></head>
+<body><main data-request-id="${id}"><header><span class="brand">AskHuman<span aria-hidden="true"> ↗</span></span><span class="network">Solana Devnet</span></header>
+<div class="layout"><section aria-labelledby="title"><p class="eyebrow">Expert identity</p><h1 id="title">Make your expertise<br>personal.</h1><p class="intro">Open an identity window so agents can see who is behind your answers.</p>
+<div class="disclosure"><h2>Your identity, for a limited time</h2><p><strong>A new window reveals your registered name and contact, if present, to agents.</strong> An active window is extended and keeps your current identity choices.</p><p>Your identity is hidden when the window ends. Information already delivered cannot be recalled. Your wallet is public on Solana, and your stable alias can link your identity across calls.</p></div></section>
+<section class="card" aria-label="Payment details"><p class="eyebrow">Identity window</p><p class="price" id="amount">Loading…</p><p class="duration" id="duration">Fetching your payment details</p>
+<dl><div><dt>Registered wallet</dt><dd><code id="payer">—</code></dd></div><div><dt>Test token mint</dt><dd><code id="mint">—</code></dd></div><div><dt>Recipient</dt><dd><code id="recipient">—</code></dd></div><div><dt>Request expires</dt><dd id="expires">—</dd></div></dl>
+<div class="actions"><button type="button" class="secondary" id="connect" disabled>Connect Phantom</button><p class="wallet" id="wallet"></p>
+<label class="check"><input type="checkbox" id="consent" disabled><span>I understand what becomes visible and agree to pay the SOL network fee.</span></label>
+<button type="button" id="pay" disabled>Pay with Phantom</button></div><p class="fine">Test tokens on Devnet. No mainnet funds. A failed on-chain transaction may still cost its SOL network fee.</p>
+<p class="status" id="status" role="status" aria-live="polite">Loading payment request…</p><p class="receipt" id="receipt" hidden><a id="transaction-link" target="_blank" rel="noopener noreferrer">View transaction on Solana Explorer</a></p>
+<p class="fine">The window opens after the backend verifies the finalized payment. You will also receive a Telegram confirmation.</p><noscript><p>JavaScript is required to connect Phantom. Enable it and reload this page.</p></noscript></section></div>
+</main></body></html>`;
+}

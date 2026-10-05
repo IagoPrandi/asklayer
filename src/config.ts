@@ -1,4 +1,5 @@
 import { loadPaymentConfig, type PaymentConfig } from './payments/config.js';
+import { loadIdentityWindowConfig, type IdentityWindowConfig } from './identity-windows/config.js';
 const LOG_LEVELS = new Set(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']);
 
 export interface AppConfig {
@@ -8,6 +9,7 @@ export interface AppConfig {
   logLevel: string;
   telegram?: TelegramConfig;
   payments?: PaymentConfig;
+  identityWindows?: IdentityWindowConfig;
 }
 
 export interface TelegramConfig {
@@ -47,12 +49,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   const config: AppConfig = {
     databaseUrl,
-    host: env.HOST?.trim() || '0.0.0.0',
+    host: env.HOST?.trim() || '127.0.0.1',
     port,
     logLevel,
   };
   const payments = loadPaymentConfig(env);
   if (payments) config.payments = payments;
+  const identityWindows = loadIdentityWindowConfig(env);
+  if (identityWindows) config.identityWindows = identityWindows;
   if (botToken && webhookSecret) config.telegram = { botToken, webhookSecret };
   return config;
 }

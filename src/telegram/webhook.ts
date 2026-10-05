@@ -1,7 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import type { CallService, TelegramReplyOutcome } from '../services/call-service.js';
+import type { CallService } from '../services/call-service.js';
 import { telegramUpdateBodySchema } from '../http/schemas.js';
+import type { IdentityWindowService } from '../identity-windows/service.js';
 
 interface TelegramUpdate {
   update_id: number;
@@ -18,6 +19,7 @@ export function registerTelegramWebhook(
   app: FastifyInstance,
   callService: CallService,
   webhookSecret?: string,
+  identityWindows?: IdentityWindowService,
 ): void {
   app.post<{ Body: TelegramUpdate }>(
     '/telegram/webhook',
@@ -37,9 +39,15 @@ export function registerTelegramWebhook(
       const telegramUserId = message?.from?.id;
       const replyToMessageId = message?.reply_to_message?.message_id;
       const content = message?.text?.trim();
-      let outcome: TelegramReplyOutcome = 'ignored_unsupported_update';
+      let outcome: string = 'ignored_unsupported_update';
 
-      if (message && telegramUserId !== undefined && content && /^\/wallet(?:@[A-Za-z0-9_]+)?(?:\s|$)/.test(content)) {
+      if (message && telegramUserId !== undefined && content && /^\/unlock(?:@[A-Za-z0-9_]+)?(?:\s|$)/.test(content)) {
+        if (message.chat?.type === 'private' && message.chat.id === telegramUserId && identityWindows) {
+          outcome = await identityWindows.unlock({ updateId: request.body.update_id,
+            telegramUserId: String(telegramUserId), reply: replyToMessageId !== undefined,
+            valid: /^\/unlock(?:@[A-Za-z0-9_]+)?$/.test(content) });
+        }
+      } else if (message && telegramUserId !== undefined && content && /^\/wallet(?:@[A-Za-z0-9_]+)?(?:\s|$)/.test(content)) {
         if (message.chat?.type === 'private' && message.chat.id === telegramUserId) {
           outcome = await callService.handleTelegramWallet({
             updateId: request.body.update_id,
@@ -72,10 +80,10 @@ export function registerTelegramWebhook(
           { updateId: request.body.update_id, reason: outcome },
           'Sent Telegram reply guidance',
         );
-      } else if (outcome === 'wallet_updated' || outcome === 'wallet_invalid') {
+      } else if (outcome === 'wallet_updated' || outcome === 'wallet_invalid' || outcome === 'identity_unlock_processed') {
         request.log.info(
           { updateId: request.body.update_id, reason: outcome },
-          'Processed Telegram wallet command',
+          'Processed Telegram specialist command',
         );
       }
       return reply.code(200).send({ ok: true });
@@ -83,7 +91,7 @@ export function registerTelegramWebhook(
   );
 }
 
-function secretsMatch(received: string, expected: string): boolean {
+export function secretsMatch(received: string, expected: string): boolean {
   const receivedBuffer = Buffer.from(received);
   const expectedBuffer = Buffer.from(expected);
   return (

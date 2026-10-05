@@ -12,11 +12,14 @@ import {
   DisabledTelegramMessenger,
   type ExpertMessenger,
 } from './telegram/client.js';
-import { registerTelegramWebhook } from './telegram/webhook.js';
+import { registerTelegramWebhook, secretsMatch } from './telegram/webhook.js';
+import type { IdentityWindowService } from './identity-windows/service.js';
+import { registerIdentityWindowRoutes } from './identity-windows/routes.js';
 
 interface BuildAppOptions {
   pool: DatabasePool;
   payments?: PaymentService;
+  identityWindows?: IdentityWindowService;
   logger?: boolean | { level: string; redact: string[]; stream?: { write(line: string): void } };
   telegram?: { messenger: ExpertMessenger; webhookSecret: string };
   /** Test clock for identity reads; production uses the database clock. */
@@ -28,6 +31,7 @@ export function buildApp({
   logger = false,
   telegram,
   payments,
+  identityWindows,
   clock,
 }: BuildAppOptions): FastifyInstance {
   const app = Fastify({
@@ -42,7 +46,20 @@ export function buildApp({
     clock,
   );
   registerRoutes(app, callService, payments);
-  registerTelegramWebhook(app, callService, telegram?.webhookSecret);
+  registerIdentityWindowRoutes(app, identityWindows);
+  registerTelegramWebhook(app, callService, telegram?.webhookSecret, identityWindows);
+  app.put<{ Body: { origin: string } }>('/internal/identity-window-ingress', {
+    schema: { body: { type: 'object', required: ['origin'], additionalProperties: false,
+      properties: { origin: { type: 'string', maxLength: 2048 } } } },
+  }, (request, reply) => {
+    const secret = request.headers['x-telegram-bot-api-secret-token'];
+    if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.ip) || !telegram ||
+        typeof secret !== 'string' || !secretsMatch(secret, telegram.webhookSecret))
+      return reply.code(403).send({ error: { code: 'IDENTITY_INGRESS_FORBIDDEN' } });
+    if (!identityWindows) return reply.code(503).send({ error: { code: 'IDENTITY_PAYMENTS_UNAVAILABLE' } });
+    identityWindows.setPublicUrl(request.body.origin);
+    return { ok: true };
+  });
   registerMcpHttpRoute(app, {
     getConsultationContext: () => callService.getConsultationContext(),
     startSession: () => Promise.reject(new ServiceUnavailableError('PAYMENT_SIGNER_UNAVAILABLE', 'Paid sessions require the buyer signer through MCP stdio')),
@@ -96,7 +113,7 @@ export function buildApp({
       });
     }
 
-    if (payments)
+    if (payments || identityWindows)
       request.log.error(
         { code: 'PAYMENT_REQUEST_FAILED' },
         'Unhandled payment request error',
