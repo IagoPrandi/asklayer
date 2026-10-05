@@ -65,7 +65,7 @@ interface StandaloneTelegramTextInput {
 const REPLY_INSTRUCTION =
   'To answer, use Reply directly on this message. Standalone messages are not recorded.';
 const STANDALONE_MESSAGE_GUIDANCE =
-  'To submit your answer, use Reply on the specific question from this bot. Standalone messages are not recorded.';
+  'To submit your answer, use Reply on the specific question from this bot. Standalone messages are not recorded. Use /settings to view your preferences.';
 
 export type TelegramReplyOutcome =
   | 'accepted'
@@ -533,7 +533,7 @@ export class CallService {
   async handleStandaloneTelegramText(
     input: StandaloneTelegramTextInput,
   ): Promise<TelegramReplyOutcome> {
-    return withTransaction(this.pool, async (client) => {
+    const outcome: TelegramReplyOutcome = await withTransaction(this.pool, async (client) => {
       const updateResult = await client.query(
         `
           INSERT INTO telegram_updates (telegram_update_id)
@@ -551,9 +551,12 @@ export class CallService {
       );
       if (expertResult.rowCount === 0) return 'ignored_unknown_sender';
 
-      await this.messenger.sendNotice(input.telegramUserId, STANDALONE_MESSAGE_GUIDANCE);
+      await this.notices.enqueue(client, { key: `guidance:${input.updateId}`, updateId: input.updateId,
+        userId: input.telegramUserId, content: STANDALONE_MESSAGE_GUIDANCE });
       return 'guidance_sent';
     });
+    await this.notices.flush();
+    return outcome;
   }
 
   private async recordOutgoingTelegramMessage(

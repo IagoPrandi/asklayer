@@ -369,7 +369,27 @@ The manual simulated-conversation review is recorded in [consultation agent eval
 
 Apply migration 012 and rebuild the backend before using `/unlock`. With payments enabled, startup validates `IDENTITY_WINDOW_PRICE` (positive integer token base units; default `1000000`), `IDENTITY_WINDOW_SECONDS` (default `86400`) and `IDENTITY_WINDOW_REQUEST_TTL_SECONDS` (default `600`). The mint is the existing six-decimal test mint; the destination is read from the on-chain Config's `fee_recipient`. These terms are copied into each request and cannot be supplied by the specialist or the HTTP caller. With payments disabled, `/unlock` is unavailable; existing paid windows still expire and reads enforce their end without the worker.
 
-In a private bot chat, a registered specialist sends `/wallet <address>` and `/unlock`. The English notice explains the visibility consent, fixed price, mint, recipient, duration, SOL network fee, public wallet and stable-alias correlation, then provides a copyable Solana Pay transaction-request link. A new paid window reveals the registered name and any registered contact; renewing an active window extends its end and preserves current choices. Only `/unlock` is implemented in this milestone; the remaining preference commands are Milestone 4.
+In a private bot chat, a registered specialist sends `/wallet <address>` and `/unlock`. The English notice explains the visibility consent, fixed price, mint, recipient, duration, SOL network fee, public wallet and stable-alias correlation, then provides a copyable Solana Pay transaction-request link. It also states the current window's end and visibility for renewal, or whether a registered contact will be revealed by a new window. A new paid window reveals the registered name and any registered contact; renewing an active window extends its end and preserves current choices.
+
+### Specialist Telegram commands (privacy Milestone 4)
+
+Commands authenticate the registered specialist by the Telegram sender ID and require a private chat with the bot. A preference command from a group receives only a private-chat instruction sent to the registered sender; preferences do not change. `/wallet` retains its existing behavior of silently ignoring non-private chats. Unknown senders receive no response. All notices are in English; logs record the update ID and outcome without command text, name or contact.
+
+| Command | Without Reply | Reply to this specialist's call message |
+| --- | --- | --- |
+| `/settings` | Effective identity, active window end in UTC, masked contact, saved charging preference, effective billing and registered wallet | Effective call settings and the source of each value; closed calls use global values |
+| `/unlock` | Fixed payment terms and links to buy or extend the identity window | Rejected; purchases are global |
+| `/identity hidden`, `/identity name`, `/identity name_and_contact` | Set global disclosure, only with an active paid window | Set the call override, only with an active paid window |
+| `/identity default` | Rejected | Remove the identity override, only with an active paid window |
+| `/charge on`, `/charge off` | Save the global charging preference; `on` requires `/wallet` | Save the preference for future quotes in this call; `on` requires `/wallet` |
+| `/charge default` | Rejected | Remove the charging override |
+| `/contact <email, https URL or @handle>`, `/contact clear` | Save or remove a restricted contact, without buying a window | Rejected; contact is global |
+
+Reply routing accepts saved original-question, reminder and follow-up messages, including older prompts. A Reply to another specialist's message or an unknown message receives the same generic rejection; it never becomes a global change. Closed calls reject new overrides. Identity overrides end at call closure or window expiration; reads enforce expiration without a worker, and preference commands materialize it and erase stale identity choices. Charging overrides survive window expiration. Contact content is masked in `/settings` and absent from the audit trail. Without a registered contact, `name_and_contact` effectively becomes `name`.
+
+Preference changes, audit events, processed `update_id` and confirmation notices commit together. Concurrent/replayed updates and restarts do not repeat changes or notices. A queue failure rolls back the operation; uncertain Telegram delivery is recorded explicitly and is never blindly resent. Malformed slash commands receive guidance and are not recorded as expert answers. Standalone text directs the specialist to Reply and `/settings`.
+
+With platform payments disabled, charging preferences remain saved without effect, all new rounds are free, and `/unlock` is unavailable. Existing paid identity windows remain usable until they expire. Per-specialist billing at quote time, including mixed paid/free calls when payments are enabled, is the separate **Milestone 5** implementation; these commands provide its stored preferences and overrides. Existing paid quotes retain their mode, price and wallet.
 
 The wallet calls `GET /identity-windows/pay/:requestId` for a label and SVG icon, then `POST` with `{ "account": "<registered payer>" }` for an unsigned base64 transaction. The SVG uses the same GET endpoint with `?icon=1`. CORS and a bounded per-IP rate limit apply. Unknown, expired, credited and wrong-payer requests use the same unavailable response. Values, tokens, destinations, signatures and extra instructions cannot be passed in the payload. The payer and recipient must already have initialized associated accounts for the configured mint; missing accounts and failed simulation explicitly prevent transaction delivery. The backend never signs or submits this transfer.
 

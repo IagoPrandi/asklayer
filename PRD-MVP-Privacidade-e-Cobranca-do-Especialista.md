@@ -293,14 +293,14 @@ Toda a lógica é testada com relógio injetável e um verificador de pagamento 
 - [x] Logs sem segredos e métricas: pedido criado, transação entregue, compra confirmada, pedido expirado, janela aberta, estendida, expirada
 
 ### Milestone 4 — Comandos do especialista no Telegram
-- [ ] `/settings`, `/unlock`, `/identity`, `/charge` e `/contact` globais, em conversa privada e por Telegram ID, no mesmo padrão do `/wallet`
-- [ ] `/identity` recusado sem janela ativa, com a orientação de `/unlock`; livre e ilimitado dentro dela
-- [ ] Sobrescrita por chamada por Reply a qualquer mensagem do bot da chamada (pergunta, lembrete, follow-up); Reply a chamada de outro especialista é recusado sem revelar a chamada
-- [ ] `/identity default` e `/charge default` apenas como Reply; confirmações em inglês que dizem o que o agente passa a ver e até quando
-- [ ] `/unlock` informa antes do pagamento o que ficará visível, o valor, o token, a duração, a taxa de rede em SOL e o link do pedido, sem pedir ao especialista que digite valor, token, destino ou assinatura
-- [ ] `/charge on` exige carteira; aviso quando pagamentos estão desabilitados na plataforma
-- [ ] Chamada `closed` rejeita sobrescritas com aviso; todas as respostas idempotentes por `update_id`
-- [ ] Orientação de texto solto atualizada; logs registram somente o resultado, sem nome nem contato
+- [x] `/settings`, `/unlock`, `/identity`, `/charge` e `/contact` globais, em conversa privada e por Telegram ID, no mesmo padrão do `/wallet`
+- [x] `/identity` recusado sem janela ativa, com a orientação de `/unlock`; livre e ilimitado dentro dela
+- [x] Sobrescrita por chamada por Reply a qualquer mensagem do bot da chamada (pergunta, lembrete, follow-up); Reply a chamada de outro especialista é recusado sem revelar a chamada
+- [x] `/identity default` e `/charge default` apenas como Reply; confirmações em inglês que dizem o que o agente passa a ver e até quando
+- [x] `/unlock` informa antes do pagamento o que ficará visível, o valor, o token, a duração, a taxa de rede em SOL e o link do pedido, sem pedir ao especialista que digite valor, token, destino ou assinatura
+- [x] `/charge on` exige carteira; aviso quando pagamentos estão desabilitados na plataforma
+- [x] Chamada `closed` rejeita sobrescritas com aviso; todas as respostas idempotentes por `update_id`
+- [x] Orientação de texto solto atualizada; logs registram somente o resultado, sem nome nem contato
 
 ### Milestone 5 — Cobrança por especialista
 - [ ] Cobrança efetiva resolvida na criação da chamada e em cada follow-up, sob o lock do especialista; modo fixado na cotação

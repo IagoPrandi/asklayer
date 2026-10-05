@@ -6,6 +6,8 @@ import { NotFoundError, ServiceUnavailableError } from '../domain/errors.js';
 import type { IdentityRequest } from '../identity-windows/gateway.js';
 import type { TelegramNoticeService } from '../telegram/notices.js';
 import type { PaymentTelemetry } from '../payments/telemetry.js';
+import { formatPreferenceConfirmation, formatPreferenceSettings, preferenceRejectionMessage,
+  type ParsedPreferenceCommand } from '../telegram/preference-commands.js';
 import {
   isWindowActive,
   matchIdentityPayment,
@@ -65,6 +67,13 @@ export interface ResolvedPreferences {
   billing: EffectiveBilling;
   windowExpiresAt: Date | null;
   contactSet: boolean;
+}
+
+/** Private bot settings only; never returned through the agent API. */
+export interface ExpertSettings extends ResolvedPreferences {
+  charges: boolean;
+  chargesOverride: boolean | null;
+  walletAddress: string | null;
 }
 
 export type PreferenceOutcome =
@@ -191,86 +200,153 @@ export class PreferenceService {
         [context.updateId],
       );
       if (!claimed.rowCount) return { status: 'duplicate' };
-      const owner = (
-        await client.query<{ id: string }>('SELECT id FROM experts WHERE telegram_user_id = $1', [
-          context.telegramUserId,
-        ])
-      ).rows[0];
-      if (!owner) return { status: 'unknown_sender' };
+      return this.applyClaimed(client, context, command);
+    });
+  }
 
-      const callScoped = context.callId !== undefined;
-      const callId = context.callId !== undefined && UUID.test(context.callId) ? context.callId : undefined;
-      let { expert, call } = await this.lockExpert(client, owner.id, callId);
-      const now = await this.clock(client);
-      if (await this.materializeIfDue(client, expert, now))
-        ({ expert, call } = await this.readLocked(client, owner.id, callId));
-
-      const rejection = this.validate(command, expert, call, callScoped, now);
-      if (rejection) return { status: 'rejected', code: rejection };
-
-      const event = { expertId: expert.id, origin: 'expert' as const, at: now, updateId: context.updateId };
-      let changed: boolean;
-      if (command.setting === 'contact') {
-        const parsed = command.value === null ? undefined : parseContact(command.value);
-        if (parsed && !parsed.ok) throw new Error('A validated contact failed to parse');
-        const contact = parsed ? parsed.contact : null;
-        changed = contact !== expert.contact;
-        if (changed) {
-          await client.query(
-            'UPDATE experts SET contact = $2, contact_updated_at = $3, preferences_updated_at = $3 WHERE id = $1',
-            [expert.id, contact, now],
-          );
-          await this.recordEvent(client, {
-            ...event,
-            setting: 'contact',
-            oldValue: expert.contact === null ? 'cleared' : 'set',
-            newValue: contact === null ? 'cleared' : 'set',
-          });
-        }
-      } else if (call) {
-        const column = command.setting === 'identity' ? 'identity_override' : 'charges_override';
-        const previous = callValue(command.setting, call);
-        const next = command.value === 'default' ? null : command.setting === 'identity' ? command.value : command.value === 'on';
-        changed = previous !== command.value;
-        if (changed) {
-          await client.query(`UPDATE calls SET ${column} = $2 WHERE id = $1`, [call.id, next]);
-          await this.recordEvent(client, {
-            ...event,
-            callId: call.id,
-            setting: command.setting,
-            oldValue: previous,
-            newValue: command.value,
-          });
-        }
+  /** Commits the update, preference/audit change and confirmation notice together. */
+  async handleTelegramCommand(context: {
+    updateId: number; telegramUserId: string; privateChat: boolean; replyToMessageId?: number;
+  }, command: ParsedPreferenceCommand): Promise<string> {
+    const notices = this.options.notices;
+    if (!notices) throw new Error('Telegram preference commands require a notice service');
+    const outcome = await this.transaction(async client => {
+      const claimed = await client.query(
+        'INSERT INTO telegram_updates (telegram_update_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING telegram_update_id',
+        [context.updateId],
+      );
+      if (!claimed.rowCount) return 'ignored_duplicate_update';
+      const owner = (await client.query<{ id: string }>(
+        'SELECT id FROM experts WHERE telegram_user_id = $1', [context.telegramUserId])).rows[0];
+      if (!owner) return 'ignored_unknown_sender';
+      let content: string;
+      let result = 'preference_rejected';
+      if (!context.privateChat) {
+        // Always deliver this to the registered sender's private chat, never a group.
+        content = 'Specialist commands are available only in your private chat with this bot.';
+      } else if (command.kind === 'invalid') {
+        content = command.guidance;
       } else {
-        const column = command.setting === 'identity' ? 'identity_disclosure' : 'charges';
-        const previous = command.setting === 'identity' ? expert.identity_disclosure : expert.charges ? 'on' : 'off';
-        const next = command.setting === 'identity' ? command.value : command.value === 'on';
-        changed = previous !== command.value;
-        if (changed) {
-          await client.query(`UPDATE experts SET ${column} = $2, preferences_updated_at = $3 WHERE id = $1`, [
-            expert.id,
-            next,
-            now,
-          ]);
-          await this.recordEvent(client, {
-            ...event,
-            setting: command.setting,
-            oldValue: previous,
-            newValue: command.value,
-          });
+        const mapping = context.replyToMessageId === undefined ? undefined : (await client.query<{ call_id: string }>(
+          `SELECT tm.call_id FROM telegram_messages tm JOIN calls c ON c.id = tm.call_id
+           WHERE tm.expert_id = $1 AND c.expert_id = $1 AND tm.telegram_message_id = $2`,
+          [owner.id, context.replyToMessageId])).rows[0];
+        // An unrecognized Reply must never become a global preference write.
+        const callId = context.replyToMessageId === undefined ? undefined : mapping?.call_id ?? 'unrecognized-reply';
+        if (command.kind === 'settings') {
+          if (callId === 'unrecognized-reply') content = preferenceRejectionMessage('CALL_NOT_FOUND');
+          else {
+            let { expert, call } = await this.lockExpert(client, owner.id, callId);
+            const now = await this.clock(client);
+            if (await this.materializeIfDue(client, expert, now))
+              ({ expert, call } = await this.readLocked(client, owner.id, callId));
+            if (callId && !call) content = preferenceRejectionMessage('CALL_NOT_FOUND');
+            else {
+              content = formatPreferenceSettings({ ...this.resolve(expert, call ?? null, now),
+                charges: expert.charges, chargesOverride: call?.charges_override ?? null,
+                walletAddress: expert.wallet_address }, call ? 'call' : 'global', call?.status === 'closed');
+              result = 'preference_settings_sent';
+            }
+          }
+        } else {
+          const applied = await this.applyClaimed(client, { updateId: context.updateId,
+            telegramUserId: context.telegramUserId, ...(callId ? { callId } : {}) }, command.command);
+          if (applied.status === 'applied') {
+            content = formatPreferenceConfirmation(applied, command.command);
+            result = 'preference_updated';
+          } else if (applied.status === 'rejected') content = preferenceRejectionMessage(applied.code);
+          else throw new Error('An authenticated, claimed preference update lost its owner');
         }
       }
-
-      const fresh = await this.readLocked(client, expert.id, call?.id);
-      return {
-        status: 'applied',
-        setting: command.setting,
-        scope: call ? 'call' : 'global',
-        changed,
-        settings: this.resolve(fresh.expert, fresh.call ?? null, now),
-      };
+      await notices.enqueue(client, { key: `preference:${context.updateId}`, updateId: context.updateId,
+        userId: context.telegramUserId, content });
+      return result;
     });
+    await notices.flush();
+    return outcome;
+  }
+
+  private async applyClaimed(client: DatabaseClient, context: PreferenceCommandContext,
+    command: PreferenceCommand): Promise<PreferenceOutcome> {
+    const owner = (
+      await client.query<{ id: string }>('SELECT id FROM experts WHERE telegram_user_id = $1', [
+        context.telegramUserId,
+      ])
+    ).rows[0];
+    if (!owner) return { status: 'unknown_sender' };
+
+    const callScoped = context.callId !== undefined;
+    const callId = context.callId !== undefined && UUID.test(context.callId) ? context.callId : undefined;
+    let { expert, call } = await this.lockExpert(client, owner.id, callId);
+    const now = await this.clock(client);
+    if (await this.materializeIfDue(client, expert, now))
+      ({ expert, call } = await this.readLocked(client, owner.id, callId));
+
+    const rejection = this.validate(command, expert, call, callScoped, now);
+    if (rejection) return { status: 'rejected', code: rejection };
+
+    const event = { expertId: expert.id, origin: 'expert' as const, at: now, updateId: context.updateId };
+    let changed: boolean;
+    if (command.setting === 'contact') {
+      const parsed = command.value === null ? undefined : parseContact(command.value);
+      if (parsed && !parsed.ok) throw new Error('A validated contact failed to parse');
+      const contact = parsed ? parsed.contact : null;
+      changed = contact !== expert.contact;
+      if (changed) {
+        await client.query(
+          'UPDATE experts SET contact = $2, contact_updated_at = $3, preferences_updated_at = $3 WHERE id = $1',
+          [expert.id, contact, now],
+        );
+        await this.recordEvent(client, {
+          ...event,
+          setting: 'contact',
+          oldValue: expert.contact === null ? 'cleared' : 'set',
+          newValue: contact === null ? 'cleared' : 'set',
+        });
+      }
+    } else if (call) {
+      const column = command.setting === 'identity' ? 'identity_override' : 'charges_override';
+      const previous = callValue(command.setting, call);
+      const next = command.value === 'default' ? null : command.setting === 'identity' ? command.value : command.value === 'on';
+      changed = previous !== command.value;
+      if (changed) {
+        await client.query(`UPDATE calls SET ${column} = $2 WHERE id = $1`, [call.id, next]);
+        await this.recordEvent(client, {
+          ...event,
+          callId: call.id,
+          setting: command.setting,
+          oldValue: previous,
+          newValue: command.value,
+        });
+      }
+    } else {
+      const column = command.setting === 'identity' ? 'identity_disclosure' : 'charges';
+      const previous = command.setting === 'identity' ? expert.identity_disclosure : expert.charges ? 'on' : 'off';
+      const next = command.setting === 'identity' ? command.value : command.value === 'on';
+      changed = previous !== command.value;
+      if (changed) {
+        await client.query(`UPDATE experts SET ${column} = $2, preferences_updated_at = $3 WHERE id = $1`, [
+          expert.id,
+          next,
+          now,
+        ]);
+        await this.recordEvent(client, {
+          ...event,
+          setting: command.setting,
+          oldValue: previous,
+          newValue: command.value,
+        });
+      }
+    }
+
+    const fresh = await this.readLocked(client, expert.id, call?.id);
+    return {
+      status: 'applied',
+      setting: command.setting,
+      scope: call ? 'call' : 'global',
+      changed,
+      settings: this.resolve(fresh.expert, fresh.call ?? null, now),
+    };
   }
 
   /**
@@ -457,15 +533,14 @@ export class PreferenceService {
       if (command.value !== null && !parseContact(command.value).ok) return 'CONTACT_INVALID';
       return undefined;
     }
-    if (command.setting === 'identity' && !isWindowActive(expert.identity_window_expires_at, now))
-      return 'IDENTITY_LOCKED';
-    if (!callScoped) {
-      if (command.value === 'default') return 'DEFAULT_REQUIRES_CALL';
-    } else {
+    if (callScoped) {
       // Another expert's call is indistinguishable from a missing one.
       if (!call) return 'CALL_NOT_FOUND';
       if (call.status === 'closed') return 'CALL_CLOSED';
     }
+    if (command.setting === 'identity' && !isWindowActive(expert.identity_window_expires_at, now))
+      return 'IDENTITY_LOCKED';
+    if (!callScoped && command.value === 'default') return 'DEFAULT_REQUIRES_CALL';
     if (command.setting === 'charges' && command.value === 'on' && !(expert.wallet_address && isAddress(expert.wallet_address)))
       return 'WALLET_REQUIRED';
     return undefined;

@@ -564,7 +564,7 @@ describe('Telegram webhook', () => {
         kind: 'notice',
         content:
           'To submit your answer, use Reply on the specific question from this bot. ' +
-          'Standalone messages are not recorded.',
+          'Standalone messages are not recorded. Use /settings to view your preferences.',
       },
     ]);
     expect((await pool.query("SELECT 1 FROM messages WHERE author = 'expert'")).rowCount).toBe(0);

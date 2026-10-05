@@ -13,8 +13,10 @@ import {
   type ExpertMessenger,
 } from './telegram/client.js';
 import { registerTelegramWebhook, secretsMatch } from './telegram/webhook.js';
-import type { IdentityWindowService } from './identity-windows/service.js';
+import { IdentityWindowService } from './identity-windows/service.js';
 import { registerIdentityWindowRoutes } from './identity-windows/routes.js';
+import { PreferenceService } from './preferences/service.js';
+import { TelegramNoticeService } from './telegram/notices.js';
 
 interface BuildAppOptions {
   pool: DatabasePool;
@@ -47,7 +49,12 @@ export function buildApp({
   );
   registerRoutes(app, callService, payments);
   registerIdentityWindowRoutes(app, identityWindows);
-  registerTelegramWebhook(app, callService, telegram?.webhookSecret, identityWindows);
+  const botWindows = identityWindows ?? (telegram ? new IdentityWindowService(pool, telegram.messenger) : undefined);
+  const preferences = identityWindows?.preferences ?? (telegram ? new PreferenceService(pool, {
+    paymentsEnabled: !!payments, notices: new TelegramNoticeService(pool, telegram.messenger),
+    ...(clock ? { now: clock } : {}),
+  }) : undefined);
+  registerTelegramWebhook(app, callService, telegram?.webhookSecret, botWindows, preferences);
   app.put<{ Body: { origin: string } }>('/internal/identity-window-ingress', {
     schema: { body: { type: 'object', required: ['origin'], additionalProperties: false,
       properties: { origin: { type: 'string', maxLength: 2048 } } } },
@@ -118,7 +125,7 @@ export function buildApp({
         { code: 'PAYMENT_REQUEST_FAILED' },
         'Unhandled payment request error',
       );
-    else request.log.error({ err: error }, 'Unhandled request error');
+    else request.log.error({ code: 'REQUEST_FAILED' }, 'Unhandled request error');
     return reply.code(500).send({
       error: {
         code: 'INTERNAL_ERROR',

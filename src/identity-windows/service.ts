@@ -10,6 +10,7 @@ import type { IdentityWindowConfig } from './config.js';
 import type { IdentityWindowGateway } from './gateway.js';
 import { identityReference } from './solana-gateway.js';
 import type { CheckoutDetails } from './checkout-types.js';
+import { parseContact, resolveIdentity } from '../preferences/domain.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const unavailable = () => new NotFoundError('IDENTITY_PAYMENT_REQUEST_UNAVAILABLE', 'This identity payment request is unavailable');
@@ -64,10 +65,21 @@ export class IdentityWindowService {
       this.telemetry?.({ stage: pending?.id === request.id ? 'identity_request_reused' : 'identity_request_created' });
       const payUrl = `${this.publicUrl}/identity-windows/pay/${request.id}`;
       const amount = `${BigInt(request.amount) / 1_000_000n}.${String(BigInt(request.amount) % 1_000_000n).padStart(6, '0')}`;
+      const state = (await this.pool.query<{
+        contact: string | null; identity_disclosure: string; identity_window_expires_at: Date | null; now: Date;
+      }>(`SELECT contact,identity_disclosure,identity_window_expires_at,
+           COALESCE($2::timestamptz,clock_timestamp()) AS now FROM experts WHERE id=$1`,
+        [expert.id, this.now?.() ?? null])).rows[0]!;
+      const identity = resolveIdentity({ identityDisclosure: state.identity_disclosure,
+        identityWindowExpiresAt: state.identity_window_expires_at, contact: state.contact,
+        charges: true, walletAddress: null }, null, state.now);
       content = [
         `Identity window payment: ${amount} test tokens (mint: ${request.mint}).`,
         `Recipient: ${request.destination_owner}. Duration: ${request.period_seconds} seconds.`,
         'A new paid window immediately reveals your registered name and your registered contact, if present, to agents. An active window is extended and preserves your current identity choices.',
+        identity.windowActive
+          ? `Your current window ends at ${state.identity_window_expires_at!.toISOString()} UTC. Renewal adds ${request.period_seconds} seconds. Current global visibility: ${identity.identity}.`
+          : `You have no active window. On confirmation, agents will see your alias, specialty and registered name${parseContact(state.contact).ok ? ' and registered contact' : '; no contact is registered'}.`,
         'You pay the network fee in SOL. A failed on-chain transaction may still cost this fee, but never the token payment.',
         'Your wallet is public on Solana. Your stable alias can link your identity across calls even after you hide it. Data already delivered cannot be recalled.',
         'Use only this request link. Manual transfers do not unlock identity controls. Sign in your own wallet; do not send keys or a signature to the bot.',

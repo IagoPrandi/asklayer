@@ -3,6 +3,8 @@ import type { FastifyInstance } from 'fastify';
 import type { CallService } from '../services/call-service.js';
 import { telegramUpdateBodySchema } from '../http/schemas.js';
 import type { IdentityWindowService } from '../identity-windows/service.js';
+import type { PreferenceService } from '../preferences/service.js';
+import { parsePreferenceCommand } from './preference-commands.js';
 
 interface TelegramUpdate {
   update_id: number;
@@ -20,6 +22,7 @@ export function registerTelegramWebhook(
   callService: CallService,
   webhookSecret?: string,
   identityWindows?: IdentityWindowService,
+  preferences?: PreferenceService,
 ): void {
   app.post<{ Body: TelegramUpdate }>(
     '/telegram/webhook',
@@ -39,22 +42,28 @@ export function registerTelegramWebhook(
       const telegramUserId = message?.from?.id;
       const replyToMessageId = message?.reply_to_message?.message_id;
       const content = message?.text?.trim();
+      const privateChat = message?.chat?.type === 'private' && message.chat.id === telegramUserId;
       let outcome: string = 'ignored_unsupported_update';
 
       if (message && telegramUserId !== undefined && content && /^\/unlock(?:@[A-Za-z0-9_]+)?(?:\s|$)/.test(content)) {
-        if (message.chat?.type === 'private' && message.chat.id === telegramUserId && identityWindows) {
+        if (privateChat && identityWindows) {
           outcome = await identityWindows.unlock({ updateId: request.body.update_id,
             telegramUserId: String(telegramUserId), reply: replyToMessageId !== undefined,
             valid: /^\/unlock(?:@[A-Za-z0-9_]+)?$/.test(content) });
-        }
+        } else if (preferences) outcome = await preferences.handleTelegramCommand({ updateId: request.body.update_id,
+          telegramUserId: String(telegramUserId), privateChat }, { kind: 'invalid', guidance: 'Identity window purchases are unavailable.' });
       } else if (message && telegramUserId !== undefined && content && /^\/wallet(?:@[A-Za-z0-9_]+)?(?:\s|$)/.test(content)) {
-        if (message.chat?.type === 'private' && message.chat.id === telegramUserId) {
+        if (privateChat) {
           outcome = await callService.handleTelegramWallet({
             updateId: request.body.update_id,
             telegramUserId: String(telegramUserId),
             content,
           });
         }
+      } else if (message && telegramUserId !== undefined && content?.startsWith('/') && preferences) {
+        outcome = await preferences.handleTelegramCommand({ updateId: request.body.update_id,
+          telegramUserId: String(telegramUserId), privateChat,
+          ...(replyToMessageId !== undefined ? { replyToMessageId } : {}) }, parsePreferenceCommand(message.text!));
       } else if (message && telegramUserId !== undefined && replyToMessageId !== undefined && content) {
         outcome = await callService.recordTelegramReply({
           updateId: request.body.update_id,
@@ -80,7 +89,7 @@ export function registerTelegramWebhook(
           { updateId: request.body.update_id, reason: outcome },
           'Sent Telegram reply guidance',
         );
-      } else if (outcome === 'wallet_updated' || outcome === 'wallet_invalid' || outcome === 'identity_unlock_processed') {
+      } else if (outcome === 'wallet_updated' || outcome === 'wallet_invalid' || outcome === 'identity_unlock_processed' || outcome.startsWith('preference_')) {
         request.log.info(
           { updateId: request.body.update_id, reason: outcome },
           'Processed Telegram specialist command',
