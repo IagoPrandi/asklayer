@@ -8,12 +8,14 @@ const callStatusSchema = z.enum(['open', 'answered', 'closed', 'awaiting_deposit
 const callSummarySchema = z.object({
   callId: z.string().uuid(),
   status: callStatusSchema,
+  billing: z.enum(['free', 'paid']),
   expert: publicExpertSchema,
   payment: paymentSummarySchema.optional(),
 });
 const followupSchema = z.object({
   messageId: z.string().uuid(),
   status: callStatusSchema,
+  billing: z.enum(['free', 'paid']),
   payment: paymentSummarySchema.optional(),
 });
 const callAnswerSchema = callSummarySchema.extend({
@@ -24,6 +26,7 @@ const callAnswerSchema = callSummarySchema.extend({
     z.object({
       id: z.string().uuid(),
       author: z.literal('expert'),
+      billing: z.enum(['free', 'paid']),
       round: z.number().int().positive().optional(),
       content: z.string(),
       createdAt: z.string(),
@@ -126,28 +129,18 @@ export class HttpAskHumanApi implements AskHumanApi {
       );
     if (this.buyer) this.paying = true;
     try {
-      this.requireSession(options);
       const call = callSummarySchema.parse(
         await this.request('/calls', {
           method: 'POST',
           body: { question, topic, ...options, ...(this.buyer ? { buyerWallet: this.buyer.wallet } : {}) },
         }),
       );
-      if (!this.buyer) {
-        if (call.payment)
-          throw new AskHumanApiError(
-            'PAYMENT_SIGNER_UNAVAILABLE',
-            'Paid calls require the buyer signer through MCP stdio',
-            503,
-          );
-        return call;
-      }
-      if (!call.payment)
-        throw new AskHumanApiError(
-          'PAYMENT_QUOTE_REQUIRED',
-          'The backend did not return a paid quote',
-          502,
-        );
+      this.validateBilling(call);
+      if (call.billing === 'free') return call;
+      this.requireSession(options);
+      if (!this.buyer)
+        throw new AskHumanApiError('PAYMENT_SIGNER_UNAVAILABLE', 'Paid calls require the buyer signer through MCP stdio', 503);
+      if (!call.payment) throw new AskHumanApiError('PAYMENT_QUOTE_REQUIRED', 'The backend did not return a paid quote', 502);
       if (call.payment.round !== 1)
         throw new AskHumanApiError('PAYMENT_QUOTE_INVALID', 'An initial call must quote round one', 502);
       if (call.payment.status === 'awaiting_deposit' && call.status !== 'awaiting_deposit') throw new AskHumanApiError('PAYMENT_QUOTE_REQUIRED', 'The backend did not return a paid quote awaiting deposit', 502);
@@ -223,20 +216,19 @@ export class HttpAskHumanApi implements AskHumanApi {
       throw new AskHumanApiError('BUYER_CALL_IN_PROGRESS', 'A buyer call is already in progress', 409);
     if (this.buyer) this.paying = true;
     try {
-      this.requireSession(options);
       const followup = followupSchema.parse(
         await this.request(`/calls/${encodeURIComponent(callId)}/messages`, {
           method: 'POST',
           body: { message, ...options, ...(this.buyer ? { buyerWallet: this.buyer.wallet } : {}) },
         }),
       );
-      if (!followup.payment) {
-        if (this.buyer)
-          throw new AskHumanApiError('PAYMENT_QUOTE_REQUIRED', 'The backend did not return a paid quote', 502);
-        return followup;
-      }
-      if (followup.payment.round < 2)
-        throw new AskHumanApiError('PAYMENT_QUOTE_INVALID', 'A paid follow-up must quote a new round awaiting deposit', 502);
+      this.validateBilling(followup);
+      if (followup.billing === 'free') return followup;
+      this.requireSession(options);
+      if (!followup.payment) throw new AskHumanApiError('PAYMENT_QUOTE_REQUIRED', 'The backend did not return a paid quote', 502);
+      // A free initial question may be followed by the first paid round.
+      if (followup.payment.round < 1)
+        throw new AskHumanApiError('PAYMENT_QUOTE_INVALID', 'A paid follow-up must quote a positive payment round', 502);
       if (followup.payment.status === 'awaiting_deposit' && followup.status !== 'awaiting_deposit') throw new AskHumanApiError('PAYMENT_QUOTE_INVALID', 'The follow-up is not awaiting its own deposit', 502);
       if (followup.payment.status !== 'awaiting_deposit') return followup;
       if (this.buyer && followup.payment.sessionId !== options.sessionId) throw new AskHumanApiError('SESSION_BUYER_MISMATCH', 'The quote does not belong to the requested session', 502);
@@ -250,11 +242,19 @@ export class HttpAskHumanApi implements AskHumanApi {
     const result = callAnswerSchema.parse(
       await this.request(`/calls/${encodeURIComponent(callId)}`, { method: 'GET' }),
     );
+    this.validateBilling(result);
     if (result.payment && this.buyer) {
       const tx = result.payment.settleSignature ?? result.payment.depositSignature;
       result.payment.explorerUrl = tx ? this.buyer.explorerUrl(tx) : null;
     }
     return result;
+  }
+
+  private validateBilling(result: { billing: 'free' | 'paid'; status: string; payment?: z.infer<typeof paymentSummarySchema> | undefined }) {
+    if (result.billing === 'paid' && !result.payment)
+      throw new AskHumanApiError('PAYMENT_QUOTE_REQUIRED', 'The backend did not return a paid quote', 502);
+    if (result.billing === 'free' && (result.payment || result.status === 'awaiting_deposit'))
+      throw new AskHumanApiError('PAYMENT_QUOTE_INVALID', 'A free round must not carry a payment or await a deposit', 502);
   }
 
   private async request(

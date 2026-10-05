@@ -3,7 +3,7 @@ import { getAddressDecoder } from '@solana/kit';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { beforeAll, beforeEach, afterAll, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { CallService } from '../src/services/call-service.js';
@@ -1464,5 +1464,259 @@ describe('off-chain payment domain', () => {
     } finally {
       await client.close();
     }
+  });
+});
+
+
+describe('privacy M5 per-expert round billing', () => {
+  let update = 900000;
+  async function charge(value: 'on' | 'off' | 'default', replyTo?: number) {
+    const id = ++update;
+    const response = await app.inject({ method: 'POST', url: '/telegram/webhook',
+      headers: { 'x-telegram-bot-api-secret-token': secret },
+      payload: { update_id: id, message: { message_id: id, from: { id: 12345 },
+        chat: { id: 12345, type: 'private' }, text: `/charge ${value}`,
+        ...(replyTo === undefined ? {} : { reply_to_message: { message_id: replyTo } }) } } });
+    expect(response.statusCode).toBe(200);
+  }
+  async function settle(callId: string, prompt = 100) {
+    expect(await reply(callId, now, prompt, ++update)).toBe('accepted');
+    await payments.advance(callId); move(1001); await payments.advance(callId);
+    expect((await payments.getSummary(callId)).status).toBe('settled');
+    gateway.state = { status: 'absent' };
+  }
+  async function freeInitial() {
+    await charge('off');
+    return calls.createCall({ expertId, question: 'Free question?', topic: 'Research' });
+  }
+  async function financialCounts() {
+    return (await pool.query<{ escrows: number; budgets: number; payouts: number; dispatches: number }>(`SELECT
+      (SELECT count(*)::int FROM call_escrows) escrows,
+      (SELECT count(*)::int FROM budget_rounds) budgets,
+      (SELECT count(*)::int FROM payouts) payouts,
+      (SELECT count(*)::int FROM payment_dispatches d JOIN call_escrows e ON e.escrow_address=d.escrow_address) dispatches`)).rows[0];
+  }
+
+  it('serves a free expert without a wallet or financial arguments and never touches the gateway or budget', async () => {
+    await charge('off');
+    await pool.query('UPDATE experts SET wallet_address=NULL WHERE id=$1', [expertId]);
+    const before = await payments.consultations.get(sessionId);
+    const derive = vi.spyOn(gateway, 'deriveEscrow');
+    const read = vi.spyOn(gateway, 'read');
+    gateway.failRead = true;
+    const response = await app.inject({ method: 'POST', url: '/calls', payload: {
+      expertId, question: 'Free question?', topic: 'Research',
+      buyerWallet: '11111111111111111111111111111115', sessionId: randomUUID(), requestId: randomUUID(),
+    } });
+    expect(response.statusCode).toBe(201);
+    const call = response.json<{ callId: string }>();
+    expect(response.json()).toMatchObject({ billing: 'free', status: 'open', expert: { identity: 'hidden' } });
+    expect(response.json()).not.toHaveProperty('payment');
+    move(10 * config.responseTimeoutMs);
+    await payments.runBatch();
+    expect(messenger.deliveries).toHaveLength(1);
+    expect(messenger.deliveries[0]!.content).toContain('This question is unpaid, according to your settings. Reply to answer.');
+    expect(messenger.deliveries[0]!.content).not.toMatch(/deadline|fee|amount|round \d/i);
+    expect(await reply(call.callId, now, 100, ++update)).toBe('accepted');
+    expect((await pool.query("SELECT release_status FROM messages WHERE author='expert'")).rows).toEqual([{ release_status: 'not_required' }]);
+    expect((await calls.getCall(call.callId)).messages).toMatchObject([{ billing: 'free', content: privateAnswer }]);
+    expect(await financialCounts()).toEqual({ escrows: 0, budgets: 0, payouts: 0, dispatches: 0 });
+    expect((await pool.query<{ n: number }>('SELECT count(*)::int n FROM budget_accounts')).rows[0]!.n).toBe(1);
+    expect(await payments.consultations.get(sessionId)).toEqual(before);
+    expect(derive).not.toHaveBeenCalled(); expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each(['initial', 'followup'])('preserves the complete 4000-character free %s within the Telegram limit', async operation => {
+    await charge('off');
+    const content = 'Q'.repeat(4000);
+    if (operation === 'initial') {
+      expect(await calls.createCall({ expertId, topic: 'Research', question: content })).toMatchObject({ billing: 'free' });
+    } else {
+      const call = await freeInitial();
+      expect(await reply(call.callId, now, 100, ++update)).toBe('accepted');
+      expect(await calls.addUserMessage(call.callId, content)).toMatchObject({ billing: 'free' });
+    }
+    expect(messenger.deliveries.at(-1)!.content).toBe(`${content}\n\nThis question is unpaid, according to your settings. Reply to answer.`);
+    expect(messenger.deliveries.at(-1)!.content.length).toBeLessThanOrEqual(4096);
+    expect(await financialCounts()).toEqual({ escrows: 0, budgets: 0, payouts: 0, dispatches: 0 });
+  });
+
+  it('requires wallet, request and session only when a paid expert is selected', async () => {
+    const terms = { expertId, question: 'Paid?', topic: 'Research' };
+    await expect(calls.createCall(terms)).rejects.toMatchObject({ code: 'BUYER_WALLET_INVALID' });
+    await expect(calls.createCall({ ...terms, buyerWallet: buyer })).rejects.toMatchObject({ code: 'REQUEST_ID_REQUIRED' });
+    await expect(calls.createCall({ ...terms, buyerWallet: buyer, requestId: randomUUID() })).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
+    await pool.query('UPDATE experts SET wallet_address=NULL WHERE id=$1', [expertId]);
+    await expect(create()).rejects.toMatchObject({ code: 'EXPERT_WALLET_MISSING' });
+    expect(await financialCounts()).toEqual({ escrows: 0, budgets: 0, payouts: 0, dispatches: 0 });
+  });
+
+  it('rejects topic routing with mixed billing and allows explicit selection without spending', async () => {
+    const second = (await pool.query<{ id: string }>(`INSERT INTO experts(name,specialty,telegram_user_id,charges)
+      VALUES('Another private name','Research',67890,false) RETURNING id`)).rows[0]!.id;
+    const response = await app.inject({ method: 'POST', url: '/calls', payload: { question: 'Choose?', topic: 'research' } });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: { code: 'EXPERT_SELECTION_REQUIRED' } });
+    expect(response.body).not.toMatch(/Paid expert|Another private name|12345|67890/);
+    expect((await pool.query<{ n: number }>('SELECT count(*)::int n FROM calls')).rows[0]!.n).toBe(0);
+    expect(await calls.createCall({ expertId: second, question: 'Choose free', topic: 'Research' })).toMatchObject({ billing: 'free' });
+  });
+
+  it('routes a homogeneous topic and excludes experts with pending calls from the mixed-mode check', async () => {
+    await create();
+    await pool.query(`INSERT INTO experts(name,specialty,telegram_user_id,charges)
+      VALUES('Free expert','Research',67890,false)`);
+    expect(await calls.createCall({ question: 'Available free?', topic: 'research' })).toMatchObject({ billing: 'free' });
+  });
+
+  it('routes concurrent homogeneous requests to separate available experts', async () => {
+    await charge('off');
+    await pool.query(`INSERT INTO experts(name,specialty,telegram_user_id,charges) VALUES('Second free expert','Research',67890,false)`);
+    const results = await Promise.all([
+      calls.createCall({ question: 'First free?', topic: 'Research' }),
+      calls.createCall({ question: 'Second free?', topic: 'Research' }),
+    ]);
+    expect(new Set(results.map(call => call.expert.id)).size).toBe(2);
+    expect(results.every(call => call.billing === 'free')).toBe(true);
+    expect(await financialCounts()).toEqual({ escrows: 0, budgets: 0, payouts: 0, dispatches: 0 });
+  });
+
+  it('keeps paid/free/paid messages, receipts and authorization separate with exactly two escrows', async () => {
+    const call = await funded();
+    await settle(call.callId);
+    await charge('off', 100);
+    const beforeFree = await payments.consultations.get(sessionId);
+    const free = await calls.addUserMessage(call.callId, 'Unpaid follow-up?');
+    expect(free).toMatchObject({ status: 'open', billing: 'free' }); expect(free).not.toHaveProperty('payment');
+    expect((await calls.getCall(call.callId))).toMatchObject({ billing: 'free', messages: [{ billing: 'paid', round: 1 }] });
+    expect(await reply(call.callId, now, 101, ++update)).toBe('accepted');
+    expect(await payments.consultations.get(sessionId)).toEqual(beforeFree);
+    await charge('on', 101);
+    const paid = await calls.addUserMessage(call.callId, 'Paid again?', buyer, { sessionId, requestId: randomUUID() });
+    expect(paid).toMatchObject({ billing: 'paid', payment: { round: 2 } });
+    expect(paid.payment!.escrow).not.toBe(call.payment!.escrow);
+    gateway.state = { status: 'open' }; await payments.confirmDeposit(call.callId, 'second-deposit');
+    expect(await reply(call.callId, now, 102, ++update)).toBe('accepted');
+    const held = await calls.getCall(call.callId);
+    expect(held.messages).toMatchObject([{ billing: 'free', replyTo: { messageId: free.messageId } }]);
+    expect(held.messages[0]).not.toHaveProperty('round');
+    expect((await pool.query("SELECT release_status FROM messages WHERE reply_to_message_id=$1 AND author='expert'", [paid.messageId])).rows).toEqual([{ release_status: 'held' }]);
+    await calls.stopResponses(call.callId); // Accepted before stop still settles.
+    await payments.advance(call.callId); move(1001); await payments.advance(call.callId);
+    expect((await calls.getCall(call.callId)).messages).toMatchObject([{ billing: 'paid', round: 2, replyTo: { messageId: paid.messageId } }]);
+    expect((await calls.getCall(call.callId)).messages).toEqual([]);
+    expect(await financialCounts()).toEqual({ escrows: 2, budgets: 2, payouts: 2, dispatches: 2 });
+    expect((await payments.consultations.get(sessionId)).spentAmount).toBe('12');
+  });
+
+  it('stops the pending free question after a paid round without changing its settlement', async () => {
+    const call = await funded(); await settle(call.callId); await charge('off');
+    await calls.addUserMessage(call.callId, 'Free follow-up?');
+    const before = await payments.consultations.get(sessionId);
+    expect(await calls.stopResponses(call.callId)).toMatchObject({ status: 'closed', billing: 'free' });
+    expect(await calls.stopResponses(call.callId)).not.toHaveProperty('payment');
+    expect(await reply(call.callId, now, 101, ++update)).toBe('ignored_closed_call');
+    expect((await payments.getSummary(call.callId)).status).toBe('settled');
+    expect((await calls.getCall(call.callId)).messages).toMatchObject([{ billing: 'paid', round: 1 }]);
+    expect(await payments.consultations.get(sessionId)).toEqual(before);
+    expect(messenger.notices.filter(text => text.includes('Answers are no longer accepted for this call.'))).toHaveLength(1);
+  });
+
+  it('does not let ending the old paid session stop a subsequent free question', async () => {
+    const call = await funded(); await settle(call.callId); await charge('off');
+    await calls.addUserMessage(call.callId, 'Free follow-up?');
+    await payments.endSession(sessionId);
+    expect(await reply(call.callId, now, 101, ++update)).toBe('accepted');
+    expect((await calls.getCall(call.callId)).messages.map(message => message.billing)).toEqual(['paid', 'free']);
+  });
+
+  it('supports a free initial question followed by the first paid escrow and restores the answered call on expiry', async () => {
+    const call = await freeInitial(); expect(await reply(call.callId, now, 100, ++update)).toBe('accepted');
+    await charge('on');
+    const paid = await calls.addUserMessage(call.callId, 'First paid?', buyer, { sessionId, requestId: randomUUID() });
+    expect(paid.payment!.round).toBe(1);
+    expect(await calls.stopResponses(call.callId)).toMatchObject({ status: 'answered', billing: 'paid', payment: { round: 1, status: 'unfunded_expired' } });
+    await payments.advance(call.callId);
+    await charge('off');
+    expect(await calls.addUserMessage(call.callId, 'Free again?')).toMatchObject({ status: 'open', billing: 'free' });
+  });
+
+  it('uses call overrides for future quotes and returns to the global value with default', async () => {
+    const call = await freeInitial(); await charge('on');
+    await charge('off', 100);
+    expect(await reply(call.callId, now, 100, ++update)).toBe('accepted');
+    expect(await calls.addUserMessage(call.callId, 'Override free?')).toMatchObject({ billing: 'free' });
+    expect(await reply(call.callId, now, 101, ++update)).toBe('accepted');
+    await charge('default', 100);
+    expect(await calls.addUserMessage(call.callId, 'Global paid?', buyer, { sessionId, requestId: randomUUID() })).toMatchObject({ billing: 'paid', payment: { round: 1 } });
+  });
+
+  it('replays a paid quote after charging is disabled and rejects changed replay terms', async () => {
+    const requestId = randomUUID();
+    const terms = { expertId, question: 'Immutable?', topic: 'Research', buyerWallet: buyer, sessionId, requestId };
+    const first = await calls.createCall(terms); await charge('off');
+    expect(await new CallService(pool, messenger, payments).createCall(terms)).toEqual(first);
+    await expect(calls.createCall({ ...terms, question: 'Changed?' })).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    expect((await pool.query<{ n: number }>('SELECT count(*)::int n FROM call_escrows')).rows[0]!.n).toBe(1);
+  });
+
+  it('serializes a quote racing /charge off and leaves the next round free', async () => {
+    const blocker = await pool.connect();
+    await blocker.query('BEGIN');
+    const pid = (await blocker.query<{ pid: number }>('SELECT pg_backend_pid() pid')).rows[0]!.pid;
+    await blocker.query('SELECT id FROM experts WHERE id=$1 FOR UPDATE', [expertId]);
+    let pendingCall: ReturnType<typeof create> | undefined;
+    let pendingChange: ReturnType<typeof charge> | undefined;
+    try {
+      pendingCall = create();
+      await vi.waitFor(async () => {
+        expect((await pool.query<{ n: number }>('SELECT count(*)::int n FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))', [pid])).rows[0]!.n).toBeGreaterThan(0);
+      });
+      pendingChange = charge('off');
+      await blocker.query('COMMIT');
+      const call = await pendingCall; await pendingChange;
+      expect(call).toMatchObject({ billing: 'paid', status: 'awaiting_deposit' });
+      gateway.state = { status: 'open' }; await payments.confirmDeposit(call.callId, 'race-deposit');
+      await settle(call.callId);
+      expect(await calls.addUserMessage(call.callId, 'Now free?')).toMatchObject({ billing: 'free' });
+      expect((await payments.getSummary(call.callId)).fundAmount).toBe('5');
+    } finally {
+      await blocker.query('ROLLBACK'); blocker.release();
+      await Promise.allSettled([pendingCall, pendingChange]);
+    }
+  });
+
+  it('exposes free creation, follow-up and billing in both MCP mirrors when payments are enabled', async () => {
+    await charge('off');
+    const client = new Client({ name: 'free-billing-test', version: '1.0.0' });
+    const transport = new StreamableHTTPClientTransport(new URL(`${url}/mcp`));
+    try {
+      await client.connect(transport as Transport);
+      const created = await client.callTool({ name: 'ask_expert', arguments: { question: 'Free through MCP?', topic: 'Research', expertId } });
+      expect(created.isError).not.toBe(true);
+      const call = created.structuredContent as { callId: string; billing: string };
+      expect(call.billing).toBe('free');
+      expect(JSON.stringify(created.content)).toContain('free');
+      expect(await reply(call.callId, now, 100, ++update)).toBe('accepted');
+      const answers = await client.callTool({ name: 'get_answer', arguments: { callId: call.callId } });
+      expect(answers.structuredContent).toMatchObject({ billing: 'free', messages: [{ billing: 'free', content: privateAnswer }] });
+      const followup = await client.callTool({ name: 'send_followup', arguments: { callId: call.callId, message: 'Still free?' } });
+      expect(followup.isError).not.toBe(true);
+      expect(followup.structuredContent).toMatchObject({ billing: 'free', status: 'open' });
+      expect(JSON.stringify(followup.content)).toContain('free');
+      expect(await financialCounts()).toEqual({ escrows: 0, budgets: 0, payouts: 0, dispatches: 0 });
+    } finally { await client.close(); }
+  });
+
+  it('treats all experts and new rounds as free when payments are disabled, keeping preferences saved', async () => {
+    await app.close(); app = buildApp({ pool, telegram: { messenger, webhookSecret: secret } });
+    const disabled = new CallService(pool, messenger);
+    await pool.query(`INSERT INTO experts(name,specialty,telegram_user_id,charges) VALUES('Free expert','Research',67890,false)`);
+    const context = await disabled.getConsultationContext();
+    expect(context.experts.every(expert => expert.billing.mode === 'free' && expert.billing.reason === 'payments_disabled' && expert.identity === 'hidden')).toBe(true);
+    const call = await disabled.createCall({ question: 'All free?', topic: 'Research' });
+    expect(call).toMatchObject({ status: 'open', billing: 'free', expert: { identity: 'hidden' } });
+    expect((await pool.query<{ charges: boolean }>('SELECT charges FROM experts WHERE id=$1', [expertId])).rows[0]!.charges).toBe(true);
+    expect(await financialCounts()).toEqual({ escrows: 0, budgets: 0, payouts: 0, dispatches: 0 });
   });
 });

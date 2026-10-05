@@ -78,22 +78,8 @@ export function buildApp({
       if (!payments) throw new ServiceUnavailableError('PAYMENTS_DISABLED', 'Financial sessions require payments to be enabled');
       return payments.endSession(sessionId);
     },
-    askExpert: (question, topic, options) => {
-      if (payments)
-        throw new ServiceUnavailableError(
-          'PAYMENT_SIGNER_UNAVAILABLE',
-          'Paid calls require the buyer signer through MCP stdio',
-        );
-      return callService.createCall({ question, topic, ...options });
-    },
-    sendFollowup: (callId, message, options) => {
-      if (payments)
-        throw new ServiceUnavailableError(
-          'PAYMENT_SIGNER_UNAVAILABLE',
-          'Paid follow-ups require the buyer signer through MCP stdio',
-        );
-      return callService.addUserMessage(callId, message, undefined, options);
-    },
+    askExpert: (question, topic, options) => callService.createCall({ question, topic, ...options }, false),
+    sendFollowup: (callId, message, options) => callService.addUserMessage(callId, message, undefined, options, false),
     getAnswer: (callId) => callService.getCall(callId),
     stopResponses: (callId) => callService.stopResponses(callId),
   });

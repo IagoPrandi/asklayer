@@ -15,6 +15,7 @@ export interface CallMessage {
 
 export interface ExpertCallMessage extends CallMessage {
   author: 'expert';
+  billing: 'free' | 'paid';
   round?: number;
   replyTo: {
     messageId: string;
@@ -24,6 +25,7 @@ export interface ExpertCallMessage extends CallMessage {
 }
 
 export interface CallSummary {
+  billing: 'free' | 'paid';
   payment?: PaymentSummary;
   callId: string;
   status: CallStatus;

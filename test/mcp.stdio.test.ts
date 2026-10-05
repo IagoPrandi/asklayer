@@ -15,6 +15,7 @@ beforeAll(async () => {
         JSON.stringify({
           callId: randomUUID(),
           status: 'open',
+          billing: 'free',
           expert: { id: randomUUID(), alias: 'Silver Heron', specialty: 'B2B SaaS', identity: 'hidden' },
         }),
       );

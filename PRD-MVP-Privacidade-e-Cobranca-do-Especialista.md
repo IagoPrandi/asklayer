@@ -303,14 +303,14 @@ Toda a lógica é testada com relógio injetável e um verificador de pagamento 
 - [x] Orientação de texto solto atualizada; logs registram somente o resultado, sem nome nem contato
 
 ### Milestone 5 — Cobrança por especialista
-- [ ] Cobrança efetiva resolvida na criação da chamada e em cada follow-up, sob o lock do especialista; modo fixado na cotação
-- [ ] Chamada gratuita em plataforma com pagamentos habilitados: status `open`, sem `call_escrows`, sem taxa, sem consumo de orçamento, resposta `not_required`
-- [ ] `sessionId`, `requestId` e `buyerWallet` exigidos somente em rodada paga; rodada gratuita responde `billing: "free"`
-- [ ] `EXPERT_SELECTION_REQUIRED` quando o tópico casar com especialistas de cobrança diferente e não houver `expertId`
-- [ ] `stop_responses` e `get_answer` corretos em chamada mista (paga, gratuita, paga), com `billing` por mensagem
-- [ ] Teste de corrida: `/charge off` concorrente com cotação; rodada já cotada permanece paga e a seguinte é gratuita
-- [ ] Mensagens ao especialista: pergunta gratuita sem valor e prazo; pergunta paga inalterada
-- [ ] Regressão com `PAYMENTS_ENABLED=false` (tudo gratuito, todos anônimos, preferência de cobrança guardada sem efeito)
+- [x] Cobrança efetiva resolvida na criação da chamada e em cada follow-up, sob o lock do especialista; modo fixado na cotação
+- [x] Chamada gratuita em plataforma com pagamentos habilitados: status `open`, sem `call_escrows`, sem taxa, sem consumo de orçamento, resposta `not_required`
+- [x] `sessionId`, `requestId` e `buyerWallet` exigidos somente em rodada paga; rodada gratuita responde `billing: "free"`
+- [x] `EXPERT_SELECTION_REQUIRED` quando o tópico casar com especialistas de cobrança diferente e não houver `expertId`
+- [x] `stop_responses` e `get_answer` corretos em chamada mista (paga, gratuita, paga), com `billing` por mensagem
+- [x] Teste de corrida: `/charge off` concorrente com cotação; rodada já cotada permanece paga e a seguinte é gratuita
+- [x] Mensagens ao especialista: pergunta gratuita sem valor e prazo; pergunta paga inalterada
+- [x] Regressão com `PAYMENTS_ENABLED=false` (tudo gratuito, todos anônimos, preferência de cobrança guardada sem efeito)
 
 ### Milestone 6 — Validação ponta a ponta e documentação
 - [ ] Ciclo completo via Codex CLI (stdio): especialista anônimo e gratuito; depois compra da janela na devnet, nome autorizado, cobrança ligada e alteração livre durante a janela

@@ -46,7 +46,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
     title: 'Stop collecting expert responses',
     description: 'Interrupt the current call response period before its deadline, in free or paid mode. Stop new answers and reminders; already accepted answers remain available after payment finality. Deposits follow normal refund deadlines. This does not end the session budget.',
     inputSchema: { callId: callIdSchema },
-    outputSchema: { callId: z.string().uuid(), status: statusSchema, expert: publicExpertSchema, payment: paymentSummarySchema.optional() },
+    outputSchema: { callId: z.string().uuid(), status: statusSchema, billing: z.enum(['free', 'paid']), expert: publicExpertSchema, payment: paymentSummarySchema.optional() },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
   }, async ({ callId }) => {
     try {
@@ -60,7 +60,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
     {
       title: 'Ask a human expert',
       description:
-        'Open a focused human consultation. A paid round deposits fund plus fee within the authorized session and persistent general budget. Save its call ID; human responses take time. Select a discovered expertId for another perspective.',
+        'Open a focused human consultation. A paid round deposits fund plus fee within the authorized session and persistent general budget. Save its call ID; human responses take time. Billing follows the expert settings at quote time; free rounds need no session and spend nothing. Select expertId when a topic has mixed billing modes or for another perspective.',
       inputSchema: {
         sessionId: z.string().uuid().optional().describe('Required for a paid round: user-authorized session'),
         requestId: z.string().uuid().optional().describe('Required for paid work: stable operation UUID; reuse only with identical terms'),
@@ -81,6 +81,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
       outputSchema: {
         callId: z.string().uuid(),
         status: statusSchema,
+        billing: z.enum(['free', 'paid']),
         expert: publicExpertSchema,
         payment: paymentSummarySchema.optional(),
       },
@@ -111,7 +112,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
     'send_followup',
     {
       title: 'Send an expert follow-up',
-      description: 'Clarify or deepen an existing expert answer. Each paid follow-up creates a new escrow and consumes session/general authorization; it is not a free reminder. Wait for the pending answer before submitting.',
+      description: 'Clarify or deepen an existing expert answer. Billing is resolved again for each follow-up and can change between free and paid. Each paid follow-up creates a new escrow and consumes session/general authorization. Free follow-ups need no session or deposit. Wait for the pending answer before submitting.',
       inputSchema: {
         callId: callIdSchema,
         sessionId: z.string().uuid().optional().describe('Required for this separately paid follow-up round'),
@@ -121,6 +122,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
       outputSchema: {
         messageId: z.string().uuid(),
         status: statusSchema,
+        billing: z.enum(['free', 'paid']),
         payment: paymentSummarySchema.optional(),
       },
       annotations: {
@@ -136,7 +138,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
           ...(options.requestId ? { requestId: options.requestId } : {}),
         });
         const summary = `Follow-up accepted; Expert Call ${callId} is ${result.status}.`;
-        return toolResult(result, result.payment ? modelReadableResult(summary, result) : summary);
+        return toolResult(result, modelReadableResult(summary, result));
       } catch (error) {
         return publicToolError(error);
       }
@@ -153,12 +155,14 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
       outputSchema: {
         callId: z.string().uuid(),
         status: statusSchema,
+        billing: z.enum(['free', 'paid']),
         expert: publicExpertSchema,
         payment: paymentSummarySchema.optional(),
         messages: z.array(
           z.object({
             id: z.string().uuid(),
             author: z.literal('expert'),
+            billing: z.enum(['free', 'paid']),
             round: z.number().int().positive().optional(),
             content: z.string(),
             createdAt: z.string(),
@@ -184,6 +188,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
         const result = {
           callId: answer.callId,
           status: answer.status,
+          billing: answer.billing,
           expert: answer.expert,
           ...(answer.payment ? { payment: answer.payment } : {}),
           messages: answer.messages,
