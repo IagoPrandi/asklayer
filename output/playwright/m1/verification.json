@@ -1,0 +1,222 @@
+{
+  "layouts": 196,
+  "widths": [
+    320,
+    360,
+    390,
+    430,
+    768,
+    1024,
+    1440
+  ],
+  "screens": [
+    "goal",
+    "type",
+    "details",
+    "background",
+    "expertise",
+    "payout",
+    "review",
+    "home",
+    "history",
+    "answer",
+    "settings",
+    "profile",
+    "identity",
+    "checkout"
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "contrasts": [
+    {
+      "theme": "light",
+      "foreground": "ink",
+      "background": "paper",
+      "ratio": 12.89,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "foreground": "ink",
+      "background": "surface",
+      "ratio": 14.4,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "foreground": "muted",
+      "background": "surface",
+      "ratio": 6.72,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "foreground": "muted",
+      "background": "paper",
+      "ratio": 6.02,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "foreground": "primary",
+      "background": "surface",
+      "ratio": 7.6,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "foreground": "primary",
+      "background": "soft",
+      "ratio": 6.44,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "foreground": "accent",
+      "background": "soft",
+      "ratio": 7.36,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "foreground": "on-primary",
+      "background": "primary",
+      "ratio": 7.6,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "foreground": "control-line",
+      "background": "surface",
+      "ratio": 4.37,
+      "threshold": 3
+    },
+    {
+      "theme": "light",
+      "foreground": "control-line",
+      "background": "paper",
+      "ratio": 3.91,
+      "threshold": 3
+    },
+    {
+      "theme": "light",
+      "foreground": "patterned-button text",
+      "background": "tinted pixel 0",
+      "ratio": 7.99,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "foreground": "patterned-button text",
+      "background": "tinted pixel 255",
+      "ratio": 12.54,
+      "threshold": 4.5
+    },
+    {
+      "theme": "light",
+      "foreground": "patterned-button text",
+      "background": "fully worn paper wash",
+      "ratio": 12.89,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "foreground": "ink",
+      "background": "paper",
+      "ratio": 13.68,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "foreground": "ink",
+      "background": "surface",
+      "ratio": 11.66,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "foreground": "muted",
+      "background": "surface",
+      "ratio": 8.05,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "foreground": "muted",
+      "background": "paper",
+      "ratio": 9.45,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "foreground": "primary",
+      "background": "surface",
+      "ratio": 8.33,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "foreground": "primary",
+      "background": "soft",
+      "ratio": 6.52,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "foreground": "accent",
+      "background": "soft",
+      "ratio": 5.92,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "foreground": "on-primary",
+      "background": "primary",
+      "ratio": 9.77,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "foreground": "control-line",
+      "background": "surface",
+      "ratio": 5.22,
+      "threshold": 3
+    },
+    {
+      "theme": "dark",
+      "foreground": "control-line",
+      "background": "paper",
+      "ratio": 6.12,
+      "threshold": 3
+    },
+    {
+      "theme": "dark",
+      "foreground": "patterned-button text",
+      "background": "tinted pixel 0",
+      "ratio": 10.66,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "foreground": "patterned-button text",
+      "background": "tinted pixel 255",
+      "ratio": 8.35,
+      "threshold": 4.5
+    },
+    {
+      "theme": "dark",
+      "foreground": "patterned-button text",
+      "background": "fully worn paper wash",
+      "ratio": 13.68,
+      "threshold": 4.5
+    }
+  ],
+  "errors": [],
+  "failures": [],
+  "limitations": [
+    "Fictional data only; no authentication, database, RPC, wallet, or payment integration",
+    "No Telegram client, virtual keyboard, screen reader, or 4G timing homologation"
+  ]
+}
