@@ -23,6 +23,7 @@
     "solana:build": "wsl -d Ubuntu -- bash -lc \"bash scripts/solana/build-escrow.sh\"",
     "solana:test": "wsl -d Ubuntu -- bash -lc \"bash scripts/solana/build-escrow.sh --test\" && npm run solana:generate && tsx scripts/solana/verify-client.ts",
     "test:solana-backend": "node --env-file-if-exists=.env -e \"const r = require('node:child_process').spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', 'test/solana-gateway.integration.test.ts'], { stdio: 'inherit', env: { ...process.env, RUN_SOLANA_LOCAL_TESTS: '1' } }); if (r.error) throw r.error; process.exit(r.status ?? 1)\"",
+    "test:privacy-e2e": "node --env-file-if-exists=.env -e \"const r = require('node:child_process').spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', 'test/solana-gateway.integration.test.ts', '-t', 'validates privacy M6'], { stdio: 'inherit', env: { ...process.env, RUN_SOLANA_LOCAL_TESTS: '1' } }); if (r.error) throw r.error; process.exit(r.status ?? 1)\"",
     "solana:generate": "tsx scripts/solana/generate-client.ts",
     "solana:deploy": "tsx --env-file-if-exists=.env scripts/solana/deploy-escrow.ts",
     "solana:escrow-demo": "tsx --env-file-if-exists=.env scripts/solana/escrow-demo.ts",

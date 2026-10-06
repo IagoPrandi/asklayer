@@ -378,6 +378,243 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
       throw new Error(`Escrow did not finalize as ${desired}`);
     }
 
+    // Test-only genesis proxy. All accounts and transactions remain on the local
+    // validator; production's devnet-only buyer has no cluster bypass.
+    async function buyerEnvironment(apiUrl: string, totalBudget: bigint) {
+      const keyPath = path.join(directory, `mcp-buyer-${randomUUID()}.json`);
+      await writeKeyPairSigner(buyer, keyPath);
+      const proxy = createServer((request, response) => {
+        const chunks: Buffer[] = [];
+        request.on('data', (chunk: Buffer) => chunks.push(chunk));
+        request.on('end', () => {
+          const raw = Buffer.concat(chunks).toString('utf8');
+          const payload = z.object({ id: z.union([z.string(), z.number()]), method: z.string() }).parse(JSON.parse(raw));
+          if (payload.method === 'getGenesisHash') {
+            response.writeHead(200, { 'content-type': 'application/json' });
+            response.end(JSON.stringify({ jsonrpc: '2.0', id: payload.id, result: DEVNET_GENESIS_HASH }));
+            return;
+          }
+          void fetch(network.rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: raw })
+            .then(async (result) => { response.writeHead(result.status, { 'content-type': 'application/json' }); response.end(await result.text()); })
+            .catch(() => { response.writeHead(503); response.end(); });
+        });
+      });
+      await new Promise<void>((resolve, reject) => {
+        proxy.once('error', reject);
+        proxy.listen(0, '127.0.0.1', resolve);
+      });
+      const bound = proxy.address();
+      if (!bound || typeof bound === 'string') throw new Error('RPC test proxy did not start');
+      return { proxy, keyPath, env: { ASKHUMAN_API_URL: apiUrl, PAYMENTS_ENABLED: 'true', SOLANA_CLUSTER: 'devnet',
+        SOLANA_RPC_URL: `http://127.0.0.1:${bound.port}`, SOLANA_PROGRAM_ID: PROGRAM,
+        SOLANA_TEST_MINT: mint, SOLANA_FEE_RECIPIENT: fee, SOLANA_BUYER_KEYPAIR: keyPath,
+        ASKHUMAN_TOTAL_BUDGET: totalBudget.toString(), SOLANA_AUTHORITY_KEYPAIR: path.join(directory, 'does-not-exist.json'),
+        SOLANA_KEYPAIR_DIR: directory } };
+    }
+
+    it('validates privacy M6 through Codex CLI: anonymous free, paid identity, mixed billing, expiry and a new window', async () => {
+      await pool.query('TRUNCATE budget_accounts, consultation_sessions, budget_rounds, telegram_updates, telegram_messages, messages, calls, experts CASCADE');
+      const deliveries: number[] = [];
+      const notices: string[] = [];
+      const logs: string[] = [];
+      const messenger: ExpertMessenger = {
+        sendMessage: () => { const id = 600 + deliveries.length; deliveries.push(id); return Promise.resolve(id); },
+        sendNotice: (_user, content) => { notices.push(content); return Promise.resolve(); },
+      };
+      const liveConfig = { ...config, totalBudget: 11_000_000n, depositWindowMs: 60_000, responseTimeoutMs: 60_000 };
+      const payments = new PaymentService(pool, messenger, liveConfig, gateway, undefined, telemetry);
+      let identityNow = new Date();
+      const windows = new IdentityWindowService(pool, messenger,
+        { price: 1_000_000n, periodSeconds: 60, requestTtlSeconds: 600, publicUrl: 'https://local-test.example', cluster: 'localnet' },
+        new SolanaIdentityWindowGateway(rpc), telemetry, () => identityNow);
+      const app = buildApp({ pool, payments, identityWindows: windows, clock: () => identityNow,
+        telegram: { messenger, webhookSecret: 'm6-local-secret' },
+        logger: { level: 'info', redact: [], stream: { write(line) { logs.push(line); } } } });
+      // Provision one fixture only; all subsequent state changes use authenticated
+      // webhook commands, wallet transactions and production service operations.
+      const { id: expertId, alias } = (await pool.query<{ id: string; alias: string }>(
+        "INSERT INTO experts(name,specialty,telegram_user_id,wallet_address) VALUES ('Protected M6 Specialist','M6 Research',66101,$1) RETURNING id,alias",
+        [buyer.address])).rows[0]!;
+      const apiUrl = await app.listen({ port: 0, host: '127.0.0.1' });
+      const { proxy, env } = await buyerEnvironment(apiUrl, liveConfig.totalBudget);
+      let codex: Awaited<ReturnType<typeof connectCodexMcp>> | undefined;
+      let updateId = 661000;
+      const webhook = async (text: string, replyTo?: number) => {
+        const response = await app.inject({ method: 'POST', url: '/telegram/webhook',
+          headers: { 'x-telegram-bot-api-secret-token': 'm6-local-secret' }, payload: {
+            update_id: ++updateId, message: { message_id: updateId, from: { id: 66101 },
+              chat: { id: 66101, type: 'private' }, text,
+              ...(replyTo === undefined ? {} : { reply_to_message: { message_id: replyTo } }) },
+          } });
+        expect(response.statusCode).toBe(200);
+      };
+      const call = async (tool: string, args: Record<string, unknown> = {}) => {
+        if (!codex) throw new Error('Codex is not connected');
+        const result = await codex.callTool(tool, args);
+        expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+        // Verify both serialized MCP surfaces, including optional field omission.
+        const text = z.object({ type: z.literal('text'), text: z.string() }).parse(result.content[0]).text;
+        expect(JSON.parse(text.slice(text.indexOf('\n\n') + 2))).toEqual(result.structuredContent);
+        return result;
+      };
+      const hidden = (result: unknown) => {
+        expect(JSON.stringify(result)).not.toMatch(/Protected M6 Specialist|m6-contact@example\.com|telegramUserId|telegram_user_id|identity_window|windowExpiresAt/);
+      };
+      const counts = async () => (await pool.query<{ escrows: number; budgets: number; payouts: number; dispatches: number }>(
+        `SELECT (SELECT count(*)::int FROM call_escrows) escrows,
+                (SELECT count(*)::int FROM budget_rounds) budgets,
+                (SELECT count(*)::int FROM payouts) payouts,
+                (SELECT count(*)::int FROM payment_dispatches) dispatches`)).rows[0]!;
+      const [feeToken] = await findAssociatedTokenPda({ owner: fee, mint, tokenProgram: TOKEN_PROGRAM_ADDRESS });
+      await sendPreparedTransaction(rpc, await prepareAndSimulateTransaction(rpc, buyer, [
+        getCreateAssociatedTokenIdempotentInstruction({ payer: buyer, owner: fee, mint, ata: feeToken }),
+      ]));
+      const balances = async () => ({
+        payer: (await rpc.getTokenAccountBalance(buyerToken, { commitment: 'finalized' }).send()).value.amount,
+        recipient: (await rpc.getTokenAccountBalance(feeToken, { commitment: 'finalized' }).send()).value.amount,
+      });
+      const buyWindow = async () => {
+        await webhook('/unlock');
+        const request = (await pool.query<PaymentRequestRow>(
+          "SELECT * FROM expert_identity_payment_requests WHERE expert_id=$1 AND status='pending'", [expertId])).rows[0]!;
+        const response = await app.inject({ method: 'POST', url: `/identity-windows/pay/${request.id}`, payload: { account: buyer.address } });
+        expect(response.statusCode).toBe(200);
+        const { transaction } = z.object({ transaction: z.string() }).parse(response.json());
+        const before = await balances();
+        const signed = await signTransaction([buyer.keyPair], getTransactionDecoder().decode(Buffer.from(transaction, 'base64')));
+        const signature = getSignatureFromTransaction(signed);
+        await rpc.sendTransaction(getBase64EncodedWireTransaction(signed), { encoding: 'base64', preflightCommitment: 'confirmed' }).send();
+        await waitForFinalized(rpc, signature);
+        await windows.runBatch();
+        const credited = await windows.confirm(request.id);
+        expect(credited).toMatchObject({ status: 'credited', effect: 'already_credited' });
+        if (credited.status !== 'credited') throw new Error('Identity purchase was not credited');
+        const after = await balances();
+        expect(BigInt(before.payer) - BigInt(after.payer)).toBe(1_000_000n);
+        expect(BigInt(after.recipient) - BigInt(before.recipient)).toBe(1_000_000n);
+        return { requestId: request.id, signature, windowId: credited.windowId, expiresAt: credited.windowExpiresAt.toISOString(), before, after };
+      };
+      const evidence: Record<string, unknown> = { cluster: 'isolated localnet', transport: 'actual Codex CLI app-server to production MCP stdio', syntheticTelegram: true, injectedIdentityClock: true, expertId, alias };
+      try {
+        codex = await connectCodexMcp(env);
+        await webhook('/charge off');
+        await webhook('/contact m6-contact@example.com');
+        await webhook('/identity name');
+        expect(notices.at(-1)).toContain('/unlock');
+        const context = await call('get_consultation_context');
+        expect(context.structuredContent).toMatchObject({ experts: [{ id: expertId, alias, identity: 'hidden', billing: { mode: 'free' }, paymentReady: null }] });
+        hidden(context);
+        const initial = await call('ask_expert', { question: 'Anonymous free baseline', topic: 'M6 Research', expertId });
+        const baselineId = z.object({ callId: z.string() }).parse(initial.structuredContent).callId;
+        expect(initial.structuredContent).toMatchObject({ status: 'open', billing: 'free', expert: { identity: 'hidden' } });
+        hidden(initial);
+        await webhook('Free baseline answer', deliveries[0]);
+        const baseline = await call('get_answer', { callId: baselineId });
+        expect(baseline.structuredContent).toMatchObject({ messages: [{ billing: 'free', content: 'Free baseline answer' }] });
+        hidden(baseline);
+        expect(await counts()).toEqual({ escrows: 0, budgets: 0, payouts: 0, dispatches: 0 });
+        await call('stop_responses', { callId: baselineId });
+        const firstWindow = await buyWindow();
+        evidence.firstWindow = firstWindow;
+        expect((await call('get_consultation_context')).structuredContent).toMatchObject({ experts: [{ identity: 'name_and_contact', name: 'Protected M6 Specialist', contact: 'm6-contact@example.com' }] });
+        await webhook('/identity name');
+        const nameOnly = await call('get_consultation_context');
+        expect(nameOnly.structuredContent).toMatchObject({ experts: [{ identity: 'name', name: 'Protected M6 Specialist' }] });
+        expect(JSON.stringify(nameOnly)).not.toContain('m6-contact@example.com');
+        await webhook('/charge on');
+        const session = await call('start_session', { requestId: randomUUID(), objective: 'M6 mixed billing', budgetAmount: '11000000', maxWaitSeconds: 3600 });
+        const sessionId = z.object({ sessionId: z.string() }).parse(session.structuredContent).sessionId;
+        const created = await call('ask_expert', { sessionId, requestId: randomUUID(), question: 'Paid initial question', topic: 'M6 Research', expertId });
+        const callId = z.object({ callId: z.string() }).parse(created.structuredContent).callId;
+        await webhook('/identity hidden');
+        hidden(await call('get_consultation_context'));
+        await webhook('/identity name_and_contact', deliveries[1]);
+        expect((await call('get_answer', { callId })).structuredContent).toMatchObject({ expert: { identity: 'name_and_contact', contact: 'm6-contact@example.com' } });
+        const receipts: { round: number; escrow: string; depositSignature: string; settleSignature: string | null }[] = [];
+        const settle = async (result: Awaited<ReturnType<typeof call>>, round: number, prompt: number) => {
+          const { payment } = z.object({ payment: z.object({ round: z.number(), escrow: z.string(), depositSignature: z.string() }) }).parse(result.structuredContent);
+          expect(payment.round).toBe(round);
+          await webhook(`Paid answer ${round}`, prompt);
+          const held = await call('get_answer', { callId });
+          expect(held.structuredContent).toMatchObject({ messages: [], payment: { round, status: 'settling' } });
+          expect(JSON.stringify(held)).not.toContain(`Paid answer ${round}`);
+          await payments.advance(callId);
+          const summary = await payments.getSummary(callId);
+          await finalized({ callId, round, buyerWallet: buyer.address, expertWallet: buyer.address,
+            fundAmount: liveConfig.fundAmount, feeAmount: liveConfig.feeAmount, deadline: new Date(summary.deadlineAt) }, 'settled');
+          await payments.advance(callId);
+          const released = await call('get_answer', { callId });
+          expect(released.structuredContent).toMatchObject({ messages: [{ billing: 'paid', round, content: `Paid answer ${round}` }], payment: { round, status: 'settled' } });
+          receipts.push({ ...payment, settleSignature: (await payments.getSummary(callId)).settleSignature });
+        };
+        await settle(created, 1, deliveries[1]!);
+        await webhook('/charge off', deliveries[1]);
+        const budgetBefore = (await call('get_session', { sessionId })).structuredContent;
+        const balanceBefore = await balances();
+        const free = await call('send_followup', { callId, message: 'Free middle question' });
+        expect(free.structuredContent).toMatchObject({ billing: 'free', status: 'open' });
+        expect(free.structuredContent).not.toHaveProperty('payment');
+        await webhook('Free middle answer', deliveries[2]);
+        const freeAnswer = await call('get_answer', { callId });
+        expect(freeAnswer.structuredContent).toMatchObject({ billing: 'free', messages: [{ billing: 'free', content: 'Free middle answer' }] });
+        expect(freeAnswer.structuredContent).not.toHaveProperty('payment');
+        expect(z.object({ messages: z.array(z.record(z.string(), z.unknown())) }).parse(freeAnswer.structuredContent).messages[0]).not.toHaveProperty('round');
+        expect((await pool.query("SELECT release_status FROM messages WHERE content='Free middle answer'")).rows).toEqual([{ release_status: 'not_required' }]);
+        expect(await counts()).toEqual({ escrows: 1, budgets: 1, payouts: 1, dispatches: 1 });
+        expect((await call('get_session', { sessionId })).structuredContent).toEqual(budgetBefore);
+        expect(await balances()).toEqual(balanceBefore);
+        const freeBalanceAfter = await balances();
+        await webhook('/charge default', deliveries[2]);
+        const paidAgain = await call('send_followup', { callId, sessionId, requestId: randomUUID(), message: 'Paid final question' });
+        await settle(paidAgain, 2, deliveries[3]!);
+        expect(receipts[0]!.escrow).not.toBe(receipts[1]!.escrow);
+        expect(receipts[0]!.depositSignature).not.toBe(receipts[1]!.depositSignature);
+        expect(receipts[0]!.settleSignature).not.toBe(receipts[1]!.settleSignature);
+        expect(await counts()).toEqual({ escrows: 2, budgets: 2, payouts: 2, dispatches: 2 });
+        expect((await call('get_session', { sessionId })).structuredContent).toMatchObject({ spentAmount: '11000000', reservedAmount: '0', general: { spentAmount: '11000000', reservedAmount: '0' } });
+        evidence.mixed = { callId, sessionId, receipts, freeBalanceBefore: balanceBefore, freeBalanceAfter };
+        // At the exact boundary reads hide identity while the worker is stopped.
+        identityNow = new Date(firstWindow.expiresAt);
+        hidden(await call('get_consultation_context'));
+        hidden(await call('get_answer', { callId }));
+        const http = await app.inject({ url: `/calls/${callId}` });
+        expect(http.statusCode).toBe(200); hidden(http.json());
+        const expiredState = (await pool.query<{ identity_window_id: string | null }>('SELECT identity_window_id FROM experts WHERE id=$1', [expertId])).rows[0];
+        expect(expiredState).toEqual({ identity_window_id: firstWindow.windowId });
+        await webhook('/settings'); // Lazy materialization without an expiry worker.
+        expect((await pool.query('SELECT identity_disclosure,identity_window_id FROM experts WHERE id=$1', [expertId])).rows[0])
+          .toEqual({ identity_disclosure: 'hidden', identity_window_id: null });
+        expect((await pool.query('SELECT identity_override FROM calls WHERE id=$1', [callId])).rows[0]).toEqual({ identity_override: null });
+        await webhook('/identity name', deliveries[3]);
+        expect(notices.at(-1)).toContain('/unlock');
+        const nextWindow = await buyWindow();
+        expect(nextWindow.windowId).not.toBe(firstWindow.windowId);
+        evidence.nextWindow = nextWindow;
+        // New purchase applies D7; old per-call choices never return.
+        expect((await call('get_answer', { callId })).structuredContent).toMatchObject({ expert: { identity: 'name_and_contact', contact: 'm6-contact@example.com' } });
+        await webhook('/identity name', deliveries[3]);
+        expect((await call('get_answer', { callId })).structuredContent).toMatchObject({ expert: { identity: 'name' } });
+        const events = (await pool.query<{ setting: string; new_value: string; origin: string; call_id: string | null; payment_request_id: string | null; window_id: string | null }>(
+          'SELECT setting,new_value,origin,call_id,payment_request_id,window_id FROM expert_preference_events WHERE expert_id=$1 ORDER BY created_at,id', [expertId])).rows;
+        expect(events.filter(event => event.new_value === 'started')).toHaveLength(2);
+        expect(events.filter(event => event.new_value === 'expired')).toHaveLength(1);
+        expect(JSON.stringify(events)).not.toContain('m6-contact@example.com');
+        // update_id is an allowed audit correlation ID; a numeric prefix within
+        // it is not the specialist's distinct Telegram ID.
+        expect(logs.join('')).not.toMatch(/Protected M6 Specialist|m6-contact@example\.com|:66101[,}]|"66101"|telegramUserId|telegram_user_id|m6-local-secret/);
+        await call('stop_responses', { callId });
+        await call('end_session', { sessionId });
+        evidence.audit = events;
+        const output = path.join(directory, 'privacy-m6-evidence.json');
+        await writeFile(output, JSON.stringify(evidence, null, 2), 'utf8');
+        console.log(`Privacy M6 local evidence: ${output}`);
+      } finally {
+        await codex?.close();
+        await app.close();
+        await new Promise<void>((resolve, reject) => proxy.close(error => error ? reject(error) : resolve()));
+      }
+    }, 180_000);
+
     it('buys an identity window end to end, rejects a wallet payment and abandons an issued transaction without moving tokens', async () => {
       const [feeToken] = await findAssociatedTokenPda({ owner: fee, mint, tokenProgram: TOKEN_PROGRAM_ADDRESS });
       await sendPreparedTransaction(rpc, await prepareAndSimulateTransaction(rpc, buyer, [
@@ -869,35 +1106,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
       await pool.query(`INSERT INTO experts(name,specialty,telegram_user_id,wallet_address) VALUES ('MCP expert','Research',12345,$1)`, [expert]);
       const app = buildApp({ pool, payments, telegram: { messenger, webhookSecret: 'localnet_webhook_secret' } });
       const apiUrl = await app.listen({ port: 0, host: '127.0.0.1' });
-      const keyPath = path.join(directory, 'mcp-buyer.json');
-      await writeKeyPairSigner(buyer, keyPath);
-      // Test-only RPC fixture: the devnet genesis response is stubbed so the production
-      // devnet-only startup can exercise real local-validator accounts/transactions.
-      // Production has no localnet override; genuine wrong genesis is tested separately.
-      const proxy = createServer((request, response) => {
-        const chunks: Buffer[] = [];
-        request.on('data', (chunk: Buffer) => chunks.push(chunk));
-        request.on('end', () => {
-          const raw = Buffer.concat(chunks).toString('utf8');
-          const payload = z.object({ id: z.union([z.string(), z.number()]), method: z.string() }).parse(JSON.parse(raw));
-          if (payload.method === 'getGenesisHash') {
-            response.writeHead(200, { 'content-type': 'application/json' });
-            response.end(JSON.stringify({ jsonrpc: '2.0', id: payload.id, result: DEVNET_GENESIS_HASH }));
-            return;
-          }
-          void fetch(network.rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: raw })
-            .then(async (result) => { response.writeHead(result.status, { 'content-type': 'application/json' }); response.end(await result.text()); })
-            .catch(() => { response.writeHead(503); response.end(); });
-        });
-      });
-      await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
-      const bound = proxy.address();
-      if (!bound || typeof bound === 'string') throw new Error('RPC test proxy did not start');
-      const env = { ASKHUMAN_API_URL: apiUrl, PAYMENTS_ENABLED: 'true', SOLANA_CLUSTER: 'devnet',
-        SOLANA_RPC_URL: `http://127.0.0.1:${bound.port}`, SOLANA_PROGRAM_ID: PROGRAM,
-        SOLANA_TEST_MINT: mint, SOLANA_FEE_RECIPIENT: fee, SOLANA_BUYER_KEYPAIR: keyPath,
-        ASKHUMAN_TOTAL_BUDGET: '550000000', SOLANA_AUTHORITY_KEYPAIR: path.join(directory, 'does-not-exist.json'),
-        SOLANA_KEYPAIR_DIR: directory };
+      const { proxy, keyPath, env } = await buyerEnvironment(apiUrl, config.totalBudget);
       const transport = new StdioClientTransport({ command: process.execPath,
         args: ['dist/mcp/stdio.js'], cwd: process.cwd(), env, stderr: 'pipe' });
       const client = new Client({ name: 'm5-real-payment-test', version: '1.0.0' });

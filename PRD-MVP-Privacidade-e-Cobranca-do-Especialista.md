@@ -313,6 +313,9 @@ Toda a lógica é testada com relógio injetável e um verificador de pagamento 
 - [x] Regressão com `PAYMENTS_ENABLED=false` (tudo gratuito, todos anônimos, preferência de cobrança guardada sem efeito)
 
 ### Milestone 6 — Validação ponta a ponta e documentação
+
+Implementação da validação reproduzível: `npm run test:privacy-e2e` (Codex CLI real → MCP stdio → API → PostgreSQL → validador local, com Telegram sintético e relógio de identidade injetado). O roteiro de aceitação com Telegram, Phantom e devnet reais e a revisão das ameaças estão na seção "End-to-end privacy validation" do README. O teste local não substitui a demonstração real exigida abaixo; as evidências e limitações ficam no `WORKLOG.md`. Nova compra após expiração aplica D7 por novo consentimento de pagamento e não restaura sobrescritas anteriores.
+
 - [ ] Ciclo completo via Codex CLI (stdio): especialista anônimo e gratuito; depois compra da janela na devnet, nome autorizado, cobrança ligada e alteração livre durante a janela
 - [ ] Fim da janela: o agente volta a ver apenas o alias, as escolhas foram apagadas e uma nova compra exige nova escolha
 - [ ] Chamada mista com dois cofres e uma rodada gratuita no meio, sem mistura de recibos ou orçamentos
@@ -342,7 +345,7 @@ Toda a lógica é testada com relógio injetável e um verificador de pagamento 
 
 **Ativos:** nome e contato do especialista, Telegram ID, alias, preferências, janela de identidade, trilha de consentimento, fundos dos cofres, receita da janela.
 **Atores:** agente/comprador, especialista, plataforma, atacante externo, operador do RPC.
-**Fronteiras de confiança:** Telegram → webhook; agente → MCP → API; API → banco; API → RPC; API → logs.
+**Fronteiras de confiança:** Telegram → webhook; agente → MCP → API local; navegador/carteira → checkout e endpoints públicos restritos de pagamento; API → banco; API/navegador → RPC; API → logs. Revisão M6 em 2026-10-05: o checkout autorizado posteriormente é parte da superfície existente; M6 acrescenta testes e documentação, sem novo endpoint ou capacidade de assinatura.
 
 | Ameaça | Mitigação |
 |---|---|
@@ -362,6 +365,9 @@ Toda a lógica é testada com relógio injetável e um verificador de pagamento 
 | Disputa sobre quem autorizou a divulgação | `expert_preference_events` append-only, com `update_id` único e eventos `system` para expiração |
 | Phishing pedindo pagamento de janela a outro endereço | O destino vem sempre da conta `Config` on-chain, dentro da transação que a carteira exibe; o bot é o único canal de `/unlock`; só o link do pedido é creditado |
 | Vazamento por logs | Logs registram resultado da operação, nunca nome, contato ou conteúdo de comando |
+| Injeção no checkout, clickjacking ou carteira modifica a transação | HTML estático e `textContent`; CSP, anti-framing e no-referrer; consentimento explícito, Devnet, termos, assinatura e mensagem verificados antes do envio; blockhash conferido antes e depois da assinatura |
+| Nova cobrança após envio incerto pelo navegador | Assinatura pública registrada em `sessionStorage` antes do envio; pagamento bloqueado na mesma aba inclusive após reload; a janela só abre pela confirmação finalizada do backend; sem novo envio automático |
+| Link de pedido revela dados de pagamento ou permite abuso público | ID aleatório, escopo do túnel e limite por IP/processo; status expõe apenas carteira e termos públicos, inclusive em recibos creditados/expirados; links devem ser compartilhados somente pelo bot. O limite não é distribuído e não autentica usuários |
 | Preferência corrompida ou ilegível | Resolve para `hidden`; cobrança segue o caminho fechado atual |
 
 **Suposições:** o Telegram ID autentica o especialista; o nome cadastrado pela plataforma é verdadeiro; o RPC responde com honestidade; a devnet pode ser reiniciada sem aviso. **Riscos residuais** ficam registrados no `WORKLOG.md`, com responsável e data de revisão.
