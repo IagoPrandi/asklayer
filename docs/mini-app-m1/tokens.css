@@ -10,8 +10,19 @@
   --button-shade: rgba(233, 235, 212, .82);
   --pattern-ink: #252a23;
   --engraved-shade: rgba(246, 240, 226, .94);
-  --wear-wash: radial-gradient(ellipse at 19% 28%, var(--paper) 0%, transparent 43%), radial-gradient(ellipse at 83% 76%, color-mix(in srgb, var(--paper) 78%, transparent) 0%, transparent 39%);
-  --wear-mask: linear-gradient(108deg, #000d 0%, #0003 13%, #000a 27%, #0002 42%, #000e 61%, #0005 80%, #000c 100%);
+  /* Seed 37 distributes gentle paper wear across nine independently varied regions. */
+  --wear-wash:
+    radial-gradient(ellipse 21% 27% at 21% 7%, color-mix(in srgb, var(--paper) 18%, transparent) 0%, transparent 100%),
+    radial-gradient(ellipse 19% 25% at 39% 28%, color-mix(in srgb, var(--paper) 18%, transparent) 0%, transparent 100%),
+    radial-gradient(ellipse 19% 25% at 90% 28%, color-mix(in srgb, var(--paper) 19%, transparent) 0%, transparent 100%),
+    radial-gradient(ellipse 18% 24% at 24% 60%, color-mix(in srgb, var(--paper) 17%, transparent) 0%, transparent 100%),
+    radial-gradient(ellipse 12% 18% at 42% 57%, color-mix(in srgb, var(--paper) 11%, transparent) 0%, transparent 100%),
+    radial-gradient(ellipse 17% 23% at 81% 51%, color-mix(in srgb, var(--paper) 16%, transparent) 0%, transparent 100%),
+    radial-gradient(ellipse 21% 27% at 24% 85%, color-mix(in srgb, var(--paper) 10%, transparent) 0%, transparent 100%),
+    radial-gradient(ellipse 20% 26% at 57% 86%, color-mix(in srgb, var(--paper) 16%, transparent) 0%, transparent 100%),
+    radial-gradient(ellipse 20% 26% at 73% 72%, color-mix(in srgb, var(--paper) 15%, transparent) 0%, transparent 100%);
+  --wear-sizes: auto, auto, auto, auto, auto, auto, auto, auto, auto;
+  --wear-mask: url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22360%22%20height%3D%22180%22%20viewBox%3D%220%200%20360%20180%22%3E%0A%20%20%3C%21--%20Seeded%2C%20seamless%20organic%20wear%3B%20alpha%20stays%20between%20.74%20and%201.%20--%3E%0A%20%20%3Cfilter%20id%3D%22wear%22%20x%3D%220%22%20y%3D%220%22%20width%3D%22100%25%22%20height%3D%22100%25%22%20color-interpolation-filters%3D%22sRGB%22%3E%0A%20%20%20%20%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.035%20.07%22%20numOctaves%3D%223%22%20seed%3D%2237%22%20stitchTiles%3D%22stitch%22%2F%3E%0A%20%20%20%20%3CfeColorMatrix%20type%3D%22matrix%22%20values%3D%220%200%200%200%201%20%200%200%200%200%201%20%200%200%200%200%201%20%20.06%20.16%20.04%200%20.74%22%2F%3E%0A%20%20%3C%2Ffilter%3E%0A%20%20%3Crect%20width%3D%22360%22%20height%3D%22180%22%20fill%3D%22white%22%20filter%3D%22url%28%23wear%29%22%2F%3E%0A%3C%2Fsvg%3E%0A');
   --botanical-fill: var(--wear-wash), linear-gradient(var(--button-shade), var(--button-shade)), url('../design-references/05-green-botanical-pattern.png');
 }
 :root[data-theme='dark'] {
@@ -30,11 +41,11 @@ button, input, select, textarea, a { -webkit-tap-highlight-color: transparent; }
 button { min-height: 44px; border: 0; border-radius: var(--radius); padding: 8px 14px; background: var(--surface); color: var(--ink); cursor: pointer; font-size: 14px; }
 button:hover { background-color: var(--soft); }
 button:disabled { cursor: not-allowed; opacity: .65; }
-.engraved-button { background-image: var(--wear-wash), linear-gradient(var(--engraved-shade), var(--engraved-shade)), url('assets/engraved-vine.svg'); background-size: auto, auto, auto, 180px 80px; }
+.engraved-button { background-image: var(--wear-wash), linear-gradient(var(--engraved-shade), var(--engraved-shade)), url('assets/engraved-vine.svg'); background-size: var(--wear-sizes), auto, 180px 80px; }
 .primary, .pattern-panel {
   color: var(--pattern-ink); border: 0;
   background-image: var(--botanical-fill);
-  background-size: auto, auto, auto, 220px auto;
+  background-size: var(--wear-sizes), auto, 220px auto;
   font-weight: 600; padding-inline: 20px;
 }
 .primary:hover { text-decoration: underline; }
@@ -46,6 +57,7 @@ button::before, .pattern-panel::before {
   border-image: url('assets/renaissance-frame.svg') 40 / var(--frame-width) / 0 round;
   opacity: .65; filter: saturate(.45);
   mask-image: var(--wear-mask);
+  mask-size: 180px 90px;
 }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 a { color: var(--primary); }
@@ -62,7 +74,7 @@ a { color: var(--primary); }
 .brand strong { display: block; font: 600 24px/1 var(--heading); letter-spacing: .03em; }
 .brand span:not(.monogram) { font-size: 10px; letter-spacing: .08em; }
 .monogram { position: relative; isolation: isolate; width: 44px; height: 48px; flex-shrink: 0; display: grid; place-items: center; color: var(--ink); font: 600 36px/1 var(--heading); padding-top: 3px; }
-.monogram::before { content: ''; position: absolute; inset: 0; z-index: -1; background: url('assets/initial-frame.svg') center/contain no-repeat; opacity: .5; filter: saturate(.4); mask-image: var(--wear-mask); }
+.monogram::before { content: ''; position: absolute; inset: 0; z-index: -1; background: url('assets/initial-frame.svg') center/contain no-repeat; opacity: .5; filter: saturate(.4); mask-image: var(--wear-mask); mask-size: 180px 90px; }
 .edition { margin-left: auto; color: var(--muted); text-align: right; }
 main { padding: 18px 0 12px; }
 h1, h2, h3 { font-family: var(--heading); line-height: 1.06; font-weight: 600; }
@@ -74,7 +86,7 @@ p { margin: 0 0 10px; }
 .muted, small { color: var(--muted); }
 small { font-size: 12px; line-height: 1.4; }
 .ornament { display: flex; justify-content: center; margin: 12px 0; }
-.ornament img { display: block; width: min(100%, 320px); height: auto; opacity: .5; filter: saturate(.4); mask-image: var(--wear-mask); }
+.ornament img { display: block; width: min(100%, 320px); height: auto; opacity: .5; filter: saturate(.4); mask-image: var(--wear-mask); mask-size: 180px 90px; }
 .section { padding: 14px 0; margin: 0; border-bottom: 1px solid var(--line); min-width: 0; }
 fieldset { padding: 12px 0; margin: 0 0 12px; border: 0; border-bottom: 1px solid var(--line); min-width: 0; }
 fieldset fieldset { padding: 10px 0; margin-bottom: 8px; }
@@ -83,7 +95,7 @@ legend { padding: 0; font-weight: 600; }
 .choice strong { display: block; font: 600 21px/1.1 var(--heading); margin-bottom: 6px; }
 .choice span, .choice small { display: block; }
 .choice small { margin-top: 6px; }
-.choice[aria-pressed='true'] { background-image: var(--botanical-fill); background-size: auto, auto, auto, 220px auto; color: var(--pattern-ink); }
+.choice[aria-pressed='true'] { background-image: var(--botanical-fill); background-size: var(--wear-sizes), auto, 220px auto; color: var(--pattern-ink); }
 .choice[aria-pressed='true'] small { color: inherit; }
 label { display: block; font-weight: 500; margin: 0 0 4px; font-size: 14px; }
 input:not([type='checkbox']), textarea, select { display: block; width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--control-line); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
