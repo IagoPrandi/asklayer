@@ -49,6 +49,7 @@ export async function seedExperts(
         VALUES ($1, $2, $3)
         ON CONFLICT (telegram_user_id) DO UPDATE
         SET name = EXCLUDED.name, specialty = EXCLUDED.specialty
+        WHERE experts.profile_updated_at IS NULL
       `,
       [expert.name, expert.specialty, expert.telegramUserId],
     );

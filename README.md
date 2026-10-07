@@ -17,7 +17,7 @@ npm run test:live
 
 The launcher validates the existing devnet program, mint, buyer/authority identities, token balance and SOL; starts PostgreSQL; builds the application; applies migrations and the expert seed; starts or verifies the local API; repairs the project MCP working directory; verifies all eight stdio tools; starts a temporary Cloudflare tunnel exposing the authenticated Telegram webhook and the identity payment request endpoints; and registers that webhook. It configures the payment origin through an authenticated, loopback-only internal route. All other API routes remain blocked at the tunnel. Docker, `cloudflared` and Codex must be installed and available on PATH. No Solana/Anchor rebuild or deployment is needed for the already deployed environment.
 
-Keep this terminal open. In a second terminal in this project, run `codex`, inspect `/mcp` and ask for `get_consultation_context`. Authorize a session budget and waiting allowance before a paid question. The launcher never opens a paid call, requests an airdrop, increases spending authorization, replaces wallets or edits `.env`. It displays existing spending/reservations and available experts. The existing backend worker can settle/refund previously funded rounds when the API starts; startup is not a cancellation or accounting reset. Experts still need their real Telegram IDs in the seed and must send `/start` and `/wallet <devnet-address>` once. If none are ready, the launcher explains this setup requirement and keeps the webhook available for registration.
+Keep this terminal open. In a second terminal in this project, run `codex`, inspect `/mcp` and ask for `get_consultation_context`. Authorize a session budget and waiting allowance before a paid question. The launcher never opens a paid call, requests an airdrop, increases spending authorization, replaces wallets or edits `.env`. It displays existing spending/reservations and available experts. The existing backend worker can settle/refund previously funded rounds when the API starts; startup is not a cancellation or accounting reset. New experts open the bot, send `/start`, then complete `/register` in its private chat; real IDs no longer have to be added to the seed. For paid answers, register a wallet with `/wallet <devnet-address>`; choose `/charge off` for free answers. If none are ready, the launcher explains this setup requirement and keeps the webhook available for registration.
 
 One-time `.env` requirements are the Telegram token/secret, a loopback `DATABASE_URL` matching `POSTGRES_DB` and `POSTGRES_PORT`, `PAYMENTS_ENABLED=true`, the existing devnet payment settings and external buyer/authority key paths, and an explicit `ASKHUMAN_TOTAL_BUDGET`. Do not use `ASKHUMAN_MAX_SPEND_PER_CALL`. Existing settings and payment setup are described below. `ASKHUMAN_API_URL`, if set, must match `http://127.0.0.1:<PORT>`; the launcher binds its own API to loopback. A reused API must match the configured general budget, price and response windows; restart it explicitly after changing those settings.
 
@@ -67,9 +67,32 @@ Use real Telegram user IDs for the seed by setting `SEED_EXPERT_1_TELEGRAM_ID`, 
 - `POST /calls/:id/stop-responses` — idempotently interrupt response collection before its deadline. Preserve already accepted answers; stop new replies and reminders. Paid deposits remain committed until verified financial recovery.
 - `GET /health` — liveness check.
 - `POST /mcp` — stateless MCP Streamable HTTP endpoint.
-- `POST /telegram/webhook` — authenticated Telegram update receiver. Standalone text from a known expert is not stored and receives one Reply instruction per Telegram `update_id`; unknown senders and invalid updates are acknowledged without exposing call data.
+- `POST /telegram/webhook` — authenticated Telegram update receiver for private specialist registration, settings and call replies. Outside an active registration draft, standalone text from a known expert is not stored and receives one Reply instruction per Telegram `update_id`; unknown senders and invalid updates are acknowledged without exposing call data.
 
 All public resource IDs are UUIDs. A database constraint permits only one open call per expert.
+
+### Register a specialist in the Telegram chat
+
+Apply migration 013 with `npm run db:migrate`, rebuild with `npm run build` and restart the backend to load the registration flow. The migration adds nullable private fields to existing experts without changing their preferences, identity windows or wallets.
+
+Open the bot's private chat and send `/start`, then `/register`. The bot collects five required fields: full name, specialty, education and qualifications, contact email, and contact phone. Send each value as a single text message. Name and specialty accept up to 120 characters, education up to 1,000, and email up to 200. Phone requires an international country code starting with `+` and 8 to 15 digits; spaces, parentheses, dots and hyphens are accepted and removed before saving. These details are self-declared; registration does not verify credentials, email or phone ownership. Specialty is visible to agents and is used for topic routing.
+
+A message from an unregistered sender in the matching private chat automatically receives a welcome and invitation to use `/register`, including text, unknown specialist commands, Replies and unsupported media. The invitation does not store the message as profile data or create an account/draft. Repeated delivery of the same Telegram update sends at most one invitation. Groups, missing/mismatched private chats and invalid webhook secrets cannot trigger this invitation. Registered experts keep their existing settings and Reply guidance; active drafts keep their current step.
+
+| Command | Behavior |
+|---|---|
+| `/register` | Begin a draft or resume the current step |
+| `/register restart` | Discard draft values and start from the first step |
+| `/back` | Go back one step to revise a value; complete the following steps again |
+| `/confirm` | Save the complete profile after reviewing all five fields |
+| `/cancel` | Discard the draft; preserve any existing profile |
+| `/profile` | View the saved profile in the owner's private chat |
+
+Progress persists across backend restarts. An incomplete draft is never listed as an expert or selected for calls. Confirmation creates exactly one expert for the authenticated Telegram sender, or updates that sender's existing profile while preserving ID, alias, wallet, charging preferences, identity window, separately configured sharing contact and call history. Seed reruns preserve profiles saved through chat. New accounts retain the existing defaults: hidden identity and charging on, requiring `/wallet` for paid questions. Use `/charge off` to accept free questions.
+
+Education, email and phone remain private account data and are omitted from HTTP/MCP agent outputs, including during an active identity window. Name follows the existing identity rules. Registration does not copy email or phone into the sharing field; `/contact` remains a separate explicit choice. Profile/review notices containing personal details are stored in the private Telegram notice queue. Logs and profile audit events do not copy those values. Drafts persist until confirmation or `/cancel`; no automatic retention period or deletion policy is introduced here.
+
+Profile commands must be sent without Reply. Replies to mapped consultation questions keep their existing answer routing during profile editing; replies to registration notices can fill the current field. Invalid values leave the current step intact. Duplicate updates do not advance twice, and older messages are rejected instead of being saved in a later field. Draft/profile writes, update deduplication, audit and notices commit together. Uncertain Telegram notice delivery remains explicit and is never blindly replayed; `/register` resumes the saved step.
 
 ### Expert identity in outputs (breaking change)
 
@@ -140,8 +163,8 @@ Authentication is outside this hackathon MVP. Keep the endpoint bound to the loc
 1. Create the bot with Telegram's `@BotFather` and keep its token out of source control.
 2. Generate a random webhook secret containing 16–256 letters, digits, underscores, or hyphens.
 3. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` in the runtime environment.
-4. Replace each `SEED_EXPERT_*_TELEGRAM_ID` placeholder with the expert's numeric Telegram user ID, then run `npm run db:seed`.
-5. Ask every seeded expert to open the bot and send `/start`. Telegram does not let a bot initiate a private conversation before this step.
+4. Apply migrations with `npm run db:migrate`. Optional demo seeds use `SEED_EXPERT_*_TELEGRAM_ID` and `npm run db:seed`; chat registration does not require a seed entry.
+5. Ask each expert to open the bot and send `/start`, then `/register` to register or complete their profile. Telegram does not let a bot initiate a private conversation before this step.
 6. Expose only `POST /telegram/webhook` through an HTTPS deployment or a narrowly configured tunnel. Do not expose `/mcp` or the unauthenticated call endpoints to the public internet.
 7. Set `TELEGRAM_WEBHOOK_URL` to the full public HTTPS URL ending in `/telegram/webhook`, then run:
 
@@ -151,7 +174,7 @@ Authentication is outside this hackathon MVP. Keep the endpoint bound to the loc
 
 The setup command sends the configured secret to Telegram's `setWebhook` method without printing the bot token or secret. The webhook accepts only requests carrying the matching `X-Telegram-Bot-Api-Secret-Token` header.
 
-Each initial question and follow-up is stored as an application message and sent as a separate ForceReply message with an English instruction to use Reply directly on that question. Its Telegram `message_id` is mapped to that exact application message, so accepted expert answers retain whether they replied to the initial question or a follow-up. A delayed answer to an older prompt is preserved but does not mark the current prompt as answered. Standalone text from a known expert is discarded and triggers a non-replyable instructional notice; both answers and notices are deduplicated by Telegram `update_id`. Unknown senders remain silent, and invalid reply mappings never expose call data.
+Each initial question and follow-up is stored as an application message and sent as a separate ForceReply message with an English instruction to use Reply directly on that question. Its Telegram `message_id` is mapped to that exact application message, so accepted expert answers retain whether they replied to the initial question or a follow-up. A delayed answer to an older prompt is preserved but does not mark the current prompt as answered. Outside an active registration draft, standalone text from a known expert is discarded and triggers a non-replyable instructional notice; both answers and notices are deduplicated by Telegram `update_id`. Unknown senders receive a registration invitation in their matching private chat, and invalid reply mappings never expose call data.
 
 ## Verification
 
@@ -261,7 +284,7 @@ Run `npm run test:solana-backend` with `TEST_DATABASE_URL` pointing to a disposa
 
 ## Expert payments in Telegram (Milestone 6)
 
-An expert already registered in `experts` starts the bot and sends `/wallet <address>` in its **private chat**. The webhook secret authenticates the update; `message.from.id` identifies the expert. The command requires a single 32-byte base58 Solana address. Unknown senders are ignored, and group chats, missing chat information or a private chat that does not match the sender cannot change wallets. A command sent as Reply still registers a wallet and never becomes an answer. Invalid input produces an English usage notice without changing the current wallet. Registration is also available with payments disabled. Telegram's sender and chat fields follow the [Bot API message contract](https://core.telegram.org/bots/api#message).
+An expert already registered in `experts` starts the bot and sends `/wallet <address>` in its **private chat**. The webhook secret authenticates the update; `message.from.id` identifies the expert. The command requires a single 32-byte base58 Solana address. Unknown senders without an active draft receive a registration invitation in private chat; no wallet is saved. Group chats, missing chat information or a private chat that does not match the sender cannot change wallets. A command sent as Reply still registers a wallet and never becomes an answer. Invalid input produces an English usage notice without changing the current wallet. Registration is also available with payments disabled. Telegram's sender and chat fields follow the [Bot API message contract](https://core.telegram.org/bots/api#message).
 
 The confirmation shows the saved address and explains that it affects **future quotes only**. A quoted round keeps its `expert_wallet` even if the expert changes wallets before deposit or settlement. A paid call for an expert without a wallet returns `EXPERT_WALLET_MISSING` and creates no call or question delivery.
 
@@ -433,7 +456,7 @@ In a private bot chat, a registered specialist sends `/wallet <address>` and `/u
 
 ### Specialist Telegram commands (privacy Milestone 4)
 
-Commands authenticate the registered specialist by the Telegram sender ID and require a private chat with the bot. A preference command from a group receives only a private-chat instruction sent to the registered sender; preferences do not change. `/wallet` retains its existing behavior of silently ignoring non-private chats. Unknown senders receive no response. All notices are in English; logs record the update ID and outcome without command text, name or contact.
+Preference commands authenticate the registered specialist by the Telegram sender ID and require a private chat with the bot. A preference command from a group receives only a private-chat instruction sent to the registered sender; preferences do not change. `/wallet` retains its existing behavior of silently ignoring non-private chats. Unknown senders without an active draft receive a registration invitation in private chat; no preference changes. All notices are in English; logs record the update ID and outcome without command text, name or contact.
 
 | Command | Without Reply | Reply to this specialist's call message |
 | --- | --- | --- |

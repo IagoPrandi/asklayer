@@ -171,7 +171,7 @@ export async function runLiveTest(args = process.argv.slice(2)) {
       log('No full round fits in the unused general allowance. Resume an existing session or explicitly review the local budget; startup never raises it.');
     }
     const ready = context.experts.filter(expert => expert.available && expert.paymentReady);
-    if (ready.length === 0) log('Expert setup required: a seeded expert must send /start and /wallet <devnet-address>, or finish their pending call.');
+    if (ready.length === 0) log('Expert setup required: use /register in the private bot chat, then /wallet <devnet-address> for paid answers or /charge off for free answers; existing experts may need to finish their pending call.');
     else log(`Available paid experts: ${ready.map(expert => `${expert.alias} (${expert.specialty})`).join(', ')}.`);
     return context;
   };

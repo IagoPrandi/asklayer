@@ -17,6 +17,7 @@ import { IdentityWindowService } from './identity-windows/service.js';
 import { registerIdentityWindowRoutes } from './identity-windows/routes.js';
 import { PreferenceService } from './preferences/service.js';
 import { TelegramNoticeService } from './telegram/notices.js';
+import { TelegramRegistrationService } from './telegram/registration.js';
 
 interface BuildAppOptions {
   pool: DatabasePool;
@@ -54,7 +55,9 @@ export function buildApp({
     paymentsEnabled: !!payments, notices: new TelegramNoticeService(pool, telegram.messenger),
     ...(clock ? { now: clock } : {}),
   }) : undefined);
-  registerTelegramWebhook(app, callService, telegram?.webhookSecret, botWindows, preferences);
+  const registration = telegram ? new TelegramRegistrationService(pool,
+    new TelegramNoticeService(pool, telegram.messenger)) : undefined;
+  registerTelegramWebhook(app, callService, telegram?.webhookSecret, botWindows, preferences, registration);
   app.put<{ Body: { origin: string } }>('/internal/identity-window-ingress', {
     schema: { body: { type: 'object', required: ['origin'], additionalProperties: false,
       properties: { origin: { type: 'string', maxLength: 2048 } } } },

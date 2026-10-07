@@ -84,6 +84,7 @@ export function formatPreferenceSettings(settings: ExpertSettings, scope: 'globa
     `Wallet: ${settings.walletAddress ?? 'not registered; use /wallet <address>'}.`,
     'Charging changes apply only to future quotes. Existing quotes keep their mode and price.',
     'Commands: /unlock, /identity hidden|name|name_and_contact, /charge on|off, /contact <contact>|clear, /wallet <address>. Reply to a call for its settings or overrides; default removes an override.',
+    'Profile: /profile to view your private details; /register to complete or update your specialist profile.',
   ].join('\n');
 }
 

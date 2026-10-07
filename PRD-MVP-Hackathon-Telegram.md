@@ -57,7 +57,7 @@ send_followup(call_id, message)
 ## 5. Modelo de dados mínimo
 
 **`experts`**
-`id`, `name`, `specialty`, `telegram_user_id` (único)
+`id`, `name`, `specialty`, `telegram_user_id` (único). O cadastro pelo chat acrescenta `education`, `email`, `phone` e `profile_updated_at`, privados e nullable para preservar especialistas existentes. O contrato posterior de privacidade controla a projeção pública de nome e contato.
 
 **`calls`**
 `id`, `expert_id`, `original_question`, `original_message_id`, `pending_message_id`, `topic`, `status`, `created_at`
@@ -210,3 +210,16 @@ Uma **sessão completa** é uma call encerrada por conclusão explícita, prazo 
 - Quem pode encerrar uma sessão e qual é o comportamento para expiração, cancelamento e falha de pagamento?
 
 Nenhum item acima deve ser marcado como concluído antes da implementação, verificação e confirmação do usuário.
+
+## 12. Cadastro do especialista pelo chat do Telegram
+
+Solicitação de implementação em 2026-10-06: permitir autocadastro no chat privado, com nome, especialidade, formação, e-mail e telefone obrigatórios. Este fluxo é independente do Mini App e não implementa seus formulários empresariais, estratégias, prova de carteira ou milestones M2–M5.
+
+- `/start` apresenta o bot; `/register` inicia ou retoma o rascunho. Cada campo chega por mensagem de texto em inglês na interface, com validação no servidor. Nome/especialidade têm limite de 120 caracteres, formação de 1.000 e e-mail de 200; telefone exige `+`, código de país e 8–15 dígitos. Dados são declarados, sem verificação de identidade ou credenciais.
+- Rascunho persiste entre reinícios e não é roteável. `/back` permite revisão, `/register restart` reinicia, `/cancel` descarta somente o rascunho e `/confirm` ativa ou atualiza o perfil após revisão completa. `/profile` mostra os dados salvos somente ao titular no chat privado.
+- Telegram ID vem do remetente autenticado pelo webhook, nunca de um campo informado pelo usuário. Cadastro, confirmação, evento sem valores pessoais e aviso são transacionais e idempotentes por update. Mensagens antigas não avançam a etapa seguinte; envio incerto segue a política existente de não repetição automática.
+- Atualização preserva ID, alias, carteira, cobrança, janela, contato de divulgação e histórico. Seed posterior não sobrescreve perfil confirmado pelo chat. Novas contas mantêm identidade oculta e cobrança ligada, com carteira necessária para consultas pagas; `/charge off` habilita respostas gratuitas.
+- Formação, e-mail e telefone são dados privados de conta, não retornados ao agente nem durante uma janela. E-mail/telefone não preenchem `/contact` automaticamente. Nome segue a política de identidade já implementada. Logs e eventos não copiam valores pessoais; revisão/perfil ficam na fila privada de avisos. Não há novo prazo automático de retenção de rascunhos.
+- Reply a uma pergunta de consulta mantém a atribuição de resposta durante edição de perfil. Comandos de cadastro exigem envio sem Reply. Desde a solicitação de 2026-10-06, mensagens de remetentes sem cadastro nem rascunho no chat privado correspondente recebem automaticamente boas-vindas e convite para `/register`, idempotente por update. Isso substitui a regra anterior de silêncio para desconhecidos somente nesse contexto privado. O convite não abre rascunho nem transforma a mensagem em dado de cadastro ou resposta. Grupos, chat ausente/divergente e segredo inválido continuam sem convite. Especialistas existentes mantêm a orientação anterior.
+
+Validação técnica registrada no WORKLOG; confirmação de conclusão do usuário ainda pendente. Nenhum milestone anterior é marcado por esta implementação.

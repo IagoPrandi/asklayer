@@ -29,6 +29,8 @@ Este MVP **não** introduz preço de resposta definido pelo especialista, verifi
 
 **O que este MVP não prova:** que a identidade revelada é verdadeira (o nome é cadastrado pela plataforma e o contato é declarado pelo especialista, sem verificação), anonimato forte na cadeia (a carteira do especialista é pública nas rodadas pagas e no pagamento da janela), viabilidade comercial do preço da janela, ou qualquer garantia de qualidade em respostas gratuitas.
 
+**Evolução de cadastro em 2026-10-06:** o especialista também pode declarar nome, especialidade, formação, e-mail e telefone pelo chat privado com `/register`, conforme seção 12 de `PRD-MVP-Hackathon-Telegram.md`. Formação, e-mail e telefone ficam no perfil privado e não entram na projeção pública. O contato de divulgação continua separado, configurado por `/contact`; cadastro não abre janela nem muda preferências existentes. Nome autodeclarado também não é identidade verificada. Milestones de privacidade e contratos financeiros permanecem inalterados.
+
 ### Decisões de projeto
 
 - **D1 — Anonimato por padrão e sem janela.** Sem janela ativa, a identidade efetiva é sempre `hidden`: o agente vê somente alias e especialidade. Nenhum especialista existente é exposto por migração.
