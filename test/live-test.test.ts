@@ -31,7 +31,7 @@ describe('live test launcher boundaries', () => {
       });
     }));
     const ingress = await listen(webhookProxy(upstream, 'valid-test-webhook-secret'));
-    for (const route of ['/health', '/mcp', '/calls', '/sessions', '/telegram/webhook?extra=1', '//telegram/webhook']) {
+    for (const route of ['/health', '/mcp', '/calls', '/sessions', '/internal/identity-window-ingress', '/telegram/webhook?extra=1', '//telegram/webhook']) {
       expect((await fetch(ingress + route, { method: 'POST' })).status).toBe(404);
     }
     expect((await fetch(ingress + '/telegram/webhook')).status).toBe(404);
@@ -46,6 +46,21 @@ describe('live test launcher boundaries', () => {
     expect(received).toEqual([{ path: '/telegram/webhook', secret: 'valid-test-webhook-secret', body }]);
   });
 
+  it('exposes only exact identity payment paths and the SVG icon query, without requiring the webhook secret', async () => {
+    const seen: string[] = [];
+    const target = await listen(createServer((req, res) => { seen.push(`${req.method} ${req.url}`); req.resume(); req.on('end', () => res.writeHead(200).end('{}')); }));
+    const ingress = await listen(webhookProxy(target, 'test-secret'));
+    const id = '12345678-1234-1234-1234-123456789abc';
+    const path = `/identity-windows/pay/${id}`;
+    for (const method of ['GET', 'POST', 'OPTIONS']) expect((await fetch(ingress + path, { method })).status).toBe(200);
+    expect((await fetch(`${ingress}${path}?icon=1`)).status).toBe(200);
+    for (const suffix of ['/extra', '?account=wallet', '?icon=2', '?icon=1&extra=1', '/', '/../../calls'])
+      expect((await fetch(`${ingress}${path}${suffix}`)).status).toBe(404);
+    expect((await fetch(`${ingress}${path}`, { method: 'PUT' })).status).toBe(404);
+    expect((await fetch(`${ingress}/identity-windows/pay/guess`)).status).toBe(404);
+    expect(seen).toHaveLength(4);
+  });
+
   it('reports upstream failure instead of acknowledging a lost answer', async () => {
     const dead = createServer();
     const target = await listen(dead);
@@ -53,6 +68,17 @@ describe('live test launcher boundaries', () => {
     servers.splice(servers.indexOf(dead), 1);
     const ingress = await listen(webhookProxy(target, 'test-secret'));
     expect((await fetch(ingress + '/telegram/webhook', { method: 'POST', headers: { 'x-telegram-bot-api-secret-token': 'test-secret' } })).status).toBe(502);
+  });
+  it('exposes only GET checkout pages, status and the one bundled asset', async () => {
+    const target = await listen(createServer((req, res) => { req.resume(); req.on('end', () => res.writeHead(200).end('checkout')); }));
+    const ingress = await listen(webhookProxy(target, 'test-secret'));
+    const page = '/identity-windows/checkout/12345678-1234-1234-1234-123456789abc';
+    for (const path of [page, page + '/status', '/identity-windows/checkout.js']) {
+      expect((await fetch(ingress + path)).status).toBe(200);
+      expect((await fetch(ingress + path, { method: 'POST' })).status).toBe(404);
+    }
+    for (const path of [page + '/extra', page + '?extra=1', '/identity-windows/checkout/guess', '/identity-windows/checkout.js.map', '/identity-windows/checkout.css'])
+      expect((await fetch(ingress + path)).status).toBe(404);
   });
 
   it('repairs only the AskHuman working directory and preserves payment approval settings', () => {

@@ -151,13 +151,16 @@ describe('calls API', () => {
     });
 
     expect(response.statusCode).toBe(201);
-    expect(response.json()).toMatchObject({ status: 'open', expert: { id: expertId } });
+    expect(response.json()).toMatchObject({ status: 'open' });
+    // Anonymous by default: alias and specialty only, no name key at all.
+    const { expert } = response.json<{ expert: { alias: string } }>();
+    expect(expert.alias).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/);
+    expect(expert).toStrictEqual({ id: expertId, alias: expert.alias, specialty: 'B2B SaaS', identity: 'hidden' });
     expect(telegram.deliveries).toEqual([
       expect.objectContaining({
         kind: 'question',
         content:
-          'How do teams evaluate this product?\n\n' +
-          'To answer, use Reply directly on this message. Standalone messages are not recorded.',
+          'How do teams evaluate this product?\n\nThis question is unpaid, according to your settings. Reply to answer.',
       }),
     ]);
     const mapping = await pool.query<{
@@ -309,8 +312,7 @@ describe('calls API', () => {
     expect(telegram.deliveries.at(-1)).toMatchObject({
       kind: 'question',
       content:
-        'Can you share a concrete example?\n\n' +
-        'To answer, use Reply directly on this message. Standalone messages are not recorded.',
+        'Can you share a concrete example?\n\nThis question is unpaid, according to your settings. Reply to answer.',
     });
     expect(
       (
@@ -560,7 +562,7 @@ describe('Telegram webhook', () => {
         kind: 'notice',
         content:
           'To submit your answer, use Reply on the specific question from this bot. ' +
-          'Standalone messages are not recorded.',
+          'Standalone messages are not recorded. Use /settings to view your preferences.',
       },
     ]);
     expect((await pool.query("SELECT 1 FROM messages WHERE author = 'expert'")).rowCount).toBe(0);
@@ -582,7 +584,7 @@ describe('Telegram webhook', () => {
       method: 'POST', url: '/calls', payload: { expertId, question: 'Free question?', topic: 'B2B SaaS' },
     });
     expect(call.statusCode).toBe(201);
-    expect(telegram.deliveries.at(-1)).toMatchObject({ kind: 'question', content: 'Free question?\n\nTo answer, use Reply directly on this message. Standalone messages are not recorded.' });
+    expect(telegram.deliveries.at(-1)).toMatchObject({ kind: 'question', content: 'Free question?\n\nThis question is unpaid, according to your settings. Reply to answer.' });
     expect((await pool.query('SELECT * FROM call_escrows')).rowCount).toBe(0);
   });
 

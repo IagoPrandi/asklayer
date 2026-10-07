@@ -109,7 +109,7 @@ export async function connectCodexMcp(environment: NodeJS.ProcessEnv) {
   };
   try {
     await request('initialize', {
-      clientInfo: { name: 'askhuman_m5_validation', version: '1.0.0' },
+      clientInfo: { name: 'askhuman_transport_validation', version: '1.0.0' },
       capabilities: { experimentalApi: true },
     });
     process_.stdin.write(`${JSON.stringify({ method: 'initialized' })}\n`);
@@ -141,10 +141,10 @@ export async function connectCodexMcp(environment: NodeJS.ProcessEnv) {
     const server = inventory.data.find((item) => item.name === 'askhuman');
     const expected = ['ask_expert', 'end_session', 'get_answer', 'get_consultation_context', 'get_session', 'send_followup', 'start_session', 'stop_responses'];
     if (!server || server.toolsError || JSON.stringify(Object.keys(server.tools).sort()) !== JSON.stringify(expected))
-      throw new Error('Codex CLI did not discover the seven AskHuman stdio tools');
+      throw new Error('Codex CLI did not discover the eight AskHuman stdio tools');
     return {
       close,
-      callTool: async (tool: string, arguments_: Record<string, string>) =>
+      callTool: async (tool: string, arguments_: Record<string, unknown>) =>
         z
           .object({
             structuredContent: z.record(z.string(), z.unknown()).optional(),

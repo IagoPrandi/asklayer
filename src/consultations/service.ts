@@ -3,6 +3,7 @@ import type { DatabaseClient, DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
 import { ConflictError, InputError, NotFoundError } from '../domain/errors.js';
 import type { PaymentConfig } from '../payments/config.js';
+import { listPublicExperts, type IdentityClock } from '../preferences/public-expert.js';
 import type { ConsultationContext, GeneralBudget, SessionSummary, SessionDetail, StartSessionInput } from './schema.js';
 import { startSessionSchema } from './schema.js';
 
@@ -115,12 +116,10 @@ export class ConsultationService {
   }
 }
 
-export async function consultationContext(pool: DatabasePool, consultations?: ConsultationService, wallet?: string): Promise<ConsultationContext> {
+export async function consultationContext(pool: DatabasePool, consultations?: ConsultationService, wallet?: string, clock?: IdentityClock): Promise<ConsultationContext> {
   return withTransaction(pool, async client => {
     if (consultations && wallet) await consultations.lockAccount(client, wallet);
-    const experts = await client.query<{ id: string; name: string; specialty: string; available: boolean; paymentReady: boolean }>(`SELECT e.id,e.name,e.specialty,
-      NOT EXISTS(SELECT 1 FROM calls c WHERE c.expert_id=e.id AND c.status IN ('open','awaiting_deposit')) available,
-      (e.wallet_address IS NOT NULL) "paymentReady" FROM experts e ORDER BY e.specialty,e.name,e.id`);
+    const experts = await listPublicExperts(client, Boolean(consultations), clock);
     const c = consultations?.config;
     const sessionRows = consultations && wallet ? (await client.query<{ sessionId: string; objective: string; status: 'active' | 'closed'; created_at: Date; max_wait_seconds: number }>(`SELECT s.id "sessionId",s.objective,s.status,s.created_at,s.max_wait_seconds
       FROM consultation_sessions s WHERE s.scope=$1 AND s.buyer_wallet=$2 AND
@@ -131,7 +130,7 @@ export async function consultationContext(pool: DatabasePool, consultations?: Co
     return { paymentsEnabled: Boolean(c), buyerWallet: wallet ?? null,
       sessions,
       budget: consultations && wallet ? await consultations.general(client, wallet) : null,
-      experts: experts.rows, pricing: c ? { fundAmount: c.fundAmount.toString(), feeAmount: c.feeAmount.toString(), totalAmount: (c.fundAmount+c.feeAmount).toString(), decimals: 6, unit: 'paid_round', currency: 'devnet_test_token', fixed: true } : null,
+      experts, pricing: c ? { fundAmount: c.fundAmount.toString(), feeAmount: c.feeAmount.toString(), totalAmount: (c.fundAmount+c.feeAmount).toString(), decimals: 6, unit: 'paid_round', currency: 'devnet_test_token', fixed: true } : null,
       timing: c ? { responseWindowSeconds: c.responseTimeoutMs/1000, maxDispatchAttempts: c.maxDispatchAttempts, depositWindowSeconds: c.depositWindowMs/1000, settleGraceSeconds: c.settleGraceMs/1000, humanPollSeconds: 30, settlementPollSeconds: 5 } : null,
       solCosts: { includedInTokenBudget: false, escrowRentLamports: null, vaultRentLamports: null, networkFeeLamports: null,
         description: 'Network fees and account rent require separate SOL funding. Null estimates mean not measured; network fees are computed during deposit simulation. The token budget does not cap SOL spending.' } };

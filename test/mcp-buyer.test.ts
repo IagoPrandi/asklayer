@@ -417,7 +417,7 @@ describe('MCP paid API orchestration', () => {
         ),
       buyer: signer ?? buyer,
     });
-  const expert = () => ({ id: randomUUID(), name: 'Expert', specialty: 'Research' });
+  const expert = () => ({ id: randomUUID(), alias: 'Silver Heron', specialty: 'Research', identity: 'hidden' });
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   it('funds a follow-up and preserves its message identity and public payment receipt', async () => {
     const second = { ...quote, round: 2, escrow: (await roundAddresses(callIdBytes(callId), 2)).escrow };
@@ -428,7 +428,7 @@ describe('MCP paid API orchestration', () => {
         return Promise.resolve(json({ callId, payment: { ...second, status: 'funded' } }));
       expect(url).toContain(`/calls/${callId}/messages`);
       expect(JSON.parse(init!.body as string)).toEqual({ message: 'Follow-up', buyerWallet: buyer.wallet, sessionId: quote.sessionId, requestId });
-      return Promise.resolve(json({ messageId, status: 'awaiting_deposit', payment: second }));
+      return Promise.resolve(json({ messageId, billing: 'paid', status: 'awaiting_deposit', payment: second }));
     });
     expect(await api.sendFollowup(callId, 'Follow-up', { sessionId: quote.sessionId!, requestId })).toMatchObject({ messageId, status: 'open',
       payment: { round: 2, depositSignature: tx, explorerUrl: `https://explorer.solana.com/tx/${tx}?cluster=devnet` } });
@@ -440,7 +440,7 @@ describe('MCP paid API orchestration', () => {
     const second = { ...quote, round: 2 };
     const request = vi.fn((url: string) => Promise.resolve(url.endsWith('/payment')
       ? json({ error: { code: 'BACKEND_UNAVAILABLE', message: 'Unavailable' } }, 503)
-      : json({ messageId: randomUUID(), status: 'awaiting_deposit', payment: second })));
+      : json({ messageId: randomUUID(), billing: 'paid', status: 'awaiting_deposit', payment: second })));
     await expect(createApi(request).sendFollowup(callId, 'Follow-up', { sessionId: quote.sessionId!, requestId })).rejects.toMatchObject({
       code: 'BACKEND_UNAVAILABLE', recovery: { callId, escrow: second.escrow, depositSignature: tx } });
     expect(request).toHaveBeenCalledTimes(2);
@@ -448,11 +448,10 @@ describe('MCP paid API orchestration', () => {
 
   it.each([
     { status: 'open' },
-    { status: 'awaiting_deposit', payment: { round: 1 } },
     { status: 'open', payment: { round: 2 } },
   ])('rejects a missing or invalid paid follow-up quote before signing (%j)', async (terms) => {
     const deposit = vi.spyOn(buyer, 'deposit');
-    const api = createApi(() => Promise.resolve(json({ messageId: randomUUID(), ...terms,
+    const api = createApi(() => Promise.resolve(json({ messageId: randomUUID(), billing: 'paid', ...terms,
       ...(terms.payment ? { payment: { ...quote, ...terms.payment } } : {}) })));
     await expect(api.sendFollowup(callId, 'Follow-up', { sessionId: quote.sessionId!, requestId })).rejects.toMatchObject({
       code: terms.payment ? 'PAYMENT_QUOTE_INVALID' : 'PAYMENT_QUOTE_REQUIRED' });
@@ -462,7 +461,7 @@ describe('MCP paid API orchestration', () => {
   it('shares the buyer concurrency guard between follow-ups and new calls', async () => {
     let finish: (() => void) | undefined;
     const request = vi.fn(() => new Promise<Response>(resolve => {
-      finish = () => resolve(json({ messageId: randomUUID(), status: 'open' }));
+      finish = () => resolve(json({ messageId: randomUUID(), status: 'open', billing: 'paid' }));
     }));
     const api = createApi(request);
     const first = api.sendFollowup(callId, 'Follow-up', { sessionId: quote.sessionId!, requestId });
@@ -476,8 +475,39 @@ describe('MCP paid API orchestration', () => {
   it('preserves free follow-ups without a signer', async () => {
     const messageId = randomUUID();
     const api = new HttpAskHumanApi({ baseUrl: 'http://localhost:3000',
-      fetchImplementation: () => Promise.resolve(json({ messageId, status: 'open' })) });
-    expect(await api.sendFollowup(callId, 'Free', { sessionId: quote.sessionId!, requestId })).toEqual({ messageId, status: 'open' });
+      fetchImplementation: () => Promise.resolve(json({ messageId, status: 'open', billing: 'free' })) });
+    expect(await api.sendFollowup(callId, 'Free', { sessionId: quote.sessionId!, requestId })).toEqual({ messageId, status: 'open', billing: 'free' });
+  });
+  it.each(['initial', 'followup'])('accepts an explicit free %s with a signer and no session, request or deposit', async operation => {
+    const deposit = vi.spyOn(buyer, 'deposit');
+    const response = operation === 'initial'
+      ? { callId, expert: expert(), status: 'open', billing: 'free' }
+      : { messageId: randomUUID(), status: 'open', billing: 'free' };
+    const request = vi.fn(() => Promise.resolve(json(response)));
+    const api = createApi(request);
+    const result = await (operation === 'initial' ? api.askExpert('Free?', 'Research') : api.sendFollowup(callId, 'Free?'));
+    expect(result).toMatchObject({ billing: 'free', status: 'open' });
+    expect(result).not.toHaveProperty('payment');
+    expect(deposit).not.toHaveBeenCalled(); expect(request).toHaveBeenCalledOnce();
+  });
+  it('funds round one on a follow-up after a free initial question', async () => {
+    const deposit = vi.spyOn(buyer, 'deposit').mockResolvedValue(tx);
+    const api = createApi(url => Promise.resolve(url.endsWith('/payment')
+      ? json({ callId, payment: { ...quote, status: 'funded' } })
+      : json({ messageId: randomUUID(), status: 'awaiting_deposit', billing: 'paid', payment: quote })));
+    expect(await api.sendFollowup(callId, 'First paid?', { sessionId: quote.sessionId!, requestId })).toMatchObject({ billing: 'paid', payment: { round: 1 } });
+    expect(deposit).toHaveBeenCalledOnce();
+  });
+  it.each([
+    { billing: 'free', status: 'open', payment: true },
+    { billing: 'free', status: 'awaiting_deposit', payment: false },
+    { billing: 'paid', status: 'open', payment: false },
+  ])('rejects contradictory billing before signing (%j)', async terms => {
+    const deposit = vi.spyOn(buyer, 'deposit');
+    const api = createApi(() => Promise.resolve(json({ callId, expert: expert(), ...terms,
+      payment: terms.payment ? quote : undefined })));
+    await expect(api.askExpert('Invalid?', 'Research')).rejects.toMatchObject({ code: terms.billing === 'paid' ? 'PAYMENT_QUOTE_REQUIRED' : 'PAYMENT_QUOTE_INVALID' });
+    expect(deposit).not.toHaveBeenCalled();
   });
   it('quotes with the buyer address, deposits, confirms and mirrors public payment data', async () => {
     const deposit = vi.spyOn(buyer, 'deposit').mockResolvedValue(tx);
@@ -492,7 +522,7 @@ describe('MCP paid API orchestration', () => {
       }
       expect(payload).toEqual({ question: 'Q', topic: 'Research', buyerWallet: buyer.wallet, sessionId: quote.sessionId, requestId });
       return Promise.resolve(
-        json({ callId, expert: e, status: 'awaiting_deposit', payment: quote }),
+        json({ callId, billing: 'paid', expert: e, status: 'awaiting_deposit', payment: quote }),
       );
     });
     expect(await api.askExpert('Q', 'Research', { sessionId: quote.sessionId!, requestId })).toMatchObject({
@@ -509,7 +539,7 @@ describe('MCP paid API orchestration', () => {
   it('rejects a missing paid quote rather than silently making a free call', async () => {
     const deposit = vi.spyOn(buyer, 'deposit');
     const api = createApi(() =>
-      Promise.resolve(json({ callId, expert: expert(), status: 'open' })),
+      Promise.resolve(json({ callId, billing: 'paid', expert: expert(), status: 'open' })),
     );
     await expect(api.askExpert('Q', 'Research', { sessionId: quote.sessionId!, requestId })).rejects.toThrow('paid quote');
     expect(deposit).not.toHaveBeenCalled();
@@ -520,7 +550,7 @@ describe('MCP paid API orchestration', () => {
       Promise.resolve(
         url.endsWith('/payment')
           ? json({ error: { code: 'DEPOSIT_NOT_VERIFIED', message: 'Not confirmed' } }, 503)
-          : json({ callId, expert: expert(), status: 'awaiting_deposit', payment: quote }),
+          : json({ callId, billing: 'paid', expert: expert(), status: 'awaiting_deposit', payment: quote }),
       ),
     );
     const api = createApi(request);
@@ -540,7 +570,7 @@ describe('MCP paid API orchestration', () => {
         Promise.resolve(
           url.endsWith('/payment')
             ? json({ callId, payment })
-            : json({ callId, expert: expert(), status: 'awaiting_deposit', payment: quote }),
+            : json({ callId, billing: 'paid', expert: expert(), status: 'awaiting_deposit', payment: quote }),
         ),
       );
       await expect(api.askExpert('Q', 'Research', { sessionId: quote.sessionId!, requestId })).rejects.toMatchObject({
@@ -553,6 +583,7 @@ describe('MCP paid API orchestration', () => {
       Promise.resolve(
         json({
           callId,
+          billing: 'paid',
           expert: expert(),
           status: 'open',
           payment: { ...quote, status: 'settling', depositSignature: tx },
@@ -574,7 +605,7 @@ describe('MCP paid API orchestration', () => {
     const request = vi.fn(
       () =>
         new Promise<Response>((resolve) => {
-          finish = () => resolve(json({ callId, expert: expert(), status: 'open' }));
+          finish = () => resolve(json({ callId, billing: 'paid', expert: expert(), status: 'open' }));
         }),
     );
     const api = createApi(request);
@@ -588,7 +619,7 @@ describe('MCP paid API orchestration', () => {
   });
   it('preserves concurrent free calls when payments are disabled', async () => {
     const request = vi.fn(() =>
-      Promise.resolve(json({ callId: randomUUID(), expert: expert(), status: 'open' })),
+      Promise.resolve(json({ callId: randomUUID(), billing: 'free', expert: expert(), status: 'open' })),
     );
     const api = new HttpAskHumanApi({
       baseUrl: 'http://127.0.0.1:3000',

@@ -670,8 +670,9 @@ export class PaymentService {
     round: RoundRow,
   ): Promise<void> {
     await client.query(
-      'UPDATE calls SET status = $2, pending_message_id = NULL WHERE id = $1 AND pending_message_id=$3',
-      [round.call_id, round.round === 1 ? 'closed' : 'answered', round.question_message_id],
+      `UPDATE calls SET status = CASE WHEN original_message_id=$2 THEN 'closed'::call_status ELSE 'answered'::call_status END,
+         pending_message_id=NULL WHERE id=$1 AND pending_message_id=$2`,
+      [round.call_id, round.question_message_id],
     );
   }
   private async failure(

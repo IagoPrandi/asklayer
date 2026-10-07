@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <!-- Original nine-slice acanthus frame inspired by reference studies 01 and 07. -->
+  <defs>
+    <g id="corner" stroke="#8a7344" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2 39V2h37M7 39V7h32M34 39V34h5"/>
+      <path d="M10 35C9 24 18 30 19 20S8 7 12 4M35 10C24 9 30 18 20 19S7 8 4 12"/>
+      <path d="M12 31C3 24 9 17 14 18c-4 4 1 8-2 13ZM31 12C24 3 17 9 18 14c4-4 8 1 13-2Z" fill="#789276"/>
+      <path d="M18 29c1-8 11-10 10-17 9 5 2 15-10 17Z" fill="#a6ad87"/>
+      <path d="M13 32c6-9 9-10 15-19M19 25l6-1m-3-3 6-1m-3-3 4-1" stroke-width=".7"/>
+      <path d="M23 33c-1-5 8-8 10-3s-5 7-5 3M33 23c-5-1-8 8-3 10s7-5 3-5"/>
+      <path d="m8 8 3-3 3 3-3 3Z" fill="#ad7770" stroke="none"/>
+    </g>
+    <g id="band" stroke="#8a7344" stroke-width="1" stroke-linecap="round">
+      <path d="M40 2h40M40 7h40M40 34h40M40 39h40"/>
+      <path d="M40 22c8-14 12 14 20 0s12 14 20 0M40 22c8 14 12-14 20 0s12-14 20 0"/>
+      <path d="M43 20c0-7 7-9 11-6-6 0-5 6-11 6ZM63 24c0 7 7 9 11 6-6 0-5-6-11-6Z" fill="#789276" stroke-width=".6"/>
+      <path d="M51 26c5 0 7 6 4 8-1-5-5-3-4-8ZM71 18c5 0 7-6 4-8-1 5-5 3-4 8Z" fill="#a6ad87" stroke-width=".6"/>
+      <path d="m59 21 2-2 2 2-2 2Z" fill="#ad7770" stroke="none"/>
+    </g>
+  </defs>
+  <use href="#corner"/>
+  <use href="#corner" transform="translate(120 0) rotate(90)"/>
+  <use href="#corner" transform="translate(120 120) rotate(180)"/>
+  <use href="#corner" transform="translate(0 120) rotate(270)"/>
+  <use href="#band"/>
+  <use href="#band" transform="translate(120 0) rotate(90)"/>
+  <use href="#band" transform="translate(120 120) rotate(180)"/>
+  <use href="#band" transform="translate(0 120) rotate(270)"/>
+</svg>

@@ -1,12 +1,10 @@
 import type { PaymentSummary } from '../payments/service.js';
+import type { PublicExpert } from '../preferences/domain.js';
 export type CallStatus = 'open' | 'answered' | 'closed' | 'awaiting_deposit';
 export type MessageAuthor = 'user' | 'expert';
 
-export interface Expert {
-  id: string;
-  name: string;
-  specialty: string;
-}
+/** Always produced by `presentExpert`; `name` and `contact` exist only when disclosed. */
+export type Expert = PublicExpert;
 
 export interface CallMessage {
   id: string;
@@ -17,6 +15,7 @@ export interface CallMessage {
 
 export interface ExpertCallMessage extends CallMessage {
   author: 'expert';
+  billing: 'free' | 'paid';
   round?: number;
   replyTo: {
     messageId: string;
@@ -26,6 +25,7 @@ export interface ExpertCallMessage extends CallMessage {
 }
 
 export interface CallSummary {
+  billing: 'free' | 'paid';
   payment?: PaymentSummary;
   callId: string;
   status: CallStatus;

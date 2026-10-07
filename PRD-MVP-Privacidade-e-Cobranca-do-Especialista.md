@@ -129,6 +129,9 @@ carteira do especialista
         recusa se `account` ≠ carteira cadastrada, pedido expirado ou já creditado
         devolve a transação montada: uma única transferência do token (`transferChecked`) do pagador ao
         `fee_recipient`, com a referência como conta somente leitura; o pagador é o pagador da taxa
+        novos pedidos incluem antes dela um limite fixo de 200.000 unidades de computação e preço de
+        prioridade zero, para impedir que a Phantom acrescente instruções ao assinar; a taxa SOL normal
+        continua aplicável; pedidos já emitidos preservam integralmente sua transação anterior
         repetições devolvem **a mesma** transação (mesmo blockhash) até a validade dela esgotar,
         para que assinar duas vezes não gere dois pagamentos
   → a carteira simula, mostra o valor e o especialista assina; se recusar, falhar ou não for incluída,
@@ -209,7 +212,7 @@ A mesma função de banco gera o alias no backfill da migração e em experts cr
 
 **Modo de cobrança de cada rodada:** rodada paga é a que possui linha em `call_escrows` para a pergunta; rodada gratuita é a que não possui. Não há coluna duplicada. O `round` das rodadas pagas continua único por chamada e crescente; rodadas gratuitas entre elas não consomem número.
 
-**`expert_preference_events`** (append-only): `id`, `expert_id`, `call_id` (nullable), `setting` (`identity` | `charges` | `contact` | `identity_window`), `old_value`, `new_value`, `origin` (`expert` | `system`), `telegram_update_id` (nullable, único quando presente), `created_at`. Para `contact`, os valores são apenas `set` e `cleared`; para `identity_window`, `started`, `extended`, `expired` ou `rejected:<código>`.
+**`expert_preference_events`** (append-only): `id`, `expert_id`, `call_id` (nullable), `setting` (`identity` | `charges` | `contact` | `identity_window`), `old_value`, `new_value`, `origin` (`expert` | `system`), `telegram_update_id` (nullable, único quando presente), `window_id` e `payment_request_id` (nullable; garantem por índice único que cada janela expira uma vez e cada pedido é creditado uma vez), `created_at`. Para `contact`, os valores são apenas `set` e `cleared`; para `identity_window`, `started`, `extended`, `expired` ou `rejected:<código>`. Atualizações e exclusões são recusadas por trigger.
 
 Alterações de preferência e pagamento travam a linha do especialista (e a da chamada, quando houver) na mesma ordem de lock usada pela criação de chamada e pelo follow-up, o que serializa a mudança contra a cotação e a expiração e evita deadlock. A leitura da cadeia acontece **fora** da transação, e os efeitos dentro dela.
 
@@ -261,61 +264,64 @@ Cada milestone entrega algo demonstrável e reduz o risco do seguinte. Nenhum it
 
 ### Milestone 1 — Domínio de preferências, alias e janela de identidade (off-chain, sem Telegram e sem Solana)
 Toda a lógica é testada com relógio injetável e um verificador de pagamento falso **somente nos testes**, nunca selecionável por configuração de produção.
-- [ ] Migração 011 (e `down`): colunas em `experts` e `calls`, enum de divulgação, função geradora de alias, backfill dos especialistas existentes, `expert_identity_windows`, `expert_identity_payment_requests` e `expert_preference_events`
-- [ ] Todos os especialistas existentes migram com `identity_disclosure = hidden`, `charges = true`, sem janela e com alias único; teste de unicidade e de colisão simulada
-- [ ] Função pura de resolução da identidade e da cobrança efetivas, com testes de tabela (sem janela, janela ativa, janela vencida, sobrescrita, contato ausente, pagamentos desabilitados, carteira ausente)
-- [ ] Abertura e extensão da janela com divulgação inicial conforme D7; materialização da expiração (divulgação global a `hidden`, sobrescritas removidas) idempotente por janela e sob lock
-- [ ] Pagamento recebido depois do fim e antes da materialização materializa a expiração primeiro; teste de corrida entre expiração e pagamento
-- [ ] Validação do contato (e-mail, URL `https`, `@usuário`), com testes de rejeição de texto livre, múltiplas linhas, caracteres de controle e tamanho
-- [ ] Serviço de preferências com locks na ordem existente, idempotência por `update_id` e evento de auditoria
+- [x] Migração 011 (e `down`): colunas em `experts` e `calls`, enum de divulgação, função geradora de alias, backfill dos especialistas existentes, `expert_identity_windows`, `expert_identity_payment_requests` e `expert_preference_events`
+- [x] Todos os especialistas existentes migram com `identity_disclosure = hidden`, `charges = true`, sem janela e com alias único; teste de unicidade e de colisão simulada
+- [x] Função pura de resolução da identidade e da cobrança efetivas, com testes de tabela (sem janela, janela ativa, janela vencida, sobrescrita, contato ausente, pagamentos desabilitados, carteira ausente)
+- [x] Abertura e extensão da janela com divulgação inicial conforme D7; materialização da expiração (divulgação global a `hidden`, sobrescritas removidas) idempotente por janela e sob lock
+- [x] Pagamento recebido depois do fim e antes da materialização materializa a expiração primeiro; teste de corrida entre expiração e pagamento
+- [x] Validação do contato (e-mail, URL `https`, `@usuário`), com testes de rejeição de texto livre, múltiplas linhas, caracteres de controle e tamanho
+- [x] Serviço de preferências com locks na ordem existente, idempotência por `update_id` e evento de auditoria
 
 ### Milestone 2 — Redação de identidade em todas as saídas
-- [ ] Objeto `expert` redigido na camada de serviço e usado por todas as rotas HTTP e tools do MCP
-- [ ] `get_consultation_context` com `alias`, `identity`, `billing` e `paymentReady` anulável
-- [ ] Testes de vazamento sobre `structuredContent`, espelho em texto, corpo HTTP, mensagens de erro e logs, com especialista sem janela, com `name` e com `name_and_contact`
-- [ ] Fim da janela aplicado nas leituras seguintes sem depender do worker; teste com relógio avançado e worker parado
-- [ ] Esquemas do MCP, instruções do agente e README atualizados para o contrato incompatível (`name` opcional) e para a identidade volátil
-- [ ] Regressão do MVP Telegram e do MVP de Pagamentos com especialistas anônimos (padrão)
+- [x] Objeto `expert` redigido na camada de serviço e usado por todas as rotas HTTP e tools do MCP
+- [x] `get_consultation_context` com `alias`, `identity`, `billing` e `paymentReady` anulável
+- [x] Testes de vazamento sobre `structuredContent`, espelho em texto, corpo HTTP, mensagens de erro e logs, com especialista sem janela, com `name` e com `name_and_contact`
+- [x] Fim da janela aplicado nas leituras seguintes sem depender do worker; teste com relógio avançado e worker parado
+- [x] Esquemas do MCP, instruções do agente e README atualizados para o contrato incompatível (`name` opcional) e para a identidade volátil
+- [x] Regressão do MVP Telegram e do MVP de Pagamentos com especialistas anônimos (padrão)
 
 ### Milestone 3 — Compra e verificação da janela de identidade (devnet)
-- [ ] `IDENTITY_WINDOW_PRICE`, `IDENTITY_WINDOW_SECONDS` e `IDENTITY_WINDOW_REQUEST_TTL_SECONDS` validados no startup junto com `PAYMENTS_ENABLED`; valor e token nunca vêm do especialista; `/unlock` indisponível com pagamentos desabilitados
-- [ ] Pedido de pagamento: cópia da configuração no momento do pedido, um pedido pendente por especialista, `/unlock` repetido reaproveita o pedido
-- [ ] Endpoints `GET`/`POST /identity-windows/pay/:requestId`: recusam conta diferente da carteira cadastrada, pedido expirado ou já creditado; devolvem sempre a mesma transação até o blockhash expirar; só os endpoints do pedido e o webhook ficam na exposição restrita
-- [ ] Transação montada com uma única transferência do token ao `fee_recipient` e a referência do pedido; teste de que alterar valor, token, destino ou instruções a torna não creditável
-- [ ] Confirmação por referência com `finalized`: sucesso, valor exato, mint, pagador e destino do pedido; assinatura única; assinar o mesmo pedido duas vezes nunca credita duas vezes
-- [ ] Testes de nenhuma movimentação: recusa da carteira, falha na simulação, transação não incluída, blockhash expirado e RPC indisponível deixam o pedido pendente ou expirado, sem janela e sem alteração de saldo
-- [ ] Pedido só expira depois de esgotada a validade do blockhash e confirmada a ausência da transação; teste de transação que pousa perto do fim do prazo
-- [ ] Expiração da janela materializada pelo worker existente, com aviso ao especialista, idempotente por janela
-- [ ] Teste em validador local ou devnet com uma compra real de ponta a ponta, uma recusada e uma abandonada, e registro das assinaturas e dos saldos no `WORKLOG.md`
-- [ ] Logs sem segredos e métricas: pedido criado, transação entregue, compra confirmada, pedido expirado, janela aberta, estendida, expirada
+- [x] `IDENTITY_WINDOW_PRICE`, `IDENTITY_WINDOW_SECONDS` e `IDENTITY_WINDOW_REQUEST_TTL_SECONDS` validados no startup junto com `PAYMENTS_ENABLED`; valor e token nunca vêm do especialista; `/unlock` indisponível com pagamentos desabilitados
+- [x] Pedido de pagamento: cópia da configuração no momento do pedido, um pedido pendente por especialista, `/unlock` repetido reaproveita o pedido
+- [x] Endpoints `GET`/`POST /identity-windows/pay/:requestId`: recusam conta diferente da carteira cadastrada, pedido expirado ou já creditado; devolvem sempre a mesma transação até o blockhash expirar; só os endpoints do pedido e o webhook ficam na exposição restrita
+- [x] Transação montada com uma única transferência do token ao `fee_recipient` e a referência do pedido; teste de que alterar valor, token, destino ou instruções a torna não creditável
+- [x] Confirmação por referência com `finalized`: sucesso, valor exato, mint, pagador e destino do pedido; assinatura única; assinar o mesmo pedido duas vezes nunca credita duas vezes
+- [x] Testes de nenhuma movimentação: recusa da carteira, falha na simulação, transação não incluída, blockhash expirado e RPC indisponível deixam o pedido pendente ou expirado, sem janela e sem alteração de saldo
+- [x] Pedido só expira depois de esgotada a validade do blockhash e confirmada a ausência da transação; teste de transação que pousa perto do fim do prazo
+- [x] Expiração da janela materializada pelo worker existente, com aviso ao especialista, idempotente por janela
+- [x] Teste em validador local ou devnet com uma compra real de ponta a ponta, uma recusada e uma abandonada, e registro das assinaturas e dos saldos no `WORKLOG.md`
+- [x] Logs sem segredos e métricas: pedido criado, transação entregue, compra confirmada, pedido expirado, janela aberta, estendida, expirada
 
 ### Milestone 4 — Comandos do especialista no Telegram
-- [ ] `/settings`, `/unlock`, `/identity`, `/charge` e `/contact` globais, em conversa privada e por Telegram ID, no mesmo padrão do `/wallet`
-- [ ] `/identity` recusado sem janela ativa, com a orientação de `/unlock`; livre e ilimitado dentro dela
-- [ ] Sobrescrita por chamada por Reply a qualquer mensagem do bot da chamada (pergunta, lembrete, follow-up); Reply a chamada de outro especialista é recusado sem revelar a chamada
-- [ ] `/identity default` e `/charge default` apenas como Reply; confirmações em inglês que dizem o que o agente passa a ver e até quando
-- [ ] `/unlock` informa antes do pagamento o que ficará visível, o valor, o token, a duração, a taxa de rede em SOL e o link do pedido, sem pedir ao especialista que digite valor, token, destino ou assinatura
-- [ ] `/charge on` exige carteira; aviso quando pagamentos estão desabilitados na plataforma
-- [ ] Chamada `closed` rejeita sobrescritas com aviso; todas as respostas idempotentes por `update_id`
-- [ ] Orientação de texto solto atualizada; logs registram somente o resultado, sem nome nem contato
+- [x] `/settings`, `/unlock`, `/identity`, `/charge` e `/contact` globais, em conversa privada e por Telegram ID, no mesmo padrão do `/wallet`
+- [x] `/identity` recusado sem janela ativa, com a orientação de `/unlock`; livre e ilimitado dentro dela
+- [x] Sobrescrita por chamada por Reply a qualquer mensagem do bot da chamada (pergunta, lembrete, follow-up); Reply a chamada de outro especialista é recusado sem revelar a chamada
+- [x] `/identity default` e `/charge default` apenas como Reply; confirmações em inglês que dizem o que o agente passa a ver e até quando
+- [x] `/unlock` informa antes do pagamento o que ficará visível, o valor, o token, a duração, a taxa de rede em SOL e o link do pedido, sem pedir ao especialista que digite valor, token, destino ou assinatura
+- [x] `/charge on` exige carteira; aviso quando pagamentos estão desabilitados na plataforma
+- [x] Chamada `closed` rejeita sobrescritas com aviso; todas as respostas idempotentes por `update_id`
+- [x] Orientação de texto solto atualizada; logs registram somente o resultado, sem nome nem contato
 
 ### Milestone 5 — Cobrança por especialista
-- [ ] Cobrança efetiva resolvida na criação da chamada e em cada follow-up, sob o lock do especialista; modo fixado na cotação
-- [ ] Chamada gratuita em plataforma com pagamentos habilitados: status `open`, sem `call_escrows`, sem taxa, sem consumo de orçamento, resposta `not_required`
-- [ ] `sessionId`, `requestId` e `buyerWallet` exigidos somente em rodada paga; rodada gratuita responde `billing: "free"`
-- [ ] `EXPERT_SELECTION_REQUIRED` quando o tópico casar com especialistas de cobrança diferente e não houver `expertId`
-- [ ] `stop_responses` e `get_answer` corretos em chamada mista (paga, gratuita, paga), com `billing` por mensagem
-- [ ] Teste de corrida: `/charge off` concorrente com cotação; rodada já cotada permanece paga e a seguinte é gratuita
-- [ ] Mensagens ao especialista: pergunta gratuita sem valor e prazo; pergunta paga inalterada
-- [ ] Regressão com `PAYMENTS_ENABLED=false` (tudo gratuito, todos anônimos, preferência de cobrança guardada sem efeito)
+- [x] Cobrança efetiva resolvida na criação da chamada e em cada follow-up, sob o lock do especialista; modo fixado na cotação
+- [x] Chamada gratuita em plataforma com pagamentos habilitados: status `open`, sem `call_escrows`, sem taxa, sem consumo de orçamento, resposta `not_required`
+- [x] `sessionId`, `requestId` e `buyerWallet` exigidos somente em rodada paga; rodada gratuita responde `billing: "free"`
+- [x] `EXPERT_SELECTION_REQUIRED` quando o tópico casar com especialistas de cobrança diferente e não houver `expertId`
+- [x] `stop_responses` e `get_answer` corretos em chamada mista (paga, gratuita, paga), com `billing` por mensagem
+- [x] Teste de corrida: `/charge off` concorrente com cotação; rodada já cotada permanece paga e a seguinte é gratuita
+- [x] Mensagens ao especialista: pergunta gratuita sem valor e prazo; pergunta paga inalterada
+- [x] Regressão com `PAYMENTS_ENABLED=false` (tudo gratuito, todos anônimos, preferência de cobrança guardada sem efeito)
 
 ### Milestone 6 — Validação ponta a ponta e documentação
-- [ ] Ciclo completo via Codex CLI (stdio): especialista anônimo e gratuito; depois compra da janela na devnet, nome autorizado, cobrança ligada e alteração livre durante a janela
-- [ ] Fim da janela: o agente volta a ver apenas o alias, as escolhas foram apagadas e uma nova compra exige nova escolha
-- [ ] Chamada mista com dois cofres e uma rodada gratuita no meio, sem mistura de recibos ou orçamentos
-- [ ] Modelo de ameaças e riscos residuais (seções 9 e 10) revisados; varreduras de segredos e dependências executadas ou ausência registrada no `WORKLOG.md`
-- [ ] README e `WORKLOG.md` atualizados; evidências registradas
-- [ ] Regressão final do MVP Telegram com pagamentos desabilitados
+
+Implementação da validação reproduzível: `npm run test:privacy-e2e` (Codex CLI real → MCP stdio → API → PostgreSQL → validador local, com Telegram sintético e relógio de identidade injetado). O roteiro de aceitação com Telegram, Phantom e devnet reais e a revisão das ameaças estão na seção "End-to-end privacy validation" do README. O teste local não substitui a demonstração real exigida abaixo; as evidências e limitações ficam no `WORKLOG.md`. Nova compra após expiração aplica D7 por novo consentimento de pagamento e não restaura sobrescritas anteriores.
+
+- [x] Ciclo completo via Codex CLI (stdio): especialista anônimo e gratuito; depois compra da janela na devnet, nome autorizado, cobrança ligada e alteração livre durante a janela
+- [x] Fim da janela: o agente volta a ver apenas o alias, as escolhas foram apagadas e uma nova compra exige nova escolha
+- [x] Chamada mista com dois cofres e uma rodada gratuita no meio, sem mistura de recibos ou orçamentos
+- [x] Modelo de ameaças e riscos residuais (seções 9 e 10) revisados; varreduras de segredos e dependências executadas ou ausência registrada no `WORKLOG.md`
+- [x] README e `WORKLOG.md` atualizados; evidências registradas
+- [x] Regressão final do MVP Telegram com pagamentos desabilitados
 
 ## 9. Riscos técnicos a validar cedo
 
@@ -339,7 +345,7 @@ Toda a lógica é testada com relógio injetável e um verificador de pagamento 
 
 **Ativos:** nome e contato do especialista, Telegram ID, alias, preferências, janela de identidade, trilha de consentimento, fundos dos cofres, receita da janela.
 **Atores:** agente/comprador, especialista, plataforma, atacante externo, operador do RPC.
-**Fronteiras de confiança:** Telegram → webhook; agente → MCP → API; API → banco; API → RPC; API → logs.
+**Fronteiras de confiança:** Telegram → webhook; agente → MCP → API local; navegador/carteira → checkout e endpoints públicos restritos de pagamento; API → banco; API/navegador → RPC; API → logs. Revisão M6 em 2026-10-05: o checkout autorizado posteriormente é parte da superfície existente; M6 acrescenta testes e documentação, sem novo endpoint ou capacidade de assinatura.
 
 | Ameaça | Mitigação |
 |---|---|
@@ -359,6 +365,9 @@ Toda a lógica é testada com relógio injetável e um verificador de pagamento 
 | Disputa sobre quem autorizou a divulgação | `expert_preference_events` append-only, com `update_id` único e eventos `system` para expiração |
 | Phishing pedindo pagamento de janela a outro endereço | O destino vem sempre da conta `Config` on-chain, dentro da transação que a carteira exibe; o bot é o único canal de `/unlock`; só o link do pedido é creditado |
 | Vazamento por logs | Logs registram resultado da operação, nunca nome, contato ou conteúdo de comando |
+| Injeção no checkout, clickjacking ou carteira modifica a transação | HTML estático e `textContent`; CSP, anti-framing e no-referrer; consentimento explícito, Devnet, termos, assinatura e mensagem verificados antes do envio; blockhash conferido antes e depois da assinatura |
+| Nova cobrança após envio incerto pelo navegador | Assinatura pública registrada em `sessionStorage` antes do envio; pagamento bloqueado na mesma aba inclusive após reload; a janela só abre pela confirmação finalizada do backend; sem novo envio automático |
+| Link de pedido revela dados de pagamento ou permite abuso público | ID aleatório, escopo do túnel e limite por IP/processo; status expõe apenas carteira e termos públicos, inclusive em recibos creditados/expirados; links devem ser compartilhados somente pelo bot. O limite não é distribuído e não autentica usuários |
 | Preferência corrompida ou ilegível | Resolve para `hidden`; cobrança segue o caminho fechado atual |
 
 **Suposições:** o Telegram ID autentica o especialista; o nome cadastrado pela plataforma é verdadeiro; o RPC responde com honestidade; a devnet pode ser reiniciada sem aviso. **Riscos residuais** ficam registrados no `WORKLOG.md`, com responsável e data de revisão.

@@ -1,4 +1,3 @@
-import type { PaymentService } from './service.js';
 import type { PaymentTelemetry } from './telemetry.js';
 
 /** Sequential ticks prevent overlapping batches. Database locks handle replicas. */
@@ -6,10 +5,12 @@ export class PaymentWorker {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<void> | undefined;
   private stopped = true;
+  private nextIdentityTick = 0;
   constructor(
-    private readonly service: PaymentService,
+    private readonly service: { runBatch(): Promise<void> },
     private readonly telemetry: PaymentTelemetry,
     private readonly intervalMs = 1000,
+    private readonly identityWindows?: { runBatch(): Promise<void> },
   ) {}
   start(): void {
     if (!this.stopped) return;
@@ -23,8 +24,7 @@ export class PaymentWorker {
   }
   private schedule(ms: number): void {
     this.timer = setTimeout(() => {
-      this.running = this.service
-        .runBatch()
+      this.running = this.runBatch()
         .catch(() => {
           this.telemetry({
             stage: 'worker_failed',
@@ -36,5 +36,14 @@ export class PaymentWorker {
         });
     }, ms);
     this.timer.unref();
+  }
+  private async runBatch(): Promise<void> {
+    try { await this.service.runBatch(); }
+    finally {
+      if (this.identityWindows && Date.now() >= this.nextIdentityTick) {
+        this.nextIdentityTick = Date.now() + 5000;
+        await this.identityWindows.runBatch();
+      }
+    }
   }
 }

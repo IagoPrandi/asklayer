@@ -37,9 +37,10 @@ export async function seedExperts(
     throw new Error('Seed expert Telegram user IDs must be unique');
   }
 
-  for (const expert of experts) {
+  for (const [index, expert] of experts.entries()) {
+    // Errors name the configuration slot, never the expert (privacy PRD, section 10).
     if (!/^\d{1,19}$/.test(expert.telegramUserId)) {
-      throw new Error(`Invalid Telegram user ID configured for ${expert.name}`);
+      throw new Error(`Invalid Telegram user ID configured for SEED_EXPERT_${index + 1}_TELEGRAM_ID`);
     }
 
     await pool.query(

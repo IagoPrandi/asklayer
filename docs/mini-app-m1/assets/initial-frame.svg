@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 92" fill="none">
+  <path d="M15 16h58v64H15zM11 12h66v72H11z" stroke="#8c7246" stroke-width=".7"/>
+  <g id="scroll" stroke="#537969" stroke-width=".9">
+    <path d="M15 73C-3 59 20 58 13 43S0 35 6 25s16-5 13 3-10 6-9 0M13 62C1 60 5 48 12 49M10 39C0 41-1 51 7 52M19 17c-7-13 9-17 12-9s-9 11-9 5"/>
+    <path d="M14 45C2 43 6 34 11 33c-2 5 5 7 3 12ZM15 64c-10 9-3 14 3 14-4-5 1-7-3-14ZM17 15c-5-8 1-13 8-13-4 4-1 9-8 13Z" fill="#789276" stroke="none"/>
+  </g>
+  <use href="#scroll" transform="translate(88 0) scale(-1 1)"/>
+  <path d="M30 8c5 8 23 8 28 0M25 86c6-7 32-7 38 0" stroke="#a94843"/>
+  <path d="m44 2 3 4-3 4-3-4Zm0 82 3 4-3 4-3-4Z" fill="#a94843"/>
+</svg>
