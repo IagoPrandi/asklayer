@@ -316,12 +316,12 @@ Toda a lógica é testada com relógio injetável e um verificador de pagamento 
 
 Implementação da validação reproduzível: `npm run test:privacy-e2e` (Codex CLI real → MCP stdio → API → PostgreSQL → validador local, com Telegram sintético e relógio de identidade injetado). O roteiro de aceitação com Telegram, Phantom e devnet reais e a revisão das ameaças estão na seção "End-to-end privacy validation" do README. O teste local não substitui a demonstração real exigida abaixo; as evidências e limitações ficam no `WORKLOG.md`. Nova compra após expiração aplica D7 por novo consentimento de pagamento e não restaura sobrescritas anteriores.
 
-- [ ] Ciclo completo via Codex CLI (stdio): especialista anônimo e gratuito; depois compra da janela na devnet, nome autorizado, cobrança ligada e alteração livre durante a janela
-- [ ] Fim da janela: o agente volta a ver apenas o alias, as escolhas foram apagadas e uma nova compra exige nova escolha
-- [ ] Chamada mista com dois cofres e uma rodada gratuita no meio, sem mistura de recibos ou orçamentos
-- [ ] Modelo de ameaças e riscos residuais (seções 9 e 10) revisados; varreduras de segredos e dependências executadas ou ausência registrada no `WORKLOG.md`
-- [ ] README e `WORKLOG.md` atualizados; evidências registradas
-- [ ] Regressão final do MVP Telegram com pagamentos desabilitados
+- [x] Ciclo completo via Codex CLI (stdio): especialista anônimo e gratuito; depois compra da janela na devnet, nome autorizado, cobrança ligada e alteração livre durante a janela
+- [x] Fim da janela: o agente volta a ver apenas o alias, as escolhas foram apagadas e uma nova compra exige nova escolha
+- [x] Chamada mista com dois cofres e uma rodada gratuita no meio, sem mistura de recibos ou orçamentos
+- [x] Modelo de ameaças e riscos residuais (seções 9 e 10) revisados; varreduras de segredos e dependências executadas ou ausência registrada no `WORKLOG.md`
+- [x] README e `WORKLOG.md` atualizados; evidências registradas
+- [x] Regressão final do MVP Telegram com pagamentos desabilitados
 
 ## 9. Riscos técnicos a validar cedo
 
