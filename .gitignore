@@ -7,6 +7,8 @@ coverage/
 .env.*
 !.env.example
 *.log
+output/
+docs/demo
 
 # Solana keypairs and local transaction evidence must stay outside source control.
 *.keypair.json
