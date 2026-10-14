@@ -59,6 +59,10 @@ npm run dev
 
 Use real Telegram user IDs for the seed by setting `SEED_EXPERT_1_TELEGRAM_ID`, `SEED_EXPERT_2_TELEGRAM_ID`, and `SEED_EXPERT_3_TELEGRAM_ID`. Defaults are non-production placeholders.
 
+## Expert pre-registration landing
+
+The English landing lives at `/experts` on a separate public server (default port 3001). It captures private applications for the November 20, 2026 launch without creating active expert accounts. See [setup, publication evidence, review and retention](docs/expert-landing.md). Use `npm run preview:experts` with an isolated `LANDING_TEST_DATABASE_URL` for local review; use `npm run start:experts` only after supplying the required production policy/contact and restricted database configuration. The live-test tunnel remains unchanged.
+
 ## API
 
 - `POST /calls` — create a call with `{ "question", "topic", "expertId"? }`. Without `expertId`, `topic` must exactly match an available expert specialty, case-insensitively.

@@ -8,7 +8,12 @@
   },
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
-    "build": "npm run clean && tsc -p tsconfig.build.json && npm run build:checkout",
+    "build": "npm run clean && tsc -p tsconfig.build.json && npm run build:checkout && npm run build:experts",
+    "build:experts": "tsx src/expert-landing/build.ts",
+    "preview:experts": "npm run build:experts && tsx --env-file-if-exists=.env scripts/preview-expert-landing.ts",
+    "dev:experts": "npm run build:experts && tsx watch --env-file-if-exists=.env src/expert-landing/server.ts",
+    "start:experts": "node --env-file-if-exists=.env dist/expert-landing/server.js",
+    "experts:operate": "tsx --env-file-if-exists=.env scripts/expert-pre-registrations.ts",
     "build:checkout": "tsx src/identity-windows/build-checkout.ts",
     "dev": "npm run build:checkout && tsx watch src/server.ts",
     "dev:mcp": "tsx watch --env-file-if-exists=.env src/mcp/stdio.ts",

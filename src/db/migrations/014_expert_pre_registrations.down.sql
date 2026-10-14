@@ -1,0 +1,3 @@
+DROP TABLE expert_landing_metrics, expert_landing_rate_limits, expert_pre_registration_requests, expert_pre_registration_reviews;
+DROP TABLE expert_pre_registrations;
+DROP FUNCTION guard_expert_pre_registration_review();
