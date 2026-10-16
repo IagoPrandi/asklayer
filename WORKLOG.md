@@ -1,5 +1,13 @@
 # Worklog
 
+## 2026-10-15 - Publish source and refresh the production deployment
+
+Required markdown/skill review and the full staged-change review are recorded in the preparation entry below. Scanned staged additions against configured local secret values/private-key markers and verified all private environment/context files remain ignored. Committed the 19-file Neon/Vercel implementation as 6fcbd6734b68866823bc70ad332db54df9939f04 and pushed main to origin. No force push or history rewrite was used.
+
+Built a fresh staged production deployment from that exact clean source commit. Vercel reported READY for dpl_6K4ubaB7uAJ9vWbR6MP2sHtr28af, its API metadata confirmed the full source SHA and production target, and the remote npm run build completed in 27 seconds with zero audit vulnerabilities. Verified the staged landing, notice and JS return 200, unauthenticated maintenance 401 and private /calls 404; then promoted the tested deployment and explicitly assigned askhuman-landing.vercel.app. Repeated those checks without Vercel authentication on the public origin: all expected statuses passed and the landing remained English. The final deployment error-log query returned zero records. No runtime code changed during this publication task; previous 45-test and Neon/database/storage end-to-end evidence remains applicable.
+
+Updated the operations document to identify the deployed source commit and release. This final documentation-only follow-up records the completed publication. Reviewed final consistency, UTF-8/whitespace and private-file exclusions. Existing Neon resources, environment values, backend configuration, budgets, preview protection and milestone checkboxes were preserved. aiaskhuman.com remains deferred. No custom-domain/DNS, payment or messaging action occurred.
+
 ## 2026-10-15 - Prepare publication of the Neon/Vercel changes
 
 Attempted PRD.md first (still absent); opened AGENTS.md, the landing PRD and WORKLOG.md, inspected .claude/skills and reopened local release-config-management and Vercel deployments-cicd guidance. Reused the previously read project best-practices and required references. Reviewed the complete pending runtime/configuration diff and newly added entrypoints, provisioning script, report storage and hosting policy. Fetched origin and confirmed main matches origin/main before publication. No unrelated local changes were found.
