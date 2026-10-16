@@ -36,7 +36,9 @@ export function landingPage(config: LandingConfig): string {
   const examples = `<div class="expertise-marquee" id="expertise-areas"><div class="marquee-heading"><p>Every field of expertise is welcome.</p></div><ul class="sr-only" aria-label="Examples of areas of expertise">${exampleItems}</ul><div class="marquee-window" aria-hidden="true">${exampleRows}</div></div>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AskHuman for Experts | Pre-register</title><meta name="description" content="Connect your expertise with relevant questions and potential clients. Pre-register for the AskHuman expert network. Every application is reviewed and validated.">
-  <link rel="stylesheet" href="/experts/assets/landing.css"><script src="/experts/assets/landing.js" defer></script></head><body>
+  <link rel="stylesheet" href="/experts/assets/landing.css"><script src="/experts/assets/landing.js" defer></script>
+  <script>window.si=window.si||function(){(window.siq=window.siq||[]).push(arguments);};</script>
+  <script defer src="/_vercel/speed-insights/script.js"></script></head><body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="container"><a class="brand" href="/experts" aria-label="AskHuman home"><img src="/experts/assets/askhuman-wordmark.svg" alt="AskHuman" width="182" height="30"></a><nav aria-label="Main navigation"><a href="#how-it-works">How it works</a><a href="#protected">Your expertise, protected</a>${cta}</nav></header>
   <main id="main"><section class="hero container"><div class="hero-copy"><div class="hero-heading"><p class="eyebrow">For professionals, researchers, and academics</p><h1>Turn years of study and experience into new earning opportunities.</h1></div></div>
