@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+.neon
+.codex
+.claude
+.git
+output
+coverage
+/programs
+target
+.anchor
+test
+.solana-keys
+*.keypair.json
+bootstrap-result.json
+direct-transfer-result.json

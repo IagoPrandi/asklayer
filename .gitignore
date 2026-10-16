@@ -21,3 +21,5 @@ target/
 .anchor/
 
 PITCH.md
+.vercel
+.neon

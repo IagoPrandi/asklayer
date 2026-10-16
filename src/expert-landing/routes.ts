@@ -9,10 +9,10 @@ import { privacyPage } from './privacy.js';
 import { campaignSources, registrationSchema } from './schema.js';
 import { LandingService } from './service.js';
 
-export function registerLandingRoutes(app: FastifyInstance, pool: DatabasePool, config: LandingConfig): void {
+export function registerLandingRoutes(app: FastifyInstance, pool: DatabasePool, config: LandingConfig, assets?: URL): void {
   const service = new LandingService(pool, config);
   const page = landingPage(config);
-  const assetRoot = import.meta.url.includes('/dist/') ? new URL('./assets/', import.meta.url) : new URL('../../dist/expert-landing/assets/', import.meta.url);
+  const assetRoot = assets ?? (import.meta.url.includes('/dist/') ? new URL('./assets/', import.meta.url) : new URL('../../dist/expert-landing/assets/', import.meta.url));
   app.register((scoped, _options, done) => {
     scoped.addHook('onRequest', async (request, reply) => {
       reply.header('Cache-Control', 'no-store').header('X-Content-Type-Options', 'nosniff')

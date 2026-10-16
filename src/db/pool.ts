@@ -5,12 +5,13 @@ const { Pool } = pg;
 export type DatabasePool = pg.Pool;
 export type DatabaseClient = pg.PoolClient;
 
-export function createPool(connectionString: string): DatabasePool {
+export function createPool(connectionString: string, options: Pick<pg.PoolConfig, 'max' | 'idleTimeoutMillis'> = {}): DatabasePool {
   return new Pool({
     connectionString,
     max: 10,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
+    ...options,
   });
 }
 

@@ -41,15 +41,22 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1152.0",
+    "@aws-sdk/s3-presigned-post": "3.1152.0",
+    "@aws-sdk/s3-request-presigner": "3.1152.0",
     "@modelcontextprotocol/sdk": "1.31.0",
+    "@neon/config": "1.9.2",
+    "@neon/env": "1.6.3",
     "@solana-program/compute-budget": "0.19.0",
     "@solana-program/loader-v3": "0.7.0",
     "@solana-program/system": "0.15.0",
     "@solana-program/token": "0.17.0",
     "@solana/kit": "8.4.0",
     "@solana/wallet-standard-features": "1.5.0",
+    "@vercel/functions": "3.10.1",
     "@wallet-standard/app": "1.1.1",
     "fastify": "5.12.5",
+    "files-sdk": "3.1.1",
     "pg": "8.23.0",
     "zod": "4.1.11"
   },

@@ -41,6 +41,7 @@ describe('expert landing capture', () => {
   it('works with a restricted public database role and denies private reads/decisions', async () => {
     await expect(assertLandingDatabaseRole(pool)).rejects.toThrow('RESTRICTED_DATABASE_ROLE');
     await pool.query(`DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='landing_public_test') THEN CREATE ROLE landing_public_test; END IF; END $$;
+      GRANT landing_public_test TO CURRENT_USER;
       GRANT USAGE ON SCHEMA public TO landing_public_test;
       GRANT INSERT ON expert_pre_registrations TO landing_public_test;
       GRANT SELECT(id,email,status), UPDATE(id) ON expert_pre_registrations TO landing_public_test;

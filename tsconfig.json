@@ -18,6 +18,6 @@
     "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts", "vitest.config.ts", "eslint.config.js"],
+  "include": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts", "api/**/*.ts", "server.ts", "neon.ts", "vitest.config.ts", "eslint.config.js"],
   "exclude": ["dist", "node_modules"]
 }
