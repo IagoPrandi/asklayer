@@ -104,7 +104,7 @@ form.addEventListener('submit', (event) => {
       if (response.ok && result.saved === true) {
         form.hidden = true;
         const title = document.createElement('h3'); title.textContent = 'Your pre-registration is saved.';
-        const text = document.createElement('p'); text.textContent = `Your application will be evaluated and validated. We’ll contact you about the outcome or any additional information needed. AskHuman launches on ${status.dataset.launch}.`;
+        const text = document.createElement('p'); text.textContent = `Your application will be evaluated and validated. We’ll contact you about the outcome or any additional information needed.`;
         status.replaceChildren(title, text); status.focus();
       } else if (response.status === 429) {
         const seconds = Number(response.headers.get('Retry-After'));

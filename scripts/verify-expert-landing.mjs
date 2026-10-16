@@ -23,7 +23,7 @@ const response = await page.goto(`${origin}/experts`);
 assert.equal(response.status(), 200);
 const snapshot = await page.locator('main').ariaSnapshot();
 assert.match(snapshot, /Turn years of study and experience/);
-assert.match(snapshot, /November 20, 2026/);
+assert.doesNotMatch(snapshot, /November 20, 2026|launch/i);
 await page.getByRole('combobox', { name: 'Area of expertise', exact: true }).click();
 assert.equal(await page.locator('#area-options [role=option]').count(), 16);
 await page.getByRole('combobox', { name: 'Area of expertise', exact: true }).press('Escape');
@@ -131,7 +131,7 @@ assert.equal(requests.length, 3);
 assert.equal(new Set(requests.map(request => request.key)).size, 1);
 assert.equal(new Set(requests.map(request => request.body)).size, 1);
 assert.equal(await page.locator('#registration').isVisible(), false);
-assert.match(await page.locator('#status').innerText(), /November 20, 2026/);
+assert.doesNotMatch(await page.locator('#status').innerText(), /November 20, 2026|launch/i);
 await page.screenshot({ path: `${destination}/saved-390.png`, fullPage: false });
 
 const states = await context.newPage();
@@ -224,7 +224,7 @@ await motionContext.close();
 await writeFile(`${destination}/verification.json`, JSON.stringify({ layouts, zoom: '200%', keyboard: true, validation: true,
   realPersistenceAndLostResponseRetry: true, loadingAndRateLimitAndTimeout: true, longUnicodeName: true, contrasts,
   occupiedDesktopHeroColumns: true, fullWidthAnswerColumns: true, keyboardFaq: true,
-  launchDate: 'November 20, 2026', suggestedAreas: 15, continuousLinearRibbon: true, twoOppositeMarqueeRows: true, noMotionPauseControl: true, continuousMotionBothPreferences: true,
+  noLaunchAnnouncement: true, suggestedAreas: 15, continuousLinearRibbon: true, twoOppositeMarqueeRows: true, noMotionPauseControl: true, continuousMotionBothPreferences: true,
   searchableAreaPicker: true, unmatchedSearchOtherField: true, experienceStartsUnderFive: true, singleLineExperienceHint: true, areaNamesOnly: true,
   retryKeys: 'same key and payload across all retries', transferredBytes, simulatedMobileLoadMs: loadMs, assets, errors }, null, 2));
 console.log(JSON.stringify({ layouts, transferredBytes, simulatedMobileLoadMs: loadMs, browserChecks: 'passed' }));

@@ -12,7 +12,7 @@ import { areaOptions } from '../src/expert-landing/areas.js';
 const databaseUrl = process.env.LANDING_TEST_DATABASE_URL;
 if (!databaseUrl || !new URL(databaseUrl).pathname.endsWith('_test'))
   throw new Error('LANDING_TEST_DATABASE_URL must select an isolated database ending in _test');
-const config: LandingConfig = { origin: 'http://127.0.0.1:3001', privacyUrl: 'https://example.org/privacy',
+const config: LandingConfig = { origin: 'http://127.0.0.1:3001', privacyUrl: 'http://127.0.0.1:3001/experts/privacy',
   privacyVersion: 'test-v1', supportEmail: 'support@example.org', retentionDays: 90, reviewOwner: 'test-reviewer', rateSecret: 'test-only-secret-with-at-least-32-characters' };
 const valid = { fullName: 'María 李', email: 'Expert+first@Example.org', specialty: 'logistics',
   otherSpecialty: '', experience: 'under_3', linkedin: '', consent: true, source: 'direct', website: '' };
@@ -60,11 +60,11 @@ describe('expert landing capture', () => {
       await expect(restricted.query('SELECT * FROM experts')).rejects.toThrow('permission denied');
     } finally { await publicApp.close(); await restricted.end(); }
   });
-  it('serves English content, real policy link, consistent launch date, assets and isolated public routes', async () => {
+  it('serves English content, real policy link, no launch announcement, assets and isolated public routes', async () => {
     const page = await app.inject('/experts?utm_source=linkedin&email=private@example.org');
     expect(page.statusCode).toBe(200);
-    expect(page.body).toContain('lang="en"'); expect(page.body).toContain('https://example.org/privacy');
-    expect(page.body.match(/November 20, 2026/g)?.length).toBeGreaterThanOrEqual(6);
+    expect(page.body).toContain('lang="en"'); expect(page.body).toContain('href="/experts/privacy"');
+    expect(page.body).not.toMatch(/November 20, 2026|launch|data-launch/i);
     expect(page.body).not.toContain('private@example.org');
     expect(page.headers['content-security-policy']).toContain("script-src 'self'");
     expect(page.headers['content-security-policy']).toContain("img-src 'self'");

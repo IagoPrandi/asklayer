@@ -1,5 +1,23 @@
 # Worklog
 
+## 2026-10-15 - Defer the custom domain until after hosting verification
+
+Attempted PRD.md first; it remains absent. Reopened PRD-Landing-Pre-Cadastro-Especialistas.md, WORKLOG.md and docs/expert-landing.md, inspected .claude/skills, and reused AGENTS.md and the Vercel guidance already read in this task. Recorded the user's explicit instruction to handle the domain last: Vercel configuration, Neon provisioning, landing adaptation and verification on a Vercel-provided URL, then custom-domain purchase/verification, assignment and DNS/HTTPS. The verification origin and Privacy Notice URL must move together when the custom domain is attached.
+
+The pending CLI login process completed successfully. Independently verified vercel whoami --non-interactive returned iagooliveira2478-6571, completing the CLI authentication step from the previous entry. Updated the existing operations document to reflect this verified state. Reviewed consistency with the already authenticated direct MCP, preserved publication gates and no domain prerequisite for preview work. git diff --check passed. No application code, provider resource, domain/DNS, payment or milestone checkbox changed.
+
+## 2026-10-15 - Audit Neon/Vercel hosting autonomy and prepare the Vercel agent
+
+Attempted PRD.md first; it remains absent. Opened AGENTS.md, .claude/CLAUDE.md, PRD-Landing-Pre-Cadastro-Especialistas.md, PRD-MVP-Hackathon-Telegram.md, WORKLOG.md and docs/expert-landing.md; inspected .claude/skills and read local vercel-deploy and release-config-management guidance. Read the global Vercel bootstrap, CLI, deployments, storage, Marketplace and domains guidance, Plugin Management and OpenAI Docs. Consulted current official provider documentation and fetched the user's requested https://vercel.com/get-started.md directly after the web reader rejected its text/markdown content type.
+
+Audited the dedicated landing server, build, database pool, migrations, routes and publication gates. Recorded the adaptation required for a landing-only Vercel entrypoint, self-hosted assets, same-origin capture, restricted Neon roles, owner/direct migrations, runtime pooling, isolated preview verification and scheduled retention. The user clarified that this deployment is non-commercial; retained Vercel Hobby + Neon Free as the requested target and documented current provider limits without claiming measured capacity. Found the Neon plugin available but uninstalled and suggested it; connection remains unverified. Read-only aiaskhuman.com availability lookup returned true; no reservation or purchase occurred.
+
+Following the requested official global agent setup, confirmed the existing Vercel plugin is installed and enabled, with its status command present. Updated the global CLI: npm installed the current version, then updated the earlier pnpm installation that still took precedence on PATH. Verified bare vercel resolves version 64.3.1. Added the official shared Vercel MCP server to the existing user-wide Codex config, preserving unrelated entries, and set writes approval mode as required by the guide. OAuth completed successfully. A fresh ephemeral Codex app-server session discovered the direct server without toolsError and successfully executed documentation search and authenticated list_teams, returning the existing personal team. No model turn, subagent or provider write was used in verification. Earlier diagnostic attempts failed explicitly on an absent CODEX_CLI_PATH and incomplete per-session transport overrides; corrected these by using the observed executable and retained valid configuration, without changing unrelated servers.
+
+The pre-existing Vercel connector could list projects but returned no teams and denied the scoped integration read with 403. Its CLI diagnostic encountered missing/invalid credentials and entered a device login; that diagnostic was canceled. A deliberate vercel login was subsequently started and is awaiting the user's browser authentication. Attempting to open authentication pages through Start-Process was blocked by execution policy; provided the official links to the user instead. The direct MCP connection is authenticated independently of CLI login. No project creation/linking, migration, environment upload, deployment, domain/DNS change, paid plan, transaction or message occurred. Global setup deliberately does not link a project, following the official guide.
+
+Updated the existing landing operations document with verified access, pending owner interventions and implementation requirements. Reviewed scope isolation, secret handling, preserved publication attestations and consistency with non-commercial use. Existing working-tree changes were preserved; no milestone checkbox was marked. CLI authentication and subsequent project deployment remain pending.
+
 ## 2026-10-13 - Specify simple landing layout and brown/white/beige/cyan palette
 
 Attempted PRD.md first; it remains absent. Opened AGENTS.md, the landing PRD and WORKLOG.md, and inspected .claude/skills. Reused the askhuman-design instructions read during this task; the user's explicit landing direction overrides its ornamental palette and composition for this page only.
@@ -2747,3 +2765,118 @@ Attempted PRD.md before work; it remains absent. Opened .claude/CLAUDE.md, PRD-L
 Moved the user-provided SVGs from Downloads to src/expert-landing/brand/ with English names: askhuman-monogram.svg (master), askhuman-logo.svg (monogram plus name, canvas cropped to the artwork bounds) and askhuman-wordmark.svg (name only, extracted from the same vector path). The header now shows only the wordmark (30 px high, 24 px on mobile); the footer shows the full logo (120 px, 96 px on mobile) with lazy loading. Build copies both page logos to the served assets, routes serve them as image/svg+xml and the CSP allows same-origin images. Added integration test assertions for the assets and CSP.
 
 TypeScript passed. Integration tests could not run: no isolated LANDING_TEST_DATABASE_URL is available and Docker is down. Verified instead with host Playwright against the generated page and production CSP: both images load, no console or failed requests, no horizontal overflow at 1440 and 390 px. Nothing committed; milestones remain unmarked pending user confirmation.
+
+## 2026-10-14 - Start the local landing preview
+
+Attempted to open PRD.md first; it remains absent. Opened AGENTS.md, .claude/CLAUDE.md, PRD-Landing-Pre-Cadastro-Especialistas.md, WORKLOG.md and docs/expert-landing.md. Inspected .claude/skills and read local frontend guidance for context.
+
+Rebuilt the landing browser assets and started a loopback-only visual preview at http://localhost:3001/experts. Docker is unavailable (Docker Desktop Linux engine pipe absent), so this preview has no database and does not persist registrations or metrics. Both public POST endpoints explicitly return HTTP 503 with PREVIEW_DATABASE_UNAVAILABLE. No production settings, publication attestations or application source were changed.
+
+Verified HTTP 200 for the page and both brand SVGs, continued presence of the optional phone field and HTTP 503 on registration. Reviewed the served asset paths and explicit unavailable state for inconsistencies. No milestone checkboxes marked.
+
+## 2026-10-14 - Replace landing cyan with the logo green
+
+Attempted PRD.md first; it remains absent. Opened the relevant landing PRD and local askhuman-design/Playwright guidance, inspected .claude/skills, and reused AGENTS.md, .claude/CLAUDE.md, WORKLOG.md and docs/expert-landing.md already opened in this session. The user's requested color supersedes the earlier cyan landing palette.
+
+Changed primary actions to the SVG logo's exact green #40854F, with #4B965B hover. Replaced cyan link/focus/border accents with dark green #30653C. Button text is black for 4.69:1 contrast against the exact brand fill (white would be 4.48:1). Updated the current landing PRD and operational documentation; Mini App/checkout styles remain unchanged.
+
+Rebuilt assets and verified the running local preview with host Playwright under the Docker-unavailable exception. Confirmed computed brand color, hover, dark-green links and no overflow at 390 and 1440 px. Saved brand-green screenshots and inspected the mobile page. git diff --check passed. Reviewed styles, English UI and documentation for inconsistencies. The preview remains visual only while the database is offline. No milestone checkboxes marked.
+
+## 2026-10-14 - Update landing support email
+
+Attempted PRD.md first; it remains absent. Opened PRD-Landing-Pre-Cadastro-Especialistas.md, WORKLOG.md, landing config/page and preview launcher; inspected .claude/skills and reused the project guidance and operational documentation already read in this session.
+
+Set the user-provided support address use.askhuman@gmail.com in the local environment, environment example and database-backed preview launcher. Updated the PRD and operational documentation. Restarted only the owned loopback visual preview with the same contact, keeping its explicit database-unavailable responses.
+
+Verified HTTP 200, exact footer text/mailto and absence of the old fixture email in the served page. Reviewed configuration, preview copy and documentation for inconsistencies; git diff --check passed. No milestone checkboxes marked.
+
+## 2026-10-14 - Update landing support email
+
+Attempted PRD.md first; it remains absent. Opened PRD-Landing-Pre-Cadastro-Especialistas.md, WORKLOG.md, landing config/page and preview launcher; inspected .claude/skills and reused the project guidance and operational documentation already read in this session.
+
+Set the user-provided support address use.askhuman@gmail.com in the local environment, environment example and database-backed preview launcher. Updated the PRD and operational documentation. Restarted only the owned loopback visual preview with the same contact, keeping its explicit database-unavailable responses.
+
+Verified HTTP 200, exact footer text/mailto and absence of the old fixture email in the served page. Reviewed configuration, preview copy and documentation for inconsistencies; git diff --check passed. No milestone checkboxes marked.
+
+## 2026-10-14 - Restore the registration form structure and right column
+
+Attempted PRD.md first; it remains absent. Opened the relevant landing PRD and page/CSS, inspected .claude/skills and read the local frontend guidance; reused AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, operational docs and Playwright guidance already opened in this session.
+
+Investigated the served page in Chromium: the fields were inside the introduction column and no form element existed. The running preview had cached malformed markup from an earlier copy edit. Removed the remaining orphaned paragraph fragment in the source, preserving the removed payment/wallet copy, rebuilt assets and restarted only the owned visual preview with the current page module. The introduction and form are again two sibling grid columns.
+
+Host Playwright under the Docker-unavailable exception verified the form exists with all eight field wrappers, right-side placement at 1024/1440 px, stacking at 390/768 px, no horizontal overflow, working required-field validation, working area selection and no page errors. Inspected the desktop section screenshot; mobile/desktop evidence is form-alignment-*.png under output/playwright/expert-landing. Reviewed markup, field associations and current styling for inconsistencies; git diff --check passed. The local preview still explicitly returns 503 for persistence while its database is offline. No milestone checkboxes marked.
+
+## 2026-10-15 - Update landing protection heading
+
+Attempted to open PRD.md first; it remains absent. Opened AGENTS.md, .claude/CLAUDE.md, PRD-Landing-Pre-Cadastro-Especialistas.md and WORKLOG.md. Inspected .claude/skills and read local develop-frontend/SKILL.md.
+
+Replaced the protection heading with the exact user-requested copy, `your knwolege, protectec and credited.`, in the page and current landing PRD. The explicit copy request takes precedence over the general spelling guideline. Landing asset build and git diff --check passed; verified matching copy and absence of the previous heading in both files. Reviewed surrounding markup and documentation for inconsistencies. No milestone checkboxes marked.
+
+## 2026-10-15 - Correct protection heading spelling
+
+Attempted PRD.md first; it remains absent. Inspected .claude/skills and reopened the relevant landing PRD heading and WORKLOG.md. Reused AGENTS.md, .claude/CLAUDE.md and local develop-frontend/SKILL.md opened for the preceding copy edit.
+
+Corrected the page and current landing PRD to `Your knowledge, protected and credited.` at the user's request. Fixed both spelling errors and sentence capitalization. Landing asset build and git diff --check passed. Verified the corrected copy in both files and reviewed markup and documentation for inconsistencies. Historical worklog copy remains an accurate record of the previous request. No milestone checkboxes marked.
+
+## 2026-10-15 - Refresh local landing preview
+
+Attempted PRD.md first; it remains absent. Inspected .claude/skills, opened docs/expert-landing.md and the preview launcher, and reused AGENTS.md, .claude/CLAUDE.md, the landing PRD and frontend guidance read during this copy update.
+
+Restarted the verified owned loopback visual preview using its existing command and configuration to load the corrected page module. Confirmed HTTP 200 and `Your knowledge, protected and credited.` in the served HTML, with no misspelled heading. Reviewed process configuration and rendered HTML for inconsistencies. The visual preview retains its explicit database-unavailable responses. No milestone checkboxes marked.
+
+## 2026-10-15 - Use authorship in landing protection copy
+
+Attempted PRD.md first; it remains absent. Inspected .claude/skills and opened the relevant landing page, PRD copy and WORKLOG.md; reused AGENTS.md, .claude/CLAUDE.md and local frontend guidance already read for these copy edits.
+
+Changed the eyebrow to `Control, authorship, confidence` and rewrote the heading as `Your knowledge is protected. Your authorship is recognized.` to use authorship with complete, grammatical sentences. Updated the current PRD, rebuilt assets and restarted the verified owned local visual preview. HTTP 200 verification confirmed both new phrases and no remaining credit/credited words in the served page. Reviewed English grammar, surrounding markup and documentation consistency. No milestone checkboxes marked.
+
+## 2026-10-15 - Replace confidence with protection
+
+Attempted PRD.md first; it remains absent. Inspected .claude/skills, opened the relevant page copy and WORKLOG.md, and reused AGENTS.md, .claude/CLAUDE.md, the landing PRD and local frontend guidance read for these copy edits.
+
+Replaced the section eyebrow with `Control, authorship, protection` at the user's request. Restarted the verified owned loopback visual preview and confirmed HTTP 200 with the new phrase and absence of the previous phrase. Reviewed grammar, surrounding markup and consistency with the protection section. git diff --check passed. No milestone checkboxes marked.
+
+
+## 2026-10-15 - Rewrite the expert FAQ for the initial phase
+
+Attempted PRD.md first; it remains absent. Opened AGENTS.md, .claude/CLAUDE.md, PRD-Landing-Pre-Cadastro-Especialistas.md, PITCH.md, WORKLOG.md and docs/expert-landing.md. Inspected .claude/skills and read local develop-frontend, askhuman-design and Playwright guidance. The user's latest phase-specific clarification takes precedence over the pitch's paid-answer model.
+
+Rewrote all ten FAQ entries in English with a cordial, professional tone. Registration and continued membership are free. Initial participation offers targeted visibility and potential client connections; paid answers are a future feature dependent on demand and specialty. Telegram is the launch channel, with WhatsApp planned later. Explained public-source checks, identity verification and KYC, ownership of expert knowledge, no AI training or third-party sales by AskHuman, and answer validation before delivery to requesting AI agents. Removed bonus and paid-advertising claims from the FAQ. Kept privacy, launch date and flexible availability explanations. Updated the FAQ PRD and operational documentation; no backend review or KYC workflow was implemented by this copy change.
+
+Built landing assets and refreshed only the verified owned loopback visual preview. Docker remains unavailable, so used cached host Playwright under the documented exception. Verified all ten FAQ entries, required phase-specific statements, absence of obsolete bonus/advertising claims, keyboard expand/collapse, no browser errors and no horizontal overflow at 320, 390, 768, 1024 and 1440 px. Screenshots are output/playwright/expert-landing/faq-rewrite-390.png and faq-rewrite-1440.png; inspected the desktop rendering. Reviewed wording, grammar, responsive presentation and synchronization with the PRD for inconsistencies. General landing benefit sections retain their broader earning-opportunity positioning; the FAQ explicitly distinguishes future paid answers from initial participation. The preview still has explicit database-unavailable responses. No milestone checkboxes marked.
+
+
+## 2026-10-15 - Remove public launch dates and announcements
+
+Attempted PRD.md first; it remains absent. Opened the relevant landing PRD and WORKLOG.md, inspected .claude/skills and reread local develop-frontend guidance. Reused AGENTS.md, .claude/CLAUDE.md, docs/expert-landing.md and Playwright guidance already opened in this session.
+
+Removed the launch FAQ entry, launch wording and dates from the participation step, registration introduction, metadata and browser success confirmation. Reworded the remaining FAQ references around the initial phase. Removed unused launch constants, status data attribute and CSS. Preserved internal form-version identifiers for stored-record/retry compatibility. Updated the PRD, operational docs and existing verification assertions to expect no public launch announcement.
+
+Landing asset build, TypeScript and git diff --check passed. Refreshed the verified owned loopback visual preview. Cached host Playwright (Docker remains unavailable) verified HTTP 200, no launch text in HTML/metadata or the served confirmation bundle, nine FAQ entries, the participation step and no overflow at 320, 390, 768, 1024 and 1440 px, with no page errors. Inspected the mobile FAQ screenshot; evidence is output/playwright/expert-landing/faq-no-launch-390.png and faq-no-launch-1440.png. Reviewed page, browser confirmation, unused styles, assertions and current documentation for inconsistencies. Database integration checks were not run for this copy removal; the preview continues to explicitly reject persistence while its database is unavailable. No milestone checkboxes marked.
+
+
+## 2026-10-15 - Add the expert Privacy Notice page
+
+Attempted PRD.md before work; it remains absent. Opened AGENTS.md, .claude/CLAUDE.md, PRD-Landing-Pre-Cadastro-Especialistas.md, WORKLOG.md, docs/expert-landing.md and the landing routes/configuration, schema, persistence, review/prune operations and browser code. Inspected .claude/skills and read local develop-frontend and Playwright guidance. The user supplied AskHuman as the responsible party. Consulted official ANPD rights guidance and the LGPD for the rights/processing-ground wording; references are recorded in the operational docs.
+
+Created GET /experts/privacy in English, reusing the landing wordmark, palette and typography. Added ten navigable sections covering responsibility/contact, collected fields and public-source review, purposes, grounds/consent, knowledge ownership and no sale/no training, recipients, configured retention, aggregate measurement/security, privacy rights and changes. Clearly separated identity/KYC, messaging and consultations from the pre-registration form. Rendered retention from the same setting used for database expiry, without selecting a new production period. Included scheduled-deletion and backup limitations. Both landing Privacy Notice links now open the internal page in a new tab so entered data stays intact. The privacy route inherits security headers, has no form/analytics script and needs no database access. Configuration rejects a policy URL that differs from the same-origin notice, preserving consent/version alignment and the existing publication attestation. Updated existing fixtures, environment guidance, the PRD and operational docs. No production enablement or external publication performed.
+
+Three focused tests passed: availability/security headers with database access forbidden, escaping/configured retention, and notice URL binding while preserving the claims gate. TypeScript and targeted ESLint passed. Rebuilt assets and refreshed only the verified owned loopback visual preview. Docker remains unavailable; cached host Playwright verified both links, preserved form values, ten content sections, section anchors, contact mailto, keyboard skip link, no page errors and no overflow at 320, 390, 768, 1024 and 1440 px plus a 720 px zoom-equivalent viewport. Inspected desktop/mobile screenshots (privacy-desktop-top.png, privacy-mobile-top.png, privacy-390.png and privacy-1440.png under output/playwright/expert-landing). Confirmed preview POSTs still explicitly return 503 while the database is offline. Database integration tests were updated but not run without the isolated database. The local notice uses existing one-day QA retention; production retention and provider/safeguard review remain publication requirements. Reviewed HTML semantics, responsive styling, escaping, policy-to-storage consistency and documentation. No milestone checkboxes marked.
+
+
+## 2026-10-15 - Move phone guidance into the field label
+
+Attempted PRD.md first; it remains absent. Opened the relevant landing PRD, WORKLOG.md and operational documentation, inspected .claude/skills and reread local develop-frontend guidance; reused AGENTS.md, .claude/CLAUDE.md and Playwright guidance already read in this session.
+
+Changed the label to Phone number (optional, for future verification and updates). Removed the helper paragraph and its obsolete aria-describedby reference, preserving the phone-error reference, optional input and existing validation. Kept desktop email/phone inputs aligned when the label wraps. Updated the current PRD and operational docs, rebuilt assets and refreshed the verified owned loopback preview.
+
+Cached host Playwright under the Docker-unavailable exception verified the exact accessible label, helper removal, error reference, optional state, label focus, no overflow at 320/390/768/1024/1440 px and aligned desktop inputs. Inspected the desktop form screenshot; evidence is output/playwright/expert-landing/phone-label-390.png and phone-label-1440.png. git diff --check passed. Reviewed spelling, semantics, layout and documentation for inconsistencies. No milestone checkboxes marked.
+
+
+## 2026-10-15 - Prepare publication of the landing updates
+
+The user requested publication of the modifications. Attempted PRD.md first (absent), reopened AGENTS.md, .claude/CLAUDE.md, the relevant landing PRD and operational docs, inspected .claude/skills, and inspected deployment guidance while identifying the destination. Read the earlier Git publication receipts. The repository is private IagoPrandi/asklayer, with local main and remote main both at ced434b before publication; no hosting configuration, GitHub Pages or Actions deployment was found. Existing project publication history uses normal commit/push to main. Publication of source changes is distinct from production website activation, whose retention/provider/publication requirements remain unchanged.
+
+Prepared the complete pending landing changes: brand-green styling and approved support contact, corrected hero/protection copy, rewritten initial-phase FAQ, launch-date removal, internal Privacy Notice and security/configuration checks, phone guidance in its label with aligned inputs, documentation and existing verification updates. Corrected stale launch wording in README and the PRD's obsolete palette/calendar notes during final consistency review. Required markdown reads and each task's verification are recorded above. No milestone checkboxes marked, environment secrets committed, public capture enabled or deployment infrastructure created.
+
+Final npm run build passed. All three focused privacy tests and targeted ESLint for affected TypeScript passed. Strict UTF-8 and git diff --check passed for the 15 intended files. Prior browser QA covers the final phone label/alignment, responsive landing/notice, keyboard use and privacy links. Database integration was not rerun without the isolated database; its assertions were updated and the loopback preview continues to explicitly return database-unavailable errors. Preparing a normal commit and push, with no force push or branch rewrite.

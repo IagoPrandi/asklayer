@@ -3,8 +3,9 @@ import { z } from 'zod';
 import type { FastifyInstance, FastifyError } from 'fastify';
 import { AppError } from '../domain/errors.js';
 import type { DatabasePool } from '../db/pool.js';
-import type { LandingConfig } from './config.js';
+import { PRIVACY_PATH, type LandingConfig } from './config.js';
 import { landingPage } from './page.js';
+import { privacyPage } from './privacy.js';
 import { campaignSources, registrationSchema } from './schema.js';
 import { LandingService } from './service.js';
 
@@ -44,6 +45,7 @@ export function registerLandingRoutes(app: FastifyInstance, pool: DatabasePool, 
       await service.metric('landing_view', source);
       return reply.type('text/html; charset=utf-8').send(page);
     });
+    scoped.get(PRIVACY_PATH, async (_request, reply) => reply.type('text/html; charset=utf-8').send(privacyPage(config)));
     for (const [file, type] of [['landing.js', 'application/javascript'], ['landing.css', 'text/css'], ['askhuman-wordmark.svg', 'image/svg+xml'], ['askhuman-logo.svg', 'image/svg+xml']] as const) {
       scoped.get(`/experts/assets/${file}`, async (_request, reply) => reply.type(`${type}; charset=utf-8`).send(await readFile(new URL(file, assetRoot))));
     }

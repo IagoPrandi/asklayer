@@ -2,9 +2,9 @@
 
 **Produto:** AskHuman · **Data:** 2026-10-13 · **Status:** landing e captura implementadas e verificadas localmente; confirmação dos milestones e requisitos de publicação pendentes.
 
-**Lançamento:** 20 de novembro de 2026. O usuário informou dia e mês; 2026 foi adotado como a próxima ocorrência de 20 de novembro. Copy público: `Launching November 20, 2026`.
+**Diretriz de calendário:** não apresentar data, anúncio ou pergunta sobre lançamento na landing, nos metadados ou na confirmação de cadastro, conforme solicitação de 2026-10-15.
 
-**Diretriz editorial:** apresentar a plataforma e seus recursos no presente, como produto pronto para o lançamento. A abertura ao público tem data definida; o copy não deve sugerir desenvolvimento incerto nem expor etapas internas de implementação. Todos os pré-cadastros serão avaliados e validados antes da aprovação.
+**Diretriz editorial:** apresentar a plataforma e os benefícios da participação na rede sem anunciar data de abertura ao público. Todos os pré-cadastros serão avaliados e validados antes da aprovação. Recursos futuros, como remuneração e WhatsApp, devem ser diferenciados da fase inicial.
 
 ## 1. Objetivo
 
@@ -32,13 +32,13 @@ Não exigir uma quantidade mínima de anos sem uma política de elegibilidade ap
 | Pilar | Mensagem central | Condição de uso |
 |---|---|---|
 | Canal qualificado | A experiência encontra perguntas específicas relacionadas à especialidade | Qualificação significa contexto e pertinência da pergunta; não promete clientes verificados, volume de leads ou contratação |
-| Renda de casa | Receber por compartilhar experiência remotamente | Benefício concreto da plataforma, com participação a partir do lançamento e da aprovação; sem promessa de renda mínima |
+| Renda de casa | Receber por compartilhar experiência remotamente | Remuneração prevista para uma fase futura, conforme demanda e especialidade, após aprovação; sem promessa de renda mínima |
 | Praticidade | Perguntas focadas, sem deslocamento e sem necessidade de criar um curso | Participação voluntária; consultas aceitas podem ter prazos definidos |
 | Controle | Dados pessoais e contribuições não são apresentados como propriedade do AskHuman | Política deve explicar tratamento, permissões e condições de uso antes de publicar a afirmação |
 | Não treinamento | AskHuman não usa dados pessoais nem respostas para treinar modelos de IA | Compromisso exige política e configuração dos serviços que processam conteúdo compatíveis; não estender garantia a agentes externos |
 | Crédito e rastreabilidade | Cada resposta é vinculada ao autor e à pergunta correspondente | Crédito pode usar alias; rastreabilidade cobre registros do AskHuman, sem prometer rastrear cópias externas |
 
-A landing apresenta a plataforma pronta para o lançamento e convida especialistas a se pré-cadastrarem para avaliação e validação. O pré-cadastro não cria conta ativa, carteira, janela de identidade, perfil público ou disponibilidade para consultas. Não modifica pagamentos, anonimato, preferências ou contratos dos demais PRDs.
+A landing apresenta a plataforma e convida especialistas a se pré-cadastrarem para avaliação e validação. O pré-cadastro não cria conta ativa, carteira, janela de identidade, perfil público ou disponibilidade para consultas. Não modifica pagamentos, anonimato, preferências ou contratos dos demais PRDs.
 
 ## 4. Estrutura e copy da página
 
@@ -64,10 +64,7 @@ Não incluir navegação para compradores, links comerciais de carteira ou menus
 
 **Microcopy:** `Free pre-registration. No payment or wallet required. Every application is reviewed and validated.`
 
-**Data visível junto ao CTA:** `Launching November 20, 2026`.
-
-
-Hero deve mostrar proposta, público, data de lançamento, CTA e natureza de pré-cadastro antes de qualquer explicação técnica. Não usar vídeo obrigatório nem imagem que empurre o CTA para fora da primeira tela em celular.
+Hero deve mostrar proposta, público, CTA e natureza de pré-cadastro antes de qualquer explicação técnica. Não usar vídeo obrigatório nem imagem que empurre o CTA para fora da primeira tela em celular.
 
 ### 4.3 Identificação com o público
 
@@ -97,13 +94,13 @@ Qualquer relação comercial por nome ou contato continua sujeita à autorizaç�
 
 1. **`Pre-register`** — `Tell us about your expertise and your professional or academic background. Pre-registration is free.`
 2. **`Complete our review`** — `Every application is evaluated and validated. We review your professional or academic background and its relevance to your chosen specialty, and contact you if more information is needed.`
-3. **`Start at launch`** — `Once approved and onboarded, access relevant consultation opportunities from November 20, 2026. Review the terms, choose when to participate, and answer remotely.`
+3. **`Join the network`** — `Once approved and onboarded, access relevant consultation opportunities. Review the terms, choose when to participate, and answer remotely.`
 
-O fluxo público é pré-cadastro → avaliação e validação → aprovação e onboarding → participação no lançamento. O onboarding completo pertence ao PRD do Mini App; Telegram não é requisito para pré-cadastro. A comunicação pública não expõe etapas de desenvolvimento.
+O fluxo público é pré-cadastro → avaliação e validação → aprovação e onboarding → participação na rede. O onboarding completo pertence ao PRD do Mini App; Telegram não é requisito para pré-cadastro.
 
 ### 4.6 Segurança, autoria e confiança
 
-**Título:** `Your expertise, protected and credited.`
+**Título:** `Your knowledge is protected. Your authorship is recognized.`
 
 - **`Your data and contributions remain yours`** — `Your personal data and original contributions remain yours. AskHuman handles them under the Privacy Notice and participation terms, without taking ownership of your expertise.`
 - **`No AI training by AskHuman`** — `AskHuman does not use your personal data or answers to train AI models. Answers are shared to address specific questions under the applicable participation terms.`
@@ -117,7 +114,7 @@ O crédito identifica a origem da resposta; não significa divulgação automát
 
 **Título:** `Bring your expertise to AskHuman.`
 
-**Texto:** `Pre-register for the November 20, 2026 launch and tell us where your expertise can make a difference. Every application is evaluated and validated before approval.`
+**Texto:** `Pre-register and tell us where your expertise can make a difference. Every application is evaluated and validated before approval.`
 
 **Botão de envio:** `Pre-register as an expert`
 
@@ -125,27 +122,30 @@ O crédito identifica a origem da resposta; não significa divulgação automát
 
 **Consentimento obrigatório, desmarcado:** `I agree to the Privacy Notice and to be contacted about my AskHuman pre-registration.`
 
-O link `Privacy Notice` deve abrir a política real; não usar `#`, modal vazio ou texto provisório em produção. Não adicionar newsletter, compartilhamento com parceiros ou opt-in promocional a esse consentimento.
+O link `Privacy Notice` abre `/experts/privacy` em nova aba, preservando o formulário. A mesma página está no rodapé. Não adicionar newsletter, compartilhamento com parceiros ou opt-in promocional a esse consentimento. A página é fornecida pelo ingresso da landing com os mesmos cabeçalhos de segurança, sem script de formulário, métricas ou acesso ao banco. `EXPERT_LANDING_PRIVACY_URL` deve corresponder à origem configurada mais `/experts/privacy`.
+
+A AskHuman é a responsável identificada no aviso, conforme informação do usuário. O texto cobre dados obrigatórios e opcionais, fontes públicas na análise de candidaturas, consentimento e outras bases aplicáveis, acesso por operadores e prestadores, propriedade do conhecimento, não treinamento e não venda, retenção, medição agregada e direitos de privacidade. Verificação de identidade, KYC e consultas são distinguidos do formulário de pré-cadastro e exigem informações próprias antes da participação. O prazo mostrado usa `EXPERT_LANDING_RETENTION_DAYS`, o mesmo valor aplicado à expiração dos registros; produção exige definição desse prazo e rotina de remoção. O contato é o e-mail de suporte configurado. O texto não substitui a revisão operacional, dos provedores e dos requisitos de publicação da seção 7.
 
 ### 4.8 FAQ
 
+Current phase, clarified by the product owner on October 15, 2026: registration and membership are free; paid answers are a future feature. In this initial phase, specialists benefit from targeted visibility and client opportunities through Telegram; WhatsApp follows later. This phase-specific direction supersedes earlier paid-answer FAQ wording and the general instruction not to mention future implementation. Application review includes public-source checks, identity verification and KYC. Answer validation is a quality safeguard, not a guarantee of error-free answers.
+
 | Pergunta | Resposta |
 |---|---|
-| `Who is this for?` | `Professionals, researchers, educators, and academics with knowledge gained through practice, study, or research who want to expand their earning and business opportunities. All fields of expertise are welcome. Choose an area from the form or select Other to tell us about yours. Every application is reviewed and validated.` |
-| `Does pre-registration cost anything?` | `No. Pre-registration is free and does not require payment details or a wallet. Consultation terms are presented before you accept an opportunity.` |
-| `When does AskHuman launch?` | `AskHuman launches on November 20, 2026. Pre-register now so your application can be evaluated and validated before participation.` |
-| `Are all applications reviewed?` | `Yes. Every application is evaluated and validated. We review your professional or academic background, expertise, and relevance to your chosen specialty. We may request additional information. Pre-registration does not mean automatic approval.` |
-| `Does approval guarantee paid consultations?` | `Approval allows you to participate after onboarding. Opportunities depend on relevant demand in your specialty; earnings depend on the paid consultations you complete.` |
-| `How will I answer questions?` | `You receive consultation messages and send your answers through Telegram. You do not need to connect Telegram to pre-register.` |
-| `Will my answers be used to train AI?` | `AskHuman does not use your answers to train AI models. Answers may be delivered to external AI agents to address specific questions; their handling of received content is subject to the applicable terms and cannot be fully controlled by AskHuman.` |
-| `Will my name and contact details be public?` | `Your pre-registration details stay private. Specialist attribution uses an alias by default. Disclosure of your name or contact follows the platform’s authorization rules.` |
-| `Do I need to commit to a fixed schedule?` | `You choose opportunities that fit your availability. Each consultation has its own terms and response deadline, which you review before participating.` |
+| `Who can join AskHuman?` | `If you have expertise built through professional practice, study, teaching, or research, we would welcome your application. All fields are welcome. Tell us about your background and area of expertise so we can review your application.` |
+| `Is there a fee to join or stay in the network?` | `No. Registration and continued membership in the AskHuman expert network are completely free. You do not need to provide payment details or connect a wallet to pre-register.` |
+| `How will my application be reviewed?` | `Every application goes through a thorough review, including checks against publicly available sources, identity verification, and Know Your Customer (KYC) checks. We use this process to validate your background and help build a trusted expert network. We will contact you if we need more information; submitting an application does not mean automatic approval.` |
+| `Will I be paid for answering questions?` | `Paid answers are planned for a later phase. When introduced, earning opportunities will depend on demand and your area of expertise. During this initial phase, AskHuman offers a highly targeted channel to showcase your expertise and connect with potential clients looking for knowledge in your field.` |
+| `How will I receive and answer questions?` | `You will receive questions and send your answers through Telegram, the messaging channel available in this initial phase. WhatsApp support is planned for a later phase. You do not need to connect either app to pre-register.` |
+| `Does AskHuman use or sell my knowledge?` | `Your knowledge belongs to you. AskHuman does not use your knowledge or answers to train AI models and does not sell them to third parties. Your answers are shared with the requesting AI agents to address the specific questions you choose to answer.` |
+| `What happens to my answer before it reaches an AI agent?` | `Each answer passes through a validation layer before it is delivered to the requesting AI agent. This step checks for errors and helps prevent incorrect information from being passed on, supporting the reliability of the answers and protecting the reputation of both you and AskHuman.` |
+| `Will my registration details be public?` | `Your registration details are kept private. Any sharing of your professional name or contact details follows the platform’s authorization rules, so you can understand how you will be presented to potential clients.` |
+| `Do I need to follow a fixed schedule?` | `You can choose questions that fit your expertise and availability. There is no fixed schedule. Before participating, review the response deadline so you can decide whether you have time to contribute.` |
 
 ### 4.9 Fechamento e rodapé
 
 **Título final:** `Your knowledge deserves a wider reach.`
 
-**Data:** `Launching November 20, 2026`.
 
 **CTA:** `Pre-register as an expert`
 
@@ -159,7 +159,7 @@ Um único formulário, alcançado pelos CTAs via âncora `#expert-waitlist`. Ao 
 |---|---|---|
 | Nome | `Full name` | Obrigatório; 2–120 caracteres após trim; aceitar nomes Unicode |
 | E-mail | `Email address` | Obrigatório; validação de formato no servidor; até 254 caracteres |
-| Telefone | `Phone number (optional)` | Opcional; até 40 caracteres; 7–15 dígitos com formatação internacional; ajuda: `Optional. Helps with future verification and updates.` |
+| Telefone | `Phone number (optional, for future verification and updates)` | Opcional; até 40 caracteres; 7–15 dígitos com formatação internacional; explicação dentro dos parênteses do rótulo, sem legenda inferior. |
 | Área | `Area of expertise`: busca sobre `Accounting`, `Law`, `Medicine`, `Software Engineering`, `Biology`, `Chemistry`, `Mathematics`, `Civil Engineering`, `Mechanical Engineering`, `Mechatronics Engineering`, `Economics`, `Software Development`, `Marketing`, `Digital Marketing`, `Human Resources`, `Other` | Obrigatório; combobox pesquisável e acessível por teclado; sem seleção inicial; mostrar `Other` quando a busca não corresponde a uma área; ao selecionar `Other`, mostrar o campo de outra área; armazenar código estável |
 | Outra área | `Your area of expertise` | Obrigatório apenas para `Other`; 2–120 caracteres; não cria categoria roteável |
 | Experiência | `Years of experience in your field`: `Less than 5 years`, `5–10 years`, `11–20 years`, `More than 20 years` | Obrigatório; sem seleção inicial; incluir prática profissional, estudo acadêmico, ensino ou pesquisa na área, contando anos sobrepostos uma vez; autodeclarado; não recusar automaticamente; preservar códigos anteriores em registros existentes |
@@ -174,7 +174,7 @@ Ajuda junto à faixa de experiência, compacta em uma linha: `Study, research an
 
 - Enviando: botão `Submitting…`, submissões repetidas bloqueadas e anúncio acessível.
 - Campo inválido: mensagem junto ao campo e foco no primeiro erro, com valores preservados. Exemplos: `Enter your full name.`, `Enter a valid email address.`, `Select your area of expertise.`, `Select your experience range.`, `Enter a valid LinkedIn profile URL.`, `Please agree to the Privacy Notice to continue.`
-- Sucesso confirmado: `Your pre-registration is saved.` / `Your application will be evaluated and validated. We’ll contact you about the outcome or any additional information needed. AskHuman launches on November 20, 2026.`
+- Sucesso confirmado: `Your pre-registration is saved.` / `Your application will be evaluated and validated. We’ll contact you about the outcome or any additional information needed.`
 - Falha: `We couldn’t save your pre-registration. Please try again.` Não exibir sucesso nem apagar o formulário.
 - Timeout ou estado incerto: `We couldn’t confirm whether your pre-registration was saved. Retry to confirm.` Reutilizar a chave idempotente para evitar duplicação.
 - Limitação de frequência: `Too many attempts. Please wait and try again.` Respeitar tempo informado pelo servidor.
@@ -189,7 +189,7 @@ Não mostrar “e-mail enviado” sem entrega verificada. O MVP não exige e-mai
 - Página pública proposta em `GET /experts`; endpoint em `POST /public/expert-pre-registrations`, isolado de APIs privadas, MCP, checkout e webhook.
 - Configurar ingresso público próprio para a landing e seu endpoint. O proxy de testes que permite somente webhook não deve ser aberto genericamente para expor o backend.
 - Nova tabela privada `expert_pre_registrations`, com UUID, campos do formulário, código da especialidade, faixa de experiência, versão/horário de consentimento, versão do copy, timestamps e chave idempotente. Nenhuma inserção em `experts`.
-- Data de lançamento com fonte única configurada como `2026-11-20`, exibida em inglês como `November 20, 2026` no hero, FAQ, fechamento e confirmação. Tratar como data civil, sem conversão de fuso que altere o dia. Não inferir um horário de abertura nem substituir a data por `Coming soon`.
+- Não exibir data, anúncio de lançamento ou `Coming soon` no hero, FAQ, fechamento, metadados ou confirmação.
 - Registrar origem opcional por parâmetros de campanha permitidos e limitados, sem armazenar query strings arbitrárias, contatos ou identificadores pessoais de publicidade.
 - Sem endpoint público de listagem, busca por e-mail ou leitura de pré-cadastro. Tratamento operacional fica restrito ao operador autorizado; exportação pública e painel administrativo não fazem parte do MVP.
 
@@ -212,7 +212,7 @@ Não mostrar “e-mail enviado” sem entrega verificada. O MVP não exige e-mai
 - Não permitir que um reenvio por terceiro altere dados ou consentimentos de um registro existente. Correção e remoção seguem o canal privado descrito na política, com verificação de titularidade.
 - Aplicar rate limit e controles antispam no endpoint, inclusive deduplicações; verificar origem para submissões de navegador e restringir CORS. CORS isoladamente não é proteção antispam.
 - HTTPS, queries parametrizadas, renderização segura, CSP e logs sem nome, e-mail, LinkedIn, corpo do formulário ou conteúdo de respostas. Não expor credenciais no frontend.
-- Dados acessíveis somente por operadores autorizados. Antes do lançamento, definir política de retenção, remoção e canal de atendimento; não criar retenção indefinida por omissão.
+- Dados acessíveis somente por operadores autorizados. Antes da publicação, definir política de retenção, remoção e canal de atendimento; não criar retenção indefinida por omissão.
 - Não enviar conteúdo do formulário a modelos de IA, pixels de publicidade, ferramentas de gravação de sessão ou analytics.
 - Não enviar mensagens, convites ou campanhas automaticamente neste recorte. Qualquer rotina de contato exige escopo operacional próprio.
 
@@ -231,7 +231,7 @@ Esta seção orienta a equipe internamente. Seus critérios não entram na landi
 
 ## 8. Design, acessibilidade e desempenho
 
-Adotar um layout simples, com paleta de **marrom, branco, bege e ciano**, conforme orientação do usuário. Esta direção visual vale para a landing e tem precedência sobre a referência editorial da skill `askhuman-design`. A identidade do Mini App e do checkout permanece conforme seus próprios documentos.
+Adotar um layout simples, com paleta de **marrom, branco, bege e verde da logo**, conforme orientação do usuário. Esta direção visual vale para a landing e tem precedência sobre a referência editorial da skill `askhuman-design`. A identidade do Mini App e do checkout permanece conforme seus próprios documentos.
 
 **Referência de composição atualizada pelo usuário em 2026-10-13:** [Anthropic](https://www.anthropic.com). Usar o equilíbrio entre título e apresentação em colunas, base de papel claro, títulos sans-serif marcados, texto editorial serifado e listas com divisórias. O hero deve ter conteúdo útil nos dois lados; respostas e listas devem alcançar o lado direito do container. Evitar colunas vazias e limites de largura aplicados apenas ao conteúdo da esquerda. Esta direção substitui as dimensões e a tipografia anteriores para a landing, preservando o copy e a paleta própria do AskHuman. Não reutilizar logotipos, textos, anúncios ou assets da Anthropic.
 
@@ -239,19 +239,19 @@ Adotar um layout simples, com paleta de **marrom, branco, bege e ciano**, confor
 
 | Cor | Valor proposto | Aplicação |
 |---|---|---|
-| Marrom | `#4E342E` | Títulos, texto principal, marca e texto sobre ciano |
+| Marrom | `#4E342E` | Títulos e texto principal |
 | Branco | `#FFFFFF` | Campos do formulário e feedback de envio |
 | Papel claro | `#FAF7F0` | Fundo principal inspirado na referência editorial |
 | Bege | `#F5EBDD` | Fundos alternados de seções e destaque suave para o formulário |
-| Ciano | `#67E8F9` | CTA principal e pequenos destaques, com texto marrom |
-| Ciano escuro | `#0E7490` | Links, foco visível e bordas essenciais dos campos |
+| Verde da logo | `#40854F` | CTA principal com texto preto; hover `#4B965B` |
+| Verde escuro | `#30653C` | Links, foco visível e bordas essenciais dos campos |
 
-Usar papel claro, branco e bege como base predominante, marrom para leitura e ciano para conduzir às ações. Não usar ciano claro como texto sobre branco. Erros precisam de mensagem explícita e ícone, sem depender apenas de cor. Validar contraste em estados normal, hover, foco e erro.
+Usar papel claro, branco e bege como base predominante, marrom para leitura e verde para conduzir às ações. Usar verde escuro nos links para preservar contraste. Erros precisam de mensagem explícita e ícone, sem depender apenas de cor. Validar contraste em estados normal, hover, foco e erro.
 
 ### Composição
 
 - Layout de uma coluna no celular; benefícios em três colunas quando houver espaço. Formulário curto e evidente; CTA principal consistente no hero, header e fechamento.
-- Header compacto; hero desktop em duas colunas ocupadas: título à esquerda; apresentação, data e CTA à direita. No celular, título → apresentação → CTA, mantendo a ação na primeira tela. O painel `Your expertise, in context.` foi removido a pedido do usuário. Conteúdo centralizado em largura máxima de 1200 px.
+- Header compacto; hero desktop em duas colunas ocupadas: título à esquerda; apresentação e CTA à direita. No celular, título → apresentação → CTA, mantendo a ação na primeira tela. O painel `Your expertise, in context.` foi removido a pedido do usuário. Conteúdo centralizado em largura máxima de 1200 px.
 - Apresentação, proteção e FAQ usam título na coluna esquerda e textos/listas na direita, alcançando a borda do container. Benefícios em três blocos bege, etapas numeradas e divisórias discretas. Formulário destacado por fundo bege, campos brancos e nome em linha inteira, e-mail/telefone lado a lado quando houver espaço. Cantos de 6–8 px e espaçamento consistente.
 - Em `Knowledge has value`, usar um marquee horizontal infinito de duas linhas em sentidos opostos, somente com nomes de áreas, com fonte de 20 px no desktop e 18 px no celular. Cada linha tem sequência duplicada para um loop contínuo sem salto. `Every field of expertise is welcome.` fica acima das áreas. Sem botão de pausa; ambas as linhas permanecem em movimento mesmo com a preferência do sistema por movimento reduzido, conforme solicitado pelo usuário. Leitores de tela recebem cada área uma única vez.
 - Títulos principais em sans-serif de sistema, headline de 42–60 px no desktop e 34 px no celular; títulos de seção de 28–40 px. Texto editorial de apresentação e títulos secundários usam Georgia local; corpo e formulário usam sans-serif de 16 px. Não carregar fontes externas. Priorizar linhas legíveis sem deixar uma faixa vazia à direita de todas as respostas.
@@ -260,7 +260,7 @@ Usar papel claro, branco e bege como base predominante, marrom para leitura e ci
 - Testar de 320 px a desktop, zoom de 200%, erros e textos longos. Sem rolagem horizontal ou CTA fixo que cubra campos.
 - Sem vídeo de fundo ou recursos externos de rastreamento. A faixa de exemplos tem movimento contínuo solicitado pelo usuário, sem botão ou regra automática de pausa.
 - Meta title: `AskHuman for Experts | Pre-register`.
-- Meta description: `Get paid for your expertise from home. Pre-register for AskHuman's November 20, 2026 launch. Every application is reviewed and validated.`
+- Meta description: `Connect your expertise with relevant questions and potential clients. Pre-register for the AskHuman expert network. Every application is reviewed and validated.`
 - Meta de carregamento inicial: até 300 KB transferidos, medidos com cache frio incluindo fonte e assets; validar em rede móvel simulada, sem apresentar a meta como resultado já atingido.
 
 ## 9. Métricas e validação
@@ -274,16 +274,16 @@ Analytics não recebe dados pessoais, texto livre, URL de LinkedIn ou URL comple
 - Fricção: início → tentativa → sucesso; separar erro de validação, limitação de frequência e falha de persistência.
 - Não inventar meta percentual de conversão sem baseline. Medir a primeira versão antes de testar headline ou campos.
 
-Testes de implementação devem cobrir fluxo real página → endpoint → banco → confirmação; validação no servidor; consentimento ausente; retries/duplicidade; falha de banco sem falso sucesso; ausência de conta ativa e vazamento público; navegação por teclado e layout mobile. Verificar a data de lançamento consistente em todos os pontos, entrada obrigatória em `pending_review` e bloqueio de aprovação sem avaliação e validação registradas. Esta tarefa documental não executa testes de runtime.
+Testes de implementação devem cobrir fluxo real página → endpoint → banco → confirmação; validação no servidor; consentimento ausente; retries/duplicidade; falha de banco sem falso sucesso; ausência de conta ativa e vazamento público; navegação por teclado e layout mobile. Verificar a ausência de data e anúncio de lançamento nos pontos públicos, entrada obrigatória em `pending_review` e bloqueio de aprovação sem avaliação e validação registradas. Esta tarefa documental não executa testes de runtime.
 
 ## 10. Escopo e milestones
 
-**Incluído:** uma landing pública em inglês, copy completo com lançamento em 20 de novembro de 2026, formulário de pré-cadastro, persistência privada com estado de avaliação, consentimento, estados de interface, medição mínima e revisão visual/funcional. A avaliação e validação de todos os cadastros integram o processo operacional de admissão.
+**Incluído:** uma landing pública em inglês, copy completo sem data ou anúncio de lançamento, formulário de pré-cadastro, persistência privada com estado de avaliação, consentimento, estados de interface, medição mínima e revisão visual/funcional. A avaliação e validação de todos os cadastros integram o processo operacional de admissão.
 
 **Excluído:** onboarding completo, conta Telegram, credenciamento, perfil público, pagamentos, carteira, compra de identidade, marketplace, CRM, campanhas, automação de e-mails, treinamento ou upload de respostas.
 
-- [ ] **M1 — Aprovar proposta e copy:** revisar benefícios, público, segurança, data de lançamento, avaliação/validação, campos e coerência com os PRDs existentes.
-- [ ] **M2 — Implementar landing e formulário:** layout simples, paleta marrom/branco/bege/ciano, responsividade, acessibilidade e todos os estados definidos.
+- [ ] **M1 — Aprovar proposta e copy:** revisar benefícios, público, segurança, ausência de anúncio de lançamento, avaliação/validação, campos e coerência com os PRDs existentes.
+- [ ] **M2 — Implementar landing e formulário:** layout simples, paleta marrom/branco/bege/verde, responsividade, acessibilidade e todos os estados definidos.
 - [ ] **M3 — Implementar captura privada:** migração, endpoint, validação, idempotência, consentimento, estados de avaliação e controles de acesso/abuso.
 - [ ] **M4 — Verificar ponta a ponta:** persistência real, falhas explícitas, métricas, teclado, mobile, orçamento de assets e ausência de efeitos no cadastro ativo.
 - [ ] **M5 — Preparar publicação:** comprovar claims, disponibilizar política/contato, definir retenção e verificar ingresso público isolado.
@@ -298,7 +298,7 @@ Nenhum checkbox será marcado sem confirmação explícita do usuário. A conclu
 - URL/domínio público e configuração de ingresso próprios para a landing.
 - Responsável operacional, critérios de análise e processo para avaliar, validar e contatar todos os pré-cadastros antes da participação.
 
-Revisão de consistência deste documento: plataforma apresentada no presente; lançamento em 20 de novembro de 2026 explícito; avaliação e validação de todos os cadastros obrigatórias; pré-cadastro separado de aprovação e conta ativa; dados privados separados de identidade pública; atribuição compatível com alias; não treinamento delimitado ao AskHuman; rastreabilidade limitada ao sistema; pagamentos e milestones existentes preservados.
+Revisão de consistência deste documento: plataforma apresentada sem anúncio de lançamento; avaliação e validação de todos os cadastros obrigatórias; pré-cadastro separado de aprovação e conta ativa; dados privados separados de identidade pública; atribuição compatível com alias; não treinamento delimitado ao AskHuman; rastreabilidade limitada ao sistema; pagamentos e milestones existentes preservados.
 
 ## 12. Registro de implementação — 2026-10-13
 
@@ -310,7 +310,7 @@ M5 permanece dependente de política e contato reais aprovados, evidências de a
 
 ## 13. Atualização de lançamento e áreas — 2026-10-13
 
-Data civil atualizada para `2026-11-20`, com exibição `November 20, 2026` em todos os pontos públicos. Cadastro aberto a qualquer expertise: 15 áreas sugeridas e `Other` para qualquer área adicional. O catálogo compartilhado em `src/expert-landing/areas.ts` alimenta formulário, validação e exemplos; migração 015 amplia a restrição de armazenamento e preserva códigos antigos para registros existentes e retries. Não modifica o roteamento de especialistas ativos.
+A data anteriormente definida foi retirada de todos os pontos públicos em 2026-10-15. Identificadores internos de versões de formulário foram preservados para compatibilidade de registros e retries. Cadastro aberto a qualquer expertise: 15 áreas sugeridas e `Other` para qualquer área adicional. O catálogo compartilhado em `src/expert-landing/areas.ts` alimenta formulário, validação e exemplos; migração 015 amplia a restrição de armazenamento e preserva códigos antigos para registros existentes e retries. Não modifica o roteamento de especialistas ativos.
 
 Substituída a lista antiga em `Knowledge has value` por uma faixa contínua de áreas e atuações, com estilo editorial, velocidade linear, repetição sem salto, controle de pausa e alternativa estática para movimento reduzido. Validação atual: 35 testes de captura com banco isolado, incluindo todas as áreas novas; rollback recusa estreitar o catálogo com registros dessas áreas. QA no navegador passou em sete larguras, teclado, zoom, fluxo de persistência/retry, movimento, pausa/retomada e preferência por movimento reduzido. Transferência inicial local medida: 85.999 bytes. Milestones continuam aguardando confirmação do usuário.
 
@@ -322,4 +322,12 @@ Migração 016 preserva faixas antigas sem reclassificação e admite os novos c
 
 ## 15. Marca visual — 2026-10-14
 
-A landing passa a usar a identidade fornecida pelo usuário, em verde `#40854F`: somente o nome `AskHuman` no header e o logotipo completo (monograma AH acima do nome) no rodapé. Os SVGs ficam em `src/expert-landing/brand/` (nome, logotipo e monograma mestre) e são publicados em `/experts/assets/`; a CSP ganhou `img-src 'self'`. O verde é exclusivo da marca e não altera a paleta marrom/branco/bege/ciano da interface. Altura de 30 px no header (24 px no celular) e 120 px no rodapé (96 px no celular). Os checkboxes permanecem sem marcação até confirmação explícita do usuário.
+A landing passa a usar a identidade fornecida pelo usuário, em verde `#40854F`: somente o nome `AskHuman` no header e o logotipo completo (monograma AH acima do nome) no rodapé. Os SVGs ficam em `src/expert-landing/brand/` (nome, logotipo e monograma mestre) e são publicados em `/experts/assets/`; a CSP ganhou `img-src 'self'`. O verde é exclusivo da marca e não altera a paleta marrom/branco/bege/verde da interface. Altura de 30 px no header (24 px no celular) e 120 px no rodapé (96 px no celular). Os checkboxes permanecem sem marcação até confirmação explícita do usuário.
+
+## 2026-10-14 - Approved landing support contact
+
+The user supplied `use.askhuman@gmail.com` as the landing contact. Use it in the footer text and mailto link through `EXPERT_LANDING_SUPPORT_EMAIL`, including the local preview. Other publication evidence remains pending.
+
+## 2026-10-14 - Approved landing support contact
+
+The user supplied `use.askhuman@gmail.com` as the landing contact. Use it in the footer text and mailto link through `EXPERT_LANDING_SUPPORT_EMAIL`, including the local preview. Other publication evidence remains pending.

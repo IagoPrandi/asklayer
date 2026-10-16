@@ -1,8 +1,5 @@
-export const LAUNCH_DATE = '2026-11-20';
-export const LAUNCH_LABEL = new Intl.DateTimeFormat('en-US', {
-  year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
-}).format(new Date(`${LAUNCH_DATE}T12:00:00Z`));
 export const COPY_VERSION = 'experts-2026-11-20-search-areas';
+export const PRIVACY_PATH = '/experts/privacy';
 
 export interface LandingConfig {
   origin: string;
@@ -28,9 +25,8 @@ export function loadLandingConfig(env: NodeJS.ProcessEnv = process.env): Landing
   if (originUrl.origin !== origin || (!local && originUrl.protocol !== 'https:') ||
       !['http:', 'https:'].includes(originUrl.protocol)) throw new Error('EXPERT_LANDING_ORIGIN must be an HTTPS origin (HTTP allowed only on loopback)');
   const privacyUrl = required('EXPERT_LANDING_PRIVACY_URL');
-  const privacy = new URL(privacyUrl);
-  if (privacy.protocol !== 'https:' || privacy.username || privacy.password || privacy.hash)
-    throw new Error('EXPERT_LANDING_PRIVACY_URL must be a real HTTPS policy URL');
+  if (privacyUrl !== new URL(PRIVACY_PATH, origin).href)
+    throw new Error('EXPERT_LANDING_PRIVACY_URL must match the same-origin /experts/privacy page');
   const supportEmail = required('EXPERT_LANDING_SUPPORT_EMAIL');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail)) throw new Error('EXPERT_LANDING_SUPPORT_EMAIL is invalid');
   const retentionDays = Number(required('EXPERT_LANDING_RETENTION_DAYS'));
