@@ -15,3 +15,4 @@ test
 *.keypair.json
 bootstrap-result.json
 direct-transfer-result.json
+src/expert-landing/artwork/sources/originals

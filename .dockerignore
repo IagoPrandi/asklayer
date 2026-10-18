@@ -6,3 +6,4 @@ coverage
 .env.*
 !.env.example
 *.log
+src/expert-landing/artwork/sources/originals

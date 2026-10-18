@@ -85,8 +85,8 @@ Essa construção inclui trajetórias profissionais e acadêmicas: identifica co
 | Título | Texto |
 |---|---|
 | `A qualified channel for your expertise` | `Reach businesses with specific questions in your field. Turn relevant demand into paid consultations and new business opportunities.` |
-| `Earn without leaving home` | `Get paid for sharing knowledge gained through professional practice, academic study, or research, without leaving home.` |
-| `Less setup. More practical contribution.` | `Answer focused questions without creating a course or traveling to meetings. Choose opportunities that fit your expertise and availability.` |
+| `Earn wherever you are` | `Get paid for sharing knowledge gained through professional practice, academic study, or research, without leaving home.` |
+| `As easy as chatting.` | `Receive questions directly as messages, choose which ones to answer, and share your expertise in your own words. No meetings or complicated processes required.` |
 
 Qualquer relação comercial por nome ou contato continua sujeita à autorização e às regras de identidade do produto. O bloco não promete exposição pública ou aquisição de clientes automática.
 
@@ -324,7 +324,7 @@ Migração 016 preserva faixas antigas sem reclassificação e admite os novos c
 
 ## 15. Marca visual — 2026-10-14
 
-A landing passa a usar a identidade fornecida pelo usuário, em verde `#40854F`: somente o nome `AskHuman` no header e o logotipo completo (monograma AH acima do nome) no rodapé. Os SVGs ficam em `src/expert-landing/brand/` (nome, logotipo e monograma mestre) e são publicados em `/experts/assets/`; a CSP ganhou `img-src 'self'`. O verde é exclusivo da marca e não altera a paleta marrom/branco/bege/verde da interface. Altura de 30 px no header (24 px no celular) e 120 px no rodapé (96 px no celular). Os checkboxes permanecem sem marcação até confirmação explícita do usuário.
+A landing passa a usar a identidade fornecida pelo usuário, em verde `#40854F`: o monograma AH à esquerda do nome `AskHuman` no header, na mesma altura das letras (27 px; 22 px no celular), e o logotipo completo (monograma AH acima do nome) no rodapé. Os SVGs ficam em `src/expert-landing/brand/` (nome, logotipo e monograma) e são publicados em `/experts/assets/`; a CSP ganhou `img-src 'self'`. O verde é exclusivo da marca e não altera a paleta marrom/branco/bege/verde da interface. Altura de 30 px no header (24 px no celular) e 120 px no rodapé (96 px no celular). Os checkboxes permanecem sem marcação até confirmação explícita do usuário.
 
 ## 2026-10-14 - Approved landing support contact
 

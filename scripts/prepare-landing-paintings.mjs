@@ -9,10 +9,11 @@ import assert from 'node:assert/strict';
 if (!process.argv[2]) throw new Error('Pass an installed Sharp module path. See artwork/README.md.');
 const { default: sharp } = await import(pathToFileURL(resolve(process.argv[2])).href);
 const output = 'src/expert-landing/artwork';
+const originals = `${output}/sources/originals`;
 const evidence = 'output/painting-cutouts';
 await mkdir(evidence, { recursive: true });
 const specs = [
-  { name: 'athens-band-trimmed', source: 'The_School_of_Athens_by_Raffaello_Sanzio_da_Urbino_in_Vatican.jpg', view: [1600, 1109], bounds: [130, 625, 1350, 455], alpha: 'athens-band-trim-alpha.png', sizes: [640, 1280, 2560, 3840] },
+  { name: 'athens-band-trimmed', source: `${originals}/The_School_of_Athens_by_Raffaello_Sanzio_da_Urbino_in_Vatican.jpg`, view: [1600, 1109], bounds: [130, 625, 1350, 455], alpha: 'athens-band-trim-alpha.png', sizes: [640, 1280, 2560, 3840] },
 ];
 const report = [];
 for (const spec of specs) {
@@ -74,7 +75,7 @@ const hero = { name: 'athens-hero-backdrop', source: specs[0].source, view: [160
   console.log(`${hero.name}: crop ${width}x${height} at x=${left}; CSS ${JSON.stringify(layout)}`);
 }
 // Faint full Dürer engraving behind the Jerome illustration (landing.css .jerome-room): original pixels, resized only.
-const room = { name: 'jerome-study-room', source: 'Albrecht_Dürer_-_St._Jerome_in_his_Study_-_1972.29_-_Cleveland_Museum_of_Art.tif', sizes: [800, 1600], quality: 80 };
+const room = { name: 'jerome-study-room', source: `${originals}/Albrecht_Dürer_-_St._Jerome_in_his_Study_-_1972.29_-_Cleveland_Museum_of_Art.tif`, sizes: [800, 1600], quality: 80 };
 {
   const deliveries = [];
   for (const size of room.sizes) {

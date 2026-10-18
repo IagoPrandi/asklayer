@@ -70,7 +70,7 @@ describe('expert landing capture', () => {
     expect(page.headers['content-security-policy']).toContain("script-src 'self'");
     expect(page.headers['content-security-policy']).toContain("img-src 'self'");
     for (const url of ['/experts/assets/landing.js','/experts/assets/landing.css']) expect((await app.inject(url)).statusCode).toBe(200);
-    for (const url of ['/experts/assets/askhuman-wordmark.svg','/experts/assets/askhuman-logo.svg']) {
+    for (const url of ['/experts/assets/askhuman-monogram.svg','/experts/assets/askhuman-wordmark.svg','/experts/assets/askhuman-logo.svg']) {
       const logo = await app.inject(url);
       expect(logo.statusCode).toBe(200); expect(logo.headers['content-type']).toContain('image/svg+xml'); expect(page.body).toContain(url);
     }

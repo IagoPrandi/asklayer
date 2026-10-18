@@ -23,3 +23,6 @@ target/
 PITCH.md
 .vercel
 .neon
+
+# Full-resolution painting originals (up to 271 MB) stay local; see src/expert-landing/artwork/README.md.
+src/expert-landing/artwork/sources/originals/

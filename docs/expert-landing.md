@@ -91,7 +91,7 @@ Chromium maps localhost to the Windows host for transport; loopback security rem
 
 ## Brand assets
 
-The AskHuman brand SVGs live in `src/expert-landing/brand/`: `askhuman-wordmark.svg` (name only, header), `askhuman-logo.svg` (AH monogram above the name, footer) and `askhuman-monogram.svg` (master monogram, not served). `npm run build:experts` copies the two page logos to `dist/expert-landing/assets/`, where `/experts/assets/` serves them as `image/svg+xml`. The landing CSP allows same-origin images only (`img-src 'self'`).
+The AskHuman brand SVGs live in `src/expert-landing/brand/`: `askhuman-monogram.svg` (AH monogram, header, left of the name at the wordmark height), `askhuman-wordmark.svg` (name only, header) and `askhuman-logo.svg` (AH monogram above the name, footer). `npm run build:experts` copies the three page logos to `dist/expert-landing/assets/`, where `/experts/assets/` serves them as `image/svg+xml`. The landing CSP allows same-origin images only (`img-src 'self'`).
 
 The landing support contact approved by the user is `use.askhuman@gmail.com`, configured through `EXPERT_LANDING_SUPPORT_EMAIL` and used by the local preview.
 
