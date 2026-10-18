@@ -10,14 +10,14 @@ export const events = ['landing_view', 'waitlist_cta_click', 'waitlist_form_star
   'waitlist_submit_attempt', 'waitlist_submit_success', 'waitlist_submit_error'] as const;
 export const registrationSchema = z.strictObject({
   fullName: z.string().trim().min(2, 'Enter your full name.').max(120, 'Use no more than 120 characters.'),
-  email: z.string().trim().max(254).pipe(z.email('Enter a valid email address.')).transform(value => value.toLowerCase()),
+  email: z.string().trim().max(254, 'Use no more than 254 characters.').pipe(z.email('Enter a valid email address.')).transform(value => value.toLowerCase()),
   phone: z.string().trim().max(40, 'Use no more than 40 characters.').default('').refine(value =>
     !value || (/^\+?[0-9() .-]+$/.test(value) && value.replace(/\D/g, '').length >= 7 &&
       value.replace(/\D/g, '').length <= 15), 'Enter a valid phone number, including your country code.'),
   specialty: z.enum(specialties, { error: 'Select your area of expertise.' }),
-  otherSpecialty: z.string().trim().max(120).default(''),
+  otherSpecialty: z.string().trim().max(120, 'Use no more than 120 characters.').default(''),
   experience: z.enum(experienceRanges, { error: 'Select your experience range.' }),
-  linkedin: z.string().trim().max(500).default('').refine(value => {
+  linkedin: z.string().trim().max(500, 'Use no more than 500 characters.').default('').refine(value => {
     if (!value) return true;
     try {
       const url = new URL(value);

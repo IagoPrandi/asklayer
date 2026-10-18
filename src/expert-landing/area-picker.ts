@@ -1,4 +1,6 @@
 import { areaOptions } from './areas.js';
+import { translate, type Message } from './i18n.js';
+import { currentLanguage } from './language.js';
 
 export function initializeAreaPicker(): void {
   const wrapper = document.querySelector<HTMLDivElement>('#area-picker')!;
@@ -6,7 +8,8 @@ export function initializeAreaPicker(): void {
   const value = document.querySelector<HTMLInputElement>('#specialty')!;
   const list = document.querySelector<HTMLUListElement>('#area-options')!;
   const other = document.querySelector<HTMLInputElement>('#otherSpecialty')!;
-  const options: { code: string; label: string }[] = [...areaOptions, { code: 'other', label: 'Other' }];
+  const options: { code: string; label: Message }[] = [...areaOptions, { code: 'other', label: 'Other' }];
+  const label = (option: { label: Message }): string => translate(option.label, currentLanguage());
   const normalize = (text: string): string => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
   let matches = options;
   let active = 0;
@@ -26,7 +29,7 @@ export function initializeAreaPicker(): void {
 
   function open(): void {
     const query = normalize(search.value);
-    matches = options.filter(option => option.code === 'other' || normalize(option.label).includes(query));
+    matches = options.filter(option => option.code === 'other' || normalize(label(option)).includes(query));
     active = 0;
     list.replaceChildren(...matches.map(option => {
       const row = document.createElement('li');
@@ -34,7 +37,7 @@ export function initializeAreaPicker(): void {
       row.setAttribute('role', 'option');
       row.setAttribute('aria-selected', String(value.value === option.code));
       row.dataset.code = option.code;
-      row.textContent = option.label;
+      row.textContent = label(option);
       return row;
     }));
     list.hidden = false;
@@ -42,17 +45,18 @@ export function initializeAreaPicker(): void {
     highlight();
   }
 
-  function choose(option: { code: string; label: string }): void {
+  function choose(option: { code: string; label: Message }): void {
     const query = search.value.trim();
-    if (option.code === 'other' && query && !options.some(item => normalize(item.label) === normalize(query)))
+    if (option.code === 'other' && query && !options.some(item => normalize(label(item)) === normalize(query)))
       other.value = query;
     value.value = option.code;
-    search.value = option.label;
+    search.value = label(option);
     value.dispatchEvent(new Event('change', { bubbles: true }));
     search.removeAttribute('aria-invalid');
     const error = document.querySelector<HTMLParagraphElement>('#specialty-error')!;
     error.hidden = true;
     error.textContent = '';
+    delete error.dataset.copy;
     close();
     if (option.code === 'other') other.focus();
   }
@@ -80,7 +84,7 @@ export function initializeAreaPicker(): void {
   });
   search.addEventListener('blur', () => {
     if (!value.value) {
-      const exact = options.find(option => normalize(option.label) === normalize(search.value));
+      const exact = options.find(option => normalize(label(option)) === normalize(search.value));
       if (exact) choose(exact);
     }
     close();
@@ -94,5 +98,10 @@ export function initializeAreaPicker(): void {
   });
   document.addEventListener('pointerdown', event => {
     if (event.target instanceof Node && !wrapper.contains(event.target)) close();
+  });
+  document.addEventListener('askhuman:languagechange', () => {
+    const selected = options.find(option => option.code === value.value);
+    if (selected) search.value = label(selected);
+    close();
   });
 }

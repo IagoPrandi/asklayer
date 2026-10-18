@@ -8,7 +8,7 @@ const destination = '/work/output/playwright/expert-landing';
 await mkdir(destination, { recursive: true });
 // Route loopback development to the Windows host without disabling secure-context checks.
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP localhost host.docker.internal'] });
-const context = await browser.newContext({ reducedMotion: 'reduce' });
+const context = await browser.newContext({ reducedMotion: 'reduce', locale: 'en-US' });
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
@@ -57,10 +57,10 @@ for (const width of [320, 360, 390, 430, 768, 1024, 1440]) {
   if ([320, 390, 1440].includes(width)) await page.screenshot({ path: `${destination}/landing-${width}.png`, fullPage: true });
 }
 await page.setViewportSize({ width: 1440, height: 1000 });
-await page.getByText('Who is this for?', { exact: true }).press('Enter');
+await page.getByText('Who can join AskHuman?', { exact: true }).press('Enter');
 assert.equal(await page.locator('.faq details[open]').count(), 1);
 await page.locator('.faq').screenshot({ path: `${destination}/faq-open-1440.png` });
-await page.getByText('Who is this for?', { exact: true }).press('Enter');
+await page.getByText('Who can join AskHuman?', { exact: true }).press('Enter');
 // Chromium browser zoom at 200% (desktop effective viewport 720 CSS pixels).
 await page.setViewportSize({ width: 1440, height: 1000 });
 await page.evaluate(() => { document.documentElement.style.zoom = '2'; });

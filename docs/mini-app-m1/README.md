@@ -56,6 +56,8 @@ Base: `src/db/seed.ts` cadastra estas três especialidades; `src/services/call-s
 
 `Other` requer texto até 120 caracteres. Não converter Operations em Retail Operations ou Supply Chain em Logistics por suposição. Sales, Customer Success e Software Engineering são candidatos para versão futura, não áreas já atendidas. O catálogo empresarial de setor é separado: `software`, `retail`, `logistics`, `other`, com descrição obrigatória para Other. Ambos os catálogos foram aprovados para M1; implementação e disponibilidade real não são demonstradas pelo protótipo.
 
+The painting cutouts requested on 2026-10-17 belong only to the separate expert landing. Its [composition and verification](../expert-landing.md#painting-composition--2026-10-17) do not change this Mini App's approved visual baseline or milestones.
+
 ## Sistema visual v1
 
 Fonte de verdade do protótipo: [tokens.css](tokens.css). O CSS será extraído/reutilizado no módulo frontend e checkout nas etapas de implementação, sem obrigar um novo framework ou deployment.

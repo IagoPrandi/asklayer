@@ -61,7 +61,7 @@ Use real Telegram user IDs for the seed by setting `SEED_EXPERT_1_TELEGRAM_ID`, 
 
 ## Expert pre-registration landing
 
-The English landing lives at `/experts` on a separate public server (default port 3001), with its Privacy Notice at `/experts/privacy`. It captures private applications without creating active expert accounts or announcing a launch date. See [setup, publication evidence, review and retention](docs/expert-landing.md). Use `npm run preview:experts` with an isolated `LANDING_TEST_DATABASE_URL` for local review; use `npm run start:experts` only after supplying the required production policy/contact and restricted database configuration. The live-test tunnel remains unchanged.
+The English/Portuguese landing lives at `/experts` on a separate public server (default port 3001), with its Privacy Notice at `/experts/privacy`. Both pages detect browser language and offer a header selector that remembers the choice. It captures private applications without creating active expert accounts or announcing a launch date. See [setup, publication evidence, review and retention](docs/expert-landing.md). Use `npm run preview:experts` with an isolated `LANDING_TEST_DATABASE_URL` for local review; use `npm run start:experts` only after supplying the required production policy/contact and restricted database configuration. The live-test tunnel remains unchanged.
 
 ## API
 

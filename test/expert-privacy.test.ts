@@ -23,7 +23,8 @@ describe('expert privacy notice', () => {
       expect(response.headers['content-security-policy']).toContain("frame-ancestors 'none'");
       expect(response.headers['x-frame-options']).toBe('DENY');
       expect(response.body).not.toContain('private@example.org');
-      expect(response.body).not.toContain('<script');
+      expect(response.body).toContain('<script src="/experts/assets/language.js" defer></script>');
+      expect(response.body).not.toContain('/experts/assets/landing.js');
       expect(query).not.toHaveBeenCalled();
     } finally { await app.close(); query.mockRestore(); await pool.end(); }
   });

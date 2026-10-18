@@ -1,5 +1,6 @@
 import { campaignSources, registrationSchema } from './schema.js';
 import { initializeAreaPicker } from './area-picker.js';
+import { setMessage, setValidationMessage } from './language.js';
 
 const form = document.querySelector<HTMLFormElement>('#registration')!;
 const status = document.querySelector<HTMLDivElement>('#status')!;
@@ -46,7 +47,7 @@ specialty.addEventListener('change', () => {
 
 function clearErrors(): void {
   form.querySelectorAll('[aria-invalid]').forEach(element => element.removeAttribute('aria-invalid'));
-  form.querySelectorAll<HTMLParagraphElement>('.field-error').forEach(element => { element.hidden = true; element.textContent = ''; });
+  form.querySelectorAll<HTMLParagraphElement>('.field-error').forEach(element => { element.hidden = true; element.textContent = ''; delete element.dataset.copy; });
 }
 function showErrors(fields: Record<string, string>): void {
   let focused = false;
@@ -54,16 +55,16 @@ function showErrors(fields: Record<string, string>): void {
     const input = name === 'specialty' ? document.querySelector<HTMLInputElement>('#specialty-search') : form.elements.namedItem(name);
     const error = document.getElementById(`${name}-error`);
     if (input instanceof HTMLElement && error) {
-      input.setAttribute('aria-invalid', 'true'); error.textContent = `! ${message}`; error.hidden = false;
+      input.setAttribute('aria-invalid', 'true'); setValidationMessage(error, message); error.hidden = false;
       if (!focused) { input.focus(); focused = true; }
     }
   }
-  status.textContent = 'Please check the highlighted fields.';
+  setMessage(status, 'Please check the highlighted fields.');
 }
 function updateButton(): void {
   const remaining = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
   button.disabled = submitting || remaining > 0;
-  button.textContent = submitting ? 'Submitting…' : remaining ? `Try again in ${remaining}s` : 'Pre-register as an expert';
+  setMessage(button, submitting ? 'Submitting…' : remaining ? 'Try again in {seconds}s' : 'Pre-register as an expert', { seconds: String(remaining) });
   if (remaining) window.setTimeout(updateButton, 1000);
 }
 
@@ -87,11 +88,11 @@ form.addEventListener('submit', (event) => {
   }
   const payload = JSON.stringify(parsed.data);
   if (!window.isSecureContext || typeof crypto.randomUUID !== 'function') {
-    status.textContent = 'A secure connection is required. Open the AskHuman page using HTTPS and try again.';
+    setMessage(status, 'A secure connection is required. Open the AskHuman page using HTTPS and try again.');
     return;
   }
   if (payload !== lastPayload || !retryKey) { retryKey = crypto.randomUUID(); lastPayload = payload; }
-  submitting = true; form.setAttribute('aria-busy', 'true'); updateButton(); status.textContent = 'Submitting…';
+  submitting = true; form.setAttribute('aria-busy', 'true'); updateButton(); setMessage(status, 'Submitting…');
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 15000);
   void (async () => {
@@ -103,19 +104,20 @@ form.addEventListener('submit', (event) => {
       const result = await response.json() as ApiResult;
       if (response.ok && result.saved === true) {
         form.hidden = true;
-        const title = document.createElement('h3'); title.textContent = 'Your pre-registration is saved.';
-        const text = document.createElement('p'); text.textContent = `Your application will be evaluated and validated. We’ll contact you about the outcome or any additional information needed.`;
+        delete status.dataset.copy;
+        const title = document.createElement('h3'); setMessage(title, 'Your pre-registration is saved.');
+        const text = document.createElement('p'); setMessage(text, 'Your application will be evaluated and validated. We’ll contact you about the outcome or any additional information needed.');
         status.replaceChildren(title, text); status.focus();
       } else if (response.status === 429) {
         const seconds = Number(response.headers.get('Retry-After'));
         retryAt = Date.now() + (Number.isFinite(seconds) && seconds > 0 ? seconds : 60) * 1000;
-        status.textContent = 'Too many attempts. Please wait and try again.';
+        setMessage(status, 'Too many attempts. Please wait and try again.');
       } else if (result.error?.fields) showErrors(result.error.fields);
       else if (response.status === 409) {
-        retryKey = ''; status.textContent = result.error?.message ?? 'This retry key conflicts with a previous submission. Submit again with a new key.';
-      } else status.textContent = 'We couldn’t save your pre-registration. Please try again.';
+        retryKey = ''; setMessage(status, 'This retry key conflicts with a previous submission. Submit again with a new key.');
+      } else setMessage(status, 'We couldn’t save your pre-registration. Please try again.');
     } catch {
-      status.textContent = 'We couldn’t confirm whether your pre-registration was saved. Retry to confirm.';
+      setMessage(status, 'We couldn’t confirm whether your pre-registration was saved. Retry to confirm.');
     } finally {
       window.clearTimeout(timeout); submitting = false; form.removeAttribute('aria-busy'); updateButton();
     }
