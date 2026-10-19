@@ -4,6 +4,8 @@ Referência: [PRD](../PRD-Melhoria-Interacao-Especialista-Agente.md). Nenhum ite
 
 Decisões confirmadas pelo usuário em 2026-10-18: manter novos envios e cotações bloqueados enquanto não houver analisador contextual; usar padrões editáveis de 10 rodadas e 24 horas por investigação; manter feedback privado por padrão; adotar retenção de 30 dias para dossiês e feedback. A confirmação desses parâmetros não representa aceite dos milestones. O piloto real continua bloqueado até definir e implementar exclusão, backups e os demais pré-requisitos operacionais.
 
+Em solicitação posterior, o usuário autorizou atualizar os checkboxes dos itens implementados. Após conferir código e evidências, o PRD marca 15 critérios de contrato/funcionalidade e o milestone M2. M1, M3, M4 e MTEST continuam abertos pelos motivos registrados na seção 15: analisador real, relatório completo, reconciliação operacional e validação nativa integral. As marcações de contratos não representam execução do MTEST nem aprovação do piloto.
+
 ## Estado e limites de entrega
 
 | Área | Implementado | Dependência restante |

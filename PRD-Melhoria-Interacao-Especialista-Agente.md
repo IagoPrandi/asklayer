@@ -2,10 +2,10 @@
 
 **Produto:** AskHuman\
 **Data:** 2026-10-16\
-**Status:** implementação parcial na branch `feat/expert-agent-interaction`; aceite e milestones aguardam confirmação do usuário.\
+**Status:** implementação parcial na branch `feat/expert-agent-interaction`; checkboxes dos itens implementados e verificados atualizados por solicitação do usuário em 2026-10-18.\
 **Prioridade:** P0 para privacidade e perguntas estruturadas; P1 para perfis, continuidade e feedback; P2 para documentos. P0, P1 e P2 indicam ordem de entrega neste PRD.
 
-**Nota de implementação (2026-10-18):** a [documentação técnica](docs/expert-agent-interaction.md) distingue contratos implementados, verificações e dependências restantes. O analisador contextual real ainda precisa ser fornecido/configurado; sem ele, novos envios e cotações ficam bloqueados. O preflight de controle foi exercitado, mas a jornada MTEST completa com sessões nativas e seu pacote integral de evidências não foi executada. Os requisitos originais abaixo continuam sendo a referência para o aceite, e nenhuma caixa é marcada por esta atualização. Documentos P2 permanecem desabilitados.
+**Nota de implementação (2026-10-18):** a [documentação técnica](docs/expert-agent-interaction.md) distingue contratos implementados, verificações e dependências restantes. As seções 13 e 15 registram os itens concluídos e os motivos para manter os demais abertos. O analisador contextual real ainda precisa ser fornecido/configurado; sem ele, novos envios e cotações ficam bloqueados, conforme decisão do usuário. O preflight de controle foi exercitado, mas a jornada MTEST completa com sessões nativas e seu pacote integral de evidências não foi executada. Documentos P2 permanecem desabilitados.
 
 ## 1. Problema e resultado esperado
 
@@ -21,7 +21,7 @@ Informações profissionais autorizadas do especialista — localização ampla,
 
 Foi tentada primeiro a abertura de `PRD.md`, ausente na raiz. Foram abertos `AGENTS.md`, `.claude/CLAUDE.md`, `PROJETO.md`, `PRD-MVP-Hackathon-Telegram.md`, `PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md`, `PRD-MVP-Avaliacao-de-Respostas.md`, o início dos PRDs de pagamentos e Mini App, `WORKLOG.md` e `docs/consultation-agent-evaluation.md`. A pasta `.claude/skills` foi inspecionada e a skill local `best-practices` e suas referências de princípios, arquitetura e privacidade foram lidas. Também foram consultados os contratos MCP e a projeção pública dos especialistas em `src/mcp/server.ts`, `src/mcp/instructions.ts` e `src/preferences/public-expert.ts`.
 
-O código consultado já oferece descoberta por `get_consultation_context`, perguntas e follow-ups, sessões de autorização financeira, interrupção e atribuição da resposta à pergunta. `get_answer` consome as mensagens devolvidas. Isso não equivale a um histórico recuperável para investigação longa. A projeção pública atual não inclui localização ou formação, e o cadastro informa que a formação permanece privada.
+Na elaboração original deste PRD, o código consultado já oferecia descoberta por `get_consultation_context`, perguntas e follow-ups, sessões de autorização financeira, interrupção e atribuição da resposta à pergunta. `get_answer` consumia as mensagens devolvidas, sem equivaler a um histórico recuperável para investigação longa. A projeção pública então existente não incluía localização ou formação, e o cadastro informava que a formação permanecia privada. A implementação posterior adicionou o histórico não destrutivo e o perfil profissional público separado, preservando a formação privada de cadastro.
 
 O PRD de avaliação de respostas descreve uma evolução própria; a existência desse documento não é evidência de que seu pipeline esteja implementado. Este PRD não ativa esse pipeline nem redefine seus estados.
 
@@ -36,7 +36,7 @@ Se aprovado e implementado, este PRD altera somente:
 
 Continuam vigentes as regras de cobrança por rodada, cotação, orçamento autorizado, escrow, liquidação antes da entrega paga e interrupção. Feedback não altera validade, remuneração ou reputação automaticamente. Eventuais gates de avaliação preservam seu contrato aprovado e recebem apenas os dados mínimos permitidos.
 
-Todos os novos requisitos abaixo são propostos. Os documentos anteriores e seus milestones não são alterados por esta entrega documental.
+Os requisitos abaixo permanecem como referência de aceite. Seu estado de implementação e verificação está nas seções 13 e 15; os documentos anteriores e seus milestones não são alterados por este acompanhamento.
 
 ## 3. Objetivos e limites
 
@@ -268,38 +268,40 @@ Usar as fronteiras atuais de serviço, projeção pública e transporte. Não ex
 
 ## 13. Critérios de aceitação
 
-Todos os itens permanecem abertos até implementação, verificação e confirmação do usuário.
+Por solicitação do usuário em 2026-10-18, estão marcados os critérios implementados e sustentados pela revisão de código e pelas evidências de teste existentes. Os testes de integração usam PostgreSQL e serviços reais, com analisador contextual explicitamente sintético para verificar contratos; não comprovam detecção semântica real nem substituem o MTEST. Os itens que exigem essas evidências adicionais permanecem abertos.
 
 ### A. Perfil profissional
 
-- [ ] A1. Especialista sem janela paga publica e oculta localização ampla, formação pública e especializações mediante autorização, sem revelar nome/contato.
-- [ ] A2. Cadastro existente não publica dados por migração; formação privada e pré-cadastro da landing não aparecem no catálogo.
-- [ ] A3. Revogação e expiração de cache impedem novas leituras de campos ocultos em MCP, API e espelho textual.
-- [ ] A4. Perfil sem verificação é apresentado como `Self-declared`; campo ausente não é inferido; cobrança não altera acesso às qualificações publicadas.
+- [x] A1. Especialista sem janela paga publica e oculta localização ampla, formação pública e especializações mediante autorização, sem revelar nome/contato.
+- [x] A2. Cadastro existente não publica dados por migração; formação privada e pré-cadastro da landing não aparecem no catálogo.
+- [x] A3. Revogação e expiração de cache impedem novas leituras de campos ocultos em MCP, API e espelho textual.
+- [x] A4. Perfil sem verificação é apresentado como `Self-declared`; campo ausente não é inferido; cobrança não altera acesso às qualificações publicadas.
 
 ### B. Perguntas e privacidade
 
-- [ ] B1. Três subperguntas são exibidas como três itens numerados em linhas distintas no Telegram e nas representações MCP/HTTP, preservando sentido e vínculo com a resposta.
+- [x] B1. Três subperguntas são exibidas como três itens numerados em linhas distintas no Telegram e nas representações MCP/HTTP, preservando sentido e vínculo com a resposta.
 - [ ] B2. Nome do usuário, nome de familiar, empresa/local de trabalho, escola/local de estudo, contato e identificador pessoal são removidos ou bloqueiam o envio em todas as superfícies compartilháveis.
 - [ ] B3. Um caso sem nomes, mas com combinação reidentificável, exige generalização/revisão; aprovação manual não ignora o bloqueio.
-- [ ] B4. Inspeção indisponível ou inconclusiva não envia mensagem nem cria compromisso financeiro novo; erros/logs não reproduzem os dados rejeitados.
-- [ ] B5. Mudança após inspeção invalida a aprovação; mensagem acima do limite falha antes de cotar, sem truncar ou cobrar outra rodada.
+- [x] B4. Inspeção indisponível ou inconclusiva não envia mensagem nem cria compromisso financeiro novo; erros/logs não reproduzem os dados rejeitados.
+- [x] B5. Mudança após inspeção invalida a aprovação; mensagem acima do limite falha antes de cotar, sem truncar ou cobrar outra rodada.
 - [ ] B6. Um pedido do especialista para revelar identidade não gera envio; baseline, tradução, avaliação e encaminhamento a outro especialista respeitam a minimização quando usados.
 
 ### C. Continuidade e relatório
 
-- [ ] C1. Investigação com ao menos cinco rodadas relacionadas pode ser retomada após reinício com objetivo, perguntas, respostas liberadas, lacunas e compromissos corretos, sem duplicar cobrança ou pergunta.
-- [ ] C2. Histórico paginado recupera respostas anteriormente consumidas por `get_answer`, sem liberar resposta retida nem permitir acesso por outro usuário.
-- [ ] C3. Cenários gratuito, pago e misto preservam cotação por rodada e orçamento; dossiê não cria nova permissão de gasto.
-- [ ] C4. Pausa, interrupção, expiração e retomada distinguem estado da investigação, coleta e finanças; resposta tardia mantém atribuição correta.
+- [x] C1. Investigação com ao menos cinco rodadas relacionadas pode ser retomada após reinício com objetivo, perguntas, respostas liberadas, lacunas e compromissos corretos, sem duplicar cobrança ou pergunta.
+- [x] C2. Histórico paginado recupera respostas anteriormente consumidas por `get_answer`, sem liberar resposta retida nem permitir acesso por outro usuário.
+- [x] C3. Cenários gratuito, pago e misto preservam cotação por rodada e orçamento; dossiê não cria nova permissão de gasto.
+- [x] C4. Pausa, interrupção, expiração e retomada distinguem estado da investigação, coleta e finanças; resposta tardia mantém atribuição correta.
 - [ ] C5. Relatório vincula conclusões materiais a respostas ou inferências, preserva divergências, identifica lacunas e informa custos/compromissos reais.
 
 ### D. Feedback
 
-- [ ] D1. Cada resposta recebida pelo agente gera feedback vinculado à versão correta ou pendência visível; avaliação do agente e do usuário permanecem distintas.
-- [ ] D2. Feedback é privado por padrão; compartilhar requer escolha explícita e envia apenas a versão sanitizada ao autor correto.
-- [ ] D3. Retry não duplica registro ou mensagem; falha/incerteza de transporte não aparece como entrega confirmada.
-- [ ] D4. Feedback não muda pagamento, validade ou reputação e não solicita trabalho humano gratuito.
+- [x] D1. Cada resposta recebida pelo agente gera feedback vinculado à versão correta ou pendência visível; avaliação do agente e do usuário permanecem distintas.
+- [x] D2. Feedback é privado por padrão; compartilhar requer escolha explícita e envia apenas a versão sanitizada ao autor correto.
+- [x] D3. Retry não duplica registro ou mensagem; falha/incerteza de transporte não aparece como entrega confirmada.
+- [x] D4. Feedback não muda pagamento, validade ou reputação e não solicita trabalho humano gratuito.
+
+**Evidências e limites das marcações:** perfil/projeção em `src/interactions/professional-profile.ts` e `src/preferences/public-expert.ts`; perguntas/gates em `src/interactions/privacy.ts`, `src/services/call-service.ts` e `src/payments/service.ts`; dossiê/histórico/feedback em `src/interactions/service.ts`. Verificações em `test/interactions.integration.test.ts`, `test/interaction-privacy.test.ts` e nas suítes existentes de calls, pagamentos e privacidade. O consolidado local `output/interaction-verification-summary.json` registra 545 casos aprovados e 9 testes opcionais de Solana localnet não executados, com repetição focada após correções da fixture. As marcações de contratos de inspeção e feedback não certificam o analisador contextual ausente. B2, B3 e B6 aguardam validação semântica real; C5 aguarda o relatório completo produzido e revisado no fluxo do agente. Todos os critérios S permanecem abertos: o vídeo de preflight não substitui a jornada completa.
 
 ## 14. Métricas e validação
 
@@ -414,10 +416,17 @@ Uma única execução aprovada demonstra o fluxo observado, sem provar confiabil
 | MTEST — Validação de M1–M4 | Teste funcional da aplicação sob controle do executor, com `gpt-luna` como usuários/especialistas e `gpt-6.1 low` como agente em sessões nativas, sem APIs externas de modelos. | Critérios S1–S8; preflight de controle, gravação ao vivo, transcrição, eventos, estado persistido, manifesto e avaliação. |
 
 - [ ] M1 confirmado pelo usuário após implementação e verificação.
-- [ ] M2 confirmado pelo usuário após implementação e verificação.
+- [x] M2 confirmado pelo usuário após implementação e verificação, mediante solicitação de atualização dos checkboxes em 2026-10-18.
 - [ ] M3 confirmado pelo usuário após implementação e verificação.
 - [ ] M4 confirmado pelo usuário após implementação e verificação.
 - [ ] MTEST confirmado pelo usuário após execução e revisão da gravação e das evidências.
+
+| Milestone ainda aberto | Motivo |
+|---|---|
+| M1 | Analisador contextual real e critérios B2, B3 e B6 ainda pendentes; o bloqueio sem analisador foi confirmado pelo usuário. |
+| M3 | Infraestrutura de continuidade verificada; falta validar o relatório completo e sua fidelidade às evidências (C5). |
+| M4 | Contratos D1–D4 verificados; falta o processo operacional de reconciliação de entrega incerta e a validação integrada com o analisador real. |
+| MTEST | Jornada nativa completa, cenários financeiros do runner, revisão humana e pacote integral de evidências ainda não concluídos. |
 
 M1 precede qualquer novo compartilhamento introduzido por M2–M4. MTEST depende das funcionalidades de M1–M4 e deve ocorrer antes do piloto com pessoas reais. A futura fase de documentos depende da estabilização de M1 e da política específica de arquivos. Nenhum milestone é marcado pela elaboração ou revisão deste PRD.
 
