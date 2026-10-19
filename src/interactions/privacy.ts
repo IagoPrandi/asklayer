@@ -6,7 +6,7 @@ import { structuredQuestionSchema, type QuestionInput } from './schema.js';
 export const PRIVACY_POLICY_VERSION = 'consultation-1';
 export const PRIVACY_WARNING =
   "Do not include information that could identify you or anyone else, including names, relatives' names, your employer or workplace, your school or university, addresses, contact details, or personal identifiers. Share only the minimum context needed for the analysis. Automatic checks cannot guarantee absolute anonymity.";
-const verdictSchema = z
+export const privacyVerdictSchema = z
   .object({
     status: z.enum(['approved', 'blocked', 'review_required']),
     reasons: z
@@ -21,8 +21,10 @@ const verdictSchema = z
       )
       .max(10),
   })
-  .strict();
-export type PrivacyVerdict = z.infer<typeof verdictSchema>;
+  .strict()
+  .refine(v => v.status === 'approved' ? v.reasons.length === 0 : v.reasons.length > 0,
+    'A privacy decision must have consistent reasons');
+export type PrivacyVerdict = z.infer<typeof privacyVerdictSchema>;
 /** Runs inside a controlled boundary. Never use an external inference provider here. */
 export interface ContextualInspector {
   inspect(text: string): Promise<PrivacyVerdict>;
@@ -158,7 +160,7 @@ export class PrivacyService {
       );
     let verdict: PrivacyVerdict;
     try {
-      verdict = verdictSchema.parse(await this.contextual.inspect(text));
+      verdict = privacyVerdictSchema.parse(await this.contextual.inspect(text));
     } catch {
       throw new ServiceUnavailableError(
         'PRIVACY_CHECK_UNAVAILABLE',
@@ -180,10 +182,13 @@ export class PrivacyService {
   }
 }
 
-/** Explicit loopback-only integration; no raw consultation text leaves the host. */
+/** Loopback transport only. The authorized native harness performs model review;
+ * this adapter never calls an inference API or promises offline processing. */
 export class LoopbackContextualInspector implements ContextualInspector {
   private readonly url: URL;
-  constructor(endpoint: string) {
+  constructor(endpoint: string, private readonly timeoutMs = 120_000) {
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 300_000)
+      throw new Error('Privacy inspection timeout must be between 100 and 300,000 milliseconds');
     this.url = new URL(endpoint);
     if (
       this.url.protocol !== 'http:' ||
@@ -201,9 +206,15 @@ export class LoopbackContextualInspector implements ContextualInspector {
       redirect: 'error',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ policy: PRIVACY_POLICY_VERSION, text }),
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(this.timeoutMs),
     });
     if (!result.ok) throw new Error('Contextual inspection unavailable');
-    return verdictSchema.parse(await result.json());
+    return privacyVerdictSchema.parse(await result.json());
   }
+}
+
+export function configuredPrivacyService(): PrivacyService {
+  const endpoint = process.env.PRIVACY_INSPECTOR_URL;
+  return new PrivacyService(endpoint ? new LoopbackContextualInspector(endpoint,
+    Number(process.env.PRIVACY_INSPECTOR_TIMEOUT_MS ?? 120_000)) : undefined);
 }

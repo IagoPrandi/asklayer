@@ -18,7 +18,7 @@ import { registerIdentityWindowRoutes } from './identity-windows/routes.js';
 import { PreferenceService } from './preferences/service.js';
 import { TelegramNoticeService } from './telegram/notices.js';
 import { TelegramRegistrationService } from './telegram/registration.js';
-import { LoopbackContextualInspector, PrivacyService } from './interactions/privacy.js';
+import { configuredPrivacyService, type PrivacyService } from './interactions/privacy.js';
 import { InteractionService } from './interactions/service.js';
 import { registerInteractionRoutes } from './interactions/routes.js';
 import { ProfessionalProfileService } from './interactions/professional-profile.js';
@@ -42,7 +42,7 @@ export function buildApp({
   payments,
   identityWindows,
   clock,
-  privacy = new PrivacyService(process.env.PRIVACY_INSPECTOR_URL ? new LoopbackContextualInspector(process.env.PRIVACY_INSPECTOR_URL) : undefined),
+  privacy = configuredPrivacyService(),
 }: BuildAppOptions): FastifyInstance {
   const app = Fastify({
     logger,

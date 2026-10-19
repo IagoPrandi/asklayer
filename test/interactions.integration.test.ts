@@ -19,6 +19,8 @@ import { HttpAskHumanApi } from '../src/mcp/api-client.js';
 import { createInteractionRunner } from '../scripts/interactions/runner.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import type { InvestigationReport } from '../src/interactions/schema.js';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test'))
@@ -79,6 +81,23 @@ const structured = {
     'What should be validated?',
   ],
 };
+function reportFor(ids: string[]): InvestigationReport {
+  return {
+    version: 1, scope: 'Compare self-service and assisted onboarding for standard B2B software.',
+    method: 'Compare released expert answers, keeping recommendations separate from measured results.',
+    partial: true,
+    findings: [{ text: 'Self-service reduces routine onboarding effort.', kind: 'expert_finding', sourceAnswerIds: ids.slice(0, 1) }],
+    disagreements: ids.length > 1 ? [{ text: 'The earlier advice favors self-service by default; the later advice favors assistance for complex workflows.', sourceAnswerIds: ids.slice(0, 2) }] : [],
+    recommendations: [{ text: 'Test a segmented approach before choosing a universal default.', kind: 'inference', sourceAnswerIds: ids.slice(0, 2) }],
+    gaps: ['Activation and support demand have not been measured in a pilot.'],
+    limitations: ['Expert opinions are self-declared and do not establish causal effects.'],
+    nextSteps: ['Run a bounded onboarding pilot and compare support demand.'],
+  };
+}
+interface ReportDetail {
+  state: string;
+  report: { evidence: unknown[]; markdown: string; costs: { spent: string; committed: string } };
+}
 async function investigation(maxRounds = 10) {
   const response = await app.inject({
     method: 'POST',
@@ -206,7 +225,13 @@ describe('interaction services with real PostgreSQL and explicit contextual cont
     for (let round = 1; round <= 5; round++) {
       await reply(
         deliveries.filter((d) => d.kind === 'question').at(-1)!.id,
-        `Perspective for investigation round ${round}: compare activation and support effort.`,
+        [
+          'Self-service reduces routine onboarding effort. Prefer self-service as the default for standard products.',
+          'Prefer assisted onboarding as the default for complex workflows. This differs from the earlier default; validate customer complexity.',
+          'Measure activation and support effort before drawing a causal conclusion.',
+          'Segment by workflow complexity and language needs; these are hypotheses for a pilot.',
+          'A bounded pilot should compare activation and support demand. No pilot results are available.',
+        ][round - 1],
       );
       const answers = await app.inject({
         method: 'GET',
@@ -285,6 +310,74 @@ describe('interaction services with real PostgreSQL and explicit contextual cont
         })
       ).json(),
     ).toMatchObject({ error: { code: 'INVESTIGATION_ROUND_LIMIT' } });
+    const answerIds = history.filter(m => m.author === 'expert').map(m => m.id);
+    const report = reportFor(answerIds);
+    report.findings.push({ text: 'Activation and support effort must be measured before a causal conclusion.', kind: 'expert_finding', sourceAnswerIds: answerIds.slice(2, 3) },
+      { text: 'Segmentation by complexity and language remains a pilot hypothesis.', kind: 'expert_finding', sourceAnswerIds: answerIds.slice(3, 4) },
+      { text: 'No pilot results are available; a bounded comparison is still needed.', kind: 'expert_finding', sourceAnswerIds: answerIds.slice(4, 5) });
+    const saved = await app.inject({ method: 'POST', url: `/investigations/${id}`, headers,
+      payload: { expectedVersion: 2, state: 'completed', sourceAnswerIds: answerIds, report } });
+    expect(saved.statusCode, saved.body).toBe(200);
+    await app.close();
+    app = makeApp();
+    const recovered = (await app.inject({ method: 'GET', url: `/investigations/${id}`, headers })).json<ReportDetail>();
+    expect(recovered.state).toBe('completed');
+    expect(recovered.report.evidence).toHaveLength(5);
+    expect(recovered.report.markdown).toContain('AI inference: Test a segmented approach');
+    expect(recovered.report.markdown).toContain('## Disagreements');
+    expect(recovered.report.markdown).toContain('Expert statement: Prefer assisted onboarding');
+    expect(recovered.report.markdown).not.toContain('Private account name');
+    expect(recovered.report.costs).toMatchObject({ spent: '0', committed: '0' });
+    expect(deliveries.filter(d => d.kind === 'question')).toHaveLength(5);
+    await pool.query(`WITH created_window AS (
+      INSERT INTO expert_identity_windows(expert_id,starts_at,expires_at)
+      VALUES($1,clock_timestamp(),clock_timestamp()+interval '1 hour') RETURNING id,expires_at
+    ) UPDATE experts SET identity_disclosure='name',identity_window_id=created_window.id,
+      identity_window_expires_at=created_window.expires_at FROM created_window WHERE experts.id=$1`, [expertId]);
+    expect((await app.inject({ method: 'GET', url: `/investigations/${id}`, headers })).json<ReportDetail>().report.markdown).toContain('Private account name');
+    await pool.query("UPDATE experts SET identity_window_expires_at=clock_timestamp()-interval '1 second' WHERE id=$1", [expertId]);
+    expect((await app.inject({ method: 'GET', url: `/investigations/${id}`, headers })).json<ReportDetail>().report.markdown).not.toContain('Private account name');
+    await mkdir('output/m1m3', { recursive: true });
+    await writeFile('output/m1m3/five-round-report.md', recovered.report.markdown, 'utf8');
+    await writeFile('output/m1m3/five-round-report.json', JSON.stringify(recovered, null, 2), 'utf8');
+  });
+  it('rejects unsupported, held, foreign and fabricated report references atomically', async () => {
+    const id = await investigation();
+    const callId = (await ask(id)).json<{ callId: string }>().callId;
+    await reply(deliveries[0]!.id);
+    const answerId = (await pool.query<{ id: string }>("SELECT id FROM messages WHERE author='expert'")).rows[0]!.id;
+    const held = (await pool.query<{ id: string }>("INSERT INTO messages(call_id,author,content,release_status) VALUES($1,'expert','Held evidence','held') RETURNING id", [callId])).rows[0]!.id;
+    const submit = (payload: Record<string, unknown>) => app.inject({ method: 'POST', url: `/investigations/${id}`, headers, payload: { expectedVersion: 2, ...payload } });
+    expect((await submit({ state: 'completed' })).json()).toMatchObject({ error: { code: 'REPORT_REQUIRED' } });
+    const unsupported = reportFor([answerId]);
+    unsupported.findings[0]!.sourceAnswerIds = [];
+    expect((await submit({ report: unsupported })).json()).toMatchObject({ error: { code: 'REPORT_SOURCES_REQUIRED' } });
+    for (const invalid of [held, randomUUID()])
+      expect((await submit({ report: reportFor([invalid]), sourceAnswerIds: [invalid] })).json()).toMatchObject({ error: { code: 'REPORT_SOURCE_INVALID' } });
+    expect((await submit({ report: reportFor([answerId]) })).json()).toMatchObject({ error: { code: 'REPORT_SOURCE_INVALID' } });
+    const duplicate = reportFor([answerId, answerId]);
+    expect((await submit({ report: duplicate, sourceAnswerIds: [answerId] })).json()).toMatchObject({ error: { code: 'REPORT_SOURCE_INVALID' } });
+    const noGaps = { ...reportFor([answerId]), gaps: [] };
+    expect((await submit({ report: noGaps, sourceAnswerIds: [answerId] })).json()).toMatchObject({ error: { code: 'REPORT_GAPS_REQUIRED' } });
+    expect((await app.inject({ method: 'GET', url: `/investigations/${id}`, headers })).json()).toMatchObject({ version: 2, report: null });
+    // A source from another investigation is rejected even when released.
+    const other = await investigation();
+    expect((await app.inject({ method: 'POST', url: `/investigations/${other}`, headers,
+      payload: { expectedVersion: 2, report: reportFor([answerId]), sourceAnswerIds: [answerId] } })).json()).toMatchObject({ error: { code: 'REPORT_SOURCE_INVALID' } });
+  });
+  it('can complete a partial report with no answers while keeping missing evidence explicit', async () => {
+    const id = await investigation();
+    const report = reportFor([]);
+    report.findings[0]!.kind = 'hypothesis';
+    report.findings[0]!.text = 'Self-service may reduce routine onboarding effort; no expert has replied.';
+    const incomplete = await app.inject({ method: 'POST', url: `/investigations/${id}`, headers,
+      payload: { expectedVersion: 2, report: { ...report, partial: false } } });
+    expect(incomplete.json()).toMatchObject({ error: { code: 'REPORT_EVIDENCE_REQUIRED' } });
+    const response = await app.inject({ method: 'POST', url: `/investigations/${id}`, headers,
+      payload: { expectedVersion: 2, state: 'completed', report } });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json<ReportDetail>().report.markdown).toContain('[No answer evidence]');
+    expect(response.json<ReportDetail>().report.evidence).toEqual([]);
   });
   it('authenticates every dossier, history, answer and feedback operation and hides held messages', async () => {
     const id = await investigation();
@@ -794,6 +887,12 @@ describe('interaction services with real PostgreSQL and explicit contextual cont
       roundCount: 2,
       costs: { spent: '6', committed: '0' },
     });
+    const releasedIds = (await pool.query<{ id: string }>("SELECT id FROM messages WHERE author='expert' ORDER BY created_at,id")).rows.map(r => r.id);
+    const paidReport = reportFor(releasedIds);
+    paidReport.findings[0]!.text = 'Assistance can help complex workflows; activation and support demand need validation.';
+    paidReport.disagreements = [];
+    expect((await app.inject({ method: 'POST', url: `/investigations/${id}`, headers,
+      payload: { expectedVersion: 2, report: paidReport, sourceAnswerIds: releasedIds } })).statusCode).toBe(200);
     await pool.query('UPDATE experts SET charges=true WHERE id=$1', [expertId]);
     observation = { status: 'absent' };
     const next = await app.inject({
@@ -808,6 +907,9 @@ describe('interaction services with real PostgreSQL and explicit contextual cont
       },
     });
     expect(next.statusCode).toBe(201);
+    const liveReport = (await app.inject({ method: 'GET', url: `/investigations/${id}`, headers })).json<ReportDetail>();
+    expect(liveReport.report.costs).toMatchObject({ spent: '6', committed: '6' });
+    expect(liveReport.report.markdown).toContain('Committed: 6 token base units.');
     const questionId = next.json<{ messageId: string }>().messageId;
     const before = deliveries.filter((d) => d.kind === 'question').length;
     // Deliberate hostile storage mutation: the original approved quote must fail closed.

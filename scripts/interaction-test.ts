@@ -5,8 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { createPool } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
 import {
-  LoopbackContextualInspector,
-  PrivacyService,
+  configuredPrivacyService,
 } from '../src/interactions/privacy.js';
 import { createInteractionRunner } from './interactions/runner.js';
 
@@ -75,11 +74,7 @@ if (command === 'control') {
       runId,
       outputDirectory: output,
       controlToken,
-      privacy: new PrivacyService(
-        process.env.PRIVACY_INSPECTOR_URL
-          ? new LoopbackContextualInspector(process.env.PRIVACY_INSPECTOR_URL)
-          : undefined,
-      ),
+      privacy: configuredPrivacyService(),
     });
     const sessionFile = path.join(output, 'control-session.json');
     await writeFile(

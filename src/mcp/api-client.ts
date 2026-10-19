@@ -91,7 +91,8 @@ export class HttpAskHumanApi implements AskHumanApi {
 
   constructor({
     baseUrl,
-    timeoutMs = 10_000,
+    // Native privacy review can require multiple inspections in one mutation.
+    timeoutMs = 300_000,
     fetchImplementation = fetch,
     buyer,
     accessToken,

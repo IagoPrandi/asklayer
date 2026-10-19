@@ -4,6 +4,7 @@ import { withTransaction } from '../db/pool.js';
 import { ConflictError, InputError, NotFoundError } from '../domain/errors.js';
 import type { ExpertMessenger } from '../telegram/client.js';
 import { authorizeInvestigation, ownerHash } from './access.js';
+import { presentReport, reportSourceIds, releasedReportSources } from './report.js';
 import {
   digest,
   type PrivacyService,
@@ -13,6 +14,7 @@ import {
   feedbackInputSchema,
   investigationInputSchema,
   investigationUpdateSchema,
+  investigationReportSchema,
   shareFeedbackSchema,
 } from './schema.js';
 
@@ -176,6 +178,8 @@ export class InteractionService {
       maxRounds: row.max_rounds,
       waitUntil: row.wait_until.toISOString(),
       dossier: row.dossier,
+      report: await presentReport(client, id, row.objective, row.dossier.report,
+        { spent: rounds.spent, committed: rounds.committed }, calls),
       calls: calls.map((c) => ({
         callId: c.id,
         status: c.status,
@@ -201,7 +205,8 @@ export class InteractionService {
     // Inspect all free fields; control values are never treated as approval.
     const { expectedVersion, state, ...content } = input;
     const approval = Object.keys(content).length
-      ? await this.privacy.approve(JSON.stringify(content))
+      ? await this.privacy.approve(JSON.stringify(content,
+        (key, value: unknown) => key === 'sourceAnswerIds' ? undefined : value))
       : undefined;
     return withTransaction(this.pool, async (client) => {
       const row = await authorizeInvestigation(client, id, token, true);
@@ -217,6 +222,20 @@ export class InteractionService {
         );
       const sourceIds =
         content.sourceAnswerIds ?? (row.dossier.sourceAnswerIds as string[]);
+      const report = content.report ?? row.dossier.report;
+      if (report && typeof report !== 'string') {
+        const parsedReport = investigationReportSchema.parse(report);
+        const reportIds = reportSourceIds(parsedReport);
+        if (!reportIds.length && !parsedReport.partial)
+          throw new InputError('REPORT_EVIDENCE_REQUIRED', 'A report without answer evidence must remain partial');
+        if (reportIds.some(source => !sourceIds.includes(source)))
+          throw new InputError('REPORT_SOURCE_INVALID', 'Every report reference must appear in sourceAnswerIds');
+        await releasedReportSources(client, id, reportIds);
+        if (parsedReport.partial && !parsedReport.gaps.length)
+          throw new InputError('REPORT_GAPS_REQUIRED', 'A partial report must identify unfinished work');
+      }
+      if (state === 'completed' && (!report || typeof report === 'string'))
+        throw new InputError('REPORT_REQUIRED', 'Complete an attributed structured report before ending the investigation');
       if (sourceIds.length) {
         const sources = await client.query(
           `SELECT m.id FROM messages m JOIN calls c ON c.id=m.call_id
@@ -229,7 +248,7 @@ export class InteractionService {
             'Sources must be released answers from this investigation',
           );
       }
-      if ((content.report || row.dossier.report) && !sourceIds.length)
+      if (typeof report === 'string' && !sourceIds.length)
         throw new InputError(
           'REPORT_SOURCES_REQUIRED',
           'A report requires released answer references',

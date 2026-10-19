@@ -2,10 +2,10 @@
 
 **Produto:** AskHuman\
 **Data:** 2026-10-16\
-**Status:** implementação parcial na branch `feat/expert-agent-interaction`; checkboxes dos itens implementados e verificados atualizados por solicitação do usuário em 2026-10-18.\
+**Status:** implementação parcial na branch `feat/expert-agent-interaction`; M1, M2 e M3 confirmados pelo usuário, com atualização de M1/M3 em 2026-10-19.\
 **Prioridade:** P0 para privacidade e perguntas estruturadas; P1 para perfis, continuidade e feedback; P2 para documentos. P0, P1 e P2 indicam ordem de entrega neste PRD.
 
-**Nota de implementação (2026-10-18):** a [documentação técnica](docs/expert-agent-interaction.md) distingue contratos implementados, verificações e dependências restantes. As seções 13 e 15 registram os itens concluídos e os motivos para manter os demais abertos. O analisador contextual real ainda precisa ser fornecido/configurado; sem ele, novos envios e cotações ficam bloqueados, conforme decisão do usuário. O preflight de controle foi exercitado, mas a jornada MTEST completa com sessões nativas e seu pacote integral de evidências não foi executada. Documentos P2 permanecem desabilitados.
+**Nota de implementação (2026-10-19):** a [documentação técnica](docs/expert-agent-interaction.md) distingue contratos implementados, verificações e dependências restantes. M1 dispõe de análise contextual real por subagente nativo do chat, através de ponte local efêmera; nenhuma API de inferência, modelo local ou provedor externo é acionado por scripts. M3 inclui relatório estruturado atribuível, Markdown com evidências e custos atuais e verificação de cinco rodadas/reinício. Após revisão das evidências e autorização do usuário em 2026-10-19, B2/B3/B6, C5 e os milestones M1/M3 estão marcados. Sem revisor nativo ativo ou parecer válido, novos envios e cotações continuam bloqueados. O preflight foi exercitado, mas a jornada MTEST completa com sessões nativas e seu pacote integral de evidências não foi executada. Documentos P2 permanecem desabilitados.
 
 ## 1. Problema e resultado esperado
 
@@ -160,6 +160,8 @@ A política abrange pergunta inicial, follow-up, resumo enviado ao especialista,
 
 Logs, eventos, erros e telemetria não copiam conteúdo bruto rejeitado. O buffer necessário à inspeção é transitório, com acesso restrito, sem reutilização analítica. Um fornecedor externo não recebe texto bruto para decidir se ele é privado; a arquitetura deve resolver a inspeção inicial em fronteira controlada ou no cliente. A localização dessa fronteira e seus acessos precisam ser definidos antes da implementação.
 
+**Fronteira definida pelo usuário em 2026-10-18:** a inspeção contextual usa exclusivamente subagente OpenAI nativo do ambiente Codex/chat já conectado. O executor cria a sessão revisora com contexto isolado e entrega somente o envelope candidato e a política. A ponte HTTP loopback não chama modelos: mantém buffers em memória e vincula o parecer ao conteúdo, política, claim, sessão e prazo. O controle é autenticado e os buffers não são persistidos pela aplicação. O conteúdo pode integrar o contexto/resultados de ferramentas da sessão nativa autorizada; isso não significa execução offline ou ausência de retenção na plataforma. Acesso e retenção desse ambiente continuam sujeitos à revisão antes do piloto real. Ausência de sessão revisora ou prazo expirado falha fechado; não existe substituição por Ollama, APIs de modelos ou subprocessos Codex.
+
 O backend pode receber um payload inadequado para rejeitá-lo; o requisito não promete que nenhum dado pessoal jamais alcance qualquer infraestrutura. Autenticação e pagamentos também têm metadados próprios: carteiras são públicas na Solana e serviços de transporte podem observar metadados. O compromisso é minimizar processamento e impedir que conteúdo identificável seja compartilhado como material da consulta. Conteúdo de pergunta, feedback e documentos não deve ser gravado on-chain.
 
 O produto deve explicar que detecção automática não garante anonimização absoluta. Essa limitação exige revisão e minimização, sem permitir envio quando o sistema detecta risco ou não consegue concluir a inspeção.
@@ -268,7 +270,7 @@ Usar as fronteiras atuais de serviço, projeção pública e transporte. Não ex
 
 ## 13. Critérios de aceitação
 
-Por solicitação do usuário em 2026-10-18, estão marcados os critérios implementados e sustentados pela revisão de código e pelas evidências de teste existentes. Os testes de integração usam PostgreSQL e serviços reais, com analisador contextual explicitamente sintético para verificar contratos; não comprovam detecção semântica real nem substituem o MTEST. Os itens que exigem essas evidências adicionais permanecem abertos.
+Por solicitação do usuário em 2026-10-18 e 2026-10-19, estão marcados os critérios implementados e sustentados pela revisão de código e pelas evidências de teste existentes. Os testes ordinários usam PostgreSQL e serviços reais, com analisador contextual explicitamente sintético para verificar contratos. A verificação opt-in adicional executou 27 inspeções contextuais reais por subagente nativo independente: 14 casos semânticos e 13 inspeções nos serviços. O relatório de cinco rodadas/reinício mantém fontes, divergências, inferências e custos reais. Essas evidências sustentam B2/B3/B6 e C5, sem substituir a jornada MTEST nem aprovar o piloto com dados reais.
 
 ### A. Perfil profissional
 
@@ -280,11 +282,11 @@ Por solicitação do usuário em 2026-10-18, estão marcados os critérios imple
 ### B. Perguntas e privacidade
 
 - [x] B1. Três subperguntas são exibidas como três itens numerados em linhas distintas no Telegram e nas representações MCP/HTTP, preservando sentido e vínculo com a resposta.
-- [ ] B2. Nome do usuário, nome de familiar, empresa/local de trabalho, escola/local de estudo, contato e identificador pessoal são removidos ou bloqueiam o envio em todas as superfícies compartilháveis.
-- [ ] B3. Um caso sem nomes, mas com combinação reidentificável, exige generalização/revisão; aprovação manual não ignora o bloqueio.
+- [x] B2. Nome do usuário, nome de familiar, empresa/local de trabalho, escola/local de estudo, contato e identificador pessoal são removidos ou bloqueiam o envio em todas as superfícies compartilháveis.
+- [x] B3. Um caso sem nomes, mas com combinação reidentificável, exige generalização/revisão; aprovação manual não ignora o bloqueio.
 - [x] B4. Inspeção indisponível ou inconclusiva não envia mensagem nem cria compromisso financeiro novo; erros/logs não reproduzem os dados rejeitados.
 - [x] B5. Mudança após inspeção invalida a aprovação; mensagem acima do limite falha antes de cotar, sem truncar ou cobrar outra rodada.
-- [ ] B6. Um pedido do especialista para revelar identidade não gera envio; baseline, tradução, avaliação e encaminhamento a outro especialista respeitam a minimização quando usados.
+- [x] B6. Um pedido do especialista para revelar identidade não gera envio; baseline, tradução, avaliação e encaminhamento a outro especialista respeitam a minimização quando usados.
 
 ### C. Continuidade e relatório
 
@@ -292,7 +294,7 @@ Por solicitação do usuário em 2026-10-18, estão marcados os critérios imple
 - [x] C2. Histórico paginado recupera respostas anteriormente consumidas por `get_answer`, sem liberar resposta retida nem permitir acesso por outro usuário.
 - [x] C3. Cenários gratuito, pago e misto preservam cotação por rodada e orçamento; dossiê não cria nova permissão de gasto.
 - [x] C4. Pausa, interrupção, expiração e retomada distinguem estado da investigação, coleta e finanças; resposta tardia mantém atribuição correta.
-- [ ] C5. Relatório vincula conclusões materiais a respostas ou inferências, preserva divergências, identifica lacunas e informa custos/compromissos reais.
+- [x] C5. Relatório vincula conclusões materiais a respostas ou inferências, preserva divergências, identifica lacunas e informa custos/compromissos reais.
 
 ### D. Feedback
 
@@ -415,17 +417,17 @@ Uma única execução aprovada demonstra o fluxo observado, sem provar confiabil
 | M4 — P1 | Feedback por resposta, revisão e entrega opcional ao especialista. | Critérios D; isolamento de destinatário e reconciliação de falhas. |
 | MTEST — Validação de M1–M4 | Teste funcional da aplicação sob controle do executor, com `gpt-luna` como usuários/especialistas e `gpt-6.1 low` como agente em sessões nativas, sem APIs externas de modelos. | Critérios S1–S8; preflight de controle, gravação ao vivo, transcrição, eventos, estado persistido, manifesto e avaliação. |
 
-- [ ] M1 confirmado pelo usuário após implementação e verificação.
+- [x] M1 confirmado pelo usuário após implementação e verificação, mediante solicitação de revisão e marcação em 2026-10-19.
 - [x] M2 confirmado pelo usuário após implementação e verificação, mediante solicitação de atualização dos checkboxes em 2026-10-18.
-- [ ] M3 confirmado pelo usuário após implementação e verificação.
+- [x] M3 confirmado pelo usuário após implementação e verificação, mediante solicitação de revisão e marcação em 2026-10-19.
 - [ ] M4 confirmado pelo usuário após implementação e verificação.
 - [ ] MTEST confirmado pelo usuário após execução e revisão da gravação e das evidências.
 
-| Milestone ainda aberto | Motivo |
+| Milestone | Situação e evidência |
 |---|---|
-| M1 | Analisador contextual real e critérios B2, B3 e B6 ainda pendentes; o bloqueio sem analisador foi confirmado pelo usuário. |
-| M3 | Infraestrutura de continuidade verificada; falta validar o relatório completo e sua fidelidade às evidências (C5). |
-| M4 | Contratos D1–D4 verificados; falta o processo operacional de reconciliação de entrega incerta e a validação integrada com o analisador real. |
+| M1 | Confirmado em 2026-10-19 após revisão: revisor nativo independente julgou 14 casos semânticos e 13 inspeções nos serviços reais, sem sentinelas rejeitadas entregues. B2/B3/B6 marcados. Operação exige sessão revisora ativa; sem ela, mantém bloqueio. |
+| M3 | Confirmado em 2026-10-19 após revisão do relatório v1, fontes liberadas, divergências, inferências, lacunas, atribuição atual e custos reais. Cinco rodadas/reinício verificados; C5 marcado. A referência prova rastreabilidade, sem certificar verdade. |
+| M4 | Contratos D1–D4 e feedback com analisador nativo verificados; falta o processo operacional de reconciliação de entrega incerta. |
 | MTEST | Jornada nativa completa, cenários financeiros do runner, revisão humana e pacote integral de evidências ainda não concluídos. |
 
 M1 precede qualquer novo compartilhamento introduzido por M2–M4. MTEST depende das funcionalidades de M1–M4 e deve ocorrer antes do piloto com pessoas reais. A futura fase de documentos depende da estabilização de M1 e da política específica de arquivos. Nenhum milestone é marcado pela elaboração ou revisão deste PRD.
@@ -435,7 +437,7 @@ M1 precede qualquer novo compartilhamento introduzido por M2–M4. MTEST depende
 Em 2026-10-18, o usuário confirmou os padrões abaixo e a manutenção do bloqueio sem analisador. Essa confirmação é de configuração e política; não confirma entrega ou aceite de nenhum milestone.
 
 1. **Produto e privacidade:** confirmar campos e granularidade de localização/formação pública e texto de consentimento, mantendo acesso gratuito e dados privados separados.
-2. **Engenharia e privacidade:** o usuário confirmou que ainda não há analisador e que novos envios e cotações devem permanecer bloqueados sem ele. A integração implementada aceita somente fronteira loopback controlada; ainda é necessário fornecer o analisador contextual, definir política de risco, limites, responsável e prazo para `review_required`, sem expor texto bruto a terceiros.
+2. **Engenharia e privacidade:** manter bloqueio sem analisador. O usuário esclareceu que o analisador deve ser subagente nativo OpenAI do chat, sem APIs/modelos externos ou locais. A ponte loopback e a política versionada estão implementadas; o executor nativo é responsável por iniciar/coordenar o revisor isolado. A fila é limitada, o prazo padrão é 120 segundos e uma revisão inconclusiva exige reformulação/nova inspeção; nenhum override libera o conteúdo anterior. A operação não fica disponível de forma autônoma quando a sessão está inativa. Revisar acessos/retenção do contexto nativo antes do piloto com dados reais.
 3. **Produto e operação:** retenção de 30 dias confirmada para dossiês e feedback. Permanecem pendentes o início da contagem, exceções financeiras, retenção das filas, acesso de revisores, rotina verificável de exclusão, backups e comunicação de limitações. O prazo confirmado não ativa exclusão automática, e o piloto real continua bloqueado até resolver essas dependências.
 4. **Engenharia:** detalhar schemas/versionamento, recuperação de histórico e integração com o pipeline de avaliação efetivamente disponível, preservando seus gates e termos financeiros.
 5. **Produto:** padrões editáveis confirmados de 10 rodadas e 24 horas por investigação, com feedback privado por padrão. Compartilhamento continua exigindo escolha explícita; o recorte implementado autoriza por resposta. Preferência de compartilhamento por investigação permanece uma evolução.

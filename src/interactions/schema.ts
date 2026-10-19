@@ -18,6 +18,27 @@ export type StructuredQuestion = z.infer<typeof structuredQuestionSchema>;
 // The rendered transport still enforces the 4,000 / 4,096 character ceilings.
 export const questionSchema = z.union([text(16000), structuredQuestionSchema]);
 export type QuestionInput = z.infer<typeof questionSchema>;
+const reportClaimSchema = z.object({
+  text: text(1200),
+  kind: z.enum(['expert_finding', 'inference', 'hypothesis']),
+  sourceAnswerIds: z.array(z.string().uuid()).max(100),
+}).strict();
+export const investigationReportSchema = z.object({
+  version: z.literal(1),
+  scope: text(1200),
+  method: text(1200),
+  partial: z.boolean(),
+  findings: z.array(reportClaimSchema).min(1).max(30),
+  disagreements: z.array(z.object({
+    text: text(1200),
+    sourceAnswerIds: z.array(z.string().uuid()).min(2).max(100),
+  }).strict()).max(20),
+  recommendations: z.array(reportClaimSchema).max(20),
+  gaps: z.array(text(600)).max(30),
+  limitations: z.array(text(600)).min(1).max(20),
+  nextSteps: z.array(text(600)).max(20),
+}).strict();
+export type InvestigationReport = z.infer<typeof investigationReportSchema>;
 export const investigationInputSchema = z
   .object({
     requestId: z.string().uuid(),
@@ -41,7 +62,8 @@ export const investigationUpdateSchema = z
     decisions: z.array(text(600)).max(30).optional(),
     summary: text(6000).optional(),
     sourceAnswerIds: z.array(z.string().uuid()).max(100).optional(),
-    report: text(16000).optional(),
+    // Legacy Markdown remains a draft; completed reports use attributable claims.
+    report: z.union([text(16000), investigationReportSchema]).optional(),
   })
   .strict();
 const assessment = z.enum(['met', 'partially_met', 'not_met', 'not_assessed']);

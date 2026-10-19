@@ -96,6 +96,15 @@ describe('interaction privacy boundary (contract tests, not contextual detection
     expect(first.id).not.toBe(second.id);
     expect(first.digest).not.toBe(changed.digest);
   });
+  it.each([
+    { status: 'approved', reasons: ['personal_identifier'] },
+    { status: 'blocked', reasons: [] },
+    { status: 'review_required', reasons: [] },
+  ])('fails closed on an internally contradictory verdict: $status', async verdict => {
+    const privacy = new PrivacyService({ inspect: () => Promise.resolve(verdict as never) });
+    await expect(privacy.approve('Compare standard onboarding options.'))
+      .rejects.toMatchObject({ code: 'PRIVACY_CHECK_UNAVAILABLE' });
+  });
   it('rejects oversized rendered text instead of silently splitting or truncating', () => {
     expect(() => questionEnvelope('a'.repeat(4001))).toThrow(
       expect.objectContaining({ code: 'QUESTION_TOO_LONG' }),

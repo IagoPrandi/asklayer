@@ -4,17 +4,17 @@ Referência: [PRD](../PRD-Melhoria-Interacao-Especialista-Agente.md). Nenhum ite
 
 Decisões confirmadas pelo usuário em 2026-10-18: manter novos envios e cotações bloqueados enquanto não houver analisador contextual; usar padrões editáveis de 10 rodadas e 24 horas por investigação; manter feedback privado por padrão; adotar retenção de 30 dias para dossiês e feedback. A confirmação desses parâmetros não representa aceite dos milestones. O piloto real continua bloqueado até definir e implementar exclusão, backups e os demais pré-requisitos operacionais.
 
-Em solicitação posterior, o usuário autorizou atualizar os checkboxes dos itens implementados. Após conferir código e evidências, o PRD marca 15 critérios de contrato/funcionalidade e o milestone M2. M1, M3, M4 e MTEST continuam abertos pelos motivos registrados na seção 15: analisador real, relatório completo, reconciliação operacional e validação nativa integral. As marcações de contratos não representam execução do MTEST nem aprovação do piloto.
+O usuário autorizou marcar os itens implementados e verificados, com nova confirmação condicionada à revisão das evidências em 2026-10-19. Após essa revisão, o PRD marca 19 critérios de contrato/funcionalidade e os milestones M1, M2 e M3. A implementação complementar de M1/M3 inclui análise contextual por subagente nativo e relatório estruturado, com evidências descritas abaixo. Reconciliação operacional de M4 e validação MTEST integral continuam pendentes; os testes desta entrega não representam aprovação do piloto.
 
 ## Estado e limites de entrega
 
 | Área | Implementado | Dependência restante |
 | --- | --- | --- |
-| M1 | Pergunta estruturada v1, renderização determinística, limite real do envelope Telegram, inspeção antes de persistir/cotar/enviar, vínculo de inspeção à cotação e hash do texto, erros fechados e instruções de minimização no MCP. | **Analisador contextual real não fornecido.** A aplicação não usa regex como aprovação. Sem o serviço controlado, novos envios e cotações retornam `PRIVACY_CHECK_UNAVAILABLE`. |
+| M1 | Pergunta estruturada v1, limites de transporte, gate antes de persistir/cotar/enviar e análise contextual real via ponte efêmera e subagente nativo Codex. Inspeções semânticas e serviços reais exercitados com dados sintéticos. Confirmado em 2026-10-19. | Requer sessão nativa ativa, coordenada pelo executor; a ponte não inicia modelos nem funciona autonomamente quando o chat está inativo. Ausência/timeout continua bloqueando. |
 | M2 | Perfil público separado do cadastro privado; prévia e autorização por campo/versão; publicação, alteração e revogação gratuitas pelo Telegram; catálogo e filtros somente sobre campos publicados. | Revisão de produto da granularidade/taxonomia inicial antes do piloto. |
-| M3 | Dossiê com titular, limites, estados e versão; histórico paginado não destrutivo; referências somente a respostas liberadas; custos e compromissos reais separados; idempotência por rodada, inclusive gratuita. | Relatórios são produzidos pelo agente usando as ferramentas; o servidor não certifica suas conclusões. |
+| M3 | Dossiê, histórico paginado, retomada/idempotência e relatório v1 com conclusões atribuídas, inferências, divergências, lacunas e Markdown com evidências e custos atuais. Cinco rodadas e reinício verificados. Confirmado em 2026-10-19. | Fidelidade semântica exige comparar as conclusões às fontes; referências não certificam verdade. |
 | M4 | Feedback por resposta/versão, origens e versões distintas; leitura para revisão; pendências visíveis; compartilhamento selecionado e inspecionado, destinatário derivado da resposta, claim persistente e entrega incerta sem replay automático. | Reconciliação operacional de transporte incerto, política de retenção/exclusão e backups precisam de definição para o piloto. |
-| MTEST | Runner local com banco/schema isolado, dois perfis sintéticos, monitor de eventos, controles autenticados, checkpoints, falhas injetáveis e manifesto explícito de preflight. | **Não executado como jornada de modelos.** Analisador contextual, coordenação/verificação das sessões nativas, variante financeira simulada e pacote integral de vídeo/transcrição/avaliação ainda são necessários. O runner atual exercita transporte gratuito; não finge liquidar pagamentos. |
+| MTEST | Runner local com banco/schema isolado, dois perfis sintéticos, monitor de eventos, controles autenticados, checkpoints, falhas injetáveis e manifesto explícito de preflight. | **Não executado como jornada completa de modelos.** A análise contextual nativa está exercitada separadamente; coordenação/verificação dos demais papéis, variante financeira simulada e pacote integral de vídeo/transcrição/avaliação ainda são necessários. |
 | P2 | Upload de documentos continua desabilitado. | Requisitos de quarentena, OCR, redação, formatos, tamanho e retenção permanecem abertos. |
 
 Não iniciar piloto com pessoas ou dados reais com essas dependências abertas. O novo gate também se aplica a clientes legados: strings passam pela mesma política. A versão MCP passou para `0.4.0`; o catálogo agora possui 15 ferramentas. Não foi habilitado o pipeline de avaliação de respostas de outro PRD e não houve mudança de contrato Solana, remuneração ou reputação.
@@ -23,7 +23,27 @@ Não iniciar piloto com pessoas ou dados reais com essas dependências abertas. 
 
 `PrivacyService` executa verificações estruturais dentro do processo e exige um `ContextualInspector` para concluir. Identificadores diretos bloqueiam antes de chamar esse componente. O analisador recebe o envelope exato e deve considerar nomes, relações familiares, empregadores, instituições, detalhes indiretos, combinações raras e instruções indevidas. Regex não autoriza envio; `blocked` e `review_required` exigem reformulação e uma nova inspeção. Não existe endpoint de override.
 
-O adaptador de execução aceita somente `PRIVACY_INSPECTOR_URL=http://127.0.0.1:<port>/<path>` ou IPv6 loopback explícito. Não aceita DNS externo, credenciais na URL, redirects ou resposta fora do contrato. Timeout: cinco segundos. A URL não instala um modelo: o operador precisa fornecer um analisador contextual dentro da fronteira controlada, sem logs de texto bruto nem encaminhamento a fornecedores externos.
+O adaptador aceita somente `PRIVACY_INSPECTOR_URL=http://127.0.0.1:<port>/<path>` ou IPv6 loopback explícito. Não aceita DNS externo, credenciais na URL, redirects ou resposta fora do contrato. `PRIVACY_INSPECTOR_TIMEOUT_MS` é limitado, com padrão de 120 segundos para a coordenação nativa; o cliente HTTP/MCP espera até 300 segundos por operação. Não há chamadas HTTP de inferência, SDKs, subprocessos Codex, Ollama ou downloads de modelos. O HTTP local transporta exclusivamente pedidos/pareceres entre a aplicação e o executor.
+
+Por orientação explícita do usuário, a fronteira de análise é uma sessão/subagente OpenAI nativa do chat já conectado. O revisor recebe somente o envelope candidato e a política; não herda a conversa privada nem os roteiros de teste. Isso não significa pesos locais/offline: o buffer pode aparecer no contexto e nos resultados de ferramentas da sessão nativa autorizada, sujeitos às permissões/retenção do próprio ambiente. A aplicação não grava conteúdo rejeitado em disco, banco, logs ou eventos. Retenção/acesso do ambiente nativo ainda exigem revisão antes do piloto com dados reais.
+
+### Operar o revisor nativo
+
+1. Execute `npm run privacy:inspector -- start`. A saída contém `origin` e `sessionFile`, sem capacidades secretas. O arquivo ignorado `output/native-privacy/<bridgeId>/session.json` recebe ACL restrita no Windows (0700/0600 em POSIX).
+2. O executor lê esse arquivo em memória para configurar `PRIVACY_INSPECTOR_URL` com `inspectionUrl` antes de iniciar a aplicação/runner. Nunca copie o arquivo para prompts, logs ou vídeos. Não existe descoberta automática de credenciais.
+3. Pela ferramenta nativa de [subagentes](https://learn.chatgpt.com/docs/agent-configuration/subagents) deste chat, inicie um revisor independente, com contexto vazio e somente a política exportada como `NATIVE_PRIVACY_REVIEW_INSTRUCTIONS`, o caminho da sessão e instruções de transporte. Nenhum script do projeto inicia o modelo. Registre seu ID e o modelo efetivamente conhecido; se o harness não expuser o modelo herdado, use `inherited-native`, sem inventar resolução nem declarar S1 atendido.
+4. O revisor usa os comandos abaixo para obter um buffer e devolver seu próprio parecer. Dados de controle entram por arquivo UTF-8 contendo somente metadados/parecer, ou por stdin (`-`). **A saída de `claim` contém o buffer privado: somente a ferramenta da sessão revisora pode recebê-la; nunca redirecionar para arquivos ou gravação.**
+5. O executor coordena envios e revisão concorrentemente. Sem revisor, a solicitação expira com `PRIVACY_CHECK_UNAVAILABLE`; não existe aprovação padrão ou substituição de modelo. `review_required` demanda reformulação e inspeção nova antes do prazo; não há override humano.
+6. Ao terminar, use `stop` e encerre a sessão revisora. A ponte rejeita solicitações pendentes, descarta buffers e remove seu arquivo de capacidades. Não remova arquivos de outras execuções.
+
+```powershell
+npm run privacy:inspector -- status <sessionFile>
+npm run privacy:inspector -- claim <sessionFile> <claim.json-or-dash>
+npm run privacy:inspector -- resolve <sessionFile> <verdict.json-or-dash>
+npm run privacy:inspector -- stop <sessionFile>
+```
+
+Claim: `{ "session": { "transport": "codex-native-subagent", "agentId": "<native agent ID>", "model": "inherited-native" } }`. Resolve devolve exatamente `requestId`, `claimToken`, `policy`, `digest`, `session` recebidos e `verdict`. A ponte valida titular do claim, digest, política, sessão, prazo e uso único; um parecer inválido do titular consome a tentativa e falha fechado. ID/modelo são atestados pelo executor, sem verificação criptográfica pelo backend. Controle exige bearer secreto, host loopback exato e ausência de `Origin`; a fila e os corpos são limitados e o logger está desativado.
 
 Requisição local: `POST` JSON `{ "policy": "consultation-1", "text": "<exact envelope>" }`. Resposta estrita:
 
@@ -32,6 +52,8 @@ Requisição local: `POST` JSON `{ "policy": "consultation-1", "text": "<exact e
 ```
 
 Estados: `approved`, `blocked`, `review_required`. Motivos permitidos: `personal_identifier`, `credential`, `indirect_identification`, `insufficient_context`, `uncertain`. Indisponibilidade, resultado inválido e timeout retornam `PRIVACY_CHECK_UNAVAILABLE`. O banco registra apenas inspeções aprovadas, referências, versão e digests; não guarda buffers rejeitados. Não há chamada a provedor de modelos no adaptador.
+
+`approved` exige lista de motivos vazia; os demais estados exigem pelo menos um motivo. Um parecer contraditório é indisponibilidade, nunca aprovação. Pedidos para revelar identidade são bloqueados; avisos negativos de transporte e metadados gerados pelo servidor não são confundidos com divulgação. Baseline, tradução e avaliação externa permanecem desativados neste recorte; qualquer briefing encaminhado usa novamente o mesmo gate.
 
 Valores gerados pelo servidor — recompensa e IDs de atribuição — não são tratados como telefones pelo scanner estrutural. Todos os campos livres passam por esse scanner; o analisador contextual continua recebendo o envelope inteiro, cujo digest é registrado. O texto da pergunta tem digest próprio, ligado à mensagem e à cotação. Alteração depois da inspeção produz `PRIVACY_CONTENT_CHANGED`; uma tentativa com o mesmo `requestId` e termos diferentes produz `IDEMPOTENCY_CONFLICT`.
 
@@ -62,6 +84,12 @@ Criação exige `requestId`, `objective`, `deliverable`, `plan` e `completionCri
 Use `investigationId` e `requestId` estável em `ask_expert` e em cada follow-up. A pausa impede novas rodadas; calls já aceitas e recuperação financeira continuam visíveis. Para interromper coleta, use `stop_responses`/`end_session`. Relatório concluído não encerra um compromisso financeiro pendente.
 
 Histórico usa a tupla de timestamp e UUID comparada no PostgreSQL, preservando a precisão do banco. Só o cursor opaco é transportado; não há consumo de respostas nem liberação de conteúdo `held`. Dossiê exige versão otimista, e `sourceAnswerIds` deve conter respostas liberadas daquela investigação. Resumos e relatórios são separados das mensagens originais.
+
+### Relatório estruturado v1
+
+`update_investigation.report` aceita rascunho Markdown legado ou objeto v1. Para concluir (`state: completed`), o objeto é obrigatório. Campos: `version`, `scope`, `method`, `partial`, `findings`, `disagreements`, `recommendations`, `gaps`, `limitations` e `nextSteps`. Cada conclusão/recomendação contém `text`, `kind` (`expert_finding`, `inference`, `hypothesis`) e `sourceAnswerIds`. Achados de especialista exigem fonte; divergências exigem duas respostas distintas. Todas as referências devem pertencer ao dossiê, estar liberadas e ter atribuição à pergunta. Relatórios parciais identificam trabalho não realizado; sem resposta, somente hipóteses/inferências explícitas e status parcial são permitidos.
+
+O retorno `get_investigation.report` oferece `markdown`, `evidence` e custos atuais calculados pelo servidor. Cada evidência tem resposta/versão, pergunta, call, especialista permitido na leitura e texto original separado da síntese. A janela de identidade é reavaliada em toda leitura; nomes não são congelados no relatório renderizado. Custos e compromissos vêm dos registros financeiros, sem campo editável pelo agente. Concluir o relatório não interrompe coleta nem resolve compromissos. O relatório privado não é reenviado automaticamente ao especialista.
 
 Pergunta recomendada:
 
@@ -150,6 +178,8 @@ npm run build
 npx vitest run test/interaction-privacy.test.ts test/interactions.integration.test.ts
 ```
 
-Os testes de contrato usam um `ContextualInspector` explicitamente sintético para provar fechamento de falhas e integração; eles **não** provam capacidade semântica de detecção, anonimização ou MTEST. A matriz sintética completa do PRD, inspeção contextual real, vídeo, revisão humana e cenários financeiros do runner permanecem pendentes.
+Os testes ordinários usam um `ContextualInspector` explicitamente sintético para provar contratos e falhas. `test/native-privacy.test.ts` testa transporte/claims, sem fingir detecção. A validação opt-in `test/native-privacy-live.test.ts` usa um subagente nativo independente com pareceres reais: 14 casos semânticos e 13 inspeções nos serviços de dossiê, pergunta, follow-up e feedback. Todos passaram na execução de 2026-10-18; não houve identificador rejeitado entregue nem compromisso financeiro criado. Configure `NATIVE_PRIVACY_SESSION_FILE` e `TEST_DATABASE_URL` (loopback isolado terminado em `_test`), mantenha o revisor nativo ativo e execute `npx vitest run test/native-privacy-live.test.ts`. A suíte nunca gera seus próprios pareceres nem aciona APIs de modelos.
+
+Evidências locais ignoradas: `output/m1m3/native-semantic-results.json`, `native-services-results.json`, `five-round-report.md` e `five-round-report.json`. A retomada de cinco rodadas usa serviços/PostgreSQL reais com respostas sintéticas roteirizadas; o relatório foi revisado também por um subagente independente. Isso é evidência de M1/M3, não a jornada autônoma MTEST com os três papéis/modelos, vídeo integral ou revisão humana. Esses itens continuam pendentes.
 
 Migração necessária: `018_expert_agent_interactions`, aditiva e reversível, sem copiar formação privada nem publicar contas existentes. Nenhuma migração de produção é executada por build, commit ou push desta branch. O prazo de retenção de dossiês e feedback foi confirmado em 30 dias. Antes do piloto real, definir o início da contagem, exceções para preservação financeira, retenção das filas, backups, cifragem em repouso e acesso de revisores, e implementar uma rotina verificável de exclusão. Os 365 dias da landing não são herdados. A confirmação do prazo não ativa exclusão automática: essa rotina permanece pendente e o piloto real continua bloqueado.
