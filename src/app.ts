@@ -23,6 +23,7 @@ import { InteractionService } from './interactions/service.js';
 import { registerInteractionRoutes } from './interactions/routes.js';
 import { ProfessionalProfileService } from './interactions/professional-profile.js';
 import { bearer } from './interactions/access.js';
+import { FeedbackReceiptService } from './interactions/feedback-receipts.js';
 
 interface BuildAppOptions {
   privacy?: PrivacyService;
@@ -69,7 +70,7 @@ export function buildApp({
   const registration = telegram ? new TelegramRegistrationService(pool,
     new TelegramNoticeService(pool, telegram.messenger)) : undefined;
   const professional = telegram ? new ProfessionalProfileService(pool,new TelegramNoticeService(pool,telegram.messenger)) : undefined;
-  registerTelegramWebhook(app, callService, telegram?.webhookSecret, botWindows, preferences, registration,professional);
+  registerTelegramWebhook(app, callService, telegram?.webhookSecret, botWindows, preferences, registration,professional,new FeedbackReceiptService(pool));
   app.put<{ Body: { origin: string } }>('/internal/identity-window-ingress', {
     schema: { body: { type: 'object', required: ['origin'], additionalProperties: false,
       properties: { origin: { type: 'string', maxLength: 2048 } } } },

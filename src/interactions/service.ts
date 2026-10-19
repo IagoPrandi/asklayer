@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { randomUUID } from 'node:crypto';
 import type { DatabaseClient, DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
-import { ConflictError, InputError, NotFoundError } from '../domain/errors.js';
+import { AppError, ConflictError, InputError, NotFoundError } from '../domain/errors.js';
 import type { ExpertMessenger } from '../telegram/client.js';
 import { authorizeInvestigation, ownerHash } from './access.js';
 import { presentReport, reportSourceIds, releasedReportSources } from './report.js';
@@ -476,7 +477,12 @@ export class InteractionService {
           );
         return { deliveryId: replay.id, state: replay.state };
       }
-      const content = `Feedback on question ${feedback.question_id}, answer ${feedback.answer_id} (version 1)\n${input.dimensions.map((d) => `${d}: ${feedback.assessment.criteria[d]}`).join('\n')}\n${input.comment}\n\nNo response or additional work is requested.`;
+      if ((await client.query(
+        "SELECT id FROM feedback_deliveries WHERE feedback_id=$1 AND state IN ('pending','delivery_unknown') LIMIT 1", [feedbackId],
+      )).rowCount)
+        throw new ConflictError('FEEDBACK_RECONCILIATION_REQUIRED', 'Reconcile the existing feedback delivery before authorizing another send');
+      const deliveryId = randomUUID();
+      const content = `Feedback on question ${feedback.question_id}, answer ${feedback.answer_id} (version 1)\n${input.dimensions.map((d) => `${d}: ${feedback.assessment.criteria[d]}`).join('\n')}\n${input.comment}\n\nNo response or additional work is requested.\nOptional delivery receipt: /feedback_received ${deliveryId}`;
       const approval = await this.privacy.approveEnvelope(
         content,
         input.comment,
@@ -484,8 +490,8 @@ export class InteractionService {
       await saveInspection(client, approval, 'shared_feedback', id);
       const row = (
         await client.query<{ id: string }>(
-          `INSERT INTO feedback_deliveries(feedback_id,request_id,input_hash,content,inspection_id) VALUES($1,$2,$3,$4,$5) RETURNING id`,
-          [feedbackId, input.requestId, hash, content, approval.id],
+          `INSERT INTO feedback_deliveries(id,feedback_id,request_id,input_hash,content,inspection_id) VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+          [deliveryId, feedbackId, input.requestId, hash, content, approval.id],
         )
       ).rows[0]!;
       return { deliveryId: row.id, state: 'pending' };
@@ -523,12 +529,14 @@ export class InteractionService {
     if (!claimed) return { ...delivery, state: 'delivery_unknown' };
     try {
       await this.messenger.sendNotice(claimed.userId, claimed.content);
-    } catch {
-      await this.pool.query(
-        "UPDATE feedback_deliveries SET state='delivery_unknown' WHERE id=$1",
-        [delivery.deliveryId],
+    } catch (error) {
+      const state = error instanceof AppError && ['EXPERT_TELEGRAM_UNAVAILABLE', 'TELEGRAM_NOT_CONFIGURED'].includes(error.code)
+        ? 'failed' : 'delivery_unknown';
+      const result = await this.pool.query<{ state: string }>(
+        "UPDATE feedback_deliveries SET state=CASE WHEN state='delivered' THEN state ELSE $2 END WHERE id=$1 RETURNING state",
+        [delivery.deliveryId, state],
       );
-      return { ...delivery, state: 'delivery_unknown' };
+      return { ...delivery, state: result.rows[0]!.state };
     }
     await this.pool.query(
       "UPDATE feedback_deliveries SET state='delivered',delivered_at=clock_timestamp() WHERE id=$1",

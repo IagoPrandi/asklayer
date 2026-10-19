@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { getAddressDecoder } from '@solana/kit';
 import { PaymentService } from '../src/payments/service.js';
+import { ServiceUnavailableError } from '../src/domain/errors.js';
 import type {
   PaymentGateway,
   PaymentObservation,
@@ -19,7 +20,10 @@ import { HttpAskHumanApi } from '../src/mcp/api-client.js';
 import { createInteractionRunner } from '../scripts/interactions/runner.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { InvestigationReport } from '../src/interactions/schema.js';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -35,6 +39,8 @@ let pool: DatabasePool,
   expertId: string,
   verdict: PrivacyVerdict;
 let inspectionFailure = false,
+  receiptDuringNotice = false,
+  definiteNoticeFailure = false,
   failNotice = false,
   failQuestion = false;
 const deliveries: { user: string; text: string; id: number; kind: string }[] =
@@ -47,7 +53,18 @@ const messenger: ExpertMessenger = {
     deliveries.push({ user, text, id, kind: 'question' });
     return Promise.resolve(id);
   },
-  sendNotice(user, text) {
+  async sendNotice(user, text) {
+    if (definiteNoticeFailure) throw new ServiceUnavailableError('EXPERT_TELEGRAM_UNAVAILABLE', 'Synthetic definitive rejection');
+    if (receiptDuringNotice) {
+      const deliveryId = /\/feedback_received ([a-f0-9-]{36})/.exec(text)![1]!;
+      await app.inject({ method: 'POST', url: '/telegram/webhook',
+        headers: { 'x-telegram-bot-api-secret-token': 'synthetic-interaction-secret' },
+        payload: { update_id: updateId++, message: { message_id: updateId + 10000,
+          from: { id: Number(user) }, chat: { id: Number(user), type: 'private' },
+          text: `/feedback_received ${deliveryId}` } },
+      });
+      throw new Error('Receipt arrived before the send acknowledgement was lost');
+    }
     if (failNotice) return Promise.reject(new Error('Unknown notice outcome'));
     deliveries.push({
       user,
@@ -175,6 +192,8 @@ beforeEach(async () => {
   );
   deliveries.length = 0;
   inspectionFailure = false;
+  receiptDuringNotice = false;
+  definiteNoticeFailure = false;
   failNotice = false;
   failQuestion = false;
   verdict = { status: 'approved', reasons: [] };
@@ -581,6 +600,59 @@ describe('interaction services with real PostgreSQL and explicit contextual cont
     ).toMatchObject({ state: 'delivery_unknown' });
     expect(deliveries.filter((d) => d.kind === 'notice')).toHaveLength(1);
   });
+  it('reconciles lost acknowledgements only from the authenticated answer author and preserves receipts across restart', async () => {
+    const id = await investigation();
+    const callId = (await ask(id)).json<{ callId: string }>().callId;
+    await reply(deliveries[0]!.id);
+    const answerId = (await app.inject({ method: 'GET', url: `/calls/${callId}`, headers }))
+      .json<{ messages: { id: string }[] }>().messages[0]!.id;
+    const feedbackId = (await app.inject({ method: 'POST', url: `/investigations/${id}/feedback`, headers,
+      payload: { requestId: randomUUID(), answerId, answerVersion: 1, origin: 'agent',
+        criteria: { relevance: 'met', completeness: 'met', clarity: 'met', usefulness: 'not_assessed' },
+        comment: 'The response explains operational trade-offs.' } })).json<{ feedbackId: string }>().feedbackId;
+    failNotice = true;
+    const payload = { requestId: randomUUID(), consent: true, dimensions: ['clarity'], comment: 'The trade-offs are clear.' };
+    const path = `/investigations/${id}/feedback/${feedbackId}/share`;
+    const delivery = (await app.inject({ method: 'POST', url: path, headers, payload }))
+      .json<{ deliveryId: string; state: string }>();
+    expect(delivery.state).toBe('delivery_unknown');
+    await app.close(); app = makeApp();
+    const receipt = async (user: number, privateChat = true, secret = 'synthetic-interaction-secret') => app.inject({
+      method: 'POST', url: '/telegram/webhook', headers: { 'x-telegram-bot-api-secret-token': secret },
+      payload: { update_id: updateId++, message: { message_id: updateId + 10000, from: { id: user },
+        chat: { id: user, type: privateChat ? 'private' : 'group' }, text: `/feedback_received ${delivery.deliveryId}` } },
+    });
+    await receipt(70002); await receipt(70001, false);
+    expect((await receipt(70001, true, 'wrong-secret')).statusCode).toBe(401);
+    expect((await pool.query('SELECT * FROM feedback_delivery_receipts')).rowCount).toBe(0);
+    expect((await app.inject({ method: 'POST', url: path, headers, payload })).json()).toMatchObject({ state: 'delivery_unknown' });
+    expect((await app.inject({ method: 'POST', url: path, headers,
+      payload: { ...payload, requestId: randomUUID() },
+    })).json()).toMatchObject({ error: { code: 'FEEDBACK_RECONCILIATION_REQUIRED' } });
+    const count = deliveries.length;
+    await receipt(70001); await receipt(70001);
+    expect((await pool.query('SELECT * FROM feedback_delivery_receipts')).rowCount).toBe(1);
+    expect((await app.inject({ method: 'POST', url: path, headers, payload })).json()).toMatchObject({ state: 'delivered' });
+    expect(deliveries).toHaveLength(count);
+    expect((await pool.query('SELECT attempt_count FROM feedback_deliveries')).rows[0]).toMatchObject({ attempt_count: 1 });
+    expect((await app.inject({ method: 'GET', url: `/investigations/${id}/feedback`, headers }))
+      .json<{ feedback: { sharingState: string }[] }>().feedback[0]!.sharingState).toBe('delivered');
+    receiptDuringNotice = true;
+    expect((await app.inject({ method: 'POST', url: path, headers,
+      payload: { ...payload, requestId: randomUUID(), comment: 'A separately authorized updated comment.' },
+    })).json()).toMatchObject({ state: 'delivered' });
+    expect((await pool.query('SELECT * FROM feedback_delivery_receipts')).rowCount).toBe(2);
+    receiptDuringNotice = false;
+    failNotice = false;
+    definiteNoticeFailure = true;
+    const rejected = { ...payload, requestId: randomUUID(), comment: 'A newly selected, explicitly authorized comment.' };
+    expect((await app.inject({ method: 'POST', url: path, headers, payload: rejected })).json()).toMatchObject({ state: 'failed' });
+    definiteNoticeFailure = false;
+    expect((await app.inject({ method: 'POST', url: path, headers, payload: rejected })).json()).toMatchObject({ state: 'failed' });
+    expect((await app.inject({ method: 'POST', url: path, headers,
+      payload: { ...rejected, requestId: randomUUID() },
+    })).json()).toMatchObject({ state: 'delivered' });
+  });
   it('never blindly resends an uncertain free question and permits pause when privacy is down', async () => {
     const id = await investigation();
     failQuestion = true;
@@ -719,10 +791,27 @@ describe('interaction services with real PostgreSQL and explicit contextual cont
       };
     };
     try {
+      const session = JSON.parse(await readFile(path.join('output', 'interaction-runner-contract', runId, 'agent-session.json'), 'utf8')) as { accessToken: string };
+      const mcp = new Client({ name: 'runner-capability-regression', version: '1.0.0' });
+      await mcp.connect(new StreamableHTTPClientTransport(new URL('/test/mcp', runner.origin), {
+        requestInit: { headers: { authorization: `Bearer ${session.accessToken}` } },
+      }) as Transport);
+      try {
+        const created = await mcp.callTool({ name: 'create_investigation', arguments: {
+          requestId: randomUUID(), objective: 'Compare onboarding completion approaches', deliverable: 'Decision report',
+          plan: ['Compare operational trade-offs'], completionCriteria: ['State gaps and assumptions'],
+        } });
+        expect(created.isError).not.toBe(true);
+        expect(created.structuredContent).toMatchObject({ state: 'draft', version: 1 });
+      } finally { await mcp.close(); }
       expect((await control({ command: 'status' })).body).toMatchObject({
         paused: true,
         preflight: { status: 'blocked' },
       });
+      const missingRecording = await control({ command: 'recording', active: true, file: 'video/missing.webm' });
+      expect(missingRecording.status).toBe(400);
+      expect(missingRecording.body).toMatchObject({ error: { code: 'TEST_RECORDING_NOT_READY' } });
+      expect(runner.state().recording).toBeNull();
       const unauthorized = await fetch(`${runner.origin}/test/control`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },

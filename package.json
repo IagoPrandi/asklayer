@@ -39,6 +39,7 @@
     "test": "vitest run",
     "test:live": "tsx --env-file=.env scripts/live-test.ts",
     "test:interaction": "tsx scripts/interaction-test.ts",
+    "feedback:operate": "tsx --env-file-if-exists=.env scripts/feedback-deliveries.ts",
     "privacy:inspector": "tsx --env-file-if-exists=.env scripts/privacy-inspector.ts",
     "test:watch": "vitest"
   },

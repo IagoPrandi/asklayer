@@ -1,5 +1,5 @@
-import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createPool } from '../src/db/pool.js';
@@ -30,6 +30,7 @@ if (command === 'control') {
   console.log(await response.text());
   if (!response.ok) process.exitCode = 1;
 } else if (command === 'start') {
+  process.env.INTERACTION_TEST_COMMIT = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true }).trim();
   const raw = process.env.INTERACTION_TEST_DATABASE_URL;
   if (!raw) throw new Error('INTERACTION_TEST_DATABASE_URL is required');
   const database = new URL(raw);
@@ -60,6 +61,19 @@ if (command === 'control') {
       { windowsHide: true, stdio: 'ignore' },
     );
   }
+  const sources: Record<string, string> = {};
+  for (const directory of ['src', 'scripts']) {
+    for (const entry of await readdir(directory, { recursive: true })) {
+      if (!/\.(?:ts|mjs|sql)$/.test(entry)) continue;
+      const filename = path.join(directory, entry);
+      sources[filename.replaceAll('\\', '/')] = createHash('sha256').update(await readFile(filename)).digest('hex');
+    }
+  }
+  for (const filename of ['package.json', 'package-lock.json', 'tsconfig.json'])
+    sources[filename] = createHash('sha256').update(await readFile(filename)).digest('hex');
+  await writeFile(path.join(output, 'source-snapshot.json'), JSON.stringify({
+    commit: process.env.INTERACTION_TEST_COMMIT, generatedAt: new Date().toISOString(), sha256ByPath: sources,
+  }, null, 2), { encoding: 'utf8', mode: 0o600 });
   const admin = createPool(raw);
   await admin.query(`CREATE SCHEMA ${schema}`);
   await admin.end();

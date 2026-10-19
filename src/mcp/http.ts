@@ -4,10 +4,10 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AskHumanApi } from './api-client.js';
 import { createAskHumanMcpServer } from './server.js';
 
-export function registerMcpHttpRoute(app: FastifyInstance, api: AskHumanApi | ((request:FastifyRequest)=>AskHumanApi)): void {
+export function registerMcpHttpRoute(app: FastifyInstance, api: AskHumanApi | ((request:FastifyRequest)=>AskHumanApi), endpoint = '/mcp'): void {
   app.route({
     method: ['GET', 'DELETE'],
-    url: '/mcp',
+    url: endpoint,
     handler: async (_request, reply) =>
       reply.code(405).send({
         jsonrpc: '2.0',
@@ -16,7 +16,7 @@ export function registerMcpHttpRoute(app: FastifyInstance, api: AskHumanApi | ((
       }),
   });
 
-  app.post('/mcp', async (request, reply) => {
+  app.post(endpoint, async (request, reply) => {
     const server = createAskHumanMcpServer(typeof api === 'function' ? api(request) : api);
     const transport = new StreamableHTTPServerTransport();
 
