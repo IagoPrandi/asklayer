@@ -38,6 +38,7 @@
     "lint": "eslint \"src/**/*.ts\" \"scripts/**/*.ts\" \"test/**/*.ts\" vitest.config.ts",
     "test": "vitest run",
     "test:live": "tsx --env-file=.env scripts/live-test.ts",
+    "test:interaction": "tsx scripts/interaction-test.ts",
     "test:watch": "vitest"
   },
   "dependencies": {

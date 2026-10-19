@@ -11,7 +11,7 @@ try {
     throw new BuyerPaymentError('PAYMENTS_ENABLED_INVALID');
   const buyer = enabled === 'true' ? await SolanaBuyer.create(process.env) : undefined;
   const server = createAskHumanMcpServer(
-    new HttpAskHumanApi({ baseUrl: apiUrl, ...(buyer ? { buyer } : {}) }),
+    new HttpAskHumanApi({ baseUrl: apiUrl, ...(buyer ? { buyer } : {}),...(process.env.ASKHUMAN_INTERACTION_TOKEN ? {accessToken:process.env.ASKHUMAN_INTERACTION_TOKEN} : {}) }),
   );
   const transport = new StdioServerTransport();
   await server.connect(transport);

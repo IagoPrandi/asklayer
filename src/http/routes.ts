@@ -1,6 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import type { CallService } from '../services/call-service.js';
 import type { PaymentService } from '../payments/service.js';
+import type { QuestionInput } from '../interactions/schema.js';
+import { bearer } from '../interactions/access.js';
+import { expertFilterSchema,type ExpertFilters } from '../interactions/schema.js';
 import { z } from 'zod';
 import { depositIntentSchema, startSessionSchema, type StartSessionInput } from '../consultations/schema.js';
 import { ServiceUnavailableError } from '../domain/errors.js';
@@ -12,11 +15,12 @@ import {
 } from './schemas.js';
 
 interface CreateCallBody {
+  investigationId?: string;
   sessionId?: string;
   requestId?: string;
   buyerWallet?: string;
   expertId?: string;
-  question: string;
+  question: QuestionInput;
   topic: string;
 }
 
@@ -25,9 +29,10 @@ interface CallIdParams {
 }
 
 interface AddMessageBody {
+  investigationId?: string;
   sessionId?: string;
   requestId?: string;
-  message: string;
+  message: QuestionInput;
   buyerWallet?: string;
 }
 
@@ -41,16 +46,15 @@ export function registerRoutes(
     if (!payments) throw new ServiceUnavailableError('PAYMENTS_DISABLED', 'Financial sessions require payments to be enabled');
     return payments.consultations;
   };
-  app.get<{ Querystring: { buyerWallet?: string } }>('/consultation-context', { schema: { querystring: {
-    type: 'object', additionalProperties: false, properties: { buyerWallet: { type: 'string', minLength: 32, maxLength: 44 } },
-  } } }, request => callService.getConsultationContext(request.query.buyerWallet));
+  app.get<{ Querystring: ExpertFilters & { buyerWallet?: string } }>('/consultation-context', { schema: { querystring:z.toJSONSchema(expertFilterSchema.extend({buyerWallet:z.string().min(32).max(44).optional()}),{target:'draft-7'}) } },
+    request => { const {buyerWallet,...filters}=request.query;return callService.getConsultationContext(buyerWallet,filters); });
   app.post<{ Body: StartSessionInput }>('/sessions', { schema: { body: z.toJSONSchema(startSessionSchema, { unrepresentable: 'any', target: 'draft-7' }) } }, request => sessions().start(request.body));
   app.get<{ Params: CallIdParams }>('/sessions/:id', { schema: { params: callIdParamsSchema } }, request => sessions().get(request.params.id));
   app.post<{ Params: CallIdParams }>('/sessions/:id/end', { schema: { params: callIdParamsSchema } }, request => {
     if (!payments) throw new ServiceUnavailableError('PAYMENTS_DISABLED', 'Financial sessions require payments to be enabled');
     return payments.endSession(request.params.id);
   });
-  app.post<{ Params: CallIdParams }>('/calls/:id/stop-responses', { schema: { params: callIdParamsSchema } }, request => callService.stopResponses(request.params.id));
+  app.post<{ Params: CallIdParams }>('/calls/:id/stop-responses', { schema: { params: callIdParamsSchema } }, request => callService.stopResponses(request.params.id,bearer(request.headers.authorization)));
   app.post<{ Params: CallIdParams; Body: z.infer<typeof depositIntentSchema> }>('/calls/:id/payment-intent',
     { schema: { params: callIdParamsSchema, body: z.toJSONSchema(depositIntentSchema, { target: 'draft-7' }) } }, request => {
       if (!payments) throw new ServiceUnavailableError('PAYMENTS_DISABLED', 'Payments are disabled');
@@ -78,7 +82,8 @@ export function registerRoutes(
     '/calls',
     { schema: { body: createCallBodySchema } },
     async (request, reply) => {
-      const call = await callService.createCall(request.body);
+      const token = bearer(request.headers.authorization);
+      const call = await callService.createCall({...request.body,...(token ? {accessToken:token} : {})});
       return reply.code(201).send(call);
     },
   );
@@ -86,7 +91,7 @@ export function registerRoutes(
   app.get<{ Params: CallIdParams }>(
     '/calls/:id',
     { schema: { params: callIdParamsSchema } },
-    async (request) => callService.getCall(request.params.id),
+    async (request) => callService.getCall(request.params.id,bearer(request.headers.authorization)),
   );
 
   app.post<{ Params: CallIdParams; Body: AddMessageBody }>(
@@ -97,7 +102,7 @@ export function registerRoutes(
         request.params.id,
         request.body.message,
         request.body.buyerWallet,
-        request.body,
+        {...request.body,...(bearer(request.headers.authorization) ? {accessToken:bearer(request.headers.authorization)!} : {})},
       );
       return reply.code(201).send(result);
     },

@@ -79,6 +79,7 @@ export interface ExpertProfile {
 
 /** The expert object in every API and MCP output. Absent fields are omitted, never null. */
 export interface PublicExpert {
+  professional?: z.infer<typeof publicProfessionalSchema>;
   id: string;
   alias: string;
   specialty: string;
@@ -210,3 +211,5 @@ export function matchIdentityPayment(
     return { ok: false, code: 'PAYER_MISMATCH' };
   return { ok: true };
 }
+import type { z } from 'zod';
+import type { publicProfessionalSchema } from '../interactions/schema.js';

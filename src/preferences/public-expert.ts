@@ -1,6 +1,8 @@
 import type { QueryResultRow } from 'pg';
 import type { DatabaseClient } from '../db/pool.js';
 import { NotFoundError } from '../domain/errors.js';
+import { readProfessionalProfile,presentProfessionalProfile } from '../interactions/professional-profile.js';
+import type { ProfessionalProfile } from '../interactions/schema.js';
 import {
   presentExpert,
   resolveBilling,
@@ -76,7 +78,8 @@ export async function readPublicExpert(
     row.call_status === null
       ? null
       : { status: row.call_status, identityOverride: row.identity_override, chargesOverride: row.charges_override };
-  return presentExpert(row, preferenceState(row), call, row.now);
+  const professional = await readProfessionalProfile(client,expertId);
+  return { ...presentExpert(row, preferenceState(row), call, row.now), ...(professional ? { professional } : {}) };
 }
 
 /** Directory for consultation planning. Ordered by alias so the order never hints at names. */
@@ -86,13 +89,13 @@ export async function listPublicExperts(
   clock?: IdentityClock,
 ): Promise<ContextExpert[]> {
   const rows = (
-    await client.query<ExpertIdentityRow & { available: boolean }>(
+    await client.query<ExpertIdentityRow & { available: boolean; published:ProfessionalProfile|null;professional_version:number|null;professional_updated_at:Date|null }>(
       `WITH clock AS (SELECT COALESCE($1::timestamptz, clock_timestamp()) AS now)
-       SELECT ${EXPERT_COLUMNS}, clock.now,
+       SELECT ${EXPERT_COLUMNS}, clock.now,p.published,p.version professional_version,p.updated_at professional_updated_at,
               NOT EXISTS (
                 SELECT 1 FROM calls c WHERE c.expert_id = e.id AND c.status IN ('open', 'awaiting_deposit')
               ) AS available
-       FROM experts e CROSS JOIN clock
+       FROM experts e CROSS JOIN clock LEFT JOIN expert_professional_profiles p ON p.expert_id=e.id
        ORDER BY e.specialty, e.alias, e.id`,
       [clock?.() ?? null],
     )
@@ -100,8 +103,10 @@ export async function listPublicExperts(
   return rows.map((row) => {
     const state = preferenceState(row);
     const billing = resolveBilling(paymentsEnabled, state, null);
+    const professional=presentProfessionalProfile({published:row.published,version:row.professional_version,updated_at:row.professional_updated_at});
     return {
       ...presentExpert(row, state, null, row.now),
+      ...(professional ? {professional} : {}),
       available: row.available,
       billing: billing.mode === 'free' ? { mode: 'free', reason: billing.reason } : { mode: 'paid' },
       paymentReady: billing.mode === 'free' ? null : billing.mode === 'paid',

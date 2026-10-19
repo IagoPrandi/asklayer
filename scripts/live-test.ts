@@ -20,7 +20,7 @@ import { TelegramClient } from '../src/telegram/client.js';
 import { formatTokenAmount } from './solana/amount.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const EXPECTED_TOOLS = ['ask_expert', 'end_session', 'get_answer', 'get_consultation_context', 'get_session', 'send_followup', 'start_session', 'stop_responses'];
+const EXPECTED_TOOLS = ['ask_expert', 'create_investigation', 'end_session', 'get_answer', 'get_answer_feedback', 'get_consultation_context', 'get_investigation', 'get_investigation_history', 'get_session', 'record_answer_feedback', 'send_followup', 'share_answer_feedback', 'start_session', 'stop_responses', 'update_investigation'];
 
 export function redact(text: string, env: NodeJS.ProcessEnv): string {
   for (const [name, value] of Object.entries(env)) {
@@ -192,7 +192,7 @@ export async function runLiveTest(args = process.argv.slice(2)) {
       if (transport.stderr) createInterface({ input: transport.stderr as Readable }).on('line', log);
       await connection;
       const tools = (await client.listTools()).tools.map(tool => tool.name).sort();
-      if (JSON.stringify(tools) !== JSON.stringify(EXPECTED_TOOLS)) throw new Error('MCP tool catalog differs from the expected eight tools. Rebuild the project.');
+      if (JSON.stringify(tools) !== JSON.stringify(EXPECTED_TOOLS)) throw new Error('MCP tool catalog differs from the expected interaction tools. Rebuild the project.');
       log('MCP stdio: connected, eight tools verified.');
     } finally { await client.close(); }
   };

@@ -1,3 +1,4 @@
+import { syntheticPrivacy } from './helpers/privacy.js';
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -77,7 +78,7 @@ afterEach(async () => { vi.restoreAllMocks(); await app.close(); });
 afterAll(async () => { await pool?.end(); });
 
 function makeApp(identityWindows?: IdentityWindowService) {
-  return buildApp({ pool, telegram: { messenger, webhookSecret: secret },
+  return buildApp({ privacy: syntheticPrivacy, pool, telegram: { messenger, webhookSecret: secret },
     ...(identityWindows ? { identityWindows } : {}), clock: () => now,
     logger: { level: 'info', redact: [], stream: { write(line) { logs.push(line); } } } });
 }

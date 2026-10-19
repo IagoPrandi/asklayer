@@ -5,9 +5,10 @@ import type { AskHumanApi } from './api-client.js';
 import { publicToolError } from './api-client.js';
 import { CONSULTATION_INSTRUCTIONS } from './instructions.js';
 import { consultationContextSchema, publicExpertSchema, sessionDetailSchema, startSessionSchema } from '../consultations/schema.js';
+import { questionSchema, feedbackInputSchema, investigationInputSchema, investigationUpdateSchema, shareFeedbackSchema,expertFilterSchema,type ExpertFilters } from '../interactions/schema.js';
 
 const SERVER_NAME = 'askhuman';
-const SERVER_VERSION = '0.3.0';
+const SERVER_VERSION = '0.4.0';
 
 const callIdSchema = z
   .string()
@@ -22,12 +23,32 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
       instructions: CONSULTATION_INSTRUCTIONS,
     },
   );
+  const idInput = {investigationId:z.string().uuid()};
+  const operations = [
+    { name:'create_investigation', description:'Create a private, persistent sanitized dossier. This grants no spending permission. Requires the configured owner access token.', schema:investigationInputSchema },
+    { name:'get_investigation', description:'Recover objective, versioned synthesis, round/time limits, costs, pending calls and feedback coverage. Does not consume answers.', schema:z.object(idInput) },
+    { name:'update_investigation', description:'Update sanitized facts, hypotheses, gaps, decisions and a report with released source answer IDs. Use expectedVersion. Pausing blocks new questions but does not stop pending collection or financial recovery.', schema:investigationUpdateSchema.extend(idInput) },
+    { name:'get_investigation_history', description:'Read authorized paginated questions and released answers after restart, including consumed replies. Keep attribution; held answers remain hidden.', schema:z.object({...idInput,cursor:z.string().uuid().optional(),limit:z.number().int().min(1).max(100).optional()}) },
+    { name:'get_answer_feedback', description:'Review private answer feedback, distinct agent/user versions and actual sharing states. Authenticated, paginated and free.', schema:z.object({...idInput,cursor:z.string().uuid().optional(),limit:z.number().int().min(1).max(100).optional()}) },
+    { name:'record_answer_feedback', description:'Record free private feedback for the exact delivered answer version, with agent/user origins distinct. Missing feedback stays feedback_pending; never infer factual truth.', schema:feedbackInputSchema.extend(idInput) },
+    { name:'share_answer_feedback', description:'Only after explicit user choice and preview: send selected dimensions and the sanitized comment to the answer author. No work or payment is requested. delivery_unknown requires reconciliation, never blind retry.', schema:shareFeedbackSchema.extend({...idInput,feedbackId:z.string().uuid()}) },
+  ];
+  for (const operation of operations) server.registerTool(operation.name,{
+    description:operation.description,inputSchema:operation.schema.shape,
+    annotations:{readOnlyHint:operation.name.startsWith('get_'),destructiveHint:false,openWorldHint:operation.name==='share_answer_feedback'},
+  },async (input:Record<string,unknown>)=>{
+    try {
+      if (!api.interaction) throw new Error('This client does not support investigation operations');
+      const result = await api.interaction(operation.name,input);
+      return toolResult(result,modelReadableResult(operation.description,result));
+    } catch(error) {return publicToolError(error);}
+  });
 
   server.registerTool('get_consultation_context', {
     title: 'Plan human consultations', description: 'Discover exact specialties, availability, fixed round price, response windows and persistent general budget before proposing spending. SOL costs are separate.',
-    inputSchema: {}, outputSchema: consultationContextSchema.shape,
+    inputSchema: expertFilterSchema.shape, outputSchema: consultationContextSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-  }, async () => { try { const result = await api.getConsultationContext(); return toolResult(result, modelReadableResult('Current consultation context.', result)); } catch (error) { return publicToolError(error); } });
+  }, async input => { try { const filters=Object.fromEntries(Object.entries(input).filter(([,v])=>v!==undefined)) as ExpertFilters;const result = await api.getConsultationContext(filters); return toolResult(result, modelReadableResult('Current consultation context.', result)); } catch (error) { return publicToolError(error); } });
   server.registerTool('start_session', {
     title: 'Authorize a consultation session', description: 'Reserve the user-authorized token budget for this objective, within remaining general authorization. No deposit occurs. Use a stable requestId for retries; requires the paid stdio buyer.',
     inputSchema: startSessionSchema.omit({ buyerWallet: true }).shape, outputSchema: sessionDetailSchema.shape,
@@ -65,12 +86,8 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
         sessionId: z.string().uuid().optional().describe('Required for a paid round: user-authorized session'),
         requestId: z.string().uuid().optional().describe('Required for paid work: stable operation UUID; reuse only with identical terms'),
         expertId: z.string().uuid().optional().describe('Choose an exact discovered expert, including a different expert for an independent perspective'),
-        question: z
-          .string()
-          .trim()
-          .min(1)
-          .max(4000)
-          .describe('A precise, clear and actionable question reformulated from the user intent with relevant known context'),
+        investigationId:z.string().uuid().optional(),
+        question: questionSchema.describe('Prefer version 1 structure: objective, sanitized context, separate facts/hypotheses, questions array, constraints and expectedResponse. Every input passes privacy inspection before quotation.'),
         topic: z
           .string()
           .trim()
@@ -79,6 +96,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
           .describe('Expert specialty used for exact, case-insensitive routing'),
       },
       outputSchema: {
+        deliveryStatus:z.enum(['pending','delivered','delivery_unknown']).optional(),
         callId: z.string().uuid(),
         status: statusSchema,
         billing: z.enum(['free', 'paid']),
@@ -93,11 +111,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
     },
     async ({ question, topic, ...options }) => {
       try {
-        const result = await api.askExpert(question, topic, {
-          ...(options.sessionId ? { sessionId: options.sessionId } : {}),
-          ...(options.requestId ? { requestId: options.requestId } : {}),
-          ...(options.expertId ? { expertId: options.expertId } : {}),
-        });
+        const result = await api.askExpert(question, topic, Object.fromEntries(Object.entries(options).filter(([,value])=>value!==undefined)));
         return toolResult(
           result,
           modelReadableResult(`Expert Call ${result.callId} is ${result.status}.`, result),
@@ -117,9 +131,11 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
         callId: callIdSchema,
         sessionId: z.string().uuid().optional().describe('Required for this separately paid follow-up round'),
         requestId: z.string().uuid().optional().describe('Stable paid operation UUID; reuse on retries with identical terms'),
-        message: z.string().trim().min(1).max(4000).describe('The follow-up question'),
+        investigationId:z.string().uuid().optional(),
+        message: questionSchema.describe('A focused, sanitized follow-up with numbered questions rendered on separate lines'),
       },
       outputSchema: {
+        deliveryStatus:z.enum(['pending','delivered','delivery_unknown']).optional(),
         messageId: z.string().uuid(),
         status: statusSchema,
         billing: z.enum(['free', 'paid']),
@@ -133,10 +149,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
     },
     async ({ callId, message, ...options }) => {
       try {
-        const result = await api.sendFollowup(callId, message, {
-          ...(options.sessionId ? { sessionId: options.sessionId } : {}),
-          ...(options.requestId ? { requestId: options.requestId } : {}),
-        });
+        const result = await api.sendFollowup(callId, message, Object.fromEntries(Object.entries(options).filter(([,value])=>value!==undefined)));
         const summary = `Follow-up accepted; Expert Call ${callId} is ${result.status}.`;
         return toolResult(result, modelReadableResult(summary, result));
       } catch (error) {
@@ -161,6 +174,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
         messages: z.array(
           z.object({
             id: z.string().uuid(),
+            version:z.number().int().positive().optional(),
             author: z.literal('expert'),
             billing: z.enum(['free', 'paid']),
             round: z.number().int().positive().optional(),

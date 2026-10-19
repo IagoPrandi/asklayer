@@ -6,6 +6,7 @@ import type { IdentityWindowService } from '../identity-windows/service.js';
 import type { PreferenceService } from '../preferences/service.js';
 import { parsePreferenceCommand } from './preference-commands.js';
 import type { TelegramRegistrationService } from './registration.js';
+import type { ProfessionalProfileService } from '../interactions/professional-profile.js';
 
 interface TelegramUpdate {
   update_id: number;
@@ -25,6 +26,7 @@ export function registerTelegramWebhook(
   identityWindows?: IdentityWindowService,
   preferences?: PreferenceService,
   registration?: TelegramRegistrationService,
+  professional?: ProfessionalProfileService,
 ): void {
   app.post<{ Body: TelegramUpdate }>(
     '/telegram/webhook',
@@ -46,6 +48,9 @@ export function registerTelegramWebhook(
       const content = message?.text?.trim();
       const privateChat = message?.chat?.type === 'private' && message.chat.id === telegramUserId;
       let outcome: string = 'ignored_unsupported_update';
+      if (message && telegramUserId !== undefined && content && professional && await professional.handle({
+        updateId:request.body.update_id,telegramUserId:String(telegramUserId),privateChat,text:content,reply:replyToMessageId !== undefined,
+      })) return reply.code(200).send({ok:true});
 
       if (message && telegramUserId !== undefined && registration) {
         const registrationOutcome = await registration.handle({

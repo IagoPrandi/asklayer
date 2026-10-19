@@ -1,3 +1,4 @@
+import { syntheticPrivacy } from './helpers/privacy.js';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, afterAll, describe, it, expect, vi } from 'vitest';
 import { createPool, type DatabasePool } from '../src/db/pool.js';
@@ -114,7 +115,7 @@ describe('identity window purchase lifecycle', () => {
     expect(events.filter(event => event.stage === 'identity_window_extended')).toHaveLength(1);
   });
   it('requires loopback and the webhook secret to configure runtime ingress', async () => {
-    const app = buildApp({ pool, identityWindows: service, telegram: { messenger, webhookSecret: 'test-secret' } });
+    const app = buildApp({ privacy: syntheticPrivacy, pool, identityWindows: service, telegram: { messenger, webhookSecret: 'test-secret' } });
     try {
       const payload = { origin: 'https://new-payments.example' };
       expect((await app.inject({ method: 'PUT', url: '/internal/identity-window-ingress', payload })).statusCode).toBe(403);
@@ -182,7 +183,7 @@ describe('identity window purchase lifecycle', () => {
   });
   it('uses uniform errors, strict payloads, CORS and rate limits without exposing protected fields', async () => {
     const logs: string[] = [];
-    const app = buildApp({ pool, identityWindows: service, logger: { level: 'info', redact: [], stream: { write(line) { logs.push(line); } } } });
+    const app = buildApp({ privacy: syntheticPrivacy, pool, identityWindows: service, logger: { level: 'info', redact: [], stream: { write(line) { logs.push(line); } } } });
     try {
       await unlock(); const row = await requestRow(); const url = `/identity-windows/pay/${row.id}`;
       expect((await app.inject({ url })).json()).toEqual({ label: 'AskHuman identity window', icon: `https://payments.example${url}?icon=1` });
@@ -205,7 +206,7 @@ describe('identity window purchase lifecycle', () => {
     } finally { await app.close(); }
   });
   it('rejects global purchases via Reply, groups and unknown senders; replay does not send twice', async () => {
-    const app = buildApp({ pool, identityWindows: service, telegram: { messenger, webhookSecret: 'test-webhook-secret' } });
+    const app = buildApp({ privacy: syntheticPrivacy, pool, identityWindows: service, telegram: { messenger, webhookSecret: 'test-webhook-secret' } });
     const send = (type: string, id: number, reply = false) => app.inject({ method: 'POST', url: '/telegram/webhook', headers: { 'x-telegram-bot-api-secret-token': 'test-webhook-secret' },
       payload: { update_id: ++updateId, message: { message_id: 1, from: { id }, chat: { id, type }, text: '/unlock', ...(reply ? { reply_to_message: { message_id: 9 } } : {}) } } });
     try {
@@ -218,7 +219,7 @@ describe('identity window purchase lifecycle', () => {
   });
   it('serves a protected browser checkout, preserves wallet JSON and shows credited/expired states without private identity', async () => {
     await unlock(); const row = await requestRow();
-    const app = buildApp({ pool, identityWindows: service });
+    const app = buildApp({ privacy: syntheticPrivacy, pool, identityWindows: service });
     const page = `/identity-windows/checkout/${row.id}`;
     try {
       const html = await app.inject({ url: page });

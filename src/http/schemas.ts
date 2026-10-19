@@ -30,8 +30,9 @@ export const createCallBodySchema = {
     expertId: uuidSchema,
     sessionId: uuidSchema,
     requestId: uuidSchema,
+    investigationId: uuidSchema,
     buyerWallet: { type: 'string', minLength: 32, maxLength: 44 },
-    question: nonBlankString(4000),
+    question: z.toJSONSchema(questionSchema,{target:'draft-7'}),
     topic: nonBlankString(120),
   },
 } as const;
@@ -41,7 +42,8 @@ export const addMessageBodySchema = {
   additionalProperties: false,
   required: ['message'],
   properties: {
-    message: nonBlankString(4000),
+    message: z.toJSONSchema(questionSchema,{target:'draft-7'}),
+    investigationId: uuidSchema,
     sessionId: uuidSchema,
     requestId: uuidSchema,
     buyerWallet: { type: 'string', minLength: 32, maxLength: 44 },
@@ -81,3 +83,5 @@ export const telegramUpdateBodySchema = {
     },
   },
 } as const;
+import { z } from 'zod';
+import { questionSchema } from '../interactions/schema.js';

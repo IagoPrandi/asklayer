@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import { IDENTITY_DISCLOSURES } from '../preferences/domain.js';
+import { publicProfessionalSchema } from '../interactions/schema.js';
 
 const expertFields = {
   id: z.string().uuid(),
   alias: z.string().describe('Stable anonymous alias; the complete identity when identity is hidden'),
   specialty: z.string(),
+  professional: publicProfessionalSchema.optional(),
   identity: z.enum(IDENTITY_DISCLOSURES).describe('What the expert discloses at this read; it can return to hidden at any later read'),
   name: z.string().optional().describe('Present only when the expert currently discloses a name'),
   contact: z.string().optional().describe('Expert-declared, unverified contact; present only with name_and_contact'),
@@ -49,6 +51,7 @@ export const startSessionSchema = z.object({
   maxWaitSeconds: z.number().int().min(1).max(86400),
 }).strict();
 export const consultationContextSchema = z.object({
+  privacy:z.object({policyVersion:z.string(),contextualInspectionConfigured:z.boolean(),warning:z.string(),documentsEnabled:z.literal(false)}).strict().optional(),
   paymentsEnabled: z.boolean(), buyerWallet: z.string().nullable(),
   budget: generalBudgetSchema.nullable(),
   sessions: z.array(z.object({ sessionId: z.string().uuid(), objective: z.string(), status: z.enum(['active','closed']), waitUntil: z.string() })),
@@ -69,7 +72,7 @@ export type SessionSummary = z.infer<typeof sessionSummarySchema>;
 export type SessionDetail = z.infer<typeof sessionDetailSchema>;
 export type ConsultationContext = z.infer<typeof consultationContextSchema>;
 export type StartSessionInput = z.infer<typeof startSessionSchema>;
-export interface ConsultationOptions { sessionId?: string; requestId?: string; expertId?: string }
+export interface ConsultationOptions { sessionId?: string; requestId?: string; expertId?: string; investigationId?: string; accessToken?: string }
 export const depositIntentSchema = z.object({
   round: z.number().int().positive(), signature: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,88}$/),
   lastValidBlockHeight: z.string().regex(/^\d+$/).max(20),

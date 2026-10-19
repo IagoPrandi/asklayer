@@ -18,8 +18,14 @@ import { registerIdentityWindowRoutes } from './identity-windows/routes.js';
 import { PreferenceService } from './preferences/service.js';
 import { TelegramNoticeService } from './telegram/notices.js';
 import { TelegramRegistrationService } from './telegram/registration.js';
+import { LoopbackContextualInspector, PrivacyService } from './interactions/privacy.js';
+import { InteractionService } from './interactions/service.js';
+import { registerInteractionRoutes } from './interactions/routes.js';
+import { ProfessionalProfileService } from './interactions/professional-profile.js';
+import { bearer } from './interactions/access.js';
 
 interface BuildAppOptions {
+  privacy?: PrivacyService;
   pool: DatabasePool;
   payments?: PaymentService;
   identityWindows?: IdentityWindowService;
@@ -36,6 +42,7 @@ export function buildApp({
   payments,
   identityWindows,
   clock,
+  privacy = new PrivacyService(process.env.PRIVACY_INSPECTOR_URL ? new LoopbackContextualInspector(process.env.PRIVACY_INSPECTOR_URL) : undefined),
 }: BuildAppOptions): FastifyInstance {
   const app = Fastify({
     logger,
@@ -47,8 +54,12 @@ export function buildApp({
     telegram?.messenger ?? new DisabledTelegramMessenger(),
     payments,
     clock,
+    privacy,
   );
+  payments?.setPrivacyService(privacy);
   registerRoutes(app, callService, payments);
+  const interactions = new InteractionService(pool,privacy,telegram?.messenger ?? new DisabledTelegramMessenger());
+  registerInteractionRoutes(app,interactions);
   registerIdentityWindowRoutes(app, identityWindows);
   const botWindows = identityWindows ?? (telegram ? new IdentityWindowService(pool, telegram.messenger) : undefined);
   const preferences = identityWindows?.preferences ?? (telegram ? new PreferenceService(pool, {
@@ -57,7 +68,8 @@ export function buildApp({
   }) : undefined);
   const registration = telegram ? new TelegramRegistrationService(pool,
     new TelegramNoticeService(pool, telegram.messenger)) : undefined;
-  registerTelegramWebhook(app, callService, telegram?.webhookSecret, botWindows, preferences, registration);
+  const professional = telegram ? new ProfessionalProfileService(pool,new TelegramNoticeService(pool,telegram.messenger)) : undefined;
+  registerTelegramWebhook(app, callService, telegram?.webhookSecret, botWindows, preferences, registration,professional);
   app.put<{ Body: { origin: string } }>('/internal/identity-window-ingress', {
     schema: { body: { type: 'object', required: ['origin'], additionalProperties: false,
       properties: { origin: { type: 'string', maxLength: 2048 } } } },
@@ -70,8 +82,8 @@ export function buildApp({
     identityWindows.setPublicUrl(request.body.origin);
     return { ok: true };
   });
-  registerMcpHttpRoute(app, {
-    getConsultationContext: () => callService.getConsultationContext(),
+  registerMcpHttpRoute(app, request => ({
+    getConsultationContext: filters => callService.getConsultationContext(undefined,filters),
     startSession: () => Promise.reject(new ServiceUnavailableError('PAYMENT_SIGNER_UNAVAILABLE', 'Paid sessions require the buyer signer through MCP stdio')),
     getSession: sessionId => {
       if (!payments) throw new ServiceUnavailableError('PAYMENTS_DISABLED', 'Financial sessions require payments to be enabled');
@@ -81,11 +93,26 @@ export function buildApp({
       if (!payments) throw new ServiceUnavailableError('PAYMENTS_DISABLED', 'Financial sessions require payments to be enabled');
       return payments.endSession(sessionId);
     },
-    askExpert: (question, topic, options) => callService.createCall({ question, topic, ...options }, false),
-    sendFollowup: (callId, message, options) => callService.addUserMessage(callId, message, undefined, options, false),
-    getAnswer: (callId) => callService.getCall(callId),
-    stopResponses: (callId) => callService.stopResponses(callId),
-  });
+    askExpert: (question, topic, options) => callService.createCall({ question, topic, ...options, ...authOptions(request.headers.authorization) }, false),
+    sendFollowup: (callId, message, options) => callService.addUserMessage(callId, message, undefined, {...options,...authOptions(request.headers.authorization)}, false),
+    getAnswer: (callId) => callService.getCall(callId,bearer(request.headers.authorization)),
+    stopResponses: (callId) => callService.stopResponses(callId,bearer(request.headers.authorization)),
+    interaction: (operation,input) => {
+      const token = bearer(request.headers.authorization);
+      const id = typeof input.investigationId === 'string' ? input.investigationId : '';
+      const body = {...input}; delete body.investigationId;
+      switch(operation) {
+        case 'create_investigation': return interactions.create(input,token);
+        case 'get_investigation': return interactions.get(id,token);
+        case 'update_investigation': return interactions.update(id,body,token);
+        case 'get_investigation_history': return interactions.history(id,token,input.cursor as string | undefined,input.limit as number | undefined);
+        case 'get_answer_feedback': return interactions.listFeedback(id,token,input.cursor as string | undefined,input.limit as number | undefined);
+        case 'record_answer_feedback': return interactions.feedback(id,body,token);
+        case 'share_answer_feedback': { const feedbackId=body.feedbackId;delete body.feedbackId;return interactions.share(id,typeof feedbackId==='string' ? feedbackId : '',body,token); }
+        default: throw new ServiceUnavailableError('INTERACTION_UNSUPPORTED','Unsupported interaction operation');
+      }
+    },
+  }));
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
     if (error.validation) {
@@ -125,3 +152,4 @@ export function buildApp({
 
   return app;
 }
+function authOptions(header?: string) { const token = bearer(header); return token ? { accessToken:token } : {}; }

@@ -84,7 +84,7 @@ export class TelegramRegistrationService {
         const registered = await client.query('SELECT 1 FROM experts WHERE telegram_user_id=$1', [context.telegramUserId]);
         if (registered.rowCount) return null;
         inviteToRegister = true;
-      } else if (!command && /^\/(unlock|wallet|settings|identity|charge|contact)(?:@[A-Za-z0-9_]+)?(?=$|\s)/.test(text.trimStart())) return null;
+      } else if (!command && /^\/(unlock|wallet|settings|identity|charge|contact|professional)(?:@[A-Za-z0-9_]+)?(?=$|\s)/.test(text.trimStart())) return null;
 
       // A Reply to a consultation stays an answer even during profile editing.
       if (context.replyToMessageId !== undefined) {

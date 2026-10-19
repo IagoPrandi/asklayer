@@ -18,6 +18,8 @@ import type { PaymentGateway, PaymentQuote } from './gateway.js';
 import { PaymentGatewayError } from './solana-gateway.js';
 import type { PaymentEvent, PaymentTelemetry } from './telemetry.js';
 import { paymentErrorMessage } from '../solana/errors.js';
+import { PrivacyService, paidQuestionEnvelope,digest } from '../interactions/privacy.js';
+import { saveInspection } from '../interactions/service.js';
 
 export type RoundStatus =
   | 'awaiting_deposit'
@@ -29,6 +31,7 @@ export type RoundStatus =
   | 'refunded'
   | 'settle_failed';
 export interface RoundRow extends QueryResultRow {
+  privacy_inspection_id:string|null;
   id: string;
   call_id: string;
   round: number;
@@ -51,6 +54,7 @@ export interface RoundRow extends QueryResultRow {
   last_error: string | null;
 }
 export interface PaymentSummary {
+  privacyInspectionId?:string;
   sessionId?: string;
   sessionBudget?: SessionSummary;
   round: number;
@@ -70,6 +74,9 @@ export interface PaymentSummary {
   error?: { code: string; message: string };
 }
 export class PaymentService {
+  private privacy = new PrivacyService();
+  setPrivacyService(privacy: PrivacyService) { this.privacy = privacy; }
+  get privacyService() { return this.privacy; }
   depositRent() { return this.gateway.depositRent?.(); }
   readonly consultations: ConsultationService;
   recordAnswerReceived(callId: string, escrow: string, receivedAt: Date): void {
@@ -123,6 +130,7 @@ export class PaymentService {
   async reserve(
     client: DatabaseClient,
     input: {
+      privacyInspectionId:string;
       callId: string;
       round?: number;
       questionMessageId: string;
@@ -133,6 +141,8 @@ export class PaymentService {
       fingerprint?: string;
     },
   ): Promise<PaymentSummary> {
+    const inspection=await client.query('SELECT id FROM privacy_inspections WHERE id=$1 AND message_id=$2',[input.privacyInspectionId,input.questionMessageId]);
+    if(!inspection.rowCount)throw new InputError('PRIVACY_APPROVAL_REQUIRED','A paid quote requires an approved inspection for this question version');
     if (!input.buyerWallet || !isAddress(input.buyerWallet))
       throw new InputError(
         'BUYER_WALLET_INVALID',
@@ -171,8 +181,8 @@ export class PaymentService {
       const result = await client.query<RoundRow>(
         `INSERT INTO call_escrows
         (call_id,round,question_message_id,buyer_wallet,expert_wallet,escrow_address,fund_amount,fee_amount,
-         deadline_at,deposit_expires_at,max_dispatch_attempts)
-        VALUES ($1,$11,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+         deadline_at,deposit_expires_at,max_dispatch_attempts,privacy_inspection_id)
+        VALUES ($1,$11,$2,$3,$4,$5,$6,$7,$8,$9,$10,$12) RETURNING *`,
         [
           input.callId,
           input.questionMessageId,
@@ -185,6 +195,7 @@ export class PaymentService {
           expires,
           this.config.maxDispatchAttempts,
           quote.round,
+          input.privacyInspectionId,
         ],
       );
       const row = result.rows[0]!;
@@ -724,7 +735,14 @@ export class PaymentService {
       [round.call_id, round.question_message_id],
     );
     const row = info.rows[0]!;
+    if(round.privacy_inspection_id){
+      const inspection=(await client.query<{content_digest:string|null}>('SELECT content_digest FROM privacy_inspections WHERE id=$1 AND message_id=$2',[round.privacy_inspection_id,round.question_message_id])).rows[0];
+      if(inspection?.content_digest!==digest(row.content))throw new InputError('PRIVACY_CONTENT_CHANGED','Question content changed after quotation; reconcile the original round before proceeding');
+    }
     const attempt = round.dispatch_attempt + 1;
+    const envelope = paidQuestionEnvelope(row.content,{...this.config,fundAmount:BigInt(round.fund_amount),maxDispatchAttempts:round.max_dispatch_attempts},attempt);
+    const approval = await this.privacy.approveEnvelope(envelope,row.content);
+    await saveInspection(client,approval,'paid_dispatch',undefined,round.question_message_id);
     const claimed = await this.journalPool.query(
       `INSERT INTO payment_dispatches (escrow_address,attempt)
       VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING attempt`,
@@ -753,7 +771,7 @@ export class PaymentService {
       try {
         messageId = await this.messenger.sendMessage(
           row.telegram_user_id,
-          `${attempt > 1 ? 'Reminder\n' : ''}Reward: ${formatTestTokens(BigInt(round.fund_amount))} test tokens\nReply in ${this.config.responseTimeoutMs / 1000}s (${attempt}/${round.max_dispatch_attempts})\n\n${row.content}\n\nUse Reply.`,
+          envelope,
         );
       } catch {
         await this.transition(client, round, 'refunding');
@@ -838,6 +856,7 @@ function summarize(row: RoundRow): PaymentSummary {
     ? 'DEPOSIT_EXPIRED' : row.last_error;
   const message = code ? paymentErrorMessage(code) : undefined;
   return {
+    ...(row.privacy_inspection_id ? {privacyInspectionId:row.privacy_inspection_id} : {}),
     round: row.round,
     buyerWallet: row.buyer_wallet,
     expertWallet: row.expert_wallet,
