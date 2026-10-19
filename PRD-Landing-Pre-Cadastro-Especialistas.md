@@ -58,7 +58,7 @@ Não incluir navegação para compradores, links comerciais de carteira ou menus
 
 **Eyebrow:** `For professionals, researchers, and academics`
 
-**Headline:** `Turn years of study and experience into new earning opportunities.`
+**Headline:** `Turn years of study and experience into new opportunities.`
 
 **Subheadline:** `AskHuman connects your expertise with focused questions from businesses and their AI agents. Share what you know, earn from home, and access a qualified channel for opportunities in your field.`
 
@@ -70,7 +70,7 @@ Hero deve mostrar proposta, público, CTA e natureza de pré-cadastro antes de q
 
 ### 4.3 Identificação com o público
 
-**Título:** `You’ve built the knowledge. Now expand its reach.`
+**Título:** `You’ve built knowledge. Now expand its reach.`
 
 **Texto:** `If you’ve spent years studying a subject, conducting research, or solving real problems in your field and want to turn that knowledge into new income and business opportunities, AskHuman is for you.`
 
@@ -86,7 +86,7 @@ Essa construção inclui trajetórias profissionais e acadêmicas: identifica co
 |---|---|
 | `A qualified channel for your expertise` | `Reach businesses with specific questions in your field. Turn relevant demand into paid consultations and new business opportunities.` |
 | `Earn wherever you are` | `Get paid for sharing knowledge gained through professional practice, academic study, or research, without leaving home.` |
-| `As easy as chatting.` | `Receive questions directly as messages, choose which ones to answer, and share your expertise in your own words. No meetings or complicated processes required.` |
+| `As easy as chatting.` | `Receive questions directly, choose which ones to answer, and share your expertise in your own words.` |
 
 Qualquer relação comercial por nome ou contato continua sujeita à autorização e às regras de identidade do produto. O bloco não promete exposição pública ou aquisição de clientes automática.
 
