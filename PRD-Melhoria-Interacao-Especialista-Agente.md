@@ -421,13 +421,15 @@ Uma única execução aprovada demonstra o fluxo observado, sem provar confiabil
 
 M1 precede qualquer novo compartilhamento introduzido por M2–M4. MTEST depende das funcionalidades de M1–M4 e deve ocorrer antes do piloto com pessoas reais. A futura fase de documentos depende da estabilização de M1 e da política específica de arquivos. Nenhum milestone é marcado pela elaboração ou revisão deste PRD.
 
-## 16. Decisões pendentes antes da implementação
+## 16. Decisões e pendências para implementação e piloto
+
+Em 2026-10-18, o usuário confirmou os padrões abaixo e a manutenção do bloqueio sem analisador. Essa confirmação é de configuração e política; não confirma entrega ou aceite de nenhum milestone.
 
 1. **Produto e privacidade:** confirmar campos e granularidade de localização/formação pública e texto de consentimento, mantendo acesso gratuito e dados privados separados.
-2. **Engenharia e privacidade:** definir onde ocorre inspeção contextual sem expor texto bruto a terceiros, política de risco, limites, responsável e prazo para `review_required`.
-3. **Produto e operação:** definir retenção por entidade, acesso de revisores, exclusão/backups e comunicação de limitações antes do piloto real.
+2. **Engenharia e privacidade:** o usuário confirmou que ainda não há analisador e que novos envios e cotações devem permanecer bloqueados sem ele. A integração implementada aceita somente fronteira loopback controlada; ainda é necessário fornecer o analisador contextual, definir política de risco, limites, responsável e prazo para `review_required`, sem expor texto bruto a terceiros.
+3. **Produto e operação:** retenção de 30 dias confirmada para dossiês e feedback. Permanecem pendentes o início da contagem, exceções financeiras, retenção das filas, acesso de revisores, rotina verificável de exclusão, backups e comunicação de limitações. O prazo confirmado não ativa exclusão automática, e o piloto real continua bloqueado até resolver essas dependências.
 4. **Engenharia:** detalhar schemas/versionamento, recuperação de histórico e integração com o pipeline de avaliação efetivamente disponível, preservando seus gates e termos financeiros.
-5. **Produto:** definir limites padrão de duração/rodadas e forma de autorização de compartilhamento de feedback. A proposta inicial é feedback privado por padrão e escolha explícita por resposta ou investigação.
+5. **Produto:** padrões editáveis confirmados de 10 rodadas e 24 horas por investigação, com feedback privado por padrão. Compartilhamento continua exigindo escolha explícita; o recorte implementado autoriza por resposta. Preferência de compartilhamento por investigação permanece uma evolução.
 6. **Fase P2:** escolher formatos, tamanhos, infraestrutura de quarentena, OCR/redação verificável e custos; documentos permanecem desabilitados até essa decisão.
 
 As pendências não impedem a revisão deste PRD. Dependências que bloqueiam implementação ou piloto estão indicadas acima; não são funcionalidades entregues nem autorizações para divulgação ou gasto.

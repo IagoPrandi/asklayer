@@ -2,6 +2,8 @@
 
 Referência: [PRD](../PRD-Melhoria-Interacao-Especialista-Agente.md). Nenhum item de aceite ou milestone é confirmado automaticamente por esta implementação.
 
+Decisões confirmadas pelo usuário em 2026-10-18: manter novos envios e cotações bloqueados enquanto não houver analisador contextual; usar padrões editáveis de 10 rodadas e 24 horas por investigação; manter feedback privado por padrão; adotar retenção de 30 dias para dossiês e feedback. A confirmação desses parâmetros não representa aceite dos milestones. O piloto real continua bloqueado até definir e implementar exclusão, backups e os demais pré-requisitos operacionais.
+
 ## Estado e limites de entrega
 
 | Área | Implementado | Dependência restante |
@@ -148,4 +150,4 @@ npx vitest run test/interaction-privacy.test.ts test/interactions.integration.te
 
 Os testes de contrato usam um `ContextualInspector` explicitamente sintético para provar fechamento de falhas e integração; eles **não** provam capacidade semântica de detecção, anonimização ou MTEST. A matriz sintética completa do PRD, inspeção contextual real, vídeo, revisão humana e cenários financeiros do runner permanecem pendentes.
 
-Migração necessária: `018_expert_agent_interactions`, aditiva e reversível, sem copiar formação privada nem publicar contas existentes. Nenhuma migração de produção é executada por build, commit ou push desta branch. Antes de piloto real, definir e implementar retenção numérica e exclusão de dossiês/feedback/filas, preservação financeira, backups, cifragem em repouso e acesso de revisores. Os 365 dias da landing não são herdados; a proposta de 30 dias destas novas entidades não está ativada como política de exclusão.
+Migração necessária: `018_expert_agent_interactions`, aditiva e reversível, sem copiar formação privada nem publicar contas existentes. Nenhuma migração de produção é executada por build, commit ou push desta branch. O prazo de retenção de dossiês e feedback foi confirmado em 30 dias. Antes do piloto real, definir o início da contagem, exceções para preservação financeira, retenção das filas, backups, cifragem em repouso e acesso de revisores, e implementar uma rotina verificável de exclusão. Os 365 dias da landing não são herdados. A confirmação do prazo não ativa exclusão automática: essa rotina permanece pendente e o piloto real continua bloqueado.
