@@ -24,6 +24,10 @@ import { registerInteractionRoutes } from './interactions/routes.js';
 import { ProfessionalProfileService } from './interactions/professional-profile.js';
 import { bearer } from './interactions/access.js';
 import { FeedbackReceiptService } from './interactions/feedback-receipts.js';
+import type { WhatsAppConfig } from './whatsapp/config.js';
+import { WhatsAppInbox } from './whatsapp/inbox.js';
+import { WhatsAppWorker } from './whatsapp/worker.js';
+import { registerWhatsAppWebhook } from './whatsapp/webhook.js';
 
 interface BuildAppOptions {
   privacy?: PrivacyService;
@@ -32,6 +36,9 @@ interface BuildAppOptions {
   identityWindows?: IdentityWindowService;
   logger?: boolean | { level: string; redact: string[]; stream?: { write(line: string): void } };
   telegram?: { messenger: ExpertMessenger; webhookSecret: string };
+  whatsapp?: WhatsAppConfig;
+  /** Deterministic fixture processing; production always starts the inbox worker. */
+  processWhatsAppInbox?: boolean;
   /** Test clock for identity reads; production uses the database clock. */
   clock?: IdentityClock;
 }
@@ -40,6 +47,8 @@ export function buildApp({
   pool,
   logger = false,
   telegram,
+  whatsapp,
+  processWhatsAppInbox = true,
   payments,
   identityWindows,
   clock,
@@ -49,6 +58,18 @@ export function buildApp({
     logger,
     bodyLimit: 16 * 1024,
   });
+  if (whatsapp) {
+    const inbox = new WhatsAppInbox(pool, whatsapp.phoneNumberId);
+    registerWhatsAppWebhook(app, whatsapp, inbox);
+    const worker = new WhatsAppWorker(inbox, () =>
+      app.log.error({ code: 'WHATSAPP_WORKER_FAILED' }, 'WhatsApp inbox processing failed'));
+    app.addHook('onReady', async () => {
+      await pool.query('SELECT link_code_hash FROM channel_inbox_events LIMIT 0');
+      await pool.query('SELECT source_key,claim_token FROM channel_outbox LIMIT 0');
+      if (processWhatsAppInbox) worker.start();
+    });
+    app.addHook('onClose', () => worker.stop());
+  }
 
   const callService = new CallService(
     pool,

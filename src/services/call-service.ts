@@ -24,6 +24,8 @@ interface ExpertRow extends QueryResultRow {
   telegram_user_id: string;
   wallet_address: string | null;
   charges: boolean;
+  preferred_channel: string;
+  channel_ready: boolean;
 }
 
 interface CallRow extends QueryResultRow {
@@ -358,7 +360,7 @@ export class CallService {
         );
       }
       // Preferences and quote commit under the same expert lock.
-      const expert = await this.lockExpertById(client, call.expert_id);
+      const expert = await this.lockExpertById(client, call.expert_id, callId);
       const billing = this.billingFor(expert, call);
       await this.inspectQuotedTransport(content,billing.mode);
       this.requirePaidAccess(billing, allowPaid);
@@ -711,13 +713,18 @@ export class CallService {
     );
   }
 
-  private async lockExpertById(client: DatabaseClient, expertId: string): Promise<ExpertRow> {
+  private async lockExpertById(client: DatabaseClient, expertId: string, callId?: string): Promise<ExpertRow> {
     const result = await client.query<ExpertRow>(
-      'SELECT id, telegram_user_id, wallet_address, charges FROM experts WHERE id = $1 FOR UPDATE',
-      [expertId],
+      `SELECT e.id,e.telegram_user_id,e.wallet_address,e.charges,e.preferred_channel,
+        EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id AND i.channel='telegram' AND i.active
+          AND ($2::uuid IS NULL OR i.id=(SELECT channel_identity_id FROM calls WHERE id=$2 AND expert_id=e.id))) channel_ready
+        FROM experts e WHERE e.id=$1 FOR UPDATE`,
+      [expertId, callId ?? null],
     );
     const expert = result.rows[0];
     if (!expert) throw new NotFoundError('EXPERT_NOT_FOUND', 'Expert not found');
+    if (!expert.channel_ready || (!callId && expert.preferred_channel !== 'telegram'))
+      throw new ServiceUnavailableError('EXPERT_CHANNEL_UNAVAILABLE', 'The selected expert channel is not available for consultations yet');
     return expert;
   }
 
@@ -727,9 +734,11 @@ export class CallService {
   ): Promise<ExpertRow> {
     const result = await client.query<ExpertRow>(
       `
-        SELECT e.id, e.telegram_user_id, e.wallet_address, e.charges
+        SELECT e.id, e.telegram_user_id, e.wallet_address, e.charges,e.preferred_channel,true channel_ready
         FROM experts e
         WHERE lower(e.specialty) = lower($1)
+          AND e.preferred_channel='telegram'
+          AND EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id AND i.channel='telegram' AND i.active)
           AND NOT EXISTS (
             SELECT 1 FROM calls c WHERE c.expert_id = e.id AND c.status IN ('open', 'awaiting_deposit')
           )
@@ -758,6 +767,10 @@ export class CallService {
     if (matchingExpert.rowCount === 0) {
       throw new NotFoundError('EXPERT_NOT_FOUND', 'No expert matches the requested topic');
     }
+    const routable = await client.query(`SELECT 1 FROM experts e WHERE lower(e.specialty)=lower($1) AND e.preferred_channel='telegram'
+      AND EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id AND i.channel='telegram' AND i.active) LIMIT 1`, [topic]);
+    if (!routable.rowCount)
+      throw new ServiceUnavailableError('EXPERT_CHANNEL_UNAVAILABLE', 'Matching experts do not have an available consultation channel yet');
     throw new ConflictError(
       'EXPERT_HAS_OPEN_CALL',
       'All experts matching the requested topic already have an open call',

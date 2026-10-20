@@ -1,4 +1,5 @@
-import { ServiceUnavailableError } from '../domain/errors.js';
+import { ServiceUnavailableError, InputError } from '../domain/errors.js';
+import type { ChannelTransport, ChannelSend, ChannelAcceptance } from '../channels/transport.js';
 
 const TELEGRAM_API_BASE_URL = 'https://api.telegram.org';
 const TELEGRAM_REQUEST_TIMEOUT_MS = 10_000;
@@ -17,17 +18,27 @@ export interface ExpertMessenger {
   sendNotice(telegramUserId: string, content: string): Promise<void>;
 }
 
-export class TelegramClient implements ExpertMessenger {
+export class TelegramClient implements ExpertMessenger, ChannelTransport {
   constructor(private readonly botToken: string) {}
 
   async sendMessage(telegramUserId: string, content: string): Promise<number> {
+    const result = await this.send({
+      destination: { channel: 'telegram', businessAccountId: 'legacy', externalUserId: telegramUserId },
+      content, purpose: 'question',
+    });
+    return Number(result.externalMessageId);
+  }
+
+  async send(input: ChannelSend): Promise<ChannelAcceptance> {
+    if (input.destination.channel !== 'telegram' || input.destination.businessAccountId !== 'legacy')
+      throw new InputError('TELEGRAM_DESTINATION_INVALID', 'The Telegram destination is not supported by this installation');
     const result = await this.call('sendMessage', {
-      chat_id: telegramUserId,
-      text: content,
-      reply_markup: {
+      chat_id: input.destination.externalUserId,
+      text: input.content,
+      ...(input.purpose === 'question' ? { reply_markup: {
         force_reply: true,
         input_field_placeholder: 'Reply to this Expert Call',
-      },
+      } } : {}),
     });
     const message = result as TelegramMessage;
     if (!Number.isSafeInteger(message.message_id)) {
@@ -37,7 +48,7 @@ export class TelegramClient implements ExpertMessenger {
         502,
       );
     }
-    return message.message_id as number;
+    return { state: 'accepted', externalMessageId: String(message.message_id) };
   }
 
   async sendNotice(telegramUserId: string, content: string): Promise<void> {

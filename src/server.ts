@@ -85,6 +85,7 @@ const app = buildApp({
     ],
   },
   ...(telegram ? { telegram } : {}),
+  ...(config.whatsapp ? { whatsapp: config.whatsapp } : {}),
   ...(payments ? { payments } : {}),
   ...(identityWindows ? { identityWindows } : {}),
 });

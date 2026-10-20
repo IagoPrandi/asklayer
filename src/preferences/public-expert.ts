@@ -92,7 +92,9 @@ export async function listPublicExperts(
     await client.query<ExpertIdentityRow & { available: boolean; published:ProfessionalProfile|null;professional_version:number|null;professional_updated_at:Date|null }>(
       `WITH clock AS (SELECT COALESCE($1::timestamptz, clock_timestamp()) AS now)
        SELECT ${EXPERT_COLUMNS}, clock.now,p.published,p.version professional_version,p.updated_at professional_updated_at,
-              NOT EXISTS (
+              e.preferred_channel='telegram'
+              AND EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id AND i.channel='telegram' AND i.active)
+              AND NOT EXISTS (
                 SELECT 1 FROM calls c WHERE c.expert_id = e.id AND c.status IN ('open', 'awaiting_deposit')
               ) AS available
        FROM experts e CROSS JOIN clock LEFT JOIN expert_professional_profiles p ON p.expert_id=e.id
