@@ -3,7 +3,7 @@
 **Produto:** AskHuman
 **Data:** 2026-10-21
 **Transporte escolhido:** Baileys, conectado a uma conta WhatsApp existente como dispositivo vinculado.
-**Status:** M0 aguarda pareamento/verificação reais. A implementação local de M1 e sua verificação sintética foram confirmadas pelo usuário em 2026-10-21; a jornada no telefone e a validação real continuam pendentes. M2 ainda precisa integrar o transporte Baileys ao domínio. Nenhum milestone inteiro foi concluído.
+**Status:** M0 aguarda pareamento/verificação reais. As implementações locais de M1/M2 e suas verificações sintéticas foram confirmadas pelo usuário em 2026-10-21; a jornada no telefone e a validação real continuam pendentes. Cadastro/comandos e efeitos de consulta permanecem em M3/M4. Nenhum milestone inteiro foi concluído.
 
 ## 1. Decisão e contexto
 
@@ -69,7 +69,7 @@ Agente / MCP / API
 | Evidência | Receipt/status exatos, sem deduzir aceite ou resposta a partir de leitura. Eventos antecipados aguardam reconciliação. |
 | Falha | Reconexão limitada, sessão revogada explícita, envio incerto sem reenvio automático e desligamento controlado. |
 
-As migrações aditivas 020/021 e o contrato ChannelTransport são bases existentes. O worker e a outbox atuais ainda possuem suposições Cloud API, como IDs numéricos, janela de serviço e classificação de erros: não estão automaticamente prontos para receber eventos Baileys. A adaptação deve ocorrer nas fronteiras proprietárias desses contratos, sem simular webhooks assinados da Meta.
+As migrações aditivas 020/021 e o contrato ChannelTransport são bases existentes. M1 acrescenta 022; M2 acrescenta 023, normaliza eventos diretamente da sessão e separa as políticas de destino, janela e erro da Cloud API nas fronteiras de inbox/outbox. Não simula webhooks assinados da Meta. Cadastro, comandos, convites e efeitos de consulta ainda dependem dos serviços de domínio de M3/M4.
 
 ## 5. Autenticação, operação e segurança
 
@@ -158,13 +158,19 @@ Evidências: [procedimento Baileys](docs/whatsapp-baileys.md), [testes de sessã
 
 ### M2 — Transporte Baileys durável
 
+**Conclusão parcial confirmada pelo usuário em 2026-10-21:** os cinco itens de implementação local abaixo estão concluídos e verificados sinteticamente. As marcações não comprovam eventos, entrega, Reply ou recuperação da conta real; M2 permanece aberto para essa validação após M0.
+
+**Implementação local em 2026-10-21:** adaptador `ChannelTransport`, eventos da sessão autenticada, migração aditiva 023, inbox transacional, ID externo pré-gravado no claim, reconciliação por conta/chat/mensagem e ciclo integrado de worker/dispatcher/encerramento. A política Baileys não aplica janela, IDs ou erros Cloud API. Receipts não criam respostas; Reply referencia somente a saída exata de propósito `question`, sem liberar efeitos de domínio de M3/M4. Mensagens pessoais de remetentes sem identidade ativa e consentida não são importadas. O runtime pode carregar uma sessão M0 já pareada, com travas de arquivo/banco, mas permanece desabilitado na instalação; o gate de domínio recusa consultas até M3/M4. Cache e reenvios automáticos da biblioteca estão desabilitados. Procedimento e limites: [transporte M2](docs/whatsapp-baileys.md#m2-durable-transport).
+
+**Evidência sintética:** 336 testes passaram em 16 suítes, incluindo 49 novos casos de transporte e regressões de Telegram, pagamentos, identidade e privacidade, em PostgreSQL local recém-criado e isolado. TypeScript, lint geral, build completo e preflight sem socket passaram. A migração de evidências antigas preserva o horário original de recepção, inclusive microssegundos; a reconciliação não inventa um timestamp do provedor. Resultados e limites estão no [worklog](WORKLOG.md). Isso não comprova pareamento, envio ou Reply real.
+
 **Pendência de validação real:** sockets e receipts simulados permitem implementar o transporte, mas não comprovam os eventos, entrega e recuperação efetivos da conta. A aprovação final depende da conexão real de M0.
 
-- [ ] Implementar adaptador no ChannelTransport e normalização de eventos autenticados da sessão.
-- [ ] Adaptar inbox/outbox, erro de envio, claims e reconciliação sem regras Cloud API implícitas.
-- [ ] Persistir eventos antes de efeitos de domínio; cobrir crash, reinício, duplicatas e status antecipados.
-- [ ] Impedir histórico, grupos, autores incorretos, conta trocada e mídia de originarem respostas.
-- [ ] Integrar ciclo de worker/dispatcher e encerramento, com observabilidade sem conteúdo privado.
+- [x] Implementar adaptador no ChannelTransport e normalização de eventos autenticados da sessão.
+- [x] Adaptar inbox/outbox, erro de envio, claims e reconciliação sem regras Cloud API implícitas.
+- [x] Persistir eventos antes de efeitos de domínio; cobrir crash, reinício, duplicatas e status antecipados.
+- [x] Impedir histórico, grupos, autores incorretos, conta trocada e mídia de originarem respostas.
+- [x] Integrar ciclo de worker/dispatcher e encerramento, com observabilidade sem conteúdo privado.
 - [ ] Após o pareamento de M0, comprovar envio/recepção, Reply e receipts reais, restauração de sessão e recuperação após desconexão/reinício.
 
 ### M3 — Cadastro, consentimento e convites
@@ -210,9 +216,9 @@ Campos de mercados, moeda, teto e responsável individual não definidos continu
 
 ## 9. Estado implementado e limites
 
-- Infraestrutura compartilhada anterior: identidades, migrações 020/021, referências fixadas, serviço interno de vínculo e bases de inbox/outbox. M1 acrescenta a migração 022 e os contratos Baileys de sessão/identidade; não altera as migrações anteriores nem habilita o transporte de consultas.
+- Infraestrutura compartilhada anterior: identidades, migrações 020/021, referências fixadas e serviço interno de vínculo. M1 acrescenta 022 e os contratos de sessão/identidade; M2 acrescenta 023 e o transporte durável. As migrações anteriores permanecem intactas; consultas de domínio ainda não estão habilitadas.
 - M0 Baileys: launcher local, QR privado, trava de sessão, estado observável, gravação de credenciais e um teste manual fixo para a própria conta.
-- Runtime principal: WhatsApp permanece desabilitado. O provedor padrão é baileys, mas habilitá-lo para consultas falha explicitamente enquanto a integração de domínio estiver pendente.
+- Runtime principal: WhatsApp permanece desabilitado na instalação. A habilitação explícita de baileys exige sessão previamente pareada, migrações e exclusividade, sem webhook Meta ou QR público. Inbox/worker/dispatcher estão integrados; o gate de domínio recusa enfileirar/despachar consultas até M3/M4. Nenhuma configuração financeira foi alterada.
 - Cloud API: adaptador e testes históricos retidos para referência, acessíveis somente por seleção explícita cloud_api; não são fallback para Baileys.
 - Nenhum pareamento, envio, consulta ou milestone inteiro concluído é presumido a partir de testes sintéticos. As quatro marcações parciais de M0 foram confirmadas pelo usuário e mantêm esses limites.
 

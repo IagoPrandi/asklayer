@@ -2,11 +2,15 @@ import { DisconnectReason, generateMessageIDV2, jidNormalizedUser, proto, type B
 import { individualJid } from './identity.js';
 
 type Socket = Pick<WASocket, 'ev' | 'user' | 'sendMessage' | 'end'>;
+export interface BaileysIngress {
+  messages(selfJid: string, event: BaileysEventMap['messages.upsert']): Promise<void>;
+  statuses(selfJid: string, event: BaileysEventMap['messages.update']): Promise<void>;
+}
 export const BAILEYS_TEST_TEXT = 'AskHuman WhatsApp connection test.';
 export type BaileysTestState = 'not_sent' | 'sending' | 'accepted' | 'delivered' | 'read' | 'failed' | 'delivery_unknown';
 
-/** Local M0 diagnostics only. No consultation dispatcher, history store or automatic replies. */
-export class BaileysTestSession {
+/** Shared session lifecycle. Domain ingress is injected only by the durable M2 runtime. */
+export class BaileysSession {
   private socket: Socket | undefined;
   private stopped = false;
   private reconnects = 0;
@@ -24,9 +28,13 @@ export class BaileysTestSession {
   private libraryDiagnostics = 0;
   private accountJid: string | undefined;
   private accountChecks = Promise.resolve();
+  private eventWrites = Promise.resolve();
+  private activeSends = new Set<Promise<unknown>>();
+  private verifiedSockets = new WeakSet<Socket>();
+  private pendingEvents = 0;
 
   constructor(private readonly createSocket: () => Promise<{ socket: Socket; saveCreds: () => Promise<void> }>,
-    private readonly verifyAccount?: (selfJid: string) => Promise<unknown>) {}
+    private readonly verifyAccount?: (selfJid: string) => Promise<unknown>, private readonly ingress?: BaileysIngress) {}
 
   status() {
     return { connection: this.state, error: this.error ?? null, qrAvailable: Boolean(this.qr),
@@ -51,11 +59,7 @@ export class BaileysTestSession {
       socket.ev.on('creds.update', () => {
         if (this.stopped || this.socket !== socket) return;
         this.credentialWrites = this.credentialWrites.then(saveCreds).catch(async () => {
-          this.error = 'BAILEYS_AUTH_SAVE_FAILED';
-          this.state = 'error'; this.qr = undefined;
-          this.stopped = true;
-          if (this.timer) clearTimeout(this.timer);
-          await socket.end(undefined).catch(() => { this.error = 'BAILEYS_AUTH_SAVE_AND_CLOSE_FAILED'; });
+          await this.failPersistence('BAILEYS_AUTH_SAVE_FAILED');
         });
       });
       socket.ev.on('connection.update', update => {
@@ -70,11 +74,9 @@ export class BaileysTestSession {
               const self = individualJid(socket.user?.id ?? '');
               await this.verifyAccount!(self);
               if (this.stopped || this.socket !== socket) return;
-              this.accountJid = self; this.state = 'connected'; this.error = undefined;
+              this.accountJid = self; this.verifiedSockets.add(socket); this.state = 'connected'; this.error = undefined;
             }).catch(async () => {
-              this.error = 'BAILEYS_ACCOUNT_VERIFICATION_FAILED'; this.state = 'error'; this.stopped = true;
-              if (this.timer) clearTimeout(this.timer);
-              await socket.end(undefined).catch(() => { this.error = 'BAILEYS_ACCOUNT_VERIFY_AND_CLOSE_FAILED'; });
+              await this.failPersistence('BAILEYS_ACCOUNT_VERIFICATION_FAILED');
             });
           } else { this.state = 'connected'; this.error = undefined; }
         }
@@ -100,19 +102,69 @@ export class BaileysTestSession {
         }
       });
       socket.ev.on('messages.upsert', event => {
-        if (this.stopped || this.socket !== socket || event.type !== 'notify') return;
+        if (this.stopped || this.socket !== socket || event.type !== 'notify' || event.requestId) return;
+        if (this.ingress) this.queueEvent(socket, self => this.ingress!.messages(self, event));
         // Count only; do not import chats, contacts or message bodies into the product.
         this.incomingCount += event.messages.filter(message => !message.key.fromMe &&
           /^\d+@(s\.whatsapp\.net|lid)$/.test(message.key.remoteJid ?? '')).length;
       });
       socket.ev.on('messages.update', updates => {
         if (this.stopped || this.socket !== socket) return;
+        if (this.ingress) this.queueEvent(socket, self => this.ingress!.statuses(self, updates));
         this.observeTestStatus(updates);
       });
     } catch {
       this.state = 'error'; this.error = 'BAILEYS_CONNECTION_FAILED';
       throw new Error(this.error);
     }
+  }
+
+  private queueEvent(socket: Socket, persist: (self: string) => Promise<void>) {
+    // Capture provenance before any asynchronous work; a replaced socket cannot supply a new author.
+    const self = socket.user?.id;
+    if (!self || !['connected', 'verifying_account'].includes(this.state)) return;
+    if (this.pendingEvents >= 64) {
+      void this.failPersistence('BAILEYS_INBOX_BACKPRESSURE');
+      return;
+    }
+    this.pendingEvents++;
+    const verification = this.accountChecks;
+    this.eventWrites = this.eventWrites.then(async () => {
+      await verification;
+      if (!this.verifiedSockets.has(socket)) throw new Error('BAILEYS_INGRESS_NOT_READY');
+      if (!this.accountJid || individualJid(self) !== this.accountJid) throw new Error('BAILEYS_ACCOUNT_CHANGED');
+      await persist(self);
+    }).catch(async () => {
+      await this.failPersistence('BAILEYS_INBOX_PERSIST_FAILED');
+    }).finally(() => { this.pendingEvents--; });
+  }
+
+  /** A failed durable boundary closes the socket; no domain work or blind replay is fabricated. */
+  async failPersistence(code = 'BAILEYS_AUTH_SAVE_FAILED'): Promise<void> {
+    this.error = code; this.state = 'error'; this.stopped = true; this.qr = undefined;
+    clearTimeout(this.timer);
+    await this.socket?.end(undefined).catch(() => { this.error = 'BAILEYS_PERSIST_AND_CLOSE_FAILED'; });
+  }
+
+  async flushIngress(): Promise<void> { await this.eventWrites; }
+
+  /** Transport boundary only; the durable outbox supplies its already persisted message ID. */
+  async sendText(destination: string, content: string, messageId: string): Promise<string> {
+    const socket = this.socket;
+    if (this.stopped || this.state !== 'connected' || !socket?.user?.id) throw new Error('BAILEYS_NOT_CONNECTED');
+    if (individualJid(socket.user.id) !== this.accountJid) throw new Error('BAILEYS_ACCOUNT_CHANGED');
+    const send = socket.sendMessage(destination, { text: content, linkPreview: null }, { messageId });
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const bounded = Promise.race([send, new Promise<never>((_resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error('BAILEYS_SEND_TIMEOUT')), 10000);
+    })]).finally(() => clearTimeout(timeout));
+    this.activeSends.add(bounded);
+    try {
+      const message = await bounded;
+      if (message?.key.id !== messageId || !message.key.fromMe || individualJid(message.key.remoteJid ?? '') !== destination)
+        throw new Error('BAILEYS_ACK_MISSING');
+      return messageId;
+    } finally { this.activeSends.delete(bounded); }
   }
 
   private observeTestStatus(updates: BaileysEventMap['messages.update']) {
@@ -153,8 +205,13 @@ export class BaileysTestSession {
     if (this.timer) clearTimeout(this.timer);
     const socket = this.socket; this.socket = undefined;
     if (socket) await socket.end(undefined);
+    await Promise.allSettled([...this.activeSends]);
+    await this.eventWrites;
     await this.credentialWrites;
     await this.accountChecks;
     this.state = 'stopped';
   }
 }
+
+/** Compatibility name retained for the fixed M0 diagnostic panel. */
+export { BaileysSession as BaileysTestSession };

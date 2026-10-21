@@ -1,6 +1,6 @@
 import { loadPaymentConfig, type PaymentConfig } from './payments/config.js';
 import { loadIdentityWindowConfig, type IdentityWindowConfig } from './identity-windows/config.js';
-import { loadWhatsAppConfig, type WhatsAppConfig } from './whatsapp/config.js';
+import { loadWhatsAppConfig, type WhatsAppRuntimeConfig } from './whatsapp/config.js';
 const LOG_LEVELS = new Set(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']);
 
 export interface AppConfig {
@@ -9,7 +9,7 @@ export interface AppConfig {
   port: number;
   logLevel: string;
   telegram?: TelegramConfig;
-  whatsapp?: WhatsAppConfig;
+  whatsapp?: WhatsAppRuntimeConfig;
   payments?: PaymentConfig;
   identityWindows?: IdentityWindowConfig;
 }

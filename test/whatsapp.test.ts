@@ -11,7 +11,8 @@ describe('WhatsApp transport configuration', () => {
     it('is disabled by default and validates every required setting when enabled', () => {
         expect(loadWhatsAppConfig({})).toBeUndefined();
         expect(() => loadWhatsAppConfig({ WHATSAPP_ENABLED: 'yes' })).toThrow('true or false');
-        expect(() => loadWhatsAppConfig({ WHATSAPP_ENABLED: 'true' })).toThrow('isolated M0 test');
+        const baileys = loadWhatsAppConfig({ WHATSAPP_ENABLED: 'true' });
+        expect(baileys && 'provider' in baileys ? baileys.provider : undefined).toBe('baileys');
         expect(() => loadWhatsAppConfig({ WHATSAPP_ENABLED: 'true', WHATSAPP_PROVIDER: 'unknown' })).toThrow('WHATSAPP_PROVIDER');
         const env = { WHATSAPP_ENABLED: 'true', WHATSAPP_PROVIDER: 'cloud_api', WHATSAPP_GRAPH_API_VERSION: 'v25.0', WHATSAPP_ACCESS_TOKEN: 'synthetic-token',
             WHATSAPP_APP_SECRET: whatsappFixture.appSecret, WHATSAPP_VERIFY_TOKEN: whatsappFixture.verifyToken, WHATSAPP_WABA_ID: '100001', WHATSAPP_PHONE_NUMBER_ID: '200001' };

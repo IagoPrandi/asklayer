@@ -1,45 +1,18 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, open, realpath, unlink } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { mkdir, open, unlink } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
+import { baileysTestConfig, checkAuthDirectory } from '../src/whatsapp/baileys/auth.js';
 import makeWASocket, { Browsers, useMultiFileAuthState } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import { BaileysTestSession } from '../src/whatsapp/baileys/session.js';
 import { protectBaileysConsole } from '../src/whatsapp/baileys/diagnostics.js';
 import { pinBaileysAccount } from '../src/whatsapp/baileys/identity.js';
+import { baileysSocketOptions } from '../src/whatsapp/baileys/socket-options.js';
 
-export function baileysTestConfig(env: NodeJS.ProcessEnv, workspace = process.cwd()) {
-  const authDir = env.WHATSAPP_BAILEYS_AUTH_DIR?.trim() || resolve(homedir(), '.askhuman', 'whatsapp-baileys-dev');
-  if (!isAbsolute(authDir)) throw new Error('WHATSAPP_BAILEYS_AUTH_DIR must be absolute');
-  const within = relative(resolve(workspace), resolve(authDir));
-  if (!within || (!within.startsWith(`..${sep}`) && within !== '..' && !isAbsolute(within)))
-    throw new Error('WHATSAPP_BAILEYS_AUTH_DIR must stay outside the project');
-  const portText = env.WHATSAPP_BAILEYS_PORT ?? '3113';
-  if (!/^\d{4,5}$/.test(portText) || Number(portText) < 1024 || Number(portText) > 65535)
-    throw new Error('WHATSAPP_BAILEYS_PORT must be an integer from 1024 to 65535');
-  return { authDir: resolve(authDir), port: Number(portText) };
-}
-
-/** Resolve existing ancestors before creating secrets, including Windows junctions. */
-export async function checkAuthDirectory(authDir: string, workspace: string) {
-  let ancestor = authDir;
-  const missing: string[] = [];
-  while (true) {
-    try { ancestor = await realpath(ancestor); break; }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      const parent = dirname(ancestor);
-      if (parent === ancestor) throw new Error('BAILEYS_AUTH_DIRECTORY_UNRESOLVED', { cause: error });
-      missing.unshift(relative(parent, ancestor)); ancestor = parent;
-    }
-  }
-  const resolved = resolve(ancestor, ...missing);
-  baileysTestConfig({ WHATSAPP_BAILEYS_AUTH_DIR: resolved }, await realpath(workspace));
-  return resolved;
-}
+export { baileysTestConfig, checkAuthDirectory } from '../src/whatsapp/baileys/auth.js';
 
 function page(nonce: string) {
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -151,9 +124,7 @@ export async function runBaileysTest(args = process.argv.slice(2), env = process
     session = new BaileysTestSession(() => Promise.resolve({ saveCreds, socket: makeWASocket({ auth: state,
       logger: pino({ level: 'warn', hooks: { logMethod(_args, _method, level) { libraryDiagnostic(String(level)); } } }),
       browser: Browsers.ubuntu('AskHuman development'),
-      syncFullHistory: false, shouldSyncHistoryMessage: () => false, fireInitQueries: false,
-      markOnlineOnConnect: false, emitOwnEvents: false,
-      shouldIgnoreJid: jid => !/^\d+(?::\d+)?@(s\.whatsapp\.net|lid)$/.test(jid),
+      ...baileysSocketOptions,
     }) }), selfJid => pinBaileysAccount(config.authDir, selfJid));
     app = buildBaileysTestPanel(session, config.port);
     await app.listen({ host: '127.0.0.1', port: config.port });

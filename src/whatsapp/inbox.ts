@@ -3,6 +3,7 @@ import { withTransaction } from '../db/pool.js';
 import { ChannelIdentityService } from '../channels/identities.js';
 import type { WhatsAppEvent } from './events.js';
 import { digest } from '../interactions/privacy.js';
+import { validateAccount, type BaileysAccount } from './baileys/identity.js';
 interface InboxRow {
     id: string;
     kind: 'text' | 'status';
@@ -12,33 +13,49 @@ interface InboxRow {
     reply_to_external_id: string | null;
     content: string | null;
     provider_status: 'sent' | 'delivered' | 'read' | 'failed' | null;
-    provider_timestamp: Date;
+    provider_timestamp: Date | null;
+    reply_author_jid: string | null;
+    reply_chat_jid: string | null;
     received_at: Date;
     attempts: number;
     link_code_hash: string | null;
 }
 export class WhatsAppInbox {
     private readonly identities: ChannelIdentityService;
-    constructor(private readonly pool: DatabasePool, private readonly phoneNumberId: string) {
+    constructor(private readonly pool: DatabasePool, private readonly phoneNumberId: string, private readonly account?: BaileysAccount) {
+        if (account) {
+            validateAccount(account);
+            if (account.namespace !== phoneNumberId) throw new Error('BAILEYS_ACCOUNT_CHANGED');
+        } else if (phoneNumberId.startsWith('baileys:')) throw new Error('BAILEYS_ACCOUNT_REQUIRED');
         this.identities = new ChannelIdentityService(pool);
     }
     async persist(events: WhatsAppEvent[]): Promise<{
         received: number;
         duplicates: number;
         unsupported: number;
+        ignored?: number;
     }> {
         return withTransaction(this.pool, async (client) => {
             let received = 0;
+            let ignored = 0;
             for (const event of events) {
+                if (this.account && event.kind === 'text') {
+                    // A linked personal account receives unrelated conversations. Do not import them.
+                    const identity = await client.query(`SELECT 1 FROM expert_channel_identities WHERE channel='whatsapp'
+                      AND business_account_id=$1 AND external_user_id=$2 AND active AND invitation_consent_at IS NOT NULL`,
+                    [this.phoneNumberId, event.userId]);
+                    if (!identity.rowCount) { ignored++; continue; }
+                }
                 const link = /^LINK\s+([A-Za-z0-9_-]{32})$/.exec(event.content?.trim() ?? '');
                 const result = await client.query(`INSERT INTO channel_inbox_events(business_account_id,event_key,kind,external_message_id,
-          external_user_id,reply_to_external_id,content,provider_status,provider_timestamp,state,reason,link_code_hash)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING RETURNING id`, [this.phoneNumberId, event.key, event.kind, event.messageId ?? null, event.userId ?? null, event.replyTo ?? null,
+          external_user_id,reply_to_external_id,content,provider_status,provider_timestamp,state,reason,link_code_hash,reply_author_jid,reply_chat_jid)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT DO NOTHING RETURNING id`, [this.phoneNumberId, event.key, event.kind, event.messageId ?? null, event.userId ?? null, event.replyTo ?? null,
                     link ? null : event.content ?? null, event.status ?? null, event.timestamp ?? null, event.kind === 'unsupported' ? 'unsupported' : 'pending', event.reason ?? null,
-                    link ? digest(link[1]!) : null]);
+                    link ? digest(link[1]!) : null, event.replyAuthorJid ?? null, event.replyChatJid ?? null]);
                 received += result.rowCount ?? 0;
             }
-            return { received, duplicates: events.length - received, unsupported: events.filter(e => e.kind === 'unsupported').length };
+            return { received, duplicates: events.length - received - ignored, unsupported: events.filter(e => e.kind === 'unsupported').length,
+                ...(this.account ? { ignored } : {}) };
         });
     }
     /** DB row lock and domain effects share one transaction; a crash releases the claim. No network I/O. */
@@ -52,12 +69,35 @@ export class WhatsAppInbox {
                     return false;
                 failedId = row.id;
                 await client.query('UPDATE channel_inbox_events SET attempts=attempts+1 WHERE id=$1', [row.id]);
-                if (row.provider_timestamp > new Date(Date.now() + 5 * 60000) || row.provider_timestamp.getTime() <= 0) {
+                if ((!row.provider_timestamp && !(this.account && row.kind === 'status')) ||
+                    (row.provider_timestamp && (row.provider_timestamp > new Date(Date.now() + 5 * 60000) || row.provider_timestamp.getTime() <= 0))) {
                     await this.finish(client, row.id, 'unsupported', 'invalid_timestamp');
                     return true;
                 }
                 if (row.kind === 'status')
                     return this.processStatus(client, row);
+                if (this.account) {
+                    if (row.reply_to_external_id) {
+                        if (row.reply_author_jid !== this.account.accountJid || row.reply_chat_jid !== row.external_user_id) {
+                            await this.finish(client, row.id, 'unsupported', 'invalid_reply_context');
+                            return true;
+                        }
+                        const mapping = (await client.query<{ id: string }>(`SELECT o.id FROM channel_outbox o
+                              JOIN expert_channel_identities i ON i.id=o.identity_id
+                              WHERE i.channel='whatsapp' AND i.business_account_id=$1 AND i.external_user_id=$2
+                              AND o.external_message_id=$3 AND o.purpose='question'
+                              AND o.state IN ('sending','accepted','delivery_unknown')`,
+                            [row.business_account_id, row.external_user_id, row.reply_to_external_id])).rows[0];
+                        if (!mapping) {
+                            await this.finish(client, row.id, 'needs_reconciliation', 'reply_mapping_unavailable');
+                            return true;
+                        }
+                        await client.query('UPDATE channel_inbox_events SET reply_outbox_id=$2 WHERE id=$1', [row.id, mapping.id]);
+                    }
+                    // Durable transport is ready; M3/M4 own commands and all answer effects.
+                    await this.finish(client, row.id, 'needs_reconciliation', 'channel_workflow_not_enabled');
+                    return true;
+                }
                 // Provider timestamps, never receipt time, establish the 24-hour window. Old replays cannot extend it.
                 await client.query(`INSERT INTO whatsapp_service_windows(business_account_id,external_user_id,last_message_at) VALUES($1,$2,$3)
         ON CONFLICT(business_account_id,external_user_id) DO UPDATE SET last_message_at=GREATEST(whatsapp_service_windows.last_message_at,EXCLUDED.last_message_at)`, [row.business_account_id, row.external_user_id, row.provider_timestamp]);
@@ -93,8 +133,9 @@ export class WhatsAppInbox {
             await this.finish(client, row.id, 'needs_reconciliation', 'outgoing_mapping_unavailable');
             return true;
         }
-        await client.query(`INSERT INTO channel_delivery_evidence(event_id,outbox_id,status,provider_timestamp)
-      VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [row.id, outbox.id, row.provider_status, row.provider_timestamp]);
+        await client.query(`INSERT INTO channel_delivery_evidence(event_id,outbox_id,status,provider_timestamp,observed_at)
+      VALUES($1,$2,$3,$4,(SELECT received_at FROM channel_inbox_events WHERE id=$1)) ON CONFLICT DO NOTHING`,
+        [row.id, outbox.id, row.provider_status, row.provider_timestamp]);
         if (row.provider_status === 'failed')
             await client.query(`UPDATE channel_outbox SET provider_failed=true,failure_code='PROVIDER_FAILED' WHERE id=$1`, [outbox.id]);
         else
@@ -103,6 +144,17 @@ export class WhatsAppInbox {
         WHEN provider_status='delivered' OR $2='delivered' THEN 'delivered' ELSE 'sent' END WHERE id=$1`, [outbox.id, row.provider_status]);
         await this.finish(client, row.id, 'processed', null);
         return true;
+    }
+    /** Bounded by exact account/chat/message mapping; no time-based guessing or synthetic webhook. */
+    async reconcile(): Promise<void> {
+        await this.pool.query(`UPDATE channel_inbox_events e SET state='pending',reason=NULL,processed_at=NULL
+          WHERE e.business_account_id=$1 AND e.state='needs_reconciliation'
+          AND ((e.kind='status' AND e.reason='outgoing_mapping_unavailable')
+            OR (e.kind='text' AND e.reason='reply_mapping_unavailable'))
+          AND EXISTS(SELECT 1 FROM channel_outbox o JOIN expert_channel_identities i ON i.id=o.identity_id
+            WHERE i.channel='whatsapp' AND i.business_account_id=e.business_account_id AND i.external_user_id=e.external_user_id
+            AND o.external_message_id=CASE WHEN e.kind='status' THEN e.external_message_id ELSE e.reply_to_external_id END
+            AND (e.kind='status' OR (o.purpose='question' AND o.state IN ('sending','accepted','delivery_unknown'))))`, [this.phoneNumberId]);
     }
     private async finish(client: DatabaseClient, id: string, state: string, reason: string | null) {
         await client.query('UPDATE channel_inbox_events SET state=$2,reason=$3,processed_at=clock_timestamp() WHERE id=$1', [id, state, reason]);

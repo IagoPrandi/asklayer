@@ -24,7 +24,7 @@ import { registerInteractionRoutes } from './interactions/routes.js';
 import { ProfessionalProfileService } from './interactions/professional-profile.js';
 import { bearer } from './interactions/access.js';
 import { FeedbackReceiptService } from './interactions/feedback-receipts.js';
-import type { WhatsAppConfig } from './whatsapp/config.js';
+import type { WhatsAppRuntimeConfig } from './whatsapp/config.js';
 import { WhatsAppInbox } from './whatsapp/inbox.js';
 import { WhatsAppWorker } from './whatsapp/worker.js';
 import { registerWhatsAppWebhook } from './whatsapp/webhook.js';
@@ -36,7 +36,7 @@ interface BuildAppOptions {
   identityWindows?: IdentityWindowService;
   logger?: boolean | { level: string; redact: string[]; stream?: { write(line: string): void } };
   telegram?: { messenger: ExpertMessenger; webhookSecret: string };
-  whatsapp?: WhatsAppConfig;
+  whatsapp?: WhatsAppRuntimeConfig;
   /** Deterministic fixture processing; production always starts the inbox worker. */
   processWhatsAppInbox?: boolean;
   /** Test clock for identity reads; production uses the database clock. */
@@ -58,7 +58,19 @@ export function buildApp({
     logger,
     bodyLimit: 16 * 1024,
   });
-  if (whatsapp) {
+  if (whatsapp && 'provider' in whatsapp) {
+    let runtime: { stop(): Promise<void> } | undefined;
+    const transportCounts = new Map<string, number>();
+    app.addHook('onReady', async () => {
+      const { startBaileysRuntime } = await import('./whatsapp/baileys/runtime.js');
+      runtime = await startBaileysRuntime(pool, whatsapp, privacy, code => {
+        const count = (transportCounts.get(code) ?? 0) + 1;
+        transportCounts.set(code, count);
+        app.log.info({ code, count }, 'WhatsApp transport event');
+      });
+    });
+    app.addHook('onClose', async () => { await runtime?.stop(); });
+  } else if (whatsapp) {
     const inbox = new WhatsAppInbox(pool, whatsapp.phoneNumberId);
     registerWhatsAppWebhook(app, whatsapp, inbox);
     const worker = new WhatsAppWorker(inbox, () =>

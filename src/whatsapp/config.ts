@@ -1,3 +1,7 @@
+import { baileysAuthDirectory } from './baileys/auth.js';
+export interface BaileysConfig { provider: 'baileys'; authDir: string }
+export type WhatsAppRuntimeConfig = WhatsAppConfig | BaileysConfig;
+
 export interface WhatsAppWebhookConfig {
     appSecret: string;
     verifyToken: string;
@@ -25,7 +29,7 @@ export function loadWhatsAppWebhookConfig(env: NodeJS.ProcessEnv): WhatsAppWebho
         throw new Error('WhatsApp webhook secrets must contain at least 16 characters');
     return config;
 }
-export function loadWhatsAppConfig(env: NodeJS.ProcessEnv): WhatsAppConfig | undefined {
+export function loadWhatsAppConfig(env: NodeJS.ProcessEnv): WhatsAppRuntimeConfig | undefined {
     const enabled = env.WHATSAPP_ENABLED?.trim() ?? 'false';
     if (!['true', 'false'].includes(enabled))
         throw new Error('WHATSAPP_ENABLED must be true or false');
@@ -33,7 +37,7 @@ export function loadWhatsAppConfig(env: NodeJS.ProcessEnv): WhatsAppConfig | und
         return undefined;
     const provider = env.WHATSAPP_PROVIDER?.trim() ?? 'baileys';
     if (provider === 'baileys')
-        throw new Error('WHATSAPP_PROVIDER baileys is not integrated with consultations yet; use npm run whatsapp:baileys for the isolated M0 test');
+        return { provider, authDir: baileysAuthDirectory(env) };
     if (provider !== 'cloud_api')
         throw new Error('WHATSAPP_PROVIDER must be baileys or cloud_api');
     const config = {

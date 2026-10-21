@@ -18,6 +18,8 @@ export interface WhatsAppEvent {
     messageId?: string;
     userId?: string;
     replyTo?: string;
+    replyAuthorJid?: string;
+    replyChatJid?: string;
     content?: string;
     status?: 'sent' | 'delivered' | 'read' | 'failed';
     timestamp?: Date;

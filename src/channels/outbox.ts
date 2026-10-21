@@ -3,8 +3,9 @@ import type { DatabasePool, DatabaseClient } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
 import { ConflictError, ServiceUnavailableError } from '../domain/errors.js';
 import { type PrivacyService, digest } from '../interactions/privacy.js';
-import { validateWhatsAppText, WhatsAppSendError } from '../whatsapp/client.js';
-import type { ChannelTransport, ChannelAddress, ChannelSend } from './transport.js';
+import { validateWhatsAppText } from '../whatsapp/client.js';
+import { ChannelSendError, type ChannelTransport, type ChannelAddress, type ChannelSend } from './transport.js';
+import { validateAccount, type BaileysAccount } from '../whatsapp/baileys/identity.js';
 interface OutboxRow {
     id: string;
     identity_id: string;
@@ -20,10 +21,16 @@ interface OutboxRow {
 }
 const binding = (row: Pick<OutboxRow, 'identity_id' | 'source_key' | 'purpose' | 'content'>, destination: ChannelAddress) => JSON.stringify({ identityId: row.identity_id, sourceKey: row.source_key, destination, purpose: row.purpose, content: row.content });
 /** Internal transport only. M3/M4 must supply domain authorization; there is no public enqueue/send API.
- * Runtime currently runs the inbox worker only. No unapproved real-data rollout or dispatch is enabled.
+ * The Baileys runtime injects a fail-closed authorization until M3/M4 integrate domain work.
  */
 export class ChannelOutbox {
-    constructor(private readonly pool: DatabasePool, private readonly transport: ChannelTransport, private readonly privacy: PrivacyService, private readonly authorize: (client: DatabaseClient, sourceKey: string) => Promise<void>) { }
+    constructor(private readonly pool: DatabasePool, private readonly transport: ChannelTransport, private readonly privacy: PrivacyService,
+        private readonly authorize: (client: DatabaseClient, sourceKey: string) => Promise<void>, private readonly account?: BaileysAccount) {
+        if (account) {
+            validateAccount(account);
+            if (!transport.prepareMessageId) throw new Error('BAILEYS_DURABLE_MESSAGE_ID_REQUIRED');
+        }
+    }
     async enqueueText(input: {
         identityId: string;
         operationKey: string;
@@ -75,9 +82,10 @@ export class ChannelOutbox {
             const approval = await this.privacy.approveEnvelope(envelope, row.content);
             await this.destination(client, row.identity_id);
             await this.authorize(client, row.source_key);
+            const externalMessageId = this.transport.prepareMessageId?.();
             await client.query(`UPDATE channel_outbox SET state='sending',claimed_at=clock_timestamp(),claim_token=$2,
-        inspection_id=$3,inspection_policy=$4 WHERE id=$1`, [id, claimToken, approval.id, approval.policy]);
-            return { destination, content: row.content, purpose: row.purpose } satisfies ChannelSend;
+        inspection_id=$3,inspection_policy=$4,external_message_id=$5 WHERE id=$1`, [id, claimToken, approval.id, approval.policy, externalMessageId ?? null]);
+            return { destination, content: row.content, purpose: row.purpose, ...(externalMessageId ? { externalMessageId } : {}) } satisfies ChannelSend;
         });
         if (!claimed)
             return;
@@ -85,34 +93,52 @@ export class ChannelOutbox {
         let state = 'accepted';
         try {
             externalId = (await this.transport.send(claimed)).externalMessageId;
+            if (!externalId || (claimed.externalMessageId && externalId !== claimed.externalMessageId)) {
+                externalId = null;
+                throw new ChannelSendError('delivery_unknown');
+            }
         }
         catch (error) {
-            state = error instanceof WhatsAppSendError ? error.outcome : 'delivery_unknown';
+            state = error instanceof ChannelSendError ? error.outcome : 'delivery_unknown';
         }
         await withTransaction(this.pool, async (client) => {
-            await client.query(`UPDATE channel_outbox SET state=$3,external_message_id=$4,
-        failure_code=CASE WHEN $3='accepted' THEN NULL ELSE 'TRANSPORT_SEND_FAILED' END
+            await client.query(`UPDATE channel_outbox SET state=$3,external_message_id=COALESCE($4,external_message_id),
+        failure_code=CASE WHEN provider_failed THEN 'PROVIDER_FAILED' WHEN $3='accepted' THEN NULL ELSE 'TRANSPORT_SEND_FAILED' END
         WHERE id=$1 AND claim_token=$2 AND state IN ('sending','delivery_unknown')`, [id, claimToken, state, externalId]);
             // Authenticated early evidence becomes processable only after exact sender/message mapping is saved.
-            if (externalId)
+            if (externalId ?? claimed.externalMessageId)
                 await client.query(`UPDATE channel_inbox_events SET state='pending',processed_at=NULL,reason=NULL
         WHERE business_account_id=$1 AND external_user_id=$2 AND external_message_id=$3 AND kind='status'
-        AND state='needs_reconciliation' AND reason='outgoing_mapping_unavailable'`, [claimed.destination.businessAccountId, claimed.destination.externalUserId, externalId]);
+        AND state='needs_reconciliation' AND reason='outgoing_mapping_unavailable'`, [claimed.destination.businessAccountId, claimed.destination.externalUserId, externalId ?? claimed.externalMessageId]);
         });
     }
     async recoverInterrupted(): Promise<void> {
-        await this.pool.query(`UPDATE channel_outbox SET state='delivery_unknown',failure_code='INTERRUPTED_SEND'
-      WHERE state='sending' AND claimed_at<clock_timestamp()-interval '30 seconds'`);
+        await this.pool.query(`UPDATE channel_outbox o SET state='delivery_unknown',failure_code='INTERRUPTED_SEND'
+      FROM expert_channel_identities i WHERE i.id=o.identity_id AND i.channel='whatsapp'
+      AND (($1::text IS NULL AND i.business_account_id NOT LIKE 'baileys:%') OR i.business_account_id=$1)
+      AND o.state='sending' AND o.claimed_at<clock_timestamp()-interval '30 seconds'`, [this.account?.namespace ?? null]);
+    }
+    async dispatchNext(): Promise<boolean> {
+        const row = (await this.pool.query<{ id: string }>(`SELECT o.id FROM channel_outbox o
+          JOIN expert_channel_identities i ON i.id=o.identity_id WHERE o.state='pending' AND i.channel='whatsapp'
+          AND (($1::text IS NULL AND i.business_account_id NOT LIKE 'baileys:%') OR i.business_account_id=$1)
+          ORDER BY o.created_at,o.id LIMIT 1`, [this.account?.namespace ?? null])).rows[0];
+        if (!row) return false;
+        await this.dispatchOne(row.id);
+        return true;
     }
     private async destination(client: DatabaseClient, identityId: string): Promise<ChannelAddress> {
         const row = (await client.query<{
             business_account_id: string;
             external_user_id: string;
         }>(`SELECT i.business_account_id,i.external_user_id
-      FROM expert_channel_identities i JOIN whatsapp_service_windows w ON w.business_account_id=i.business_account_id AND w.external_user_id=i.external_user_id
-      WHERE i.id=$1 AND i.channel='whatsapp' AND i.business_account_id NOT LIKE 'baileys:%'
-      AND i.active AND i.invitation_consent_at IS NOT NULL
-      AND w.last_message_at>clock_timestamp()-interval '24 hours' AND w.last_message_at<=clock_timestamp() FOR UPDATE OF i`, [identityId])).rows[0];
+      FROM expert_channel_identities i
+      WHERE i.id=$1 AND i.channel='whatsapp' AND i.active AND i.invitation_consent_at IS NOT NULL AND i.consent_version IS NOT NULL
+      AND (($2::text IS NOT NULL AND i.business_account_id=$2 AND EXISTS(SELECT 1 FROM baileys_accounts b WHERE b.namespace=$2 AND b.account_jid=$3))
+        OR ($2::text IS NULL AND i.business_account_id NOT LIKE 'baileys:%' AND EXISTS(SELECT 1 FROM whatsapp_service_windows w
+          WHERE w.business_account_id=i.business_account_id AND w.external_user_id=i.external_user_id
+          AND w.last_message_at>clock_timestamp()-interval '24 hours' AND w.last_message_at<=clock_timestamp())))
+      FOR UPDATE OF i`, [identityId, this.account?.namespace ?? null, this.account?.accountJid ?? null])).rows[0];
         if (!row)
             throw new ServiceUnavailableError('WHATSAPP_NOT_READY', 'The WhatsApp identity, consent or service window is unavailable');
         return { channel: 'whatsapp', businessAccountId: row.business_account_id, externalUserId: row.external_user_id };

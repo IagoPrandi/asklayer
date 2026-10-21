@@ -1,9 +1,9 @@
-import { ServiceUnavailableError, InputError } from '../domain/errors.js';
-import type { ChannelTransport, ChannelSend, ChannelAcceptance } from '../channels/transport.js';
+import { InputError } from '../domain/errors.js';
+import { ChannelSendError, type ChannelTransport, type ChannelSend, type ChannelAcceptance } from '../channels/transport.js';
 import type { WhatsAppConfig } from './config.js';
-export class WhatsAppSendError extends ServiceUnavailableError {
-    constructor(readonly outcome: 'failed' | 'delivery_unknown') {
-        super(outcome === 'failed' ? 'WHATSAPP_SEND_REJECTED' : 'WHATSAPP_DELIVERY_UNKNOWN', outcome === 'failed' ? 'WhatsApp rejected the message' : 'WhatsApp acceptance is unknown; reconcile before sending again', 502);
+export class WhatsAppSendError extends ChannelSendError {
+    constructor(outcome: 'failed' | 'delivery_unknown') {
+        super(outcome, outcome === 'failed' ? 'WHATSAPP_SEND_REJECTED' : 'WHATSAPP_DELIVERY_UNKNOWN', outcome === 'failed' ? 'WhatsApp rejected the message' : 'WhatsApp acceptance is unknown; reconcile before sending again');
     }
 }
 export function validateWhatsAppText(content: string): void {

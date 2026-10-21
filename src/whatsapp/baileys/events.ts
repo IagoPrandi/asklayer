@@ -1,0 +1,72 @@
+import { proto, type BaileysEventMap, type WAMessageKey } from '@whiskeysockets/baileys';
+import { digest } from '../../interactions/privacy.js';
+import type { WhatsAppEvent } from '../events.js';
+import { baileysAddress, individualJid, type BaileysAccount } from './identity.js';
+
+const opaque = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 256;
+function time(value: unknown): Date | undefined {
+  const seconds = typeof value === 'number' ? value : typeof value === 'object' && value !== null && 'toNumber' in value
+    ? (value as { toNumber(): number }).toNumber() : NaN;
+  return Number.isSafeInteger(seconds) && seconds > 0 && seconds <= 8640000000000 ? new Date(seconds * 1000) : undefined;
+}
+function chatKey(key: WAMessageKey, fromMe: boolean): string | undefined {
+  if (key.fromMe !== fromMe || !opaque(key.id)) return;
+  try {
+    const chat = individualJid(key.remoteJid ?? '');
+    if (key.participant && individualJid(key.participant) !== chat) return;
+    return chat;
+  } catch { return; }
+}
+
+/** Called only by a verified live socket; deliberately does not unwrap media/edits/history. */
+export function normalizeBaileysMessages(binding: BaileysAccount, self: string, batch: BaileysEventMap['messages.upsert']): WhatsAppEvent[] {
+  baileysAddress(binding, self, binding.accountJid);
+  if (batch.type !== 'notify' || batch.requestId) return [];
+  if (batch.messages.length > 1000) throw new Error('BAILEYS_BATCH_TOO_LARGE');
+  const events: WhatsAppEvent[] = [];
+  for (const message of batch.messages) {
+    const chat = chatKey(message.key, false);
+    if (!chat) continue;
+    const key = `message:${digest(JSON.stringify([chat, message.key.id]))}`;
+    const reject = (reason: string) => events.push({ key, kind: 'unsupported', reason });
+    const body = message.message;
+    const timestamp = time(message.messageTimestamp);
+    if (!timestamp) { reject('invalid_timestamp'); continue; }
+    // Only plain text and extended plain text are supported. Quoted content is never copied.
+    const fields = Object.keys(body ?? {}).filter(k => body?.[k as keyof typeof body] != null && k !== 'messageContextInfo');
+    if (fields.length !== 1 || !['conversation', 'extendedTextMessage'].includes(fields[0]!)) {
+      reject('unsupported_message'); continue;
+    }
+    const content = body?.conversation ?? body?.extendedTextMessage?.text;
+    if (typeof content !== 'string' || !content.trim() || content.length > 4096) { reject('unsupported_text'); continue; }
+    const context = body?.extendedTextMessage?.contextInfo;
+    let reply: Pick<WhatsAppEvent, 'replyTo' | 'replyAuthorJid' | 'replyChatJid'> = {};
+    if (context?.stanzaId || context?.quotedMessage || context?.participant || context?.remoteJid) {
+      try {
+        if (!opaque(context.stanzaId) || individualJid(context.participant ?? '') !== binding.accountJid ||
+            (context.remoteJid && individualJid(context.remoteJid) !== chat)) throw new Error('invalid');
+        reply = { replyTo: context.stanzaId, replyAuthorJid: binding.accountJid, replyChatJid: chat };
+      } catch { reject('invalid_reply_context'); continue; }
+    }
+    events.push({ key, kind: 'text', messageId: message.key.id!, userId: chat, content, timestamp, ...reply });
+  }
+  return events;
+}
+
+export function normalizeBaileysStatuses(binding: BaileysAccount, self: string, updates: BaileysEventMap['messages.update']): WhatsAppEvent[] {
+  baileysAddress(binding, self, binding.accountJid);
+  if (updates.length > 1000) throw new Error('BAILEYS_BATCH_TOO_LARGE');
+  const statuses = new Map<number, WhatsAppEvent['status']>([
+    [proto.WebMessageInfo.Status.SERVER_ACK, 'sent'], [proto.WebMessageInfo.Status.DELIVERY_ACK, 'delivered'],
+    [proto.WebMessageInfo.Status.READ, 'read'], [proto.WebMessageInfo.Status.ERROR, 'failed'],
+  ]);
+  return updates.flatMap(({ key, update }) => {
+    const chat = chatKey(key, true);
+    const status = update.status == null ? undefined : statuses.get(update.status);
+    // Ignore receipts from unrelated personal messages on this linked account.
+    if (!chat || !status || !/^AHB[A-F0-9]{32}$/.test(key.id!)) return [];
+    const timestamp = time(update.messageTimestamp);
+    return [{ key: `status:${digest(JSON.stringify([chat, key.id, status, timestamp?.toISOString() ?? null]))}`,
+      kind: 'status' as const, messageId: key.id!, userId: chat, status, ...(timestamp ? { timestamp } : {}) }];
+  });
+}
