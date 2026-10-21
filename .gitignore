@@ -8,6 +8,9 @@ coverage/
 !.env.example
 *.log
 output/
+# Linked-device session keys must never enter source control (including accidental demo paths).
+auth_info_baileys/
+.baileys/
 docs/demo
 
 # Solana keypairs and local transaction evidence must stay outside source control.

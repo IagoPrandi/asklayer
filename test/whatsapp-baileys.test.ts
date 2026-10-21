@@ -1,0 +1,150 @@
+import { EventEmitter } from 'node:events';
+import { mkdtemp, mkdir, rm, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DisconnectReason, proto, type WASocket } from '@whiskeysockets/baileys';
+import { BAILEYS_TEST_TEXT, BaileysTestSession } from '../src/whatsapp/baileys/session.js';
+import { protectBaileysConsole } from '../src/whatsapp/baileys/diagnostics.js';
+import { baileysTestConfig, buildBaileysTestPanel, checkAuthDirectory } from '../scripts/whatsapp-baileys-test.js';
+
+function fixture(saveCreds = vi.fn().mockResolvedValue(undefined)) {
+  const ev = new EventEmitter();
+  const socket = { ev, user: { id: '55000000001:8@s.whatsapp.net' }, end: vi.fn().mockResolvedValue(undefined),
+    sendMessage: vi.fn((_jid: string, _content: unknown, options: { messageId: string }) => Promise.resolve({ key: { id: options.messageId } })) };
+  const create = vi.fn().mockResolvedValue({ socket: socket as unknown as WASocket, saveCreds });
+  const session = new BaileysTestSession(create);
+  return { socket, ev, create, session, saveCreds };
+}
+afterEach(() => { vi.useRealTimers(); });
+
+describe('Baileys M0 session', () => {
+  it('redacts dependency console arguments, retains diagnostic levels and restores the original console', () => {
+    const target = { log: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), dir: vi.fn(),
+      dirxml: vi.fn(), table: vi.fn(), trace: vi.fn() };
+    const original = target.error;
+    const emit = vi.fn(); const restore = protectBaileysConsole(target as unknown as Console, emit);
+    try {
+      target.error('Synthetic private key', { secret: 'Synthetic private session' });
+      target.dir({ credentials: 'Synthetic credentials' });
+      expect(emit.mock.calls).toEqual([['error'], ['dir']]);
+      expect(original).not.toHaveBeenCalled();
+    } finally { restore(); }
+    expect(target.error).toBe(original);
+  });
+  it('pairs without exposing QR/account credentials in public status and never auto-replies', async () => {
+    const f = fixture(); await f.session.start();
+    f.ev.emit('connection.update', { qr: 'synthetic-private-qr' });
+    expect(f.session.pairingQr()).toBe('synthetic-private-qr');
+    expect(JSON.stringify(f.session.status())).not.toMatch(/synthetic-private-qr|55000000001/);
+    f.ev.emit('messages.upsert', { type: 'append', messages: [{ key: { remoteJid: '55000000002@s.whatsapp.net' } }] });
+    f.ev.emit('messages.upsert', { type: 'notify', messages: [
+      { key: { remoteJid: '55000000002@s.whatsapp.net' }, message: { conversation: 'Private inbound text' } },
+      { key: { remoteJid: '999@lid' } }, { key: { remoteJid: '99@g.us' } },
+      { key: { remoteJid: 'status@broadcast' } }, { key: { remoteJid: '55000000001@s.whatsapp.net', fromMe: true } },
+    ] });
+    expect(f.session.status().incomingCount).toBe(2);
+    expect(f.socket.sendMessage).not.toHaveBeenCalled();
+    expect(JSON.stringify(f.session.status())).not.toContain('Private inbound text');
+    await f.session.stop(); expect(f.session.pairingQr()).toBeUndefined();
+  });
+
+  it('sends a single fixed self-test and keeps exact receipts monotonic, including an early receipt', async () => {
+    const f = fixture(); await f.session.start();
+    await expect(f.session.sendSelfTest()).rejects.toThrow('BAILEYS_NOT_CONNECTED');
+    f.ev.emit('connection.update', { connection: 'open' });
+    f.socket.sendMessage.mockImplementationOnce((jid, _content, options) => {
+      f.ev.emit('messages.update', [{ key: { id: options.messageId, remoteJid: jid, fromMe: true }, update: { status: proto.WebMessageInfo.Status.READ } }]);
+      return Promise.resolve({ key: { id: options.messageId } });
+    });
+    await f.session.sendSelfTest();
+    expect(f.socket.sendMessage).toHaveBeenCalledWith('55000000001@s.whatsapp.net', { text: BAILEYS_TEST_TEXT }, expect.anything());
+    expect(f.session.status().test).toBe('read');
+    const id = f.socket.sendMessage.mock.calls[0]![2].messageId;
+    f.ev.emit('messages.update', [{ key: { id, remoteJid: '55000000001@s.whatsapp.net', fromMe: true }, update: { status: proto.WebMessageInfo.Status.DELIVERY_ACK } }]);
+    expect(f.session.status().test).toBe('read');
+    await expect(f.session.sendSelfTest()).rejects.toThrow('BAILEYS_TEST_ALREADY_ATTEMPTED');
+    await f.session.stop();
+  });
+
+  it('does not treat acceptance as delivery or accept receipts for another chat', async () => {
+    const f = fixture(); await f.session.start(); f.ev.emit('connection.update', { connection: 'open' });
+    await f.session.sendSelfTest(); expect(f.session.status().test).toBe('accepted');
+    const id = f.socket.sendMessage.mock.calls[0]![2].messageId;
+    f.ev.emit('messages.update', [{ key: { id, remoteJid: '55000000002@s.whatsapp.net', fromMe: true }, update: { status: proto.WebMessageInfo.Status.READ } }]);
+    expect(f.session.status().test).toBe('accepted');
+    await f.session.stop();
+  });
+
+  it('preserves uncertain sends and refuses another attempt after transport failure', async () => {
+    const f = fixture(); await f.session.start(); f.ev.emit('connection.update', { connection: 'open' });
+    f.socket.sendMessage.mockRejectedValueOnce(new Error('Synthetic lost acknowledgement'));
+    await expect(f.session.sendSelfTest()).rejects.toThrow('BAILEYS_DELIVERY_UNKNOWN');
+    expect(f.session.status().test).toBe('delivery_unknown');
+    await expect(f.session.sendSelfTest()).rejects.toThrow('BAILEYS_TEST_ALREADY_ATTEMPTED');
+    expect(f.socket.sendMessage).toHaveBeenCalledTimes(1); await f.session.stop();
+  });
+
+  it('bounds reconnection, stops on revocation and never reconnects after shutdown', async () => {
+    vi.useFakeTimers();
+    const f = fixture(); await f.session.start();
+    const closed = (code: number) => f.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: code } } } });
+    for (const delay of [1000, 3000, 10000]) { closed(DisconnectReason.connectionClosed); await vi.advanceTimersByTimeAsync(delay); }
+    closed(DisconnectReason.connectionClosed); await vi.advanceTimersByTimeAsync(20000);
+    expect(f.create).toHaveBeenCalledTimes(4); expect(f.session.status().connection).toBe('disconnected');
+    await f.session.stop();
+    const revoked = fixture(); await revoked.session.start();
+    revoked.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: DisconnectReason.loggedOut } } } });
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(revoked.session.status().connection).toBe('logged_out'); expect(revoked.create).toHaveBeenCalledTimes(1);
+    await revoked.session.stop();
+    const stopped = fixture(); await stopped.session.start();
+    stopped.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: DisconnectReason.restartRequired } } } });
+    await stopped.session.stop(); await vi.advanceTimersByTimeAsync(20000); expect(stopped.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('serializes credential persistence and stops explicitly on a failed write', async () => {
+    const save = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Synthetic disk failure'));
+    const f = fixture(save); await f.session.start();
+    f.ev.emit('creds.update', {}); f.ev.emit('creds.update', {});
+    await vi.waitFor(() => expect(f.session.status().error).toBe('BAILEYS_AUTH_SAVE_FAILED'));
+    expect(f.socket.end).toHaveBeenCalled(); expect(f.session.status().canSendTest).toBe(false);
+    await f.session.stop();
+  });
+});
+
+describe('Baileys local panel boundaries', () => {
+  it('requires local host/origin and an action token, never exposes application routes', async () => {
+    const f = fixture(); await f.session.start(); f.ev.emit('connection.update', { qr: 'synthetic-qr' });
+    const app = buildBaileysTestPanel(f.session, 3113); const host = '127.0.0.1:3113';
+    try {
+      expect((await app.inject({ url: '/', headers: { host: 'attacker.example:3113' } })).statusCode).toBe(403);
+      expect((await app.inject({ url: '/qr', headers: { host, 'sec-fetch-site': 'cross-site' } })).statusCode).toBe(403);
+      expect((await app.inject({ url: '/', headers: { host, 'sec-fetch-site': 'cross-site',
+        'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' } })).statusCode).toBe(200);
+      const page = await app.inject({ url: '/', headers: { host } }); expect(page.statusCode).toBe(200);
+      expect(page.headers['cache-control']).toBe('no-store'); expect(page.body).not.toContain('synthetic-qr');
+      expect((await app.inject({ url: '/qr', headers: { host } })).headers['content-type']).toBe('image/png');
+      expect((await app.inject({ method: 'POST', url: '/test', headers: { host, origin: 'http://127.0.0.1:3113' } })).statusCode).toBe(403);
+      for (const url of ['/calls', '/mcp', '/whatsapp/webhook']) expect((await app.inject({ url, headers: { host } })).statusCode).toBe(404);
+      const token = /'x-askhuman-local-token':'([^']+)'/.exec(page.body)![1]!;
+      f.ev.emit('connection.update', { connection: 'open' });
+      expect((await app.inject({ method: 'POST', url: '/test', headers: { host, origin: 'http://127.0.0.1:3113', 'x-askhuman-local-token': token } })).statusCode).toBe(200);
+      expect((await app.inject({ method: 'POST', url: '/test', headers: { host, origin: 'http://127.0.0.1:3113', 'x-askhuman-local-token': token } })).statusCode).toBe(409);
+    } finally { await app.close(); await f.session.stop(); }
+  });
+
+  it('keeps auth outside the project, including through junctions, without requiring Meta configuration', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'askhuman-baileys-'));
+    try {
+      const project = join(root, 'project'); await mkdir(project);
+      expect(baileysTestConfig({}, project).port).toBe(3113);
+      expect(() => baileysTestConfig({ WHATSAPP_BAILEYS_AUTH_DIR: join(project, 'auth') }, project)).toThrow('outside');
+      expect(() => baileysTestConfig({ WHATSAPP_BAILEYS_AUTH_DIR: 'relative' }, project)).toThrow('absolute');
+      expect(() => baileysTestConfig({ WHATSAPP_BAILEYS_PORT: '80' }, project)).toThrow('WHATSAPP_BAILEYS_PORT');
+      const link = join(root, 'external-link'); await symlink(project, link, 'junction');
+      await expect(checkAuthDirectory(join(link, 'auth'), project)).rejects.toThrow('outside');
+      await expect(checkAuthDirectory(join(root, 'private', 'auth'), project)).resolves.toBe(join(root, 'private', 'auth'));
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
+});

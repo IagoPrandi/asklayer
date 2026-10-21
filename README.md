@@ -7,6 +7,12 @@ Backend, Telegram bot integration, and MCP server for routing AI-agent questions
 - Node.js 22 or newer
 - Docker with Docker Compose
 
+## WhatsApp development connection with Baileys
+
+Run `npm run whatsapp:baileys -- --check`, then `npm run whatsapp:baileys` and open **http://127.0.0.1:3113**. Pair your WhatsApp account through **Linked devices → Link a device**. The local panel offers one fixed test message to the linked account itself, with no automatic replies, consultation dispatch or payment operations. It needs no Meta credentials or database. Keep session files private and outside this project.
+
+This is M0 connection testing; the main WhatsApp consultation runtime remains disabled. See the [current WhatsApp PRD](PRD-MVP-Integracao-WhatsApp.md) and [Baileys procedure](docs/whatsapp-baileys.md) for session protection, shutdown and pending integration. The previous Cloud API specification and evidence are retained as history.
+
 ## Start a real Codex + Telegram + devnet test
 
 After installing dependencies and configuring `.env` once, run:

@@ -1,10 +1,10 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyError } from 'fastify';
 import { secretsMatch } from '../telegram/webhook.js';
-import type { WhatsAppConfig } from './config.js';
+import type { WhatsAppWebhookConfig } from './config.js';
 import { parseWhatsAppEvents } from './events.js';
 import type { WhatsAppInbox } from './inbox.js';
-export function registerWhatsAppWebhook(app: FastifyInstance, config: WhatsAppConfig, inbox: WhatsAppInbox): void {
+export function registerWhatsAppWebhook(app: FastifyInstance, config: WhatsAppWebhookConfig, inbox: WhatsAppInbox): void {
     void app.register((scoped, _options, done) => {
         scoped.setErrorHandler((error: FastifyError, _request, reply) => {
             if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE')

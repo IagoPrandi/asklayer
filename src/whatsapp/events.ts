@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { InputError, AppError } from '../domain/errors.js';
 import { digest } from '../interactions/privacy.js';
-import type { WhatsAppConfig } from './config.js';
+import type { WhatsAppWebhookConfig } from './config.js';
 const opaque = z.string().min(1).max(512);
 const timestamp = z.string().regex(/^\d{1,12}$/).transform(v => new Date(Number(v) * 1000));
 const message = z.object({ id: opaque, from: z.string().regex(/^[1-9][0-9]{4,31}$/), timestamp,
@@ -24,7 +24,7 @@ export interface WhatsAppEvent {
     reason?: string;
 }
 /** Validate the entire batch before writing any event. Unknown payloads keep only a digest. */
-export function parseWhatsAppEvents(payload: unknown, config: WhatsAppConfig): WhatsAppEvent[] {
+export function parseWhatsAppEvents(payload: unknown, config: Pick<WhatsAppWebhookConfig, 'wabaId' | 'phoneNumberId'>): WhatsAppEvent[] {
     const parsed = envelope.safeParse(payload);
     if (!parsed.success)
         throw new InputError('WHATSAPP_PAYLOAD_INVALID', 'The WhatsApp webhook envelope is invalid');
