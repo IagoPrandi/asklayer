@@ -2,7 +2,7 @@
 
 Current direction: [WhatsApp PRD](../PRD-MVP-Integracao-WhatsApp.md), selected by the user on 2026-10-21. The former [Cloud API specification](whatsapp-cloud-api-archive.md) and [Meta evidence](whatsapp-m0.md) are historical. Baileys uses an existing WhatsApp account as a linked device; Meta's public test sender cannot be paired here.
 
-On 2026-10-21 the user confirmed marking the completed M0 preparation: documented decision/dependencies/procedure, private session directory and local panel, synthetic boundary checks and minimal readiness evidence. Pairing was deferred and the unused panel was stopped. Real connection, self-message delivery and session restoration remain open. Each later milestone in the PRD now carries its own real-validation dependency; synthetic development can advance through M4, while the controlled pilot waits for actual pairing and the integrated checks.
+On 2026-10-21 the user confirmed M0 completion and authorized marking its remaining three acceptance checkboxes. Preparation, synthetic boundaries and the actual lifecycle are verified: the operator confirmed pairing, receipt of the fixed self-message and removal of the device; saved-session restoration, controlled real WebSocket reconnection and terminal revocation were observed. The test state was `accepted`; no provider delivery/read receipt was observed. The panel is now `logged_out`, sends are blocked and revoked credentials are preserved. Later milestones' integrated real-account checks remain open; the controlled pilot still requires those checks.
 
 ## Run M0 locally
 
@@ -19,6 +19,22 @@ Once connected, **Send one test to the linked account** sends exactly `AskHuman 
 
 Stop the foreground command with **Ctrl+C**. The socket closes without logging the account out. A subsequent run reuses saved credentials; actual restoration must be observed before claiming it works for this account. Removing the linked device in WhatsApp revokes the session. Revoked/invalid session files are not automatically deleted or replaced; review the old account/session before pairing again into a new private directory.
 
+### Verify the real M0 lifecycle
+
+With an already paired session and account pin, stop its current owner before running this one-time check:
+
+```powershell
+npm run whatsapp:baileys -- --verify-reconnect
+```
+
+This mode restores the saved session, closes its actual WebSocket once and waits for the session controller to reconnect without a QR. It compares the account-pin file before/after, checks that the diagnostic send state did not change, then closes cleanly and releases its lock. Success emits `BAILEYS_RECONNECT_VERIFIED` with fixed, private-safe evidence. Missing pairing, revocation, changed account pin or timeout fails the check; it does not inject synthetic connection events, send a message or change system networking. Normal panel operation must be started again afterward.
+
+On 2026-10-21 the real check passed with one reconnect, no QR, unchanged account pin and no message sent. This proves controlled transport interruption/recovery, separately from the earlier saved-session process restart. It does not claim recovery from every kind of network outage.
+
+For revocation, keep the normal panel running while the operator removes the exact AskHuman test device from WhatsApp's Linked devices screen. Verify `logged_out`, `BAILEYS_SESSION_REVOKED`, no QR and `canSendTest=false`; observe that the reconnect count stays unchanged. Preserve the old private credentials as revoked evidence. A later pairing requires an explicitly selected new private directory and the operator's phone; never delete the old directory or silently reuse another account. Record observed results separately from these instructions.
+
+Observed on 2026-10-21: after the operator confirmed removal, the real panel reached that revoked state. Its authenticated self-test route returned HTTP 409 / `BAILEYS_NOT_CONNECTED` without sending. A second observation after 20 seconds still showed `logged_out`, no QR and zero reconnects. The credentials and account-pin files remained present. No new pairing or credential replacement followed the revocation check.
+
 ## Private configuration
 
 | Setting | Development behavior |
@@ -32,9 +48,17 @@ The private directory contains long-lived linked-device credentials and Signal k
 
 The panel binds only `127.0.0.1` and validates exact Host, request Origin and a per-process action token. It disables caching and framing. QR is rendered in memory and served locally as PNG; no QR file or raw credential is logged. Do not expose this panel through a tunnel or reverse proxy. It has no API/MCP, payment or application-webhook routes.
 
+After a launcher restart, reload the page. A separate public process marker in `/status` lets the panel detect an old page, hide its QR and block sends until reload; it does not expose the action token. Action errors survive status polling, and concurrent clicks cannot initiate duplicate test requests. The one-attempt limit is per process: a restarted panel showing `not_sent` does not erase an earlier process's test or authorize repeating an uncertain send.
+
 The isolated launcher also redacts dependency console arguments: libsignal can otherwise print complete session objects even when the socket logger is quiet. Console diagnostics retain only fixed codes and method/severity; the socket logger retains warnings/errors as fixed diagnostics. Counts remain visible on the panel. Raw keys, content, addresses and dependency stack traces are not written to logs. M2 applies the same protection while its Baileys runtime owns the process session; structured application logging remains available.
 
 Only selected connection failures reconnect, with at most three attempts and waits of 1, 3 and 10 seconds. Logout is terminal. Credential-save failure stops the connection. Message send, QR pairing, reconnection and domain consent are separate operations.
+
+### Diagnose a rejected QR scan
+
+The phone's "Check your connection and try again" message does not identify the failing protocol stage. First inspect `/status` and the launcher's fixed diagnostics, without enabling raw dependency logs. The M0 launcher distinguishes `BAILEYS_NOTIFICATION_ACK_FAILED`, `BAILEYS_PAIRING_FAILED`, `BAILEYS_HANDSHAKE_FAILED` and `BAILEYS_STREAM_ERROR`. It also observes `BAILEYS_COMPANION_REG_REFRESH` and `BAILEYS_PAIR_SUCCESS` without recording their payloads. Other warnings/errors remain generic. These labels are evidence of a stage or failure, not proof of successful linking.
+
+The installed rc14 has upstream reports for [pre-login notification acknowledgement](https://github.com/WhiskeySockets/Baileys/pull/2749) and [companion registration refresh](https://github.com/WhiskeySockets/Baileys/issues/2737). A similar phone error alone does not establish either cause in this account. Preserve session files, avoid repeated scans and confirm the local diagnostic before changing protocol handling. On 2026-10-21 the first operator attempt remained unpaired; a diagnostic restart retained the same private directory and one new scan reached `BAILEYS_PAIR_SUCCESS`, followed by `connected` after one reconnect. The operator confirmed connection. Neither reported upstream defect was demonstrated locally, and no dependency/protocol workaround was applied. A later process restored the authenticated session without QR. The first reported button click left `not_sent`; investigation found that an old page could use an expired per-process token and then clear the action error on polling. After fixing that panel defect and reloading, one manual send reached `accepted` and the operator confirmed receipt on the phone.
 
 ## Implementation and verification
 
@@ -69,7 +93,7 @@ The Telegram free/paid dispatcher, interruption/financial notices, feedback deli
 
 Synthetic coverage: `test/whatsapp-baileys-identity.test.ts` and `test/whatsapp-baileys-identity.integration.test.ts`, plus the existing WhatsApp/Telegram/payment/privacy suites. Integration fixtures migrate and truncate tables: use a newly created, isolated local `TEST_DATABASE_URL` ending in `_test`, never an existing evidence or production database. Verify persistence, namespace/account mismatch, distinct PN/LID, two-sided links, expiry/replay/ownership conflicts, concurrent calls/replacement, pending/uncertain sends, migration rollback and public-data minimization. These checks do not prove observed account identifiers, pairing, real links, delivery or Reply behavior; those remain required after M0 pairing.
 
-Sources: [maintainer repository](https://github.com/WhiskeySockets/Baileys) and [maintainer quickstart](https://github.com/WhiskeySockets/docs/blob/main/quickstart.mdx), read on 2026-10-21. Baileys is unofficial, may break with protocol changes and does not guarantee platform permission or account availability. M0 remains open until the operator pairs the chosen account and actual behavior is verified. No production release or financial operation is implied.
+Sources: [maintainer repository](https://github.com/WhiskeySockets/Baileys) and [maintainer quickstart](https://github.com/WhiskeySockets/docs/blob/main/quickstart.mdx), read on 2026-10-21. Baileys is unofficial, may break with protocol changes and does not guarantee platform permission or account availability. M0's actual lifecycle verification and user acceptance are complete; this does not replace later milestones' real domain-flow checks. No production release or financial operation is implied.
 
 ## M2 durable transport
 
@@ -91,4 +115,4 @@ The Baileys outbox policy requires its exact registered namespace/account, activ
 
 The worker reconciles evidence, recovers stale claims and processes transactional inbox work before claiming pending output; dispatch runs only while connected. Logs retain fixed stage/error codes and counts, never JIDs, namespace, message IDs, content, QR, credentials or library exception text. Text waits in `needs_reconciliation` with `channel_workflow_not_enabled`; this is unfinished domain work, not a released answer.
 
-Verification: [transport unit/session tests](../test/whatsapp-baileys-transport.test.ts) and [transport PostgreSQL/worker tests](../test/whatsapp-baileys-transport.integration.test.ts), alongside the M0/M1 and Telegram/payment/privacy regressions. Fixtures migrate and truncate; use only a fresh loopback database ending in `_test`. No real account, message or payment is involved. M2's final real send/Reply/receipt, restoration and disconnect/restart checks remain unchecked after the user's partial confirmation and require M0 pairing.
+Verification: [transport unit/session tests](../test/whatsapp-baileys-transport.test.ts) and [transport PostgreSQL/worker tests](../test/whatsapp-baileys-transport.integration.test.ts), alongside the M0/M1 and Telegram/payment/privacy regressions. Fixtures migrate and truncate; use only a fresh loopback database ending in `_test`. No real account, message or payment is involved. M2's final real send/Reply/receipt, restoration and disconnect/restart checks remain unchecked after the user's partial confirmation. They require a newly paired active session and evidence from M2's durable runtime; the completed M0 diagnostic does not prove them.

@@ -3,7 +3,7 @@
 **Produto:** AskHuman
 **Data:** 2026-10-21
 **Transporte escolhido:** Baileys, conectado a uma conta WhatsApp existente como dispositivo vinculado.
-**Status:** M0 aguarda pareamento/verificação reais. As implementações locais de M1/M2 e suas verificações sintéticas foram confirmadas pelo usuário em 2026-10-21; a jornada no telefone e a validação real continuam pendentes. Cadastro/comandos e efeitos de consulta permanecem em M3/M4. Nenhum milestone inteiro foi concluído.
+**Status:** M0 concluído e confirmado pelo usuário em 2026-10-21: pareamento real, teste fixo recebido no celular, restauração após reinício, desconexão/reconexão controlada e revogação real. A sessão de teste está revogada, com envios bloqueados; um novo uso exige pareamento em outro diretório privado. As implementações locais de M1/M2 e suas verificações sintéticas foram confirmadas pelo usuário; a jornada de domínio no telefone e a validação integrada continuam pendentes. Cadastro/comandos e efeitos de consulta permanecem em M3/M4.
 
 ## 1. Decisão e contexto
 
@@ -123,25 +123,31 @@ Preservar nomes/argumentos existentes de API/MCP. Convite pode retornar awaiting
 
 As confirmações anteriores e seus limites permanecem no arquivo histórico. Nenhuma prova Cloud API é transferida automaticamente para o novo adaptador. Marcar itens somente após confirmação do usuário.
 
-**Avanço sem pareamento:** M0 aberto não bloqueia implementação e testes sintéticos de M1–M4. Identidades, adaptador, persistência, consentimento, convites e o ciclo gratuito podem ser desenvolvidos com sockets/eventos simulados e banco isolado. Isso não comprova os contratos efetivos da conta, restauração de sessão, entrega ou Reply real; a validação integrada permanece pendente antes de declarar o fluxo pronto. M5 exige conta pareada e participantes/ambiente autorizados. Componentes financeiros de M6 também podem receber preparação e testes isolados, mas não constituem liberação paga ou substituto para a validação real anterior.
+**Avanço sem sessão ativa:** após a conclusão de M0 e a revogação da sessão de teste, implementação e testes sintéticos de M1–M4 podem continuar. Identidades, adaptador, persistência, consentimento, convites e o ciclo gratuito podem ser desenvolvidos com sockets/eventos simulados e banco isolado. A validação integrada continua exigindo nova sessão ativa e suas próprias evidências reais antes de declarar o fluxo pronto. M5 exige conta pareada e participantes/ambiente autorizados. Componentes financeiros de M6 também podem receber preparação e testes isolados, mas não constituem liberação paga ou substituto para a validação real anterior.
 
-### M0 — Conectar e validar a sessão de desenvolvimento
+### M0 — Conectar e validar a sessão de desenvolvimento — Concluído
 
-**Conclusão parcial confirmada pelo usuário em 2026-10-21:** infraestrutura e verificações locais/sintéticas concluídas. O usuário adiou o pareamento; M0 permanece aberto para comprovação com a conta real. O painel está parado e pode ser retomado com npm run whatsapp:baileys.
+**Conclusão confirmada pelo usuário em 2026-10-21:** infraestrutura, testes sintéticos e ciclo real foram verificados. O operador confirmou pareamento, recebimento do teste fixo e remoção do dispositivo, e autorizou marcar os três itens restantes e M0 como concluído. Foram observados restauração após reinício sem QR, desconexão/reconexão controlada e revogação terminal. O transporte registrou `accepted`, sem receipt de entrega/leitura observado; o recebimento foi confirmado separadamente no celular. O painel local permanece ativo em `logged_out`, com envios bloqueados e credenciais revogadas preservadas. A conclusão não comprova o fluxo integrado dos milestones seguintes.
 
 - [x] Registrar decisão, versão/dependências e procedimento de pareamento/encerramento.
 - [x] Preparar sessão privada fora do projeto, trava exclusiva e página local de QR.
-- [ ] Parear a conta escolhida pelo operador e observar conexão real.
-- [ ] Executar teste fixo para a própria conta e distinguir aceitação de entrega/observação no telefone.
+- [x] Parear a conta escolhida pelo operador e observar conexão real.
+- [x] Executar teste fixo para a própria conta e distinguir aceitação de entrega/observação no telefone.
 - [x] Verificar em testes sintéticos desconexão, revogação, gravação de credenciais, reconexão limitada, envio incerto e isolamento do painel.
-- [ ] Verificar na conta pareada restauração de sessão, desconexão/reconexão, revogação e persistência efetiva das credenciais.
+- [x] Verificar na conta pareada restauração de sessão, desconexão/reconexão, revogação e persistência efetiva das credenciais.
 - [x] Registrar evidência mínima de preflight, testes sintéticos e prontidão local do QR, sem QR, chaves, conversa ou identificador pessoal.
 
-Evidências: [procedimento Baileys](docs/whatsapp-baileys.md), [testes de sessão/painel](test/whatsapp-baileys.test.ts) e [worklog](WORKLOG.md). A execução focada passou 20 testes; o check de dependências e a prontidão HTTP do QR também foram observados. Essas marcações não comprovam pareamento, entrega ou restauração reais.
+Evidências: [procedimento Baileys](docs/whatsapp-baileys.md), [testes de sessão/painel](test/whatsapp-baileys.test.ts) e [worklog](WORKLOG.md). A execução inicial passou 20 testes; o check de dependências e a prontidão HTTP do QR também foram observados. Esses registros iniciais eram sintéticos; as evidências reais e a verificação ampliada estão documentadas abaixo.
+
+**Evidência real adicional em 2026-10-21:** `pair-success` seguido de `connected`; novo processo conectado sem QR; um envio manual fixo com estado `accepted` e recebimento confirmado pelo operador. A primeira rejeição de QR não teve causa conclusiva e desapareceu após reinício/nova tentativa, sem alterar a biblioteca. Corrigido o painel para bloquear páginas de uma execução anterior e preservar erros de ação, sem enfraquecer Host/Origin/token. Isso não comprova Reply/receipts nem o runtime durável de M2.
+
+**Recuperação real em 2026-10-21:** `npm run whatsapp:baileys -- --verify-reconnect` restaurou as credenciais persistidas, fechou o WebSocket real e observou uma reconexão sem QR, com arquivo de vínculo idêntico e nenhum envio. O processo encerrou e liberou a trava; a execução normal seguinte restaurou a conexão novamente. O check falha se precisar parear, encontrar revogação, alterar o vínculo ou exceder o prazo. A verificação final passou 60 testes unitários, TypeScript e lint focado. Esse check cobre interrupção controlada do transporte; não comprova recuperação de toda indisponibilidade física da rede.
+
+**Revogação real em 2026-10-21:** após o operador remover o dispositivo no WhatsApp, o painel registrou `logged_out`, `BAILEYS_SESSION_REVOKED`, `qrAvailable=false` e `canSendTest=false`. Uma chamada autenticada ao teste foi recusada com HTTP 409 / `BAILEYS_NOT_CONNECTED`, antes de qualquer envio. Após nova observação separada por 20 segundos, o estado continuava revogado e o contador de reconexões permanecia zero. Os arquivos de credenciais e vínculo continuam presentes; não houve exclusão, novo QR, troca de conta ou tentativa automática de pareamento. Isso encerra a verificação técnica de M0, sem comprovar o fluxo de domínio de M1–M4.
 
 ### M1 — Identidade e contratos compartilhados
 
-**Pendência de validação real:** pode avançar com identidades/eventos sintéticos enquanto M0 estiver aberto. A conta, seus identificadores e a jornada de vínculo precisam ser verificados após o pareamento antes de considerar o milestone concluído.
+**Pendência de validação real:** pode avançar com identidades/eventos sintéticos sem sessão ativa. M0 foi concluído; a conta, seus identificadores e a jornada de vínculo ainda precisam de verificação própria de M1 em uma nova sessão pareada antes de considerar este milestone concluído.
 
 **Conclusão parcial confirmada pelo usuário em 2026-10-21:** os quatro itens de implementação local abaixo estão concluídos e verificados sinteticamente. As marcações não comprovam integração da jornada no telefone nem vínculo com conta real; M1 permanece aberto para essas pendências.
 
@@ -164,7 +170,7 @@ Evidências: [procedimento Baileys](docs/whatsapp-baileys.md), [testes de sessã
 
 **Evidência sintética:** 336 testes passaram em 16 suítes, incluindo 49 novos casos de transporte e regressões de Telegram, pagamentos, identidade e privacidade, em PostgreSQL local recém-criado e isolado. TypeScript, lint geral, build completo e preflight sem socket passaram. A migração de evidências antigas preserva o horário original de recepção, inclusive microssegundos; a reconciliação não inventa um timestamp do provedor. Resultados e limites estão no [worklog](WORKLOG.md). Isso não comprova pareamento, envio ou Reply real.
 
-**Pendência de validação real:** sockets e receipts simulados permitem implementar o transporte, mas não comprovam os eventos, entrega e recuperação efetivos da conta. A aprovação final depende da conexão real de M0.
+**Pendência de validação real:** sockets e receipts simulados permitem implementar o transporte, mas não comprovam os eventos, entrega e recuperação efetivos da conta neste runtime durável. M0 foi concluído; a aprovação de M2 exige nova sessão ativa e evidências próprias do transporte integrado.
 
 - [x] Implementar adaptador no ChannelTransport e normalização de eventos autenticados da sessão.
 - [x] Adaptar inbox/outbox, erro de envio, claims e reconciliação sem regras Cloud API implícitas.
@@ -195,7 +201,7 @@ Evidências: [procedimento Baileys](docs/whatsapp-baileys.md), [testes de sessã
 
 ### M5 — Piloto controlado
 
-**Bloqueio operacional:** não iniciar piloto enquanto o pareamento de M0 e a validação real integrada de M1–M4 estiverem pendentes. Preparação de retenção/operação pode continuar sem participantes reais.
+**Bloqueio operacional:** não iniciar piloto sem nova sessão pareada ativa e validação real integrada de M1–M4. A conclusão de M0 não substitui essas condições. Preparação de retenção/operação pode continuar sem participantes reais.
 
 - [ ] Reunir M0–M4, participantes consentidos e autorização específica para o ambiente.
 - [ ] Verificar armazenamento de sessão, retenção/exclusão, backups e acesso de suporte.
@@ -220,7 +226,7 @@ Campos de mercados, moeda, teto e responsável individual não definidos continu
 - M0 Baileys: launcher local, QR privado, trava de sessão, estado observável, gravação de credenciais e um teste manual fixo para a própria conta.
 - Runtime principal: WhatsApp permanece desabilitado na instalação. A habilitação explícita de baileys exige sessão previamente pareada, migrações e exclusividade, sem webhook Meta ou QR público. Inbox/worker/dispatcher estão integrados; o gate de domínio recusa enfileirar/despachar consultas até M3/M4. Nenhuma configuração financeira foi alterada.
 - Cloud API: adaptador e testes históricos retidos para referência, acessíveis somente por seleção explícita cloud_api; não são fallback para Baileys.
-- Nenhum pareamento, envio, consulta ou milestone inteiro concluído é presumido a partir de testes sintéticos. As quatro marcações parciais de M0 foram confirmadas pelo usuário e mantêm esses limites.
+- Nenhum pareamento, envio, consulta ou milestone inteiro concluído é presumido a partir de testes sintéticos. As sete marcações de M0 foram confirmadas pelo usuário com as evidências sintéticas e reais documentadas acima; os milestones seguintes mantêm suas próprias pendências.
 
 ## 10. Verificação e critério de sucesso
 

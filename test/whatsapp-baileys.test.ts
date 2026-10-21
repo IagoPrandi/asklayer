@@ -1,12 +1,13 @@
 import { EventEmitter } from 'node:events';
-import { mkdtemp, mkdir, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DisconnectReason, proto, type WASocket } from '@whiskeysockets/baileys';
 import { BAILEYS_TEST_TEXT, BaileysTestSession } from '../src/whatsapp/baileys/session.js';
-import { protectBaileysConsole } from '../src/whatsapp/baileys/diagnostics.js';
-import { baileysTestConfig, buildBaileysTestPanel, checkAuthDirectory } from '../scripts/whatsapp-baileys-test.js';
+import { baileysLogDiagnostic, observeBaileysPairing, protectBaileysConsole } from '../src/whatsapp/baileys/diagnostics.js';
+import { baileysTestConfig, buildBaileysTestPanel, checkAuthDirectory, runBaileysTest, verifyBaileysReconnect } from '../scripts/whatsapp-baileys-test.js';
 
 function fixture(saveCreds = vi.fn().mockResolvedValue(undefined)) {
   const ev = new EventEmitter();
@@ -19,6 +20,64 @@ function fixture(saveCreds = vi.fn().mockResolvedValue(undefined)) {
 afterEach(() => { vi.useRealTimers(); });
 
 describe('Baileys M0 session', () => {
+  it('refuses the real reconnect mode without pairing and releases the private owner lock', async () => {
+    const authDir = await mkdtemp(join(tmpdir(), 'askhuman-reconnect-'));
+    try {
+      await expect(runBaileysTest(['--verify-reconnect'], { WHATSAPP_BAILEYS_AUTH_DIR: authDir }))
+        .rejects.toThrow('BAILEYS_RECONNECT_CHECK_REQUIRES_PAIRED_SESSION');
+      expect(await readdir(authDir)).toEqual([]);
+    } finally { await rm(authDir, { recursive: true, force: true }); }
+  });
+
+  it('verifies a controlled transport close and reconnection without sending', async () => {
+    vi.useFakeTimers();
+    const f = fixture(); await f.session.start(); f.ev.emit('connection.update', { connection: 'open' });
+    const disconnect = vi.fn(() => {
+      f.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: DisconnectReason.connectionClosed } } } });
+      setTimeout(() => f.ev.emit('connection.update', { connection: 'open' }), 1500);
+      return Promise.resolve();
+    });
+    const check = verifyBaileysReconnect(f.session, disconnect);
+    await vi.advanceTimersByTimeAsync(2000); await check;
+    expect(disconnect).toHaveBeenCalledTimes(1); expect(f.create).toHaveBeenCalledTimes(2);
+    expect(f.socket.sendMessage).not.toHaveBeenCalled(); await f.session.stop();
+  });
+
+  it('fails the reconnection check on revocation or a session requiring pairing', async () => {
+    const f = fixture(); await f.session.start(); f.ev.emit('connection.update', { qr: 'private-qr' });
+    const disconnect = vi.fn().mockResolvedValue(undefined);
+    await expect(verifyBaileysReconnect(f.session, disconnect)).rejects.toThrow('BAILEYS_RECONNECT_CHECK_NOT_READY');
+    expect(disconnect).not.toHaveBeenCalled();
+    f.ev.emit('connection.update', { connection: 'open' });
+    await expect(verifyBaileysReconnect(f.session, () => {
+      f.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: DisconnectReason.loggedOut } } } });
+      return Promise.resolve();
+    })).rejects.toThrow('BAILEYS_RECONNECT_CHECK_NOT_READY');
+    await f.session.stop();
+  });
+
+  it('times out rather than mistaking an unchanged connected socket for a reconnection', async () => {
+    vi.useFakeTimers();
+    const f = fixture(); await f.session.start(); f.ev.emit('connection.update', { connection: 'open' });
+    const check = expect(verifyBaileysReconnect(f.session, () => Promise.resolve(), 300))
+      .rejects.toThrow('BAILEYS_RECONNECT_CHECK_TIMEOUT');
+    await vi.advanceTimersByTimeAsync(400); await check;
+    expect(f.socket.sendMessage).not.toHaveBeenCalled(); await f.session.stop();
+  });
+
+  it('identifies pairing stages and ACK failures without exposing dependency payloads', () => {
+    const secret = { qr: 'private-qr', credentials: 'private-key' };
+    expect(baileysLogDiagnostic([secret, 'failed to ack notification'])).toBe('BAILEYS_NOTIFICATION_ACK_FAILED');
+    expect(baileysLogDiagnostic([secret, 'error in pairing'])).toBe('BAILEYS_PAIRING_FAILED');
+    expect(baileysLogDiagnostic([secret, 'error in validating connection'])).toBe('BAILEYS_HANDSHAKE_FAILED');
+    expect(baileysLogDiagnostic([secret, 'stream errored out'])).toBe('BAILEYS_STREAM_ERROR');
+    expect(baileysLogDiagnostic([secret, 'private-key'])).toBe('BAILEYS_DEPENDENCY_DIAGNOSTIC');
+    const ws = new EventEmitter(); const emit = vi.fn();
+    observeBaileysPairing({ ws } as unknown as Pick<WASocket, 'ws'>, emit);
+    ws.emit('CB:notification,type:companion_reg_refresh', secret);
+    ws.emit('CB:iq,,pair-success', secret);
+    expect(emit.mock.calls).toEqual([['BAILEYS_COMPANION_REG_REFRESH'], ['BAILEYS_PAIR_SUCCESS']]);
+  });
   it('redacts dependency console arguments, retains diagnostic levels and restores the original console', () => {
     const target = { log: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), dir: vi.fn(),
       dirxml: vi.fn(), table: vi.fn(), trace: vi.fn() };
@@ -114,6 +173,40 @@ describe('Baileys M0 session', () => {
 });
 
 describe('Baileys local panel boundaries', () => {
+  it('blocks a stale page after process replacement without attempting a send', async () => {
+    const f = fixture(); await f.session.start(); f.ev.emit('connection.update', { connection: 'open' });
+    const first = buildBaileysTestPanel(f.session, 3113), second = buildBaileysTestPanel(f.session, 3113);
+    let serving = first;
+    try {
+      const browser = await panelBrowser(first, () => serving);
+      await vi.waitFor(() => expect(browser.elements.send.disabled).toBe(false));
+      serving = second;
+      await browser.click();
+      expect(browser.elements.error.textContent).toContain('Panel restarted. Reload this page');
+      expect(browser.elements.send.disabled).toBe(true);
+      expect(browser.elements.qr.hidden).toBe(true);
+      expect(f.socket.sendMessage).not.toHaveBeenCalled();
+      expect(browser.requests).not.toContain('/test');
+    } finally { await first.close(); await second.close(); await f.session.stop(); }
+  });
+
+  it('preserves an uncertain-send error across status refreshes and prevents repeated clicks', async () => {
+    const f = fixture(); await f.session.start(); f.ev.emit('connection.update', { connection: 'open' });
+    f.socket.sendMessage.mockRejectedValueOnce(new Error('Synthetic acknowledgement loss'));
+    const app = buildBaileysTestPanel(f.session, 3113);
+    try {
+      const browser = await panelBrowser(app, () => app);
+      await vi.waitFor(() => expect(browser.elements.send.disabled).toBe(false));
+      await Promise.all([browser.click(), browser.click()]);
+      await browser.refresh();
+      expect(browser.elements.error.textContent).toBe('BAILEYS_DELIVERY_UNKNOWN');
+      expect(browser.elements.send.disabled).toBe(true);
+      await browser.click();
+      expect(f.socket.sendMessage).toHaveBeenCalledTimes(1);
+      expect(browser.requests.filter(url => url === '/test')).toHaveLength(1);
+    } finally { await app.close(); await f.session.stop(); }
+  });
+
   it('requires local host/origin and an action token, never exposes application routes', async () => {
     const f = fixture(); await f.session.start(); f.ev.emit('connection.update', { qr: 'synthetic-qr' });
     const app = buildBaileysTestPanel(f.session, 3113); const host = '127.0.0.1:3113';
@@ -148,3 +241,27 @@ describe('Baileys local panel boundaries', () => {
     } finally { await rm(root, { recursive: true, force: true }); }
   });
 });
+
+/** Executes the actual served panel script against its HTTP routes with a minimal DOM. */
+async function panelBrowser(pageApp: ReturnType<typeof buildBaileysTestPanel>, serving: () => ReturnType<typeof buildBaileysTestPanel>) {
+  const html = (await pageApp.inject({ url: '/', headers: { host: '127.0.0.1:3113' } })).body;
+  const script = /<script nonce="[^"]+">([\s\S]*?)<\/script>/.exec(html)![1]!;
+  let click = async () => {}; let refresh = () => {};
+  const element = () => ({
+    disabled: true, hidden: true, textContent: '', src: '', removeAttribute: vi.fn(),
+    addEventListener: (_event: string, callback: () => Promise<void>) => { click = callback; },
+  });
+  const elements = { send: element(), qr: element(), connection: element(), result: element(), error: element() };
+  const requests: string[] = [];
+  runInNewContext(script, {
+    document: { getElementById: (id: keyof typeof elements) => elements[id] },
+    setInterval: (callback: () => void) => { refresh = callback; },
+    fetch: async (url: string, init?: { method?: 'POST'; headers?: Record<string, string> }) => {
+      requests.push(url);
+      const response = await serving().inject({ url, method: init?.method ?? 'GET',
+        headers: { host: '127.0.0.1:3113', origin: 'http://127.0.0.1:3113', ...init?.headers } });
+      return { ok: response.statusCode < 400, json: () => Promise.resolve(response.json()) };
+    },
+  });
+  return { elements, requests, click: () => click(), refresh: async () => { refresh(); await new Promise(resolve => setImmediate(resolve)); } };
+}
