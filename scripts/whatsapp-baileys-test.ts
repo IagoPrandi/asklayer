@@ -9,6 +9,7 @@ import pino from 'pino';
 import QRCode from 'qrcode';
 import { BaileysTestSession } from '../src/whatsapp/baileys/session.js';
 import { protectBaileysConsole } from '../src/whatsapp/baileys/diagnostics.js';
+import { pinBaileysAccount } from '../src/whatsapp/baileys/identity.js';
 
 export function baileysTestConfig(env: NodeJS.ProcessEnv, workspace = process.cwd()) {
   const authDir = env.WHATSAPP_BAILEYS_AUTH_DIR?.trim() || resolve(homedir(), '.askhuman', 'whatsapp-baileys-dev');
@@ -153,7 +154,7 @@ export async function runBaileysTest(args = process.argv.slice(2), env = process
       syncFullHistory: false, shouldSyncHistoryMessage: () => false, fireInitQueries: false,
       markOnlineOnConnect: false, emitOwnEvents: false,
       shouldIgnoreJid: jid => !/^\d+(?::\d+)?@(s\.whatsapp\.net|lid)$/.test(jid),
-    }) }));
+    }) }), selfJid => pinBaileysAccount(config.authDir, selfJid));
     app = buildBaileysTestPanel(session, config.port);
     await app.listen({ host: '127.0.0.1', port: config.port });
     await session.start();

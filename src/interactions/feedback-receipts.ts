@@ -14,8 +14,8 @@ export class FeedbackReceiptService {
       const delivery = (await client.query<{ id: string }>(
         `SELECT d.id FROM feedback_deliveries d
          JOIN answer_feedback f ON f.id=d.feedback_id JOIN messages m ON m.id=f.answer_id
-         JOIN calls c ON c.id=m.call_id JOIN experts e ON e.id=c.expert_id
-         WHERE d.id=$1 AND e.telegram_user_id=$2 AND d.claimed_at IS NOT NULL
+         JOIN calls c ON c.id=m.call_id JOIN expert_channel_identities i ON i.id=c.channel_identity_id AND i.expert_id=c.expert_id
+         WHERE d.id=$1 AND i.channel='telegram' AND i.business_account_id='legacy' AND i.external_user_id=$2 AND i.active AND d.claimed_at IS NOT NULL
          AND d.state IN ('pending','delivery_unknown','delivered') FOR UPDATE OF d`,
         [input.deliveryId, input.telegramUserId],
       )).rows[0];

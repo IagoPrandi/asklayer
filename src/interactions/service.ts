@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { telegramCallDestination } from '../channels/legacy-telegram.js';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseClient, DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
@@ -515,16 +516,16 @@ export class InteractionService {
     // Commit the claim before network I/O. A crash or timeout is never blindly retried.
     const claimed = await withTransaction(this.pool, async (client) => {
       const row = (
-        await client.query<{ content: string; userId: string }>(
+        await client.query<{ content: string; call_id: string }>(
           `UPDATE feedback_deliveries d SET claimed_at=clock_timestamp(),attempt_count=attempt_count+1
-        FROM answer_feedback f,messages m,calls c,experts e WHERE d.id=$1 AND d.state='pending' AND d.claimed_at IS NULL
-        AND f.id=d.feedback_id AND m.id=f.answer_id AND c.id=m.call_id AND e.id=c.expert_id RETURNING d.content,e.telegram_user_id "userId"`,
+        FROM answer_feedback f,messages m,calls c WHERE d.id=$1 AND d.state='pending' AND d.claimed_at IS NULL
+        AND f.id=d.feedback_id AND m.id=f.answer_id AND c.id=m.call_id RETURNING d.content,c.id call_id`,
           [delivery.deliveryId],
         )
       ).rows[0];
       if (row)
         await saveInspection(client, dispatchApproval, 'feedback_dispatch', id);
-      return row;
+      return row ? { ...row, userId: await telegramCallDestination(client, row.call_id) } : undefined;
     });
     if (!claimed) return { ...delivery, state: 'delivery_unknown' };
     try {

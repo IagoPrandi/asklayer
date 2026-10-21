@@ -3,7 +3,7 @@
 **Produto:** AskHuman
 **Data:** 2026-10-21
 **Transporte escolhido:** Baileys, conectado a uma conta WhatsApp existente como dispositivo vinculado.
-**Status:** M0 em implementação e aguardando pareamento/verificação reais. M1/M2 possuem infraestrutura compartilhada e um adaptador Cloud API anterior; a integração Baileys ao domínio ainda está pendente. Nenhum milestone inteiro foi aprovado.
+**Status:** M0 aguarda pareamento/verificação reais. A implementação local de M1 e sua verificação sintética foram confirmadas pelo usuário em 2026-10-21; a jornada no telefone e a validação real continuam pendentes. M2 ainda precisa integrar o transporte Baileys ao domínio. Nenhum milestone inteiro foi concluído.
 
 ## 1. Decisão e contexto
 
@@ -143,10 +143,17 @@ Evidências: [procedimento Baileys](docs/whatsapp-baileys.md), [testes de sessã
 
 **Pendência de validação real:** pode avançar com identidades/eventos sintéticos enquanto M0 estiver aberto. A conta, seus identificadores e a jornada de vínculo precisam ser verificados após o pareamento antes de considerar o milestone concluído.
 
-- [ ] Preservar as migrações/backfill já confirmados, com regressão Telegram.
-- [ ] Definir namespace e conta fixados por sessão, JIDs/LIDs e troca autenticada de identidade.
-- [ ] Integrar vínculo de dois lados, preferência futura e exclusão de consultas entre canais.
-- [ ] Migrar consumidores legados sem IDs Telegram artificiais ou associação por telefone.
+**Conclusão parcial confirmada pelo usuário em 2026-10-21:** os quatro itens de implementação local abaixo estão concluídos e verificados sinteticamente. As marcações não comprovam integração da jornada no telefone nem vínculo com conta real; M1 permanece aberto para essas pendências.
+
+**Implementação local em 2026-10-21:** migração aditiva 022, namespace aleatório `baileys:<uuid>` e conta fixados na sessão, JIDs/LIDs distintos, vínculo autenticado nos dois sentidos, substituição explícita de identidade WhatsApp e preferência futura com auditoria privada. Substituição exige encerrar consultas existentes e reconciliar envios em andamento/incertos; mantém referências históricas e cancela saídas ainda pendentes. Envios, Replies e recibos Telegram usam a identidade fixada na consulta. O banco serializa criações por especialista e preserva a exclusão de consultas abertas entre canais. Comandos de vínculo/revisão no telefone, cadastro e aceite de convites continuam pertencendo a M2/M3; a fronteira de identidade não cria um fluxo de consultas Baileys. Procedimento e limites: [contratos M1](docs/whatsapp-baileys.md#m1-identity-and-shared-contracts).
+
+**Evidência sintética:** 287 testes passaram em 14 suítes, em banco PostgreSQL local recém-criado e isolado, incluindo regressões de Telegram, pagamentos, privacidade e interações. TypeScript, lint geral, build completo e preflight Baileys passaram. Migrações 020/021 foram preservadas; as quatro marcações locais de M1 foram autorizadas pelo usuário após essa verificação. Resultados e limites estão no [worklog](WORKLOG.md); não comprovam conta pareada ou vínculo real.
+
+- [x] Preservar as migrações/backfill já confirmados, com regressão Telegram.
+- [x] Implementar namespace e conta fixados por sessão, JIDs/LIDs e troca autenticada de identidade, com verificação sintética.
+- [x] Integrar nos serviços de domínio vínculo de dois lados, preferência futura e exclusão de consultas entre canais, com testes sintéticos de concorrência.
+- [x] Migrar consumidores legados de consulta sem IDs Telegram artificiais ou associação por telefone, mantendo os comandos específicos do provedor até M3.
+- [ ] Integrar os eventos duráveis de M2 e os comandos LINK/revisão/confirmação de M3 à jornada de vínculo no telefone; o aceite de convites também permanece em M3.
 - [ ] Após o pareamento de M0, validar namespace/conta fixados, JIDs/LIDs efetivamente observados e vínculo autenticado dos dois lados.
 
 ### M2 — Transporte Baileys durável
@@ -203,7 +210,7 @@ Campos de mercados, moeda, teto e responsável individual não definidos continu
 
 ## 9. Estado implementado e limites
 
-- Infraestrutura compartilhada anterior: identidades, migrações 020/021, referências fixadas, serviço interno de vínculo e bases de inbox/outbox.
+- Infraestrutura compartilhada anterior: identidades, migrações 020/021, referências fixadas, serviço interno de vínculo e bases de inbox/outbox. M1 acrescenta a migração 022 e os contratos Baileys de sessão/identidade; não altera as migrações anteriores nem habilita o transporte de consultas.
 - M0 Baileys: launcher local, QR privado, trava de sessão, estado observável, gravação de credenciais e um teste manual fixo para a própria conta.
 - Runtime principal: WhatsApp permanece desabilitado. O provedor padrão é baileys, mas habilitá-lo para consultas falha explicitamente enquanto a integração de domínio estiver pendente.
 - Cloud API: adaptador e testes históricos retidos para referência, acessíveis somente por seleção explícita cloud_api; não são fallback para Baileys.

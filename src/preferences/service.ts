@@ -1,4 +1,5 @@
 import { isAddress } from '@solana/kit';
+import { telegramExpertDestination } from '../channels/legacy-telegram.js';
 import type { QueryResultRow } from 'pg';
 import type { DatabaseClient, DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
@@ -392,7 +393,7 @@ export class PreferenceService {
           this.transactionStages.get(client)!.push('identity_request_expired');
           await this.options.notices?.enqueue(client, { key: `identity-request-expired:${requestId}`,
             identityPaymentRequestId: requestId,
-            userId: (await client.query<{ telegram_user_id: string }>('SELECT telegram_user_id FROM experts WHERE id=$1', [request.expert_id])).rows[0]!.telegram_user_id,
+            userId: await telegramExpertDestination(client, request.expert_id),
             content: 'Your identity payment request expired. No token payment was made through this request. An included failed transaction may still cost a SOL network fee. Use /unlock to request a new payment.' });
           return { status: 'expired' };
         }
@@ -691,14 +692,14 @@ export class PreferenceService {
       ],
     );
     if (event.setting === 'identity_window' && ['started', 'extended', 'expired'].includes(event.newValue)) {
-      const expert = (await client.query<{ telegram_user_id: string; identity_disclosure: string; expires_at: Date; contact: string | null }>(
-        `SELECT e.telegram_user_id,e.identity_disclosure,e.contact,w.expires_at
+      const expert = (await client.query<{ identity_disclosure: string; expires_at: Date; contact: string | null }>(
+        `SELECT e.identity_disclosure,e.contact,w.expires_at
          FROM experts e JOIN expert_identity_windows w ON w.id=$2 AND w.expert_id=e.id WHERE e.id=$1`,
         [event.expertId, event.windowId])).rows[0]!;
       const disclosure = event.newValue === 'started' ? (parseContact(expert.contact).ok ? 'name_and_contact' : 'name') : expert.identity_disclosure;
       await this.options.notices?.enqueue(client, {
         key: event.newValue === 'expired' ? `identity-window-expired:${event.windowId}` : `identity-payment-credited:${event.paymentRequestId}`,
-        userId: expert.telegram_user_id,
+        userId: await telegramExpertDestination(client, event.expertId),
         ...(event.newValue === 'expired' ? { identityWindowId: event.windowId! } : { identityPaymentRequestId: event.paymentRequestId! }),
         content: event.newValue === 'expired'
           ? 'Your identity window ended. Your identity is hidden and all call identity overrides have been cleared. Data already delivered cannot be recalled.'

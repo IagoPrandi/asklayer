@@ -1,4 +1,5 @@
 import { readPaymentSummary } from '../payments/service.js';
+import { telegramCallDestination } from '../channels/legacy-telegram.js';
 import { isAddress } from '@solana/kit';
 import { TelegramNoticeService } from '../telegram/notices.js';
 import type { PaymentService, PaymentSummary, RoundRow } from '../payments/service.js';
@@ -21,7 +22,6 @@ import { matchesProfessionalFilters, type ExpertFilters } from '../interactions/
 
 interface ExpertRow extends QueryResultRow {
   id: string;
-  telegram_user_id: string;
   wallet_address: string | null;
   charges: boolean;
   preferred_channel: string;
@@ -292,7 +292,7 @@ export class CallService {
       } else if (call.status !== 'closed') {
         await client.query("UPDATE calls SET status='closed', pending_message_id=NULL WHERE id=$1", [callId]);
         await this.notices.enqueue(client, { key: `call:${callId}:stopped`, callId,
-          userId: (await client.query<{ telegram_user_id: string }>('SELECT telegram_user_id FROM experts WHERE id=$1', [call.expert_id])).rows[0]!.telegram_user_id,
+          userId: await telegramCallDestination(client, callId),
           content: `Call ${callId}\nThe buyer ended the response period. Answers are no longer accepted for this call.` });
       }
       const status = (await client.query<{ status: CallStatus }>('SELECT status FROM calls WHERE id=$1', [callId])).rows[0]!.status;
@@ -332,13 +332,11 @@ export class CallService {
       const callResult = await client.query<{
         status: CallStatus;
         expert_id: string;
-        telegram_user_id: string;
         charges_override: boolean | null;
       }>(
         `
-          SELECT c.status, c.expert_id, c.charges_override, e.telegram_user_id
+          SELECT c.status, c.expert_id, c.charges_override
           FROM calls c
-          JOIN experts e ON e.id = c.expert_id
           WHERE c.id = $1
           FOR UPDATE OF c
         `,
@@ -432,12 +430,13 @@ export class CallService {
 
   private async dispatchFreeQuestion(callId: string, messageId?: string): Promise<'pending' | 'delivered' | 'delivery_unknown'> {
     // Privacy reinspection precedes a durable claim and the actual external send.
-    const item = (await this.pool.query<{ message_id:string;state:'pending'|'delivered'|'delivery_unknown';content:string;expert_id:string;telegram_user_id:string;call_status:string;content_digest:string|null }>(`SELECT d.message_id,d.state,m.content,c.expert_id,e.telegram_user_id,c.status call_status,
+    const item = (await this.pool.query<{ message_id:string;state:'pending'|'delivered'|'delivery_unknown';content:string;expert_id:string;call_status:string;content_digest:string|null }>(`SELECT d.message_id,d.state,m.content,c.expert_id,c.status call_status,
       (SELECT p.content_digest FROM privacy_inspections p WHERE p.message_id=m.id AND p.purpose IN ('question','followup') ORDER BY p.created_at LIMIT 1) content_digest FROM free_question_deliveries d
-      JOIN messages m ON m.id=d.message_id JOIN calls c ON c.id=m.call_id JOIN experts e ON e.id=c.expert_id
+      JOIN messages m ON m.id=d.message_id JOIN calls c ON c.id=m.call_id
       WHERE c.id=$1 AND m.id=COALESCE($2::uuid,c.original_message_id)`,[callId,messageId ?? null])).rows[0];
     if (!item) throw new ServiceUnavailableError('DELIVERY_STATE_UNAVAILABLE','The question delivery record is unavailable; reconcile this call before retrying');
     if (item.state !== 'pending') return item.state;
+    const destination = await telegramCallDestination(this.pool, callId);
     if(item.call_status==='closed')throw new ConflictError('CALL_CLOSED','The call was stopped before dispatch');
     if(item.content_digest!==digest(item.content))throw new InputError('PRIVACY_CONTENT_CHANGED','Question content changed after inspection; reconcile the saved request instead of sending altered terms');
     const envelope = formatTelegramQuestion(item.content);
@@ -450,7 +449,7 @@ export class CallService {
     });
     if (!claimed) return (await this.pool.query<{state:'delivered'|'delivery_unknown'}>('SELECT state FROM free_question_deliveries WHERE message_id=$1',[item.message_id])).rows[0]!.state;
     let telegramId:number;
-    try { telegramId = await this.messenger.sendMessage(item.telegram_user_id,envelope); }
+    try { telegramId = await this.messenger.sendMessage(destination,envelope); }
     catch { return 'delivery_unknown'; }
     await withTransaction(this.pool,async client=>{
       await this.recordOutgoingTelegramMessage(client,telegramId,callId,item.expert_id,item.message_id);
@@ -488,11 +487,11 @@ export class CallService {
       }>(
         `
           SELECT tm.call_id, tm.source_message_id, c.status, c.pending_message_id
-          FROM telegram_messages tm
-          JOIN experts e ON e.id = tm.expert_id
-          JOIN calls c ON c.id = tm.call_id
-          WHERE e.telegram_user_id = $1
-            AND tm.telegram_message_id = $2
+          FROM channel_message_mappings tm
+          JOIN expert_channel_identities i ON i.id=tm.identity_id AND i.expert_id=tm.expert_id
+          JOIN calls c ON c.id=tm.call_id AND c.channel_identity_id=i.id
+          WHERE i.channel='telegram' AND i.business_account_id='legacy' AND i.external_user_id=$1 AND i.active
+            AND tm.external_message_id=$2::text
           FOR UPDATE OF c
         `,
         [input.telegramUserId, input.replyToMessageId],
@@ -715,8 +714,8 @@ export class CallService {
 
   private async lockExpertById(client: DatabaseClient, expertId: string, callId?: string): Promise<ExpertRow> {
     const result = await client.query<ExpertRow>(
-      `SELECT e.id,e.telegram_user_id,e.wallet_address,e.charges,e.preferred_channel,
-        EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id AND i.channel='telegram' AND i.active
+      `SELECT e.id,e.wallet_address,e.charges,e.preferred_channel,
+        EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id AND i.channel='telegram' AND i.business_account_id='legacy' AND i.active
           AND ($2::uuid IS NULL OR i.id=(SELECT channel_identity_id FROM calls WHERE id=$2 AND expert_id=e.id))) channel_ready
         FROM experts e WHERE e.id=$1 FOR UPDATE`,
       [expertId, callId ?? null],
@@ -734,7 +733,7 @@ export class CallService {
   ): Promise<ExpertRow> {
     const result = await client.query<ExpertRow>(
       `
-        SELECT e.id, e.telegram_user_id, e.wallet_address, e.charges,e.preferred_channel,true channel_ready
+        SELECT e.id, e.wallet_address, e.charges,e.preferred_channel,true channel_ready
         FROM experts e
         WHERE lower(e.specialty) = lower($1)
           AND e.preferred_channel='telegram'

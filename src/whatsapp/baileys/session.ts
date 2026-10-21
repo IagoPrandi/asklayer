@@ -1,4 +1,5 @@
 import { DisconnectReason, generateMessageIDV2, jidNormalizedUser, proto, type BaileysEventMap, type WASocket } from '@whiskeysockets/baileys';
+import { individualJid } from './identity.js';
 
 type Socket = Pick<WASocket, 'ev' | 'user' | 'sendMessage' | 'end'>;
 export const BAILEYS_TEST_TEXT = 'AskHuman WhatsApp connection test.';
@@ -21,8 +22,11 @@ export class BaileysTestSession {
   private testState: BaileysTestState = 'not_sent';
   private incomingCount = 0;
   private libraryDiagnostics = 0;
+  private accountJid: string | undefined;
+  private accountChecks = Promise.resolve();
 
-  constructor(private readonly createSocket: () => Promise<{ socket: Socket; saveCreds: () => Promise<void> }>) {}
+  constructor(private readonly createSocket: () => Promise<{ socket: Socket; saveCreds: () => Promise<void> }>,
+    private readonly verifyAccount?: (selfJid: string) => Promise<unknown>) {}
 
   status() {
     return { connection: this.state, error: this.error ?? null, qrAvailable: Boolean(this.qr),
@@ -57,7 +61,23 @@ export class BaileysTestSession {
       socket.ev.on('connection.update', update => {
         if (this.stopped || this.socket !== socket) return;
         if (update.qr) { this.qr = update.qr; this.state = 'pairing'; }
-        if (update.connection === 'open') { this.qr = undefined; this.state = 'connected'; this.error = undefined; }
+        if (update.connection === 'open') {
+          this.qr = undefined;
+          if (this.verifyAccount) {
+            this.state = 'verifying_account';
+            this.accountChecks = this.accountChecks.then(async () => {
+              if (this.stopped || this.socket !== socket) return;
+              const self = individualJid(socket.user?.id ?? '');
+              await this.verifyAccount!(self);
+              if (this.stopped || this.socket !== socket) return;
+              this.accountJid = self; this.state = 'connected'; this.error = undefined;
+            }).catch(async () => {
+              this.error = 'BAILEYS_ACCOUNT_VERIFICATION_FAILED'; this.state = 'error'; this.stopped = true;
+              if (this.timer) clearTimeout(this.timer);
+              await socket.end(undefined).catch(() => { this.error = 'BAILEYS_ACCOUNT_VERIFY_AND_CLOSE_FAILED'; });
+            });
+          } else { this.state = 'connected'; this.error = undefined; }
+        }
         if (update.connection === 'close') {
           this.qr = undefined;
           this.socket = undefined;
@@ -114,6 +134,7 @@ export class BaileysTestSession {
     if (this.sending || this.testAttempted) throw new Error('BAILEYS_TEST_ALREADY_ATTEMPTED');
     const destination = jidNormalizedUser(this.socket.user.id);
     if (!/^\d+@(s\.whatsapp\.net|lid)$/.test(destination)) throw new Error('BAILEYS_ACCOUNT_ID_UNSUPPORTED');
+    if (this.verifyAccount && destination !== this.accountJid) throw new Error('BAILEYS_ACCOUNT_CHANGED');
     this.sending = true; this.testAttempted = true; this.testState = 'sending';
     this.testId = generateMessageIDV2(this.socket.user.id);
     this.testDestination = destination;
@@ -133,6 +154,7 @@ export class BaileysTestSession {
     const socket = this.socket; this.socket = undefined;
     if (socket) await socket.end(undefined);
     await this.credentialWrites;
+    await this.accountChecks;
     this.state = 'stopped';
   }
 }

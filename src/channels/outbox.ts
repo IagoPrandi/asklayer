@@ -59,6 +59,9 @@ export class ChannelOutbox {
     async dispatchOne(id: string): Promise<void> {
         const claimToken = randomUUID();
         const claimed = await withTransaction(this.pool, async (client) => {
+            // Same identity-before-outbox lock order as authenticated identity replacement.
+            await client.query(`SELECT i.id FROM expert_channel_identities i
+              JOIN channel_outbox o ON o.identity_id=i.id WHERE o.id=$1 FOR UPDATE OF i`, [id]);
             const row = (await client.query<OutboxRow>(`SELECT o.*,i.channel,i.business_account_id,i.external_user_id FROM channel_outbox o
         JOIN expert_channel_identities i ON i.id=o.identity_id WHERE o.id=$1 FOR UPDATE OF o`, [id])).rows[0];
             if (!row || row.state !== 'pending')
@@ -107,7 +110,8 @@ export class ChannelOutbox {
             external_user_id: string;
         }>(`SELECT i.business_account_id,i.external_user_id
       FROM expert_channel_identities i JOIN whatsapp_service_windows w ON w.business_account_id=i.business_account_id AND w.external_user_id=i.external_user_id
-      WHERE i.id=$1 AND i.channel='whatsapp' AND i.active AND i.invitation_consent_at IS NOT NULL
+      WHERE i.id=$1 AND i.channel='whatsapp' AND i.business_account_id NOT LIKE 'baileys:%'
+      AND i.active AND i.invitation_consent_at IS NOT NULL
       AND w.last_message_at>clock_timestamp()-interval '24 hours' AND w.last_message_at<=clock_timestamp() FOR UPDATE OF i`, [identityId])).rows[0];
         if (!row)
             throw new ServiceUnavailableError('WHATSAPP_NOT_READY', 'The WhatsApp identity, consent or service window is unavailable');

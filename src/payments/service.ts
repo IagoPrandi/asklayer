@@ -1,4 +1,5 @@
 import { isAddress } from '@solana/kit';
+import { telegramCallDestination } from '../channels/legacy-telegram.js';
 import type { QueryResultRow } from 'pg';
 import {
   ConflictError,
@@ -727,14 +728,14 @@ export class PaymentService {
     }
     const info = await client.query<{
       expert_id: string;
-      telegram_user_id: string;
       content: string;
     }>(
-      `SELECT c.expert_id,e.telegram_user_id,m.content
-      FROM calls c JOIN experts e ON e.id = c.expert_id JOIN messages m ON m.id = $2 WHERE c.id = $1`,
+      `SELECT c.expert_id,m.content
+      FROM calls c JOIN messages m ON m.id = $2 AND m.call_id=c.id WHERE c.id = $1`,
       [round.call_id, round.question_message_id],
     );
     const row = info.rows[0]!;
+    const destination = await telegramCallDestination(client, round.call_id);
     if(round.privacy_inspection_id){
       const inspection=(await client.query<{content_digest:string|null}>('SELECT content_digest FROM privacy_inspections WHERE id=$1 AND message_id=$2',[round.privacy_inspection_id,round.question_message_id])).rows[0];
       if(inspection?.content_digest!==digest(row.content))throw new InputError('PRIVACY_CONTENT_CHANGED','Question content changed after quotation; reconcile the original round before proceeding');
@@ -770,7 +771,7 @@ export class PaymentService {
     } else {
       try {
         messageId = await this.messenger.sendMessage(
-          row.telegram_user_id,
+          destination,
           envelope,
         );
       } catch {
@@ -824,14 +825,10 @@ export class PaymentService {
     kind: 'settled' | 'expired' | 'refunded' | 'stopped',
     content: string,
   ): Promise<void> {
-    const expert = await client.query<{ telegram_user_id: string }>(
-      'SELECT e.telegram_user_id FROM calls c JOIN experts e ON e.id = c.expert_id WHERE c.id = $1',
-      [round.call_id],
-    );
     await this.notices.enqueue(client, {
       key: `round:${round.id}:${kind}`,
       escrowId: round.id,
-      userId: expert.rows[0]!.telegram_user_id,
+      userId: await telegramCallDestination(client, round.call_id),
       content: `Call ${round.call_id}, round ${round.round}\n${content}`,
     });
   }
