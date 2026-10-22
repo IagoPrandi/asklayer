@@ -6,12 +6,12 @@ import { ChannelOutbox } from '../../channels/outbox.js';
 import { withTransaction, type DatabasePool, type DatabaseClient } from '../../db/pool.js';
 import type { PrivacyService } from '../../interactions/privacy.js';
 import type { BaileysConfig } from '../config.js';
-import { WhatsAppInbox } from '../inbox.js';
+import { WhatsAppInbox, type WhatsAppInboxExtension } from '../inbox.js';
 import { WhatsAppWorker } from '../worker.js';
-import { checkAuthDirectory } from './auth.js';
+import { checkAuthDirectory, hasBaileysPairedCredentials } from './auth.js';
 import { protectBaileysConsole } from './diagnostics.js';
 import { normalizeBaileysMessages, normalizeBaileysStatuses } from './events.js';
-import { bindBaileysAccount, validateAccount, type BaileysAccount } from './identity.js';
+import { bindBaileysAccount, individualJid, validateAccount, type BaileysAccount } from './identity.js';
 import { BaileysSession } from './session.js';
 import { BaileysTransport } from './transport.js';
 import { baileysSocketOptions } from './socket-options.js';
@@ -30,13 +30,13 @@ export class BaileysRuntime {
   private stopping: Promise<void> | undefined;
 
   constructor(pool: DatabasePool, binding: BaileysAccount, createSocket: SocketFactory, privacy: PrivacyService,
-    private readonly emit: (code: string) => void, authorize: Authorize = workflowUnavailable) {
+    private readonly emit: (code: string) => void, authorize: Authorize = workflowUnavailable, extension?: WhatsAppInboxExtension) {
     validateAccount(binding);
-    this.inbox = new WhatsAppInbox(pool, binding.namespace, binding);
+    this.inbox = new WhatsAppInbox(pool, binding.namespace, binding, extension);
     this.session = new BaileysSession(createSocket,
       self => withTransaction(pool, client => bindBaileysAccount(client, binding, self)), {
-        messages: async (self, event) => {
-          try { await this.inbox.persist(normalizeBaileysMessages(binding, self, event)); emit('BAILEYS_INBOX_PERSISTED'); }
+        messages: async (self, event, authenticatedSelfLid) => {
+          try { await this.inbox.persist(normalizeBaileysMessages(binding, self, event, authenticatedSelfLid)); emit('BAILEYS_INBOX_PERSISTED'); }
           catch { emit('BAILEYS_INBOX_PERSIST_FAILED'); throw new Error('BAILEYS_INBOX_PERSIST_FAILED'); }
         },
         statuses: async (self, event) => {
@@ -74,13 +74,16 @@ export class BaileysRuntime {
 
 /** Uses an already paired M0 session; main runtime never displays QR or sends diagnostic messages. */
 export async function startBaileysRuntime(pool: DatabasePool, config: BaileysConfig, privacy: PrivacyService,
-  emit: (code: string) => void): Promise<{ stop(): Promise<void> }> {
+  emit: (code: string) => void, verification?: { authorize: Authorize; inbox: WhatsAppInboxExtension }) {
   const authDir = await checkAuthDirectory(config.authDir, process.cwd());
+  if (verification && !(await pool.query<{ name: string }>('SELECT current_database() AS name')).rows[0]?.name.endsWith('_test'))
+    throw new Error('BAILEYS_VERIFICATION_DATABASE_REQUIRED');
   const lockPath = resolve(authDir, 'askhuman-session.lock');
   let lock;
   try { lock = await open(lockPath, 'wx', 0o600); }
   catch { throw new Error('BAILEYS_SESSION_LOCK_UNAVAILABLE'); }
   let runtime: BaileysRuntime | undefined;
+  let activeSocket: ReturnType<typeof makeWASocket> | undefined;
   let lease: DatabaseClient | undefined;
   let restoreConsole: (() => void) | undefined;
   let closed = false;
@@ -113,19 +116,29 @@ export async function startBaileysRuntime(pool: DatabasePool, config: BaileysCon
     const diagnostic = (level: string) => emit(`BAILEYS_LIBRARY_${/^[a-z0-9]+$/i.test(level) ? level.toUpperCase() : 'DIAGNOSTIC'}`);
     restoreConsole = protectBaileysConsole(console, diagnostic);
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
-    if (!state.creds.registered) throw new Error('BAILEYS_PAIRING_REQUIRED');
+    if (!hasBaileysPairedCredentials(state.creds)) throw new Error('BAILEYS_PAIRING_REQUIRED');
+    if (individualJid(state.creds.me!.id) !== binding.accountJid) throw new Error('BAILEYS_ACCOUNT_CHANGED');
     const writeKeys = state.keys.set.bind(state.keys);
     state.keys.set = async data => {
       try { await writeKeys(data); }
       catch { await runtime?.session.failPersistence(); throw new Error('BAILEYS_AUTH_SAVE_FAILED'); }
     };
-    runtime = new BaileysRuntime(pool, binding, () => Promise.resolve({ saveCreds, socket: makeWASocket({ auth: state,
+    runtime = new BaileysRuntime(pool, binding, () => {
+      activeSocket = makeWASocket({ auth: state,
       logger: pino({ level: 'warn', hooks: { logMethod(_args, _method, level) { diagnostic(String(level)); } } }),
       browser: Browsers.ubuntu('AskHuman development'),
       ...baileysSocketOptions,
-    }) }), privacy, emit);
+      });
+      return Promise.resolve({ saveCreds, socket: activeSocket });
+    }, privacy, emit, verification?.authorize, verification?.inbox);
     await runtime.start();
-    return { stop };
+    return { stop, session: runtime.session, outbox: runtime.outbox,
+      // Internal operator verification only; never exposed through HTTP/MCP.
+      disconnect: async () => {
+        if (!activeSocket?.ws.isOpen) throw new Error('BAILEYS_RECONNECT_CHECK_NOT_READY');
+        await activeSocket.ws.close();
+      },
+    };
   } catch (error) {
     await stop();
     const code = error instanceof Error && /^BAILEYS_[A-Z_]+$/.test(error.message) ? error.message : 'BAILEYS_RUNTIME_START_FAILED';

@@ -3,7 +3,7 @@ import { individualJid } from './identity.js';
 
 type Socket = Pick<WASocket, 'ev' | 'user' | 'sendMessage' | 'end'>;
 export interface BaileysIngress {
-  messages(selfJid: string, event: BaileysEventMap['messages.upsert']): Promise<void>;
+  messages(selfJid: string, event: BaileysEventMap['messages.upsert'], authenticatedSelfLid?: string): Promise<void>;
   statuses(selfJid: string, event: BaileysEventMap['messages.update']): Promise<void>;
 }
 export const BAILEYS_TEST_TEXT = 'AskHuman WhatsApp connection test.';
@@ -31,6 +31,7 @@ export class BaileysSession {
   private eventWrites = Promise.resolve();
   private activeSends = new Set<Promise<unknown>>();
   private verifiedSockets = new WeakSet<Socket>();
+  private verifiedSelfLids = new WeakMap<Socket, string>();
   private pendingEvents = 0;
 
   constructor(private readonly createSocket: () => Promise<{ socket: Socket; saveCreds: () => Promise<void> }>,
@@ -72,9 +73,13 @@ export class BaileysSession {
             this.accountChecks = this.accountChecks.then(async () => {
               if (this.stopped || this.socket !== socket) return;
               const self = individualJid(socket.user?.id ?? '');
+              const selfLid = socket.user?.lid ? individualJid(socket.user.lid) : undefined;
+              if (selfLid && !selfLid.endsWith('@lid')) throw new Error('BAILEYS_ACCOUNT_LID_INVALID');
               await this.verifyAccount!(self);
               if (this.stopped || this.socket !== socket) return;
-              this.accountJid = self; this.verifiedSockets.add(socket); this.state = 'connected'; this.error = undefined;
+              this.accountJid = self; this.verifiedSockets.add(socket);
+              if (selfLid) this.verifiedSelfLids.set(socket, selfLid);
+              this.state = 'connected'; this.error = undefined;
             }).catch(async () => {
               await this.failPersistence('BAILEYS_ACCOUNT_VERIFICATION_FAILED');
             });
@@ -103,7 +108,7 @@ export class BaileysSession {
       });
       socket.ev.on('messages.upsert', event => {
         if (this.stopped || this.socket !== socket || event.type !== 'notify' || event.requestId) return;
-        if (this.ingress) this.queueEvent(socket, self => this.ingress!.messages(self, event));
+        if (this.ingress) this.queueEvent(socket, self => this.ingress!.messages(self, event, this.verifiedSelfLids.get(socket)));
         // Count only; do not import chats, contacts or message bodies into the product.
         this.incomingCount += event.messages.filter(message => !message.key.fromMe &&
           /^\d+@(s\.whatsapp\.net|lid)$/.test(message.key.remoteJid ?? '')).length;

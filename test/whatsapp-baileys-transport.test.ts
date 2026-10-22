@@ -5,6 +5,9 @@ import { DisconnectReason, proto, type BaileysEventMap, type WASocket } from '@w
 import { normalizeBaileysMessages, normalizeBaileysStatuses } from '../src/whatsapp/baileys/events.js';
 import { BaileysTransport } from '../src/whatsapp/baileys/transport.js';
 import { BaileysTestSession } from '../src/whatsapp/baileys/session.js';
+import { readBaileysVerificationEnvironment } from '../scripts/whatsapp-baileys-verify.js';
+import { resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 
 const binding = { namespace: `baileys:${randomUUID()}`, accountJid: '55000000001@s.whatsapp.net' };
 const chat = '771@lid';
@@ -17,7 +20,37 @@ const batch = (): BaileysEventMap['messages.upsert'] => ({ type: 'notify', messa
 }] });
 afterEach(() => vi.useRealTimers());
 
+describe('Real durable-session verification configuration', () => {
+  const config = { WHATSAPP_BAILEYS_AUTH_DIR: resolve(tmpdir(), 'askhuman-verifier'),
+    WHATSAPP_BAILEYS_TEST_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55432/askhuman_verify_test' };
+  it('requires explicit account state and an independent test database', () => {
+    expect(() => readBaileysVerificationEnvironment({})).toThrow('BAILEYS_VERIFY_EXPLICIT_AUTH_DIR_REQUIRED');
+    expect(() => readBaileysVerificationEnvironment({ ...config, WHATSAPP_BAILEYS_TEST_DATABASE_URL: '' }))
+      .toThrow('BAILEYS_VERIFY_TEST_DATABASE_REQUIRED');
+    expect(readBaileysVerificationEnvironment(config)).toMatchObject({ databaseName: 'askhuman_verify_test', authDir: config.WHATSAPP_BAILEYS_AUTH_DIR });
+  });
+  it.each(['postgresql://user:pass@example.com/askhuman_test', 'postgresql://user:pass@127.0.0.1/askhuman',
+    'postgresql://user:pass@127.0.0.1/askhuman_test?host=example.com', 'postgresql://user:pass@127.0.0.1/askhuman_test#other',
+    'https://127.0.0.1/askhuman_test'])(
+    'rejects non-isolated or routed verification database %s', database => {
+      expect(() => readBaileysVerificationEnvironment({ ...config, WHATSAPP_BAILEYS_TEST_DATABASE_URL: database }))
+        .toThrow('BAILEYS_VERIFY_ISOLATED_LOOPBACK_DATABASE_REQUIRED');
+    });
+});
+
 describe('Baileys authenticated event normalization', () => {
+  it('accepts only the authenticated self LID as an alternate quoted author, preserving canonical account and exact chat', () => {
+    const value = batch();
+    value.messages[0]!.message!.extendedTextMessage!.contextInfo!.participant = '9001@lid';
+    expect(normalizeBaileysMessages(binding, binding.accountJid, value)[0]?.reason).toBe('invalid_reply_context');
+    expect(normalizeBaileysMessages(binding, binding.accountJid, value, '9001@lid')[0]).toMatchObject({
+      replyAuthorJid: binding.accountJid, replyChatJid: chat, replyTo: outgoing,
+    });
+    expect(normalizeBaileysMessages(binding, binding.accountJid, value, '9002@lid')[0]?.reason).toBe('invalid_reply_context');
+    value.messages[0]!.message!.extendedTextMessage!.contextInfo!.remoteJid = '772@lid';
+    expect(normalizeBaileysMessages(binding, binding.accountJid, value, '9001@lid')[0]?.reason).toBe('invalid_reply_context');
+    expect(() => normalizeBaileysMessages(binding, binding.accountJid, batch(), '9001@s.whatsapp.net')).toThrow('BAILEYS_ACCOUNT_LID_INVALID');
+  });
   it('retains only exact Reply provenance and opaque PN/LID identifiers', () => {
     const events = normalizeBaileysMessages(binding, '55000000001:8@s.whatsapp.net', batch());
     expect(events).toEqual([expect.objectContaining({ kind: 'text', userId: chat, replyTo: outgoing,

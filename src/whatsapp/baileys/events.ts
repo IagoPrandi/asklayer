@@ -19,8 +19,10 @@ function chatKey(key: WAMessageKey, fromMe: boolean): string | undefined {
 }
 
 /** Called only by a verified live socket; deliberately does not unwrap media/edits/history. */
-export function normalizeBaileysMessages(binding: BaileysAccount, self: string, batch: BaileysEventMap['messages.upsert']): WhatsAppEvent[] {
+export function normalizeBaileysMessages(binding: BaileysAccount, self: string, batch: BaileysEventMap['messages.upsert'], authenticatedSelfLid?: string): WhatsAppEvent[] {
   baileysAddress(binding, self, binding.accountJid);
+  const selfLid = authenticatedSelfLid ? individualJid(authenticatedSelfLid) : undefined;
+  if (selfLid && !selfLid.endsWith('@lid')) throw new Error('BAILEYS_ACCOUNT_LID_INVALID');
   if (batch.type !== 'notify' || batch.requestId) return [];
   if (batch.messages.length > 1000) throw new Error('BAILEYS_BATCH_TOO_LARGE');
   const events: WhatsAppEvent[] = [];
@@ -43,7 +45,8 @@ export function normalizeBaileysMessages(binding: BaileysAccount, self: string, 
     let reply: Pick<WhatsAppEvent, 'replyTo' | 'replyAuthorJid' | 'replyChatJid'> = {};
     if (context?.stanzaId || context?.quotedMessage || context?.participant || context?.remoteJid) {
       try {
-        if (!opaque(context.stanzaId) || individualJid(context.participant ?? '') !== binding.accountJid ||
+        const author = individualJid(context.participant ?? '');
+        if (!opaque(context.stanzaId) || (author !== binding.accountJid && author !== selfLid) ||
             (context.remoteJid && individualJid(context.remoteJid) !== chat)) throw new Error('invalid');
         reply = { replyTo: context.stanzaId, replyAuthorJid: binding.accountJid, replyChatJid: chat };
       } catch { reject('invalid_reply_context'); continue; }

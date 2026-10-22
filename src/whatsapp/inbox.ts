@@ -4,7 +4,7 @@ import { ChannelIdentityService } from '../channels/identities.js';
 import type { WhatsAppEvent } from './events.js';
 import { digest } from '../interactions/privacy.js';
 import { validateAccount, type BaileysAccount } from './baileys/identity.js';
-interface InboxRow {
+export interface InboxRow {
     id: string;
     kind: 'text' | 'status';
     business_account_id: string;
@@ -20,9 +20,15 @@ interface InboxRow {
     attempts: number;
     link_code_hash: string | null;
 }
+/** Explicit internal ingress extension. Production composition supplies none. */
+export interface WhatsAppInboxExtension {
+    admit(client: DatabaseClient, event: WhatsAppEvent): Promise<'allow' | 'ignore' | 'default'>;
+    process(client: DatabaseClient, event: InboxRow): Promise<boolean>;
+}
 export class WhatsAppInbox {
     private readonly identities: ChannelIdentityService;
-    constructor(private readonly pool: DatabasePool, private readonly phoneNumberId: string, private readonly account?: BaileysAccount) {
+    constructor(private readonly pool: DatabasePool, private readonly phoneNumberId: string, private readonly account?: BaileysAccount,
+        private readonly extension?: WhatsAppInboxExtension) {
         if (account) {
             validateAccount(account);
             if (account.namespace !== phoneNumberId) throw new Error('BAILEYS_ACCOUNT_CHANGED');
@@ -39,14 +45,25 @@ export class WhatsAppInbox {
             let received = 0;
             let ignored = 0;
             for (const event of events) {
-                if (this.account && event.kind === 'text') {
+                const admission = this.extension ? await this.extension.admit(client, event) : 'default';
+                if (admission === 'ignore') { ignored++; continue; }
+                const link = event.kind === 'text'
+                    ? /^LINK\s+([A-Za-z0-9_-]{32})$/.exec(event.content?.trim() ?? '') : null;
+                if (this.account && link && event.replyTo) { ignored++; continue; }
+                if (admission !== 'allow' && this.account && event.kind === 'text') {
                     // A linked personal account receives unrelated conversations. Do not import them.
                     const identity = await client.query(`SELECT 1 FROM expert_channel_identities WHERE channel='whatsapp'
                       AND business_account_id=$1 AND external_user_id=$2 AND active AND invitation_consent_at IS NOT NULL`,
                     [this.phoneNumberId, event.userId]);
-                    if (!identity.rowCount) { ignored++; continue; }
+                    if (!identity.rowCount) {
+                        // Admit only an existing, unexpired linking capability. Never import arbitrary
+                        // personal traffic or store a plaintext capability, even from a consented sender.
+                        const challenge = link && await client.query(`SELECT 1 FROM channel_link_challenges
+                          WHERE code_hash=$1 AND target_channel='whatsapp' AND state IN ('pending','claimed')
+                          AND expires_at>clock_timestamp() AND attempts<5`, [digest(link[1]!)]);
+                        if (!challenge || !challenge.rowCount) { ignored++; continue; }
+                    }
                 }
-                const link = /^LINK\s+([A-Za-z0-9_-]{32})$/.exec(event.content?.trim() ?? '');
                 const result = await client.query(`INSERT INTO channel_inbox_events(business_account_id,event_key,kind,external_message_id,
           external_user_id,reply_to_external_id,content,provider_status,provider_timestamp,state,reason,link_code_hash,reply_author_jid,reply_chat_jid)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT DO NOTHING RETURNING id`, [this.phoneNumberId, event.key, event.kind, event.messageId ?? null, event.userId ?? null, event.replyTo ?? null,
@@ -76,6 +93,14 @@ export class WhatsAppInbox {
                 }
                 if (row.kind === 'status')
                     return this.processStatus(client, row);
+                if (this.extension && await this.extension.process(client, row)) {
+                    await this.finish(client, row.id, 'processed', 'verification_identity_claim');
+                    return true;
+                }
+                if (this.account && row.link_code_hash) {
+                    await this.processLink(client, row);
+                    return true;
+                }
                 if (this.account) {
                     if (row.reply_to_external_id) {
                         if (row.reply_author_jid !== this.account.accountJid || row.reply_chat_jid !== row.external_user_id) {
@@ -102,11 +127,7 @@ export class WhatsAppInbox {
                 await client.query(`INSERT INTO whatsapp_service_windows(business_account_id,external_user_id,last_message_at) VALUES($1,$2,$3)
         ON CONFLICT(business_account_id,external_user_id) DO UPDATE SET last_message_at=GREATEST(whatsapp_service_windows.last_message_at,EXCLUDED.last_message_at)`, [row.business_account_id, row.external_user_id, row.provider_timestamp]);
                 if (row.link_code_hash) {
-                    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [JSON.stringify(['whatsapp-link-attempt', row.business_account_id, row.external_user_id])]);
-                    const attempts = await client.query(`SELECT 1 FROM channel_inbox_events WHERE business_account_id=$1 AND external_user_id=$2
-          AND reason IN ('link_claimed','link_rejected') AND processed_at>clock_timestamp()-interval '10 minutes'`, [row.business_account_id, row.external_user_id]);
-                    const outcome = (attempts.rowCount ?? 0) >= 5 ? 'rejected' : await this.identities.claimLinkHash(client, { channel: 'whatsapp', businessAccountId: row.business_account_id, externalUserId: row.external_user_id }, row.link_code_hash);
-                    await this.finish(client, row.id, 'processed', `link_${outcome}`);
+                    await this.processLink(client, row);
                 }
                 else {
                     // M3/M4 owns registration, commands and Reply-to-domain attribution. Never infer the latest call.
@@ -122,6 +143,14 @@ export class WhatsAppInbox {
         WHERE id=$1 AND state='pending'`, [failedId]);
             throw error;
         }
+    }
+    private async processLink(client: DatabaseClient, row: InboxRow): Promise<void> {
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [JSON.stringify(['whatsapp-link-attempt', row.business_account_id, row.external_user_id])]);
+        const attempts = await client.query(`SELECT 1 FROM channel_inbox_events WHERE business_account_id=$1 AND external_user_id=$2
+          AND reason IN ('link_claimed','link_rejected') AND processed_at>clock_timestamp()-interval '10 minutes'`, [row.business_account_id, row.external_user_id]);
+        const outcome = (attempts.rowCount ?? 0) >= 5 ? 'rejected' : await this.identities.claimLinkHash(client,
+            { channel: 'whatsapp', businessAccountId: row.business_account_id, externalUserId: row.external_user_id }, row.link_code_hash!);
+        await this.finish(client, row.id, 'processed', `link_${outcome}`);
     }
     private async processStatus(client: DatabaseClient, row: InboxRow): Promise<boolean> {
         const outbox = (await client.query<{

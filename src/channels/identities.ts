@@ -6,12 +6,13 @@ import { digest } from '../interactions/privacy.js';
 import type { ChannelAddress } from './transport.js';
 import { individualJid } from '../whatsapp/baileys/identity.js';
 /** Internal authenticated-provider boundary; never pass an address supplied by an API buyer.
- * Origin confirmation UX is intentionally left to M3. Codes are returned once, never persisted.
+ * Telegram origin commands and durable WhatsApp claims share these transactions.
+ * Codes are returned once; only their hashes belong in persistent storage.
  */
 export class ChannelIdentityService {
     constructor(private readonly pool: DatabasePool) { }
-    async beginLink(source: ChannelAddress, options: { replaceIdentityId?: string } = {}) {
-        return withTransaction(this.pool, async (client) => {
+    async beginLink(source: ChannelAddress, options: { replaceIdentityId?: string } = {}, transaction?: DatabaseClient) {
+        return this.transact(transaction, async (client) => {
             const principal = await this.principal(client, source);
             const targetChannel = source.channel === 'telegram' ? 'whatsapp' : 'telegram';
             if (options.replaceIdentityId) {
@@ -67,8 +68,8 @@ export class ChannelIdentityService {
           WHERE id=$1 AND expires_at>clock_timestamp() RETURNING id`, [row.id, destination.businessAccountId, destination.externalUserId]);
         return claimed.rowCount ? 'claimed' : 'rejected';
     }
-    async reviewLink(source: ChannelAddress, challengeId: string) {
-        return withTransaction(this.pool, async (client) => {
+    async reviewLink(source: ChannelAddress, challengeId: string, transaction?: DatabaseClient) {
+        return this.transact(transaction, async (client) => {
             const principal = await this.principal(client, source);
             const row = await this.pendingDestination(client, principal.id, challengeId);
             return { channel: row.target_channel, replacing: row.replace_identity_id !== null,
@@ -76,8 +77,8 @@ export class ChannelIdentityService {
                 confirmationDigest: this.reviewDigest(challengeId, row) };
         });
     }
-    async confirmLink(source: ChannelAddress, challengeId: string, confirmationDigest: string) {
-        return withTransaction(this.pool, async (client) => {
+    async confirmLink(source: ChannelAddress, challengeId: string, confirmationDigest: string, transaction?: DatabaseClient) {
+        return this.transact(transaction, async (client) => {
             const principal = await this.principal(client, source);
             const row = await this.pendingDestination(client, principal.id, challengeId);
             if (confirmationDigest !== this.reviewDigest(challengeId, row))
@@ -124,6 +125,19 @@ export class ChannelIdentityService {
               VALUES($1,$2,$3,$4,$5)`, [principal.expert_id, principal.id, linked.id, row.replace_identity_id ? 'replaced' : 'linked', challengeId]);
             // Linking never changes consent, preferred channel, profile, wallet, billing or open calls.
             return { identityId: linked.id };
+        });
+    }
+    private transact<T>(client: DatabaseClient | undefined, operation: (client: DatabaseClient) => Promise<T>): Promise<T> {
+        return client ? operation(client) : withTransaction(this.pool, operation);
+    }
+    async linkedChannels(source: ChannelAddress, transaction?: DatabaseClient) {
+        return this.transact(transaction, async client => {
+            const principal = await this.principal(client, source);
+            const identities = await client.query<{ channel: string; external_user_id: string }>(
+                'SELECT channel,external_user_id FROM expert_channel_identities WHERE expert_id=$1 AND active AND id<>$2 ORDER BY channel',
+                [principal.expert_id, principal.id]);
+            return identities.rows.map(row => ({ channel: row.channel,
+                maskedDestination: `••••${row.external_user_id.split('@')[0]!.slice(-4)}` }));
         });
     }
     /** Authenticated expert action; preference only affects routing of future consultations. */

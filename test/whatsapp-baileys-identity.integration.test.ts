@@ -8,6 +8,9 @@ import { telegramCallDestination, telegramExpertDestination } from '../src/chann
 import { baileysAddress, bindBaileysAccount, type BaileysAccount } from '../src/whatsapp/baileys/identity.js';
 import { buildApp } from '../src/app.js';
 import { syntheticPrivacy } from './helpers/privacy.js';
+import { WhatsAppInbox } from '../src/whatsapp/inbox.js';
+import { normalizeBaileysMessages } from '../src/whatsapp/baileys/events.js';
+import { TelegramChannelLinkService } from '../src/telegram/channel-link.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 if (!databaseUrl || !new URL(databaseUrl).pathname.endsWith('_test')) throw new Error('A dedicated TEST_DATABASE_URL ending in _test is required');
@@ -17,7 +20,7 @@ const destination = baileysAddress(binding, binding.accountJid, '771@lid');
 let pool: DatabasePool, identities: ChannelIdentityService;
 beforeAll(async () => { pool = createPool(databaseUrl); await runMigrations(pool); identities = new ChannelIdentityService(pool); });
 beforeEach(async () => {
-  await pool.query('TRUNCATE experts,telegram_updates,channel_inbox_events,baileys_accounts CASCADE');
+  await pool.query('TRUNCATE experts,telegram_updates,channel_inbox_events,whatsapp_service_windows,baileys_accounts CASCADE');
   await withTransaction(pool, c => bindBaileysAccount(c, binding, binding.accountJid));
 });
 afterAll(async () => { await pool?.end(); });
@@ -41,6 +44,136 @@ async function call(expertId: string, identityId?: string) {
     return id;
   });
 }
+
+describe('Authenticated Telegram origin and durable Baileys LINK journey', () => {
+  const sendNotice = vi.fn(() => Promise.resolve());
+  const messenger = { sendMessage: vi.fn(() => Promise.resolve(1)), sendNotice };
+  const event = (code: string, id = randomUUID(), jid = destination.externalUserId) =>
+    normalizeBaileysMessages(binding, binding.accountJid, { type: 'notify', messages: [{
+      key: { id, remoteJid: jid, fromMe: false }, messageTimestamp: Math.floor(Date.now() / 1000),
+      message: { conversation: `LINK ${code}` },
+    }] });
+  const command = (updateId: number, text: string, overrides = {}) => ({
+    updateId, text, telegramUserId: source.externalUserId, privateChat: true, reply: false, ...overrides,
+  });
+  beforeEach(() => { sendNotice.mockClear(); });
+
+  it('runs source start/review/confirmation through the authenticated webhook and a durable unknown-sender claim', async () => {
+    const expertId = await expert();
+    const app = buildApp({ pool, privacy: syntheticPrivacy, telegram: { messenger, webhookSecret: 'synthetic-link-secret' } });
+    const post = (updateId: number, text: string, secret = 'synthetic-link-secret', user = 12345, chat = user) =>
+      app.inject({ method: 'POST', url: '/telegram/webhook', headers: { 'x-telegram-bot-api-secret-token': secret },
+        payload: { update_id: updateId, message: { message_id: updateId, from: { id: user }, chat: { id: chat, type: 'private' }, text } } });
+    try {
+      expect((await post(1, '/link', 'wrong')).statusCode).toBe(401);
+      expect((await post(1, '/link', undefined, 12345, 54321)).statusCode).toBe(200);
+      expect(sendNotice).not.toHaveBeenCalled();
+      expect((await post(2, '/link')).statusCode).toBe(200);
+      const start = sendNotice.mock.calls.at(-1) as unknown as [string, string];
+      const code = /LINK ([A-Za-z0-9_-]{32})/.exec(start[1])![1]!;
+      const reference = /\/link_review ([a-f0-9-]{36})/.exec(start[1])![1]!;
+      const inbox = new WhatsAppInbox(pool, binding.namespace, binding);
+      const inbound = event(code);
+      expect(await inbox.persist(inbound)).toMatchObject({ received: 1, ignored: 0 });
+      const stored = (await pool.query<{ content: string | null; link_code_hash: string; state: string }>(
+        'SELECT content,link_code_hash,state FROM channel_inbox_events')).rows;
+      expect(stored).toHaveLength(1);
+      expect(stored[0]!.content).toBeNull();
+      expect(stored[0]!.state).toBe('pending');
+      expect(stored[0]!.link_code_hash).toMatch(/^[a-f0-9]{64}$/);
+      // New process/worker sees only the durable event, without the raw code.
+      expect(await new WhatsAppInbox(pool, binding.namespace, binding).processOne()).toBe(true);
+      expect((await pool.query('SELECT state,reason FROM channel_inbox_events')).rows)
+        .toEqual([{ state: 'processed', reason: 'link_claimed' }]);
+      expect((await pool.query("SELECT 1 FROM expert_channel_identities WHERE channel='whatsapp'")).rowCount).toBe(0);
+      expect((await post(3, `/link_review ${reference}`)).statusCode).toBe(200);
+      const reviewed = (sendNotice.mock.calls.at(-1) as unknown as [string, string])[1];
+      const confirmation = /\/link_confirm [a-f0-9-]{36} [a-f0-9]{64}/.exec(reviewed)![0];
+      expect((await post(4, confirmation)).statusCode).toBe(200);
+      const count = sendNotice.mock.calls.length;
+      await post(4, confirmation); await inbox.persist(inbound); await inbox.processOne();
+      expect(sendNotice).toHaveBeenCalledTimes(count);
+      expect((await pool.query(`SELECT expert_id,business_account_id,external_user_id,invitation_consent_at,consent_version
+        FROM expert_channel_identities WHERE channel='whatsapp'`)).rows).toEqual([{
+        expert_id: expertId, business_account_id: binding.namespace, external_user_id: destination.externalUserId,
+        invitation_consent_at: null, consent_version: null,
+      }]);
+      expect((await pool.query('SELECT state,attempts FROM channel_link_challenges')).rows).toEqual([{ state: 'consumed', attempts: 1 }]);
+      expect((await pool.query('SELECT preferred_channel,charges FROM experts')).rows).toEqual([{ preferred_channel: 'telegram', charges: false }]);
+      expect((await pool.query('SELECT 1 FROM telegram_notices')).rowCount).toBe(0);
+      expect((await pool.query('SELECT 1 FROM whatsapp_service_windows')).rowCount).toBe(0);
+      expect((await pool.query('SELECT 1 FROM calls')).rowCount).toBe(0);
+    } finally { await app.close(); }
+  });
+
+  it('drops ordinary personal text, unknown/expired codes and Reply-wrapped capabilities before persistence', async () => {
+    await expert();
+    const pending = await identities.beginLink(source);
+    const inbox = new WhatsAppInbox(pool, binding.namespace, binding);
+    const reply = event(pending.code); reply[0]!.replyTo = 'unrelated';
+    const ordinary = event(pending.code); ordinary[0]!.content = 'Private personal conversation';
+    const invalid = event('A'.repeat(32));
+    for (const batch of [reply, ordinary, invalid]) expect(await inbox.persist(batch)).toMatchObject({ received: 0, ignored: 1 });
+    await pool.query("UPDATE channel_link_challenges SET expires_at=now()-interval '1 second'");
+    expect(await inbox.persist(event(pending.code))).toMatchObject({ received: 0, ignored: 1 });
+    expect((await pool.query('SELECT 1 FROM channel_inbox_events')).rowCount).toBe(0);
+  });
+
+  it('revalidates expiry and replacement of a code after durable admission and before claiming', async () => {
+    await expert(); const pending = await identities.beginLink(source);
+    const inbox = new WhatsAppInbox(pool, binding.namespace, binding);
+    await inbox.persist(event(pending.code));
+    await identities.beginLink(source);
+    await inbox.processOne();
+    expect((await pool.query('SELECT reason FROM channel_inbox_events')).rows).toEqual([{ reason: 'link_rejected' }]);
+    expect((await pool.query("SELECT 1 FROM channel_link_challenges WHERE state='claimed'")).rowCount).toBe(0);
+  });
+
+  it('keeps destination ownership, source review and confirmation digest enforced through phone commands', async () => {
+    await expert(); await expert('54321');
+    const service = new TelegramChannelLinkService(pool, messenger);
+    const pending = await identities.beginLink(source);
+    const inbox = new WhatsAppInbox(pool, binding.namespace, binding);
+    await inbox.persist(event(pending.code)); await inbox.processOne();
+    await service.handle(command(1, `/link_review ${pending.challengeId}`, { telegramUserId: '54321' }));
+    expect((sendNotice.mock.calls.at(-1) as unknown as [string, string])[1]).toContain('unavailable or expired');
+    await service.handle(command(2, `/link_confirm ${pending.challengeId} ${'0'.repeat(64)}`));
+    expect((await pool.query("SELECT 1 FROM expert_channel_identities WHERE channel='whatsapp'")).rowCount).toBe(0);
+    expect((await pool.query('SELECT state FROM channel_link_challenges')).rows).toEqual([{ state: 'claimed' }]);
+    await inbox.persist(event(pending.code, randomUUID(), '772@lid')); await inbox.processOne();
+    expect((await pool.query('SELECT destination_user_id FROM channel_link_challenges')).rows)
+      .toEqual([{ destination_user_id: destination.externalUserId }]);
+  });
+
+  it('does not regenerate or resend a capability on duplicate delivery, even after a failed source send', async () => {
+    await expert();
+    const uncertain = vi.fn(() => Promise.reject(new Error('Synthetic send uncertainty')));
+    const service = new TelegramChannelLinkService(pool, { ...messenger, sendNotice: uncertain });
+    await expect(service.handle(command(1, '/link'))).rejects.toMatchObject({ code: 'TELEGRAM_NOTICE_UNCERTAIN' });
+    expect(await service.handle(command(1, '/link'))).toBe(true);
+    expect(uncertain).toHaveBeenCalledTimes(1);
+    expect((await pool.query('SELECT 1 FROM channel_link_challenges')).rowCount).toBe(1);
+    const recovered = new TelegramChannelLinkService(pool, messenger);
+    await recovered.handle(command(2, '/link'));
+    expect((await pool.query('SELECT state FROM channel_link_challenges ORDER BY created_at')).rows)
+      .toEqual([{ state: 'revoked' }, { state: 'pending' }]);
+  });
+  it('reports a committed link after an uncertain confirmation notice without repeating the identity mutation', async () => {
+    await expert();
+    const { challenge, review } = await link();
+    const failed = new TelegramChannelLinkService(pool, { ...messenger,
+      sendNotice: () => Promise.reject(new Error('Synthetic uncertain confirmation')) });
+    await expect(failed.handle(command(1, `/link_confirm ${challenge.challengeId} ${review.confirmationDigest}`)))
+      .rejects.toMatchObject({ code: 'TELEGRAM_NOTICE_UNCERTAIN' });
+    const recovered = new TelegramChannelLinkService(pool, messenger);
+    await recovered.handle(command(2, '/link_status'));
+    const content = (sendNotice.mock.calls.at(-1) as unknown as [string, string])[1];
+    expect(content).toBe('Linked WhatsApp destination: ••••771.');
+    expect(content).not.toContain(destination.externalUserId);
+    expect((await pool.query('SELECT 1 FROM channel_identity_events')).rowCount).toBe(1);
+    expect((await pool.query('SELECT state FROM channel_link_challenges')).rows).toEqual([{ state: 'consumed' }]);
+  });
+});
 
 describe('Baileys M1 shared identity contracts', () => {
   it('pins the account, refuses unbound sessions and never identifies a LID using a phone or Cloud ID', async () => {

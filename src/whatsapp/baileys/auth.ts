@@ -1,6 +1,22 @@
 import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { proto, type AuthenticationCreds } from '@whiskeysockets/baileys';
+import { individualJid } from './identity.js';
+
+/** rc14 QR pairing saves me/account; registered is set only by the code-pairing notification.
+ * This is a local readiness check; the live server handshake and pinned account remain mandatory.
+ */
+export function hasBaileysPairedCredentials(creds: Pick<AuthenticationCreds, 'me' | 'account'>): boolean {
+  try {
+    individualJid(creds.me?.id ?? '');
+    if (!creds.account) return false;
+    // Protobuf's toJSON persists these bytes as base64; use its matching decoder on restoration.
+    const account = proto.ADVSignedDeviceIdentity.fromObject(creds.account);
+    return [account.details, account.accountSignatureKey, account.accountSignature, account.deviceSignature]
+      .every(value => value instanceof Uint8Array && value.length > 0);
+  } catch { return false; }
+}
 
 export function baileysAuthDirectory(env: NodeJS.ProcessEnv, workspace = process.cwd()) {
   const authDir = env.WHATSAPP_BAILEYS_AUTH_DIR?.trim() || resolve(homedir(), '.askhuman', 'whatsapp-baileys-dev');

@@ -28,6 +28,7 @@ import type { WhatsAppRuntimeConfig } from './whatsapp/config.js';
 import { WhatsAppInbox } from './whatsapp/inbox.js';
 import { WhatsAppWorker } from './whatsapp/worker.js';
 import { registerWhatsAppWebhook } from './whatsapp/webhook.js';
+import { TelegramChannelLinkService } from './telegram/channel-link.js';
 
 interface BuildAppOptions {
   privacy?: PrivacyService;
@@ -103,7 +104,8 @@ export function buildApp({
   const registration = telegram ? new TelegramRegistrationService(pool,
     new TelegramNoticeService(pool, telegram.messenger)) : undefined;
   const professional = telegram ? new ProfessionalProfileService(pool,new TelegramNoticeService(pool,telegram.messenger)) : undefined;
-  registerTelegramWebhook(app, callService, telegram?.webhookSecret, botWindows, preferences, registration,professional,new FeedbackReceiptService(pool));
+  registerTelegramWebhook(app, callService, telegram?.webhookSecret, botWindows, preferences, registration,professional,new FeedbackReceiptService(pool),
+    telegram ? new TelegramChannelLinkService(pool, telegram.messenger) : undefined);
   app.put<{ Body: { origin: string } }>('/internal/identity-window-ingress', {
     schema: { body: { type: 'object', required: ['origin'], additionalProperties: false,
       properties: { origin: { type: 'string', maxLength: 2048 } } } },

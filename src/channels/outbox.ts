@@ -19,7 +19,8 @@ interface OutboxRow {
     business_account_id: string;
     external_user_id: string;
 }
-const binding = (row: Pick<OutboxRow, 'identity_id' | 'source_key' | 'purpose' | 'content'>, destination: ChannelAddress) => JSON.stringify({ identityId: row.identity_id, sourceKey: row.source_key, destination, purpose: row.purpose, content: row.content });
+export const channelTextEnvelope = (row: { identityId: string; sourceKey: string; purpose: 'question' | 'notice'; content: string }, destination: ChannelAddress) => JSON.stringify({ identityId: row.identityId, sourceKey: row.sourceKey, destination, purpose: row.purpose, content: row.content });
+const binding = (row: Pick<OutboxRow, 'identity_id' | 'source_key' | 'purpose' | 'content'>, destination: ChannelAddress) => channelTextEnvelope({ identityId: row.identity_id, sourceKey: row.source_key, purpose: row.purpose, content: row.content }, destination);
 /** Internal transport only. M3/M4 must supply domain authorization; there is no public enqueue/send API.
  * The Baileys runtime injects a fail-closed authorization until M3/M4 integrate domain work.
  */

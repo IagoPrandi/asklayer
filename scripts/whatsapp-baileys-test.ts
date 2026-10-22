@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
-import { baileysTestConfig, checkAuthDirectory } from '../src/whatsapp/baileys/auth.js';
+import { baileysTestConfig, checkAuthDirectory, hasBaileysPairedCredentials } from '../src/whatsapp/baileys/auth.js';
 import makeWASocket, { Browsers, useMultiFileAuthState } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import QRCode from 'qrcode';
@@ -150,7 +150,7 @@ export async function runBaileysTest(args = process.argv.slice(2), env = process
   try {
     await lock.writeFile(String(process.pid));
     const { state, saveCreds } = await useMultiFileAuthState(config.authDir);
-    if (args.includes('--verify-reconnect') && !state.creds.registered)
+    if (args.includes('--verify-reconnect') && !hasBaileysPairedCredentials(state.creds))
       throw new Error('BAILEYS_RECONNECT_CHECK_REQUIRES_PAIRED_SESSION');
     session = new BaileysTestSession(() => {
       const socket = makeWASocket({ auth: state,

@@ -15,6 +15,8 @@ import { normalizeBaileysMessages, normalizeBaileysStatuses } from '../src/whats
 import { BaileysRuntime, startBaileysRuntime } from '../src/whatsapp/baileys/runtime.js';
 import { syntheticPrivacy } from './helpers/privacy.js';
 import { PrivacyService } from '../src/interactions/privacy.js';
+import { ChannelIdentityService } from '../src/channels/identities.js';
+import { runBaileysVerification } from '../scripts/whatsapp-baileys-verify.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 if (!databaseUrl || !new URL(databaseUrl).pathname.endsWith('_test')) throw new Error('Dedicated TEST_DATABASE_URL ending in _test required');
@@ -56,9 +58,9 @@ const outboxWith = (send = vi.fn((input: ChannelSend) => Promise.resolve({ state
   const transport = { prepareMessageId: messageId, send };
   return { send, transport, outbox: new ChannelOutbox(pool, transport, syntheticPrivacy, async () => {}, binding) };
 };
-async function runtime(authorize?: ConstructorParameters<typeof ChannelOutbox>[3]) {
+async function runtime(authorize?: ConstructorParameters<typeof ChannelOutbox>[3], selfLid?: string) {
   const ev = new EventEmitter();
-  const socket = { ev, user: { id: binding.accountJid }, end: vi.fn().mockResolvedValue(undefined),
+  const socket = { ev, user: { id: binding.accountJid, ...(selfLid ? { lid: selfLid } : {}) }, end: vi.fn().mockResolvedValue(undefined),
     sendMessage: vi.fn((jid: string, _content: unknown, options: { messageId: string }) => Promise.resolve({ key: { id: options.messageId, fromMe: true, remoteJid: jid } })) };
   const emit = vi.fn();
   const value = new BaileysRuntime(pool, binding, () => Promise.resolve({ socket: socket as unknown as WASocket, saveCreds: async () => {} }), syntheticPrivacy, emit, authorize);
@@ -68,6 +70,26 @@ async function runtime(authorize?: ConstructorParameters<typeof ChannelOutbox>[3
 }
 
 describe('Baileys M2 durable inbox and exact provenance', () => {
+  it('admits a linking capability through the actual socket ingress and worker without enrolling personal traffic', async () => {
+    await pool.query(`INSERT INTO experts(name,specialty,telegram_user_id,charges)
+      VALUES('Synthetic Specialist','Research',12345,false)`);
+    const identities = new ChannelIdentityService(pool);
+    const pending = await identities.beginLink({ channel: 'telegram', businessAccountId: 'legacy', externalUserId: '12345' });
+    const { value, ev, socket } = await runtime();
+    const link = incoming('authenticated-link');
+    link.messages[0]!.message = { conversation: `LINK ${pending.code}` };
+    ev.emit('messages.upsert', link);
+    ev.emit('messages.upsert', incoming('private-unconsented'));
+    await value.session.flushIngress();
+    await vi.waitFor(async () => {
+      expect((await pool.query('SELECT state,reason,content FROM channel_inbox_events')).rows)
+        .toEqual([{ state: 'processed', reason: 'link_claimed', content: null }]);
+    }, { timeout: 5000 });
+    expect((await pool.query('SELECT state,destination_user_id FROM channel_link_challenges')).rows)
+      .toEqual([{ state: 'claimed', destination_user_id: chat }]);
+    expect((await pool.query("SELECT 1 FROM expert_channel_identities WHERE channel='whatsapp'")).rowCount).toBe(0);
+    expect(socket.sendMessage).not.toHaveBeenCalled();
+  });
   it('persists once before processing, survives a new worker and excludes personal/history traffic', async () => {
     await identity();
     const events = normalizeBaileysMessages(binding, binding.accountJid, incoming('one'));
@@ -186,6 +208,24 @@ describe('Baileys M2 outbox claims and uncertainty', () => {
 });
 
 describe('Baileys M2 real worker lifecycle with simulated authenticated sockets', () => {
+  it('uses only the self LID captured from the authenticated socket for quoted authors and keeps the exact output mapping', async () => {
+    const id = await identity();
+    const { value, socket, ev } = await runtime(async () => {}, '9001@lid');
+    const queued = await value.outbox.enqueueText(terms(id));
+    await vi.waitFor(() => expect(socket.sendMessage).toHaveBeenCalledTimes(1), { timeout: 5000 });
+    const key = (await pool.query<{ external_message_id: string }>('SELECT external_message_id FROM channel_outbox WHERE id=$1', [queued.outboxId])).rows[0]!.external_message_id;
+    const reply = incoming('real-style-lid-reply', key);
+    reply.messages[0]!.message!.extendedTextMessage!.contextInfo!.participant = '9001@lid';
+    ev.emit('messages.upsert', reply); await value.session.flushIngress();
+    await vi.waitFor(async () => expect((await pool.query('SELECT reply_outbox_id FROM channel_inbox_events WHERE external_message_id=$1', ['real-style-lid-reply'])).rows)
+      .toEqual([{ reply_outbox_id: queued.outboxId }]), { timeout: 5000 });
+    socket.user.lid = '9002@lid';
+    const changed = incoming('unverified-lid-reply', key);
+    changed.messages[0]!.message!.extendedTextMessage!.contextInfo!.participant = '9002@lid';
+    ev.emit('messages.upsert', changed); await value.session.flushIngress();
+    expect((await pool.query("SELECT 1 FROM channel_inbox_events WHERE reason='invalid_reply_context'")).rowCount).toBe(1);
+    expect((await pool.query('SELECT 1 FROM messages')).rowCount).toBe(0);
+  });
   it('runs socket → durable inbox → worker and dispatches after gates without logging content', async () => {
     const id = await identity(); const { value, socket, ev, emit } = await runtime(async () => {});
     ev.emit('messages.upsert', incoming('runtime-in'));
@@ -245,6 +285,19 @@ describe('Baileys M2 real worker lifecycle with simulated authenticated sockets'
       await expect(readFile(lockPath)).rejects.toMatchObject({ code: 'ENOENT' });
       expect(JSON.parse(await readFile(join(dir, 'askhuman-account.json'), 'utf8'))).toEqual(binding);
     } finally { await lock.close(); await rm(dir, { recursive: true, force: true }); }
+  });
+  it('preflights the real verification launcher without a socket and rejects an unpaired lifecycle check', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'askhuman-baileys-verify-'));
+    const output = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      await writeFile(join(dir, 'askhuman-account.json'), JSON.stringify(binding));
+      const env = { WHATSAPP_BAILEYS_AUTH_DIR: dir, WHATSAPP_BAILEYS_TEST_DATABASE_URL: databaseUrl };
+      await runBaileysVerification(['--check'], env);
+      expect(output).toHaveBeenCalledWith(expect.stringContaining('"socketStarted":false'));
+      await expect(runBaileysVerification([], env)).rejects.toThrow('BAILEYS_PAIRING_REQUIRED');
+      await expect(readFile(join(dir, 'askhuman-session.lock'))).rejects.toMatchObject({ code: 'ENOENT' });
+      expect(JSON.parse(await readFile(join(dir, 'askhuman-account.json'), 'utf8'))).toEqual(binding);
+    } finally { output.mockRestore(); await rm(dir, { recursive: true, force: true }); }
   });
   it('enforces database session ownership even when the same account file is copied', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'askhuman-baileys-owner-'));

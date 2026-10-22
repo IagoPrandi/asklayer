@@ -3,9 +3,35 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import type { WASocket } from '@whiskeysockets/baileys';
+import { proto, type AuthenticationCreds, type WASocket } from '@whiskeysockets/baileys';
 import { baileysAddress, individualJid, pinBaileysAccount } from '../src/whatsapp/baileys/identity.js';
 import { BaileysTestSession } from '../src/whatsapp/baileys/session.js';
+import { hasBaileysPairedCredentials } from '../src/whatsapp/baileys/auth.js';
+
+describe('Baileys saved QR credentials', () => {
+  const paired = () => ({ registered: false, me: { id: '55000000001:8@s.whatsapp.net' }, account: {
+    details: new Uint8Array([1]), accountSignatureKey: new Uint8Array([2]),
+    accountSignature: new Uint8Array([3]), deviceSignature: new Uint8Array([4]),
+  } });
+  it.each([false, true])('accepts persisted QR pairing independently of registered=%s', registered => {
+    const creds = { ...paired(), registered };
+    expect(hasBaileysPairedCredentials(creds)).toBe(true);
+  });
+  it('accepts the protobuf JSON credential representation saved after QR pairing', () => {
+    const restored = JSON.parse(JSON.stringify({ ...paired(),
+      account: proto.ADVSignedDeviceIdentity.create(paired().account) })) as Pick<AuthenticationCreds, 'me' | 'account'>;
+    expect(hasBaileysPairedCredentials(restored)).toBe(true);
+  });
+  it('does not treat the registration flag alone or a partial account as paired', () => {
+    expect(hasBaileysPairedCredentials({ account: paired().account })).toBe(false);
+    expect(hasBaileysPairedCredentials({ me: paired().me })).toBe(false);
+    expect(hasBaileysPairedCredentials({ ...paired(), me: { id: 'unsupported@g.us' } })).toBe(false);
+    for (const field of ['details', 'accountSignatureKey', 'accountSignature', 'deviceSignature'] as const) {
+      const creds = paired(); creds.account[field] = new Uint8Array();
+      expect(hasBaileysPairedCredentials(creds)).toBe(false);
+    }
+  });
+});
 
 describe('Baileys M1 account boundary', () => {
   it('restores a stable namespace, ignores only device suffixes and refuses another account without rewriting', async () => {
