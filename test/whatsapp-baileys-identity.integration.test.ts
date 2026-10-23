@@ -316,6 +316,7 @@ describe('Baileys M1 shared identity contracts', () => {
       await expect(client.query(down)).rejects.toThrow('explicit reconciliation');
       await client.query('ROLLBACK'); await client.query('BEGIN');
       await client.query('TRUNCATE baileys_accounts CASCADE');
+      await client.query(await readFile(new URL('../src/db/migrations/024_whatsapp_onboarding.down.sql', import.meta.url), 'utf8'));
       await client.query(down); await client.query(up);
       expect((await client.query('SELECT 1 FROM baileys_accounts')).rowCount).toBe(0);
     } finally { await client.query('ROLLBACK'); client.release(); }
@@ -324,6 +325,7 @@ describe('Baileys M1 shared identity contracts', () => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN'); await client.query('TRUNCATE baileys_accounts CASCADE');
+      await client.query(await readFile(new URL('../src/db/migrations/024_whatsapp_onboarding.down.sql', import.meta.url), 'utf8'));
       await client.query(await readFile(new URL('../src/db/migrations/022_baileys_identity.down.sql', import.meta.url), 'utf8'));
       const expertId = randomUUID(), callId = randomUUID(), messageId = randomUUID();
       await client.query("INSERT INTO experts(id,name,specialty,telegram_user_id,charges) VALUES($1,'Synthetic legacy expert','Research',12345,false)", [expertId]);

@@ -29,6 +29,9 @@ import { WhatsAppInbox } from './whatsapp/inbox.js';
 import { WhatsAppWorker } from './whatsapp/worker.js';
 import { registerWhatsAppWebhook } from './whatsapp/webhook.js';
 import { TelegramChannelLinkService } from './telegram/channel-link.js';
+import { WhatsAppInvitationService } from './whatsapp/invitations.js';
+import { registerInvitationRoutes } from './whatsapp/invitation-routes.js';
+import type { startBaileysRuntime } from './whatsapp/baileys/runtime.js';
 
 interface BuildAppOptions {
   privacy?: PrivacyService;
@@ -59,18 +62,19 @@ export function buildApp({
     logger,
     bodyLimit: 16 * 1024,
   });
+  let baileys: Awaited<ReturnType<typeof startBaileysRuntime>> | undefined;
+  registerInvitationRoutes(app, new WhatsAppInvitationService(pool, privacy, () => baileys));
   if (whatsapp && 'provider' in whatsapp) {
-    let runtime: { stop(): Promise<void> } | undefined;
     const transportCounts = new Map<string, number>();
     app.addHook('onReady', async () => {
       const { startBaileysRuntime } = await import('./whatsapp/baileys/runtime.js');
-      runtime = await startBaileysRuntime(pool, whatsapp, privacy, code => {
+      baileys = await startBaileysRuntime(pool, whatsapp, privacy, code => {
         const count = (transportCounts.get(code) ?? 0) + 1;
         transportCounts.set(code, count);
         app.log.info({ code, count }, 'WhatsApp transport event');
-      });
+      }, undefined, true);
     });
-    app.addHook('onClose', async () => { await runtime?.stop(); });
+    app.addHook('onClose', async () => { await baileys?.stop(); });
   } else if (whatsapp) {
     const inbox = new WhatsAppInbox(pool, whatsapp.phoneNumberId);
     registerWhatsAppWebhook(app, whatsapp, inbox);

@@ -276,17 +276,33 @@ export class PreferenceService {
     ).rows[0];
     if (!owner) return { status: 'unknown_sender' };
 
+    return this.applyToExpert(client, owner.id, command, context);
+  }
+
+  /** Internal authenticated-channel boundary. The inbox transaction owns deduplication. */
+  async applyAuthenticatedChannel(client: DatabaseClient, identityId: string, command: PreferenceCommand): Promise<PreferenceOutcome> {
+    const owner = (await client.query<{ expert_id: string }>(
+      "SELECT expert_id FROM expert_channel_identities WHERE id=$1 AND channel='whatsapp' AND active", [identityId])).rows[0];
+    if (!owner) return { status: 'unknown_sender' };
+    this.transactionStages.set(client, []);
+    try { return await this.applyToExpert(client, owner.expert_id, command, {}); }
+    finally { this.transactionStages.delete(client); }
+  }
+
+  private async applyToExpert(client: DatabaseClient, expertId: string, command: PreferenceCommand,
+    context: { callId?: string; updateId?: number }): Promise<PreferenceOutcome> {
     const callScoped = context.callId !== undefined;
     const callId = context.callId !== undefined && UUID.test(context.callId) ? context.callId : undefined;
-    let { expert, call } = await this.lockExpert(client, owner.id, callId);
+    let { expert, call } = await this.lockExpert(client, expertId, callId);
     const now = await this.clock(client);
     if (await this.materializeIfDue(client, expert, now))
-      ({ expert, call } = await this.readLocked(client, owner.id, callId));
+      ({ expert, call } = await this.readLocked(client, expertId, callId));
 
     const rejection = this.validate(command, expert, call, callScoped, now);
     if (rejection) return { status: 'rejected', code: rejection };
 
-    const event = { expertId: expert.id, origin: 'expert' as const, at: now, updateId: context.updateId };
+    const event = { expertId: expert.id, origin: 'expert' as const, at: now,
+      ...(context.updateId !== undefined ? { updateId: context.updateId } : {}) };
     let changed: boolean;
     if (command.setting === 'contact') {
       const parsed = command.value === null ? undefined : parseContact(command.value);

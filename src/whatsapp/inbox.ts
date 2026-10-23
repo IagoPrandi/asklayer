@@ -20,8 +20,11 @@ export interface InboxRow {
     attempts: number;
     link_code_hash: string | null;
 }
-/** Explicit internal ingress extension. Production composition supplies none. */
+/** Internal authenticated workflow/diagnostic extension; never supplied by API callers. */
 export interface WhatsAppInboxExtension {
+    readonly reason?: string;
+    readonly clearProcessedContent?: boolean;
+    processStatus?(client: DatabaseClient, event: InboxRow): Promise<boolean>;
     admit(client: DatabaseClient, event: WhatsAppEvent): Promise<'allow' | 'ignore' | 'default'>;
     process(client: DatabaseClient, event: InboxRow): Promise<boolean>;
 }
@@ -91,10 +94,15 @@ export class WhatsAppInbox {
                     await this.finish(client, row.id, 'unsupported', 'invalid_timestamp');
                     return true;
                 }
+                if (row.kind === 'status' && this.extension?.processStatus && await this.extension.processStatus(client, row)) {
+                    await this.finish(client, row.id, 'processed', 'control_delivery_evidence');
+                    return true;
+                }
                 if (row.kind === 'status')
                     return this.processStatus(client, row);
                 if (this.extension && await this.extension.process(client, row)) {
-                    await this.finish(client, row.id, 'processed', 'verification_identity_claim');
+                    await this.finish(client, row.id, 'processed', this.extension.reason ?? 'verification_identity_claim');
+                    if (this.extension.clearProcessedContent) await client.query('UPDATE channel_inbox_events SET content=NULL WHERE id=$1', [row.id]);
                     return true;
                 }
                 if (this.account && row.link_code_hash) {

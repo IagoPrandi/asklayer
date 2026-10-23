@@ -5,7 +5,7 @@ export class WhatsAppWorker {
     private running: Promise<void> | undefined;
     private stopped = true;
     constructor(private readonly inbox: WhatsAppInbox, private readonly onError: (code?: string) => void,
-        private readonly dispatcher?: { outbox: ChannelOutbox; connected: () => boolean }) { }
+        private readonly dispatcher?: { outbox: ChannelOutbox; connected: () => boolean; beforeDispatch?: () => Promise<void> }) { }
     start(): void {
         if (!this.stopped)
             return;
@@ -31,7 +31,10 @@ export class WhatsAppWorker {
             for (let i = 0; i < 50 && !this.stopped; i++)
                 if (!await this.inbox.processOne())
                     break;
-            if (this.dispatcher?.connected() && !this.stopped) await this.dispatcher.outbox.dispatchNext();
+            if (this.dispatcher?.connected() && !this.stopped) {
+                await this.dispatcher.beforeDispatch?.();
+                if (!this.stopped) await this.dispatcher.outbox.dispatchNext();
+            }
         }
         catch (error) {
             const code = error instanceof Error && /^BAILEYS_[A-Z_]+$/.test(error.message) ? error.message : undefined;

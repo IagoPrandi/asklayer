@@ -1,4 +1,5 @@
-import { z } from 'zod';
+import { validateRegistrationField, profileSummary as summary } from '../channels/registration-profile.js';
+export { validateRegistrationField } from '../channels/registration-profile.js';
 import type { DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
 import type { TelegramNoticeService } from './notices.js';
@@ -26,32 +27,6 @@ const prompts = [
 const controls = 'Use /back to revise the previous step, /register to resume, /register restart to start again, or /cancel to discard the draft.';
 const registrationWelcome = 'Welcome to AskHuman. Register as a specialist with /register. We will ask for your full name, specialty, education, contact email and phone. Your draft is saved after each step; only /confirm activates your account.';
 
-/** Validate before trimming so control characters cannot silently disappear. */
-export function validateRegistrationField(field: Field, raw: string): { value: string } | { error: string } {
-  if (/[\p{Cc}\p{Cf}]/u.test(raw)) return { error: 'Send a single line without control or invisible characters.' };
-  const value = raw.trim();
-  const max = field === 'education' ? 1000 : field === 'email' ? 200 : field === 'phone' ? 50 : 120;
-  if (!value || [...value].length > max) return { error: `This field requires 1 to ${max.toLocaleString('en-US')} characters.` };
-  if (field === 'email' && !z.email().safeParse(value).success)
-    return { error: 'Invalid email. Send an address such as name@example.com.' };
-  if (field === 'phone') {
-    if (!/^\+[0-9 ().-]+$/.test(value)) return { error: 'Invalid phone. Include + and the country code, followed by 8 to 15 digits.' };
-    const phone = value.replace(/[ ().-]/g, '');
-    if (!/^\+[1-9][0-9]{7,14}$/.test(phone)) return { error: 'Invalid phone. Include + and the country code, followed by 8 to 15 digits.' };
-    return { value: phone };
-  }
-  return { value };
-}
-
-function summary(profile: Profile): string {
-  return [
-    `Full name: ${profile.name ?? 'not provided'}`,
-    `Specialty: ${profile.specialty ?? 'not provided'}`,
-    `Education and qualifications: ${profile.education ?? 'not provided'}`,
-    `Contact email: ${profile.email ?? 'not provided'}`,
-    `Contact phone: ${profile.phone ?? 'not provided'}`,
-  ].join('\n');
-}
 
 function prompt(draft: Draft): string {
   return draft.step === 5

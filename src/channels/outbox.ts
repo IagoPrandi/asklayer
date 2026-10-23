@@ -6,6 +6,7 @@ import { type PrivacyService, digest } from '../interactions/privacy.js';
 import { validateWhatsAppText } from '../whatsapp/client.js';
 import { ChannelSendError, type ChannelTransport, type ChannelAddress, type ChannelSend } from './transport.js';
 import { validateAccount, type BaileysAccount } from '../whatsapp/baileys/identity.js';
+export interface OutboxTerms { identityId: string; sourceKey: string; purpose: 'question' | 'notice'; content: string }
 interface OutboxRow {
     id: string;
     identity_id: string;
@@ -26,7 +27,7 @@ const binding = (row: Pick<OutboxRow, 'identity_id' | 'source_key' | 'purpose' |
  */
 export class ChannelOutbox {
     constructor(private readonly pool: DatabasePool, private readonly transport: ChannelTransport, private readonly privacy: PrivacyService,
-        private readonly authorize: (client: DatabaseClient, sourceKey: string) => Promise<void>, private readonly account?: BaileysAccount) {
+        private readonly authorize: (client: DatabaseClient, sourceKey: string, terms?: OutboxTerms) => Promise<void | { sharedText: string }>, private readonly account?: BaileysAccount) {
         if (account) {
             validateAccount(account);
             if (!transport.prepareMessageId) throw new Error('BAILEYS_DURABLE_MESSAGE_ID_REQUIRED');
@@ -38,11 +39,11 @@ export class ChannelOutbox {
         sourceKey: string;
         purpose: 'question' | 'notice';
         content: string;
-    }) {
+    }, transaction?: DatabaseClient) {
         validateWhatsAppText(input.content);
-        return withTransaction(this.pool, async (client) => {
+        const enqueue = async (client: DatabaseClient) => {
             const destination = await this.destination(client, input.identityId);
-            await this.authorize(client, input.sourceKey);
+            const policy = await this.authorize(client, input.sourceKey, input);
             const row = { identity_id: input.identityId, source_key: input.sourceKey, purpose: input.purpose, content: input.content };
             const envelope = binding(row, destination);
             const existing = (await client.query<{
@@ -54,15 +55,16 @@ export class ChannelOutbox {
                     throw new ConflictError('CHANNEL_OPERATION_CONFLICT', 'The channel operation already has different terms');
                 return { outboxId: existing.id };
             }
-            const approval = await this.privacy.approveEnvelope(envelope, input.content);
+            const approval = await this.privacy.approveEnvelope(envelope, policy?.sharedText ?? input.content);
             await this.destination(client, input.identityId);
-            await this.authorize(client, input.sourceKey);
+            await this.authorize(client, input.sourceKey, input);
             const inserted = (await client.query<{
                 id: string;
             }>(`INSERT INTO channel_outbox(identity_id,operation_key,source_key,purpose,content,envelope_digest,inspection_id,inspection_policy)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [input.identityId, input.operationKey, input.sourceKey, input.purpose, input.content, approval.digest, approval.id, approval.policy])).rows[0]!;
             return { outboxId: inserted.id };
-        });
+        };
+        return transaction ? enqueue(transaction) : withTransaction(this.pool, enqueue);
     }
     async dispatchOne(id: string): Promise<void> {
         const claimToken = randomUUID();
@@ -75,14 +77,14 @@ export class ChannelOutbox {
             if (!row || row.state !== 'pending')
                 return undefined;
             const destination = await this.destination(client, row.identity_id);
-            await this.authorize(client, row.source_key);
+            const policy = await this.authorize(client, row.source_key, { identityId: row.identity_id, sourceKey: row.source_key, purpose: row.purpose, content: row.content });
             validateWhatsAppText(row.content);
             const envelope = binding(row, destination);
             if (row.envelope_digest !== digest(envelope))
                 throw new ConflictError('CHANNEL_ENVELOPE_CHANGED', 'The approved channel envelope changed');
-            const approval = await this.privacy.approveEnvelope(envelope, row.content);
+            const approval = await this.privacy.approveEnvelope(envelope, policy?.sharedText ?? row.content);
             await this.destination(client, row.identity_id);
-            await this.authorize(client, row.source_key);
+            await this.authorize(client, row.source_key, { identityId: row.identity_id, sourceKey: row.source_key, purpose: row.purpose, content: row.content });
             const externalMessageId = this.transport.prepareMessageId?.();
             await client.query(`UPDATE channel_outbox SET state='sending',claimed_at=clock_timestamp(),claim_token=$2,
         inspection_id=$3,inspection_policy=$4,external_message_id=$5 WHERE id=$1`, [id, claimToken, approval.id, approval.policy, externalMessageId ?? null]);

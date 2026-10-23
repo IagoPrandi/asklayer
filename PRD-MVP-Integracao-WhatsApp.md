@@ -3,7 +3,7 @@
 **Produto:** AskHuman
 **Data:** 2026-10-21
 **Transporte escolhido:** Baileys, conectado a uma conta WhatsApp existente como dispositivo vinculado.
-**Status:** M0 concluído e confirmado pelo usuário em 2026-10-21: pareamento real, teste fixo recebido no celular, restauração após reinício, desconexão/reconexão controlada e revogação real. A sessão original está revogada e preservada. A nova sessão M1/M2 foi pareada em diretório separado e verificada no runtime durável real: conta/banco/vínculo consistentes, reconexão controlada e restauração sem QR, sem envio. As implementações locais de M1/M2 e suas verificações sintéticas foram confirmadas pelo usuário. O vínculo iniciado no Telegram agora dispõe de LINK durável no WhatsApp, revisão, confirmação e consulta de estado na origem; a conta externa já comprovou posse por LINK e o transporte real de M2 passou com envio único, entrega, leitura, Reply exato e persistência após reinício. M2 foi concluído e confirmado pelo usuário; o vínculo de M1 com um cadastro existente permanece pendente. Cadastro, consentimento/convites, demais comandos e efeitos de consulta permanecem em M3/M4.
+**Status:** M0 concluído e confirmado pelo usuário em 2026-10-21: pareamento real, teste fixo recebido no celular, restauração após reinício, desconexão/reconexão controlada e revogação real. A sessão original está revogada e preservada. A nova sessão M1/M2 foi pareada em diretório separado e verificada no runtime durável real: conta/banco/vínculo consistentes, reconexão controlada e restauração sem QR, sem envio. As implementações locais de M1/M2 e suas verificações sintéticas foram confirmadas pelo usuário. O vínculo iniciado no Telegram agora dispõe de LINK durável no WhatsApp, revisão, confirmação e consulta de estado na origem; a conta externa já comprovou posse por LINK e o transporte real de M2 passou com envio único, entrega, leitura, Reply exato e persistência após reinício. M2 foi concluído e confirmado pelo usuário; o vínculo de M1 com um cadastro existente permanece pendente. M3 está implementado localmente: cadastro WhatsApp sem Telegram, revisão por Reply exato, participação gratuita confirmada, consentimento versionado, STOP/START e convites genéricos com aceite autenticado. O usuário aceitou a implementação de M3 em 2026-10-22, após cadastro, participação gratuita, consentimento, STOP/START e reinício reais. A etapa de convites reais continua pendente e exige configurar sua inspeção contextual; M3 ainda não está integralmente concluído. Perguntas, respostas e efeitos de consulta continuam em M4.
 
 ## 1. Decisão e contexto
 
@@ -69,7 +69,7 @@ Agente / MCP / API
 | Evidência | Receipt/status exatos, sem deduzir aceite ou resposta a partir de leitura. Eventos antecipados aguardam reconciliação. |
 | Falha | Reconexão limitada, sessão revogada explícita, envio incerto sem reenvio automático e desligamento controlado. |
 
-As migrações aditivas 020/021 e o contrato ChannelTransport são bases existentes. M1 acrescenta 022; M2 acrescenta 023, normaliza eventos diretamente da sessão e separa as políticas de destino, janela e erro da Cloud API nas fronteiras de inbox/outbox. Não simula webhooks assinados da Meta. Cadastro, comandos, convites e efeitos de consulta ainda dependem dos serviços de domínio de M3/M4.
+As migrações aditivas 020/021 e o contrato ChannelTransport são bases existentes. M1 acrescenta 022; M2 acrescenta 023, normaliza eventos diretamente da sessão e separa as políticas de destino, janela e erro da Cloud API nas fronteiras de inbox/outbox. Não simula webhooks assinados da Meta. M3 acrescenta a migração aditiva 024, serviços de participação/convites e respostas duráveis a comandos autenticados. Os efeitos de pergunta/resposta continuam dependendo de M4.
 
 ## 5. Autenticação, operação e segurança
 
@@ -109,7 +109,7 @@ Texto proposto em inglês: “A new AskHuman consultation is available. Reply to
 
 Sem aceite, convite expira sem consulta fictícia, pergunta de domínio ou escrow. STOP revoga novos convites/despachos, inclusive itens pendentes; não muda cobrança, apaga histórico ou liquida fundos. START exige revisão e confirmação de novo consentimento. Respostas atrasadas preservam origem e prazos originais.
 
-REGISTER, HELP, PROFILE, SETTINGS, CHARGE OFF, LINK e demais comandos usam inglês na interface e os serviços existentes, com revisão/confirmação. A jornada completa ainda não foi implementada em Baileys.
+M3 implementa REGISTER, REGISTER RESTART, HELP, PROFILE, SETTINGS, BACK, CANCEL, CHARGE OFF, START, STOP e CONFIRM em inglês, com `/` opcional. Campos e CONFIRM exigem Reply ao prompt/revisão atual; comandos globais são enviados sem Reply. LINK <code> continua usando a prova durável e a revisão/confirmação na origem Telegram. Operações pagas e checkout de identidade não são habilitados por este recorte.
 
 ## 7. Dados, privacidade e contratos públicos
 
@@ -190,15 +190,27 @@ Evidências: [procedimento Baileys](docs/whatsapp-baileys.md), [testes de sessã
 - [x] Integrar ciclo de worker/dispatcher e encerramento, com observabilidade sem conteúdo privado.
 - [x] Após o pareamento de M0, comprovar envio/recepção, Reply e receipts reais, restauração de sessão e recuperação após desconexão/reinício.
 
-### M3 — Cadastro, consentimento e convites
+### M3 — Cadastro, consentimento e convites — Implementação aceita; convites reais pendentes
 
-**Pendência de validação real:** cadastro, comandos e convites podem ser implementados e testados com transporte simulado. A jornada no telefone continua pendente até M0 e o transporte real de M2 estarem validados.
+**Implementação local de 2026-10-21 aceita pelo usuário em 2026-10-22:** cadastro de cinco campos com validação compartilhada com Telegram, rascunho privado de 30 minutos e ativação apenas por CONFIRM em Reply à revisão atual. Cadastro novo mantém cobrança ligada, identidade oculta e convites desligados. CHARGE OFF e START têm revisões/confirmações separadas; STOP revoga convites e cancela saídas pendentes, sem reativá-las por START. Respostas a comandos são duráveis, limitadas ao remetente autenticado e não repetem envios incertos. Conteúdo processado de cadastro sai do inbox; conteúdo enviado dos avisos é descartado, preservando digest/proveniência. O perfil confirmado segue privado no banco e sujeito à política de retenção do piloto. O usuário autorizou marcar os itens concluídos e publicar a implementação na branch, mantendo a etapa real de convites e seu pré-requisito de inspeção explicitamente pendentes.
 
-- [ ] Cadastro/revisão/confirmação e participação gratuita autenticada.
-- [ ] Opt-in versionado, STOP/START, cancelamento e comandos por serviços de domínio.
-- [ ] Convite de texto genérico, idempotência, expiração e aceite por Reply exato.
-- [ ] Revalidar gates antes de criar trabalho, compartilhar conteúdo ou comprometer dinheiro.
-- [ ] Com a conta pareada, validar no WhatsApp cadastro/revisão, STOP/START e aceite por Reply ao convite exato, sem confundir entrega/leitura com consentimento.
+Convites pertencem ao proprietário de uma investigação ativa e sua versão, requestId, identidade e geração de consentimento. A inspeção contextual vincula pergunta, destino, finalidade e prazo; a outbox inspeciona novamente o convite genérico exato. Aceite exige ACCEPT por Reply ao convite exato e revalida consentimento, disponibilidade, versão, prazo, limite de rodadas e inspeção. Reserva disponibilidade entre canais até cancelamento/expiração; não cria call_id, pergunta de domínio ou escrow. O consumo da reserva, envio da pergunta e liberação de resposta pertencem a M4. A API HTTP autenticada permite criar, consultar e cancelar o convite, sem alterar ferramentas MCP existentes nem disponibilizar envio arbitrário.
+
+**Validação real parcial:** cadastro de cinco campos, revisão e CONFIRM por Reply foram confirmados no telefone e no banco isolado, com perfil completo sem Telegram e identidade oculta. CHARGE OFF foi confirmado por Reply e o banco registra cobrança desligada e um evento charge_off. O opt-in versionado foi confirmado, STOP foi executado e um novo START exigiu outra revisão/CONFIRM: a auditoria registra opt_in, stop, stop, opt_in. O estado final tem consentimento ativo na versão atual, cobrança desligada e nenhuma revisão pendente.
+
+Em 2026-10-22, um reinício controlado da mesma sessão/banco restaurou conexão e preservou exatamente essas preferências e eventos, sem duplicar efeitos de domínio. O perfil também havia sobrevivido ao reinício anterior após desconexão terminal. Há zero consultas, convites e avisos pendentes/em envio/incertos. O teste de STOP/reconsentimento não teve convite pendente a cancelar; esse cenário real continua no teste de convites.
+
+**Etapa real de M3 ainda pendente — convites:** comprovar envio genérico sem pergunta, bloqueio de aceite solto/autor ou referência incorretos, cancelamento por STOP, expiração, ACCEPT por Reply exato e persistência sem reenvio/duplicação após reinício. O aceite de M3 reserva disponibilidade; perguntas/respostas e efeitos de consulta continuam em M4. A fixture diagnóstica M1/M2 não é cadastro de produto nem evidência dessa etapa.
+
+**Pré-requisito operacional pendente dessa etapa — inspeção contextual real:** conectar e configurar o revisor nativo independente e sua ponte local no executor M3, então obter pareceres válidos para os envelopes exatos de pergunta/convite/aceite. O suporte de código e os bloqueios já existem; não houve validação dessa integração no ambiente real. Sem configuração, timeout, falha, bloqueio ou dúvida, os convites devem continuar impedidos. Testes sintéticos e revisão humana do diagnóstico M2 não substituem esse requisito. A publicação na branch não habilita nem dispensa a inspeção e não conclui M3.
+
+**Verificação local:** regressão ampliada com 481 testes aprovados em 19 arquivos, seguida de 32 casos M3 aprovados sobre a versão final, incluindo aplicação/socket/worker simulados, fronteiras de proprietário, rollback, geração de consentimento substituída e identidade histórica inativa. TypeScript, lint completo, build e preflight sem socket passaram. Somente bancos loopback novos e isolados foram migrados/truncados; nenhuma mensagem real foi enviada. Evidências e limites no [worklog](WORKLOG.md).
+
+- [x] Cadastro/revisão/confirmação e participação gratuita autenticada, validados no WhatsApp real e preservados após reinício.
+- [x] Implementar opt-in versionado, STOP/START, cancelamento e comandos por serviços de domínio; opt-in/STOP/reconfirmação reais validados, cancelamento de convites coberto por testes isolados.
+- [x] Implementar convite de texto genérico, idempotência, expiração e aceite por Reply exato, validados em testes isolados.
+- [x] Revalidar gates antes de criar trabalho, compartilhar conteúdo ou comprometer dinheiro, incluindo bloqueio sem inspeção válida, validados em testes isolados.
+- [ ] Concluir a etapa real de convites: configurar a inspeção contextual no executor e validar envio, STOP/cancelamento, expiração, ACCEPT por Reply exato e recuperação, sem confundir entrega/leitura com consentimento.
 
 ### M4 — Consulta gratuita completa
 
@@ -233,9 +245,9 @@ Campos de mercados, moeda, teto e responsável individual não definidos continu
 
 ## 9. Estado implementado e limites
 
-- Infraestrutura compartilhada anterior: identidades, migrações 020/021, referências fixadas e serviço interno de vínculo. M1 acrescenta 022 e os contratos de sessão/identidade; M2 acrescenta 023 e o transporte durável. As migrações anteriores permanecem intactas; consultas de domínio ainda não estão habilitadas.
+- Infraestrutura compartilhada anterior: identidades, migrações 020/021, referências fixadas e serviço interno de vínculo. M1 acrescenta 022 e os contratos de sessão/identidade; M2 acrescenta 023 e o transporte durável; M3 acrescenta 024 para cadastro, consentimento, respostas a comandos e convites. As migrações anteriores permanecem intactas; consultas de domínio ainda não estão habilitadas.
 - M0 Baileys: launcher local, QR privado, trava de sessão, estado observável, gravação de credenciais e um teste manual fixo para a própria conta.
-- Runtime principal: WhatsApp permanece desabilitado na instalação. A habilitação explícita de baileys exige sessão previamente pareada, migrações e exclusividade, sem webhook Meta ou QR público. Inbox/worker/dispatcher estão integrados; o gate de domínio recusa enfileirar/despachar consultas até M3/M4. Nenhuma configuração financeira foi alterada.
+- Runtime principal: WhatsApp permanece desabilitado na instalação. A habilitação explícita de baileys exige sessão previamente pareada, migrações e exclusividade, sem webhook Meta ou QR público. Inbox/worker/dispatcher estão integrados; a composição principal habilita somente os comandos de M3 e convites genéricos com autorização de domínio. Perguntas e respostas permanecem bloqueadas até M4. Verificadores M0/M2 mantêm seus gates diagnósticos separados e não habilitam cadastro automaticamente. Nenhuma configuração financeira foi alterada.
 - Cloud API: adaptador e testes históricos retidos para referência, acessíveis somente por seleção explícita cloud_api; não são fallback para Baileys.
 - Nenhum pareamento, envio, consulta ou milestone inteiro concluído é presumido a partir de testes sintéticos. As sete marcações de M0 foram confirmadas pelo usuário com as evidências sintéticas e reais documentadas acima; os milestones seguintes mantêm suas próprias pendências.
 
