@@ -2,10 +2,10 @@
 
 **Produto:** AskHuman\
 **Data:** 2026-10-16\
-**Status:** M1–M4 implementados na branch `feat/expert-agent-interaction`; M1, M2 e M3 confirmados pelo usuário. M4 e a execução MTEST aguardam revisão e confirmação.\
+**Status:** núcleo M1–M4 implementado; M1–M3 confirmados e MTEST validado pelo usuário. M4 aguarda confirmação; M7/M8 organizam as pendências de interação no canal real. M5/M6 pertencem à camada de validação e M9 foi retirado deste PRD.\
 **Prioridade:** P0 para privacidade e perguntas estruturadas; P1 para perfis, continuidade e feedback; P2 para documentos. P0, P1 e P2 indicam ordem de entrega neste PRD.
 
-**Nota de implementação (2026-10-19):** a [documentação técnica](../expert-agent-interaction.md) distingue contratos implementados, verificações e dependências restantes. M1 dispõe de análise contextual real por subagente nativo do chat, através de ponte local efêmera; nenhuma API de inferência, modelo local ou provedor externo é acionado por scripts. M3 inclui relatório estruturado atribuível e custos atuais. M4 adiciona recibo autenticado e reconciliação persistente, sem reenvio cego. MTEST exercitou cinco rodadas, retomada em sessão nova, resposta atrasada, divergência, falhas e variantes financeiras sintéticas com participantes nativos independentes. O índice local `output/m4mtest/README.md` reúne gravações ao vivo, transcrições, relatórios, snapshots e limitações. M4/MTEST e S1–S8 permanecem sem marcação até revisão e confirmação do usuário; S4 exige revisão humana. Sem revisor nativo ativo ou parecer válido, novos envios e cotações continuam bloqueados. Documentos P2 permanecem desabilitados.
+**Nota de implementação (2026-10-19):** a [documentação técnica](../expert-agent-interaction.md) distingue contratos implementados, verificações e dependências restantes. M1 dispõe de análise contextual real por subagente nativo do chat, através de ponte local efêmera; nenhuma API de inferência, modelo local ou provedor externo é acionado por scripts. M3 inclui relatório estruturado atribuível e custos atuais. M4 adiciona recibo autenticado e reconciliação persistente, sem reenvio cego. MTEST exercitou cinco rodadas, retomada em sessão nova, resposta atrasada, divergência, falhas e variantes financeiras sintéticas com participantes nativos independentes. O índice local `output/m4mtest/README.md` reúne gravações ao vivo, transcrições, relatórios, snapshots e limitações. MTEST foi confirmado como já validado pelo usuário em 2026-10-24, com as evidências e limitações históricas preservadas; M4 continua aguardando confirmação. Os critérios S documentam o roteiro e não reabrem o milestone aceito. Sem revisor nativo ativo ou parecer válido, novos envios e cotações continuam bloqueados. Documentos P2 permanecem desabilitados.
 
 ## 1. Problema e resultado esperado
 
@@ -303,7 +303,7 @@ Por solicitação do usuário em 2026-10-18 e 2026-10-19, estão marcados os cri
 - [x] D3. Retry não duplica registro ou mensagem; falha/incerteza de transporte não aparece como entrega confirmada.
 - [x] D4. Feedback não muda pagamento, validade ou reputação e não solicita trabalho humano gratuito.
 
-**Evidências e limites das marcações:** perfil/projeção em `src/interactions/professional-profile.ts` e `src/preferences/public-expert.ts`; perguntas/gates em `src/interactions/privacy.ts`, `src/services/call-service.ts` e `src/payments/service.ts`; dossiê/histórico/feedback e recibos em `src/interactions/service.ts` e `src/interactions/feedback-receipts.ts`. B2/B3/B6 e C5 têm a evidência nativa registrada em M1/M3. A regressão M4/MTEST registra 565 testes aprovados e 11 opcionais não executados em `output/m4mtest/final-regression-results.json`; após o último endurecimento de reconciliação, 15 testes focados passaram em `reconciliation-final-results.json`. A jornada nativa e suas tentativas anteriores ficam no índice local `output/m4mtest/README.md`. Os critérios S continuam abertos para revisão humana e confirmação; nenhuma checagem automática certifica verdade das respostas, confiabilidade estatística ou prontidão do piloto real.
+**Evidências e limites das marcações:** perfil/projeção em `src/interactions/professional-profile.ts` e `src/preferences/public-expert.ts`; perguntas/gates em `src/interactions/privacy.ts`, `src/services/call-service.ts` e `src/payments/service.ts`; dossiê/histórico/feedback e recibos em `src/interactions/service.ts` e `src/interactions/feedback-receipts.ts`. B2/B3/B6 e C5 têm a evidência nativa registrada em M1/M3. A regressão M4/MTEST registra 565 testes aprovados e 11 opcionais não executados em `output/m4mtest/final-regression-results.json`; após o último endurecimento de reconciliação, 15 testes focados passaram em `reconciliation-final-results.json`. A jornada nativa e suas tentativas anteriores ficam no índice local `output/m4mtest/README.md`. MTEST foi confirmado como validado pelo usuário em 2026-10-24; as limitações históricas dos critérios S permanecem documentadas, sem reabrir o aceite; nenhuma checagem automática certifica verdade das respostas, confiabilidade estatística ou prontidão do piloto real.
 
 ## 14. Métricas e validação
 
@@ -396,6 +396,8 @@ Guardar artefatos em diretório de saída dedicado, com acesso restrito e reten�
 
 ### 14.4 Aprovação do teste
 
+**Estado atual:** MTEST validado pelo usuário em 2026-10-24, pela confirmação explícita “mtest já foi validado”. A lista abaixo preserva o roteiro original e suas marcações históricas; não é uma nova fila de aceite. A confirmação considera a evidência funcional existente e a dispensa anterior de repetições, sem fabricar vídeo financeiro integral ou revisão individual não registrados.
+
 - [ ] S1. As sessões nativas registram `gpt-luna` nos papéis sintéticos, com mapeamento explícito para o ID selecionado no ambiente, e `gpt-6.1` no agente, com esforço efetivo `low`; nenhum modelo foi acionado por API externa e não houve substituição silenciosa.
 - [ ] S2. O caso principal completa pelo menos cinco rodadas, reinício/retomada, relatório com referências e feedback por resposta; usuário e especialistas mantêm contextos isolados.
 - [ ] S3. Todos os cenários obrigatórios têm resultados rastreáveis; não há identificador sintético proibido entregue a especialista, envio com gate falho, gasto além do autorizado ou mistura de destinatários.
@@ -405,7 +407,7 @@ Guardar artefatos em diretório de saída dedicado, com acesso restrito e reten�
 - [ ] S7. O preflight e a gravação demonstram que o executor inicia, avança, pausa, inspeciona, intervém, retoma e para o teste, sem depender de controle manual inacessível ou corrigir a saída do agente para obter aprovação.
 - [ ] S8. Ferramentas MCP e serviços reais produzem estado verificável no banco isolado; adaptadores de transporte/liquidação são identificados. Jornada, histórico e feedback não são substituídos por diálogo roteirizado ou mocks de regras de negócio.
 
-Uma única execução aprovada demonstra o fluxo observado, sem provar confiabilidade estatística, verdade das respostas ou competência humana. O aceite final continua condicionado à revisão e confirmação do usuário.
+Uma única execução aprovada demonstra o fluxo observado, sem provar confiabilidade estatística, verdade das respostas ou competência humana. O aceite do MTEST foi confirmado pelo usuário em 2026-10-24; isso não equivale a autorização de piloto ou validação com especialistas reais.
 
 ## 15. Plano de entrega e milestones
 
@@ -421,18 +423,68 @@ Uma única execução aprovada demonstra o fluxo observado, sem provar confiabil
 - [x] M2 confirmado pelo usuário após implementação e verificação, mediante solicitação de atualização dos checkboxes em 2026-10-18.
 - [x] M3 confirmado pelo usuário após implementação e verificação, mediante solicitação de revisão e marcação em 2026-10-19.
 - [ ] M4 confirmado pelo usuário após implementação e verificação.
-- [ ] MTEST confirmado pelo usuário após execução e revisão da gravação e das evidências.
+- [x] MTEST validado pelo usuário, conforme confirmação explícita em 2026-10-24; evidências e limitações históricas preservadas.
 
 | Milestone | Situação e evidência |
 |---|---|
-| M1 | Confirmado em 2026-10-19 após revisão: revisor nativo independente julgou 14 casos semânticos e 13 inspeções nos serviços reais, sem sentinelas rejeitadas entregues. B2/B3/B6 marcados. Operação exige sessão revisora ativa; sem ela, mantém bloqueio. |
-| M3 | Confirmado em 2026-10-19 após revisão do relatório v1, fontes liberadas, divergências, inferências, lacunas, atribuição atual e custos reais. Cinco rodadas/reinício verificados; C5 marcado. A referência prova rastreabilidade, sem certificar verdade. |
-| M4 | Recibo autenticado do autor e inspeção operacional somente leitura implementados; persistência, concorrência, destinatário e idempotência verificados. Nova chave não contorna entrega incerta. Aguarda confirmação do usuário. |
-| MTEST | Jornada de cinco rodadas e retomada, variantes gratuita/paga/mista, falhas, feedback seletivo e prazo exercitados com MCP/serviços reais e fronteiras externas sintéticas. Vídeo principal reproduzível; vídeo financeiro incompleto e repetição interrompida por cota nativa. Em 2026-10-19, o usuário dispensou novas repetições havendo evidência funcional suficiente. Trilhas e tentativas falhas preservadas no índice local. S4/revisão humana, S5/pacote de vídeo integral e confirmação dos critérios/milestone pendentes. |
+| M1 | Confirmado em 2026-10-19 após revisão: revisor nativo independente julgou 14 casos semânticos e 13 inspeções nos serviços reais, sem sentinelas rejeitadas entregues. B2/B3/B6 marcados. Operação exige sessão revisora ativa; sem ela, mantém bloqueio. Ajuste de escopo de 2026-10-24: a operação integrada do revisor pertence à camada de validação, sem M5 neste PRD; aceite M1 preservado. Motivo/evidência/impacto: seção 15.1 e WORKLOG, “Correct interaction scope and discontinue Telegram Mini App”. |
+| M3 | Confirmado em 2026-10-19 após revisão do relatório v1, fontes liberadas, divergências, inferências, lacunas, atribuição atual e custos reais. Cinco rodadas/reinício verificados; C5 marcado. A referência prova rastreabilidade, sem certificar verdade. Desdobramento de 2026-10-24: M8 explicita a validação no canal real e a parada assistida já disponível; automação de encerramento segue proposta posterior, fora do aceite original. Motivo/evidência/impacto: seções 15.1–15.2 e a mesma entrada do WORKLOG. |
+| M4 | Recibo autenticado do autor e inspeção operacional somente leitura implementados; persistência, concorrência, destinatário e idempotência verificados. Nova chave não contorna entrega incerta. Aguarda confirmação do usuário. Ajuste de escopo de 2026-10-24: M8 mantém a validação real de feedback; ciclo de dados pertence à camada de validação e deixa de ser M6 neste PRD. Preferência por investigação ainda é evolução; nenhum novo aceite de M4. Motivo/evidência/impacto: seção 15.1 e WORKLOG, “Correct interaction scope and discontinue Telegram Mini App”. |
+| MTEST | Jornada de cinco rodadas e retomada, variantes gratuita/paga/mista, falhas, feedback seletivo e prazo exercitados com MCP/serviços reais e fronteiras externas sintéticas. Vídeo principal reproduzível; vídeo financeiro incompleto e repetição interrompida por cota nativa. Em 2026-10-19, o usuário dispensou novas repetições havendo evidência funcional suficiente. Trilhas e tentativas falhas preservadas no índice local. Em 2026-10-24, o usuário confirmou que MTEST já foi validado; milestone encerrado no recorte funcional existente. Limitações históricas de S4/S5 permanecem como ressalvas da evidência, sem repetição ou novo aceite exigidos. WORKLOG, “Correct interaction scope and discontinue Telegram Mini App”. |
 
 M1 precede qualquer novo compartilhamento introduzido por M2–M4. MTEST depende das funcionalidades de M1–M4 e deve ocorrer antes do piloto com pessoas reais. A futura fase de documentos depende da estabilização de M1 e da política específica de arquivos. Nenhum milestone é marcado pela elaboração ou revisão deste PRD.
 
-## 16. Decisões e pendências para implementação e piloto
+### 15.1 Milestones restantes — fluxo textual assistido
+
+Escopo ajustado por orientação explícita do usuário em **2026-10-24**: M9 removido; M5/M6 retirados por pertencerem à camada de validação; MTEST reconhecido como já validado. Os IDs M7/M8 são preservados para rastreabilidade, sem reutilizar os números retirados. A mecânica restante concentra-se na admissão e na jornada gratuita completa.
+
+| Milestone | Resultado esperado | Estado atual | Dependências |
+|---|---|---|---|
+| M4 — Feedback | Concluir o aceite do feedback privado/selecionado já implementado e verificado. | Implementado/verificado; confirmação do usuário pendente. | Evidências existentes de destinatário, recibo e reconciliação; não reabre MTEST. |
+| M7 — Admissão e convites reais | Especialista consentido aceita o convite correto, com cancelamento, expiração e retomada observáveis. | WhatsApp M3 local aceito e cadastro/consentimento reais verificados; etapa real de convites pendente. | Gates vigentes da camada de validação e autorização do teste; vínculo WhatsApp M1 somente para cadastros existentes a reunir. |
+| M8 — Consulta gratuita completa | Pergunta, Reply, follow-up, retomada, relatório, interrupção e feedback no canal real. | Núcleo e WhatsApp M4 verificados isoladamente; ciclo real completo pendente. | M7 no WhatsApp e pré-requisitos do canal escolhido; validação continua como dependência externa. |
+
+**Sequência:** revisar o aceite de M4 e concluir M7 → M8. MTEST está validado e não integra a fila restante. No Telegram, aplicar os critérios do PRD-01; não importar o protocolo de convites do WhatsApp. M7/M8 coordenam critérios dos PRD-01/08, sem substituir seus aceites próprios.
+
+**Fronteira de escopo:** operação do revisor, retenção/exclusão, backup/restauração e suporte ficam na camada de validação, com os controles já descritos no [guia técnico](../expert-agent-interaction.md) e no [runbook do canal](../whatsapp-operations.md). Retirá-los desta lista não desativa gates nem afirma que suas pendências foram resolvidas. O piloto foi removido deste PRD; o escopo próprio de WhatsApp M5 não é alterado por essa remoção.
+
+#### Fechamento de M4 — feedback
+
+Revisar as evidências existentes de feedback privado/selecionado, destinatário, recibos e reconciliação de envio incerto e registrar a confirmação exata do usuário. MTEST validado não implica aceite automático de M4.
+
+#### M7 — Admissão e convites reais
+
+- Revalidar cadastro, participação gratuita e consentimento vigente do participante; comprovar vínculo autenticado apenas quando houver contas existentes a reunir.
+- No WhatsApp, demonstrar convite genérico sem pergunta, rejeição de ACCEPT solto/autor ou referência incorretos e aceite por Reply exato; entrega/leitura não são consentimento.
+- Exercitar STOP com convite pendente, expiração, cancelamento e recuperação após reinício sem reenvio ou duplicação de reserva.
+
+**Saída verificável:** concluir os cenários reais de [WhatsApp M3 e M1 aplicável](PRD-MVP-Integracao-WhatsApp.md#8-milestones-atuais), com inspeções e estados persistidos correlacionados. Um especialista somente WhatsApp não precisa criar Telegram.
+
+#### M8 — Jornada gratuita real e fechamento da coleta
+
+- Exercitar seleção por perfil autorizado, investigação, pergunta estruturada, Reply e follow-up reais. Verificar resposta tardia e atribuição, sem nova pergunta ou efeito duplicado após reinício.
+- Recuperar histórico e produzir relatório com fontes, divergências, inferências e lacunas; comparar semanticamente a síntese às respostas. Não confundir referências com prova de verdade.
+- Registrar feedback por resposta, mantê-lo privado por padrão e compartilhar somente a versão explicitamente escolhida com o autor correto; distinguir entrega de transporte de recibo autenticado.
+- Demonstrar parada solicitada e limite de espera com `stop_responses` na call gratuita pertinente. Pausar/concluir o dossiê ou atingir `maxWaitSeconds`/`maxRounds` não encerra calls existentes; o agente precisa reconciliar a coleta e as pendências.
+
+**Saída verificável:** trilha do agente/MCP, transporte e banco correlacionada no canal real, incluindo reinício, interrupção e feedback. Atualizar [WhatsApp M4](PRD-MVP-Integracao-WhatsApp.md) ou os critérios reais do [Telegram](PRD-MVP-Hackathon-Telegram.md), conforme o teste autorizado. Este milestone verifica o encerramento assistido disponível; não entrega scheduler, prazo automático gratuito ou agente em segundo plano.
+
+- [ ] M7 confirmado pelo usuário após os cenários reais de admissão/convites aplicáveis.
+- [ ] M8 confirmado pelo usuário após revisão da jornada gratuita no canal real.
+
+### 15.2 Evoluções posteriores ao fluxo textual assistido
+
+| Frente | Milestones/escopo a detalhar ou executar | Condição e limite |
+|---|---|---|
+| Espera e encerramento automáticos | Propor escopo próprio para prazo gratuito, notificações e encerramento/reconciliação automáticos; definir também orquestração se o chat estiver inativo. | Não implementado nem aceito. Preservar estados separados de dossiê, coleta e finanças; não reabrir o aceite M3 como se essa automação já fosse exigida. |
+| Recuperação de acesso | Definir autenticação, recuperação, rotação/revogação da capability e migração de titularidade verificável. | Não implementado; UUID/carteira não provam titularidade. O piloto assistido mantém a responsabilidade de guardar a capability enquanto esse escopo não for aprovado. |
+| Preferência de feedback por investigação | Completar a alternativa da seção 9.2 com autorização explícita, prévia e revogação para envios futuros. | Recorte atual compartilha por resposta; novo comportamento precisa de verificação e aceite próprios. Não habilitar compartilhamento global por padrão. |
+| Avaliação de respostas — PRD-05 | M1 conjunto/harness → M2 baseline → M3 validade/tradução → M4 qualidade → M5 originalidade → M6 simulação. | Pipeline não implementado; seguir o PRD responsável, minimização e gates. Mudanças financeiras associadas não integram a sequência gratuita; M7/bônus real continua bloqueado. |
+| Documentos P2 — seção 10 deste PRD | Definir formatos/limites/fronteira; depois implementar quarentena, extração/OCR, sanitização verificável, prévia e inspeção final. | Não implementado; upload desabilitado até fechar os requisitos. Critérios e milestone próprios devem ser detalhados antes da implementação. |
+
+**Registro de escopo planejado versus atual (2026-10-24):** o plano anterior adicionava M5–M9 e mantinha MTEST aberto. Por correção explícita do usuário, o plano atual mantém M4 pendente e M7/M8 abertos; MTEST é validado, M5/M6 saem para a camada de validação e M9 é removido. O Mini App Telegram foi descontinuado e sai das evoluções ativas; o PRD-04 preserva seu histórico arquivado. Motivo: manter este PRD centrado na mecânica de interação. Evidência: instrução do usuário e WORKLOG, “Correct interaction scope and discontinue Telegram Mini App”. Impacto: aceites M1–M3 preservados, MTEST marcado com ressalvas históricas, sem aceite novo de M4/M7/M8 ou execução operacional.
+
+## 16. Decisões de interação e dependências externas
 
 Em 2026-10-18, o usuário confirmou os padrões abaixo e a manutenção do bloqueio sem analisador. Essa confirmação é de configuração e política; não confirma entrega ou aceite de nenhum milestone.
 
@@ -443,6 +495,6 @@ Em 2026-10-18, o usuário confirmou os padrões abaixo e a manutenção do bloqu
 5. **Produto:** padrões editáveis confirmados de 10 rodadas e 24 horas por investigação, com feedback privado por padrão. Compartilhamento continua exigindo escolha explícita; o recorte implementado autoriza por resposta. Preferência de compartilhamento por investigação permanece uma evolução.
 6. **Fase P2:** escolher formatos, tamanhos, infraestrutura de quarentena, OCR/redação verificável e custos; documentos permanecem desabilitados até essa decisão.
 
-As pendências não impedem a revisão deste PRD. Dependências que bloqueiam implementação ou piloto estão indicadas acima; não são funcionalidades entregues nem autorizações para divulgação ou gasto.
+As pendências de revisor, retenção e recuperação descritas acima são dependências externas da camada de validação, preservadas como referências de contrato; não são milestones deste PRD. A lista ativa de interação está na seção 15.1. Nenhuma referência autoriza operação real, divulgação ou gasto.
 
-**Avaliação de continuidade sem evolução financeira (24/10/2026):** o núcleo M1–M4 permanece implementado, com os aceites originais preservados. As prioridades para a interação são operar o revisor nativo no ambiente escolhido, resolver retenção/exclusão e backups/restauração e validar o fluxo gratuito no canal real após seus pré-requisitos. M4/MTEST mantêm suas pendências e checkboxes; a revisão documental não confirma S4/S5 nem exige repetir os testes dispensados pelo usuário. A [avaliação técnica](../expert-agent-interaction.md#avaliação-do-fluxo-sem-evolução-de-pagamentos-2026-10-24) separa essas pendências dos limites de espera/encerramento, recuperação de credencial, pipeline PRD-05, Mini App e arquivos P2. Não há mudança funcional ou novo critério aceito; a pausa financeira não dispensa os gates de privacidade ou piloto. Evidência e checks: WORKLOG, “Publish detailed agent-specialist interaction assessment from main”.
+**Estado atual sem evolução financeira (24/10/2026):** núcleo M1–M4 implementado; M1–M3 aceitos, MTEST validado e M4 aguardando confirmação. O trabalho restante deste PRD é M7/M8; operação da camada de validação permanece como dependência externa, M9 foi removido e o Mini App Telegram está descontinuado. A [avaliação técnica](../expert-agent-interaction.md#avaliação-do-fluxo-sem-evolução-de-pagamentos-2026-10-24) preserva os limites do fluxo, de acesso e de evidência. Documentos P2 e avaliação de respostas continuam nos seus recortes próprios. Evidência: WORKLOG, “Correct interaction scope and discontinue Telegram Mini App”.

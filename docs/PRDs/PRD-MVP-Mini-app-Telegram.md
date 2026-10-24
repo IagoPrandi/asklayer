@@ -1,12 +1,14 @@
 # PRD — Telegram Mini App do Especialista e Readequação do Frontend
 
-**Produto:** AskHuman · **Data:** 2026-10-05 · **Status:** M1 concluído e aprovado em 2026-10-06 conforme autorização do usuário; implementação de M2–M5 pendente.
+**Produto:** AskHuman · **Data:** 2026-10-05 · **Status:** Arquivado — Mini App Telegram descontinuado por decisão explícita do usuário em 2026-10-24. M1 permanece concluído e aprovado em 2026-10-06; M2–M5 foram retirados do escopo ativo, sem implementação ou aceite.
+
+**Vigência:** a especificação abaixo é histórica. O Mini App não integra o roadmap ativo e não é dependência da interação agente–especialista. Não há sucessor de interface definido; os fluxos de chat existentes mantêm seus contratos próprios. O arquivamento preserva o protótipo, os assets e o aceite de M1, sem concluir M2–M5 ou alterar o checkout existente. Evidência: instrução do usuário e WORKLOG, “Correct interaction scope and discontinue Telegram Mini App”.
 
 ## 1. Objetivo e relação com o produto atual
 
 Criar um Telegram Mini App para especialistas realizarem seu cadastro como pessoa física ou empresa e acompanharem saldo, ganhos, histórico de respostas e configurações. A experiência deve traduzir as referências artísticas fornecidas pelo usuário em uma interface editorial inspirada em gravuras, livros antigos e ornamentação renascentista, sem comprometer legibilidade ou operação em celular.
 
-Este PRD é o recorte da próxima implementação. Foram abertos `AGENTS.md`, `.claude/CLAUDE.md`, `PROJETO.md`, os três PRDs existentes, `WORKLOG.md` e a skill `.claude/skills/develop-frontend/SKILL.md` com sua checklist. `PRD.md` não existia na leitura inicial; este documento passa a ocupar esse caminho.
+Este PRD documenta um recorte descontinuado. Na elaboração original, foram abertos `AGENTS.md`, `.claude/CLAUDE.md`, `PROJETO.md`, os três PRDs existentes, `WORKLOG.md` e a skill `.claude/skills/develop-frontend/SKILL.md` com sua checklist. `PRD.md` não existia na leitura inicial; o documento histórico hoje permanece neste caminho.
 
 ### Precedência
 
@@ -449,6 +451,8 @@ Os itens são marcados somente após confirmação explícita do usuário. Em 20
 
 ### M1 — Contrato de produto e identidade visual
 
+**Escopo em 2026-10-24:** o aceite original de design/protótipo é preservado como entrega histórica; o produto foi descontinuado por instrução do usuário. Não implica rollout ou implementação. Motivo/evidência/impacto: WORKLOG, “Correct interaction scope and discontinue Telegram Mini App”.
+
 Artefatos concluídos e aprovados em [docs/mini-app-m1](../mini-app-m1/README.md): contrato de distribuição confirmado, catálogo v1, tokens/tipografia/assets e protótipo navegável das 14 telas, revisado conforme feedback: sem Balance/ganhos pendentes, Earned destacado, bordas estilizadas e desbotamento não uniforme. A skill askhuman-design preserva a consistência visual. Os quatro itens foram marcados conforme autorização do usuário de 2026-10-06, após verificação. Evidências e limites estão no documento; produzir protótipos não equivale a implementar M2–M5.
 
 - [x] Confirmar este PRD, dados/obrigatoriedade e distinção entre intenção e identidade efetiva.
@@ -458,6 +462,8 @@ Artefatos concluídos e aprovados em [docs/mini-app-m1](../mini-app-m1/README.md
 
 ### M2 — Autenticação, perfil e autocadastro
 
+**Retirado em 2026-10-24:** planejado para implementação; atual não implementado e fora do roadmap por descontinuação. Checkboxes preservados como histórico, sem aceite. Evidência/impacto: mesma entrada do WORKLOG; não é pendência ativa.
+
 - [ ] Implementar autenticação/session/ownership, migrações aditivas e rascunhos.
 - [ ] Implementar formulários individual/empresa, currículo, revisão, consentimentos e ativação idempotente.
 - [ ] Implementar recebimento obrigatório para `Earn by answering`, com forma Web3 padrão, endereço e validação de posse, incluindo retomada de rascunho.
@@ -465,11 +471,15 @@ Artefatos concluídos e aprovados em [docs/mini-app-m1](../mini-app-m1/README.md
 
 ### M3 — Painel, Earned e histórico
 
+**Retirado em 2026-10-24:** planejado para implementação; atual não implementado e fora do roadmap por descontinuação. Checkboxes preservados como histórico, sem aceite. Evidência/impacto: mesma entrada do WORKLOG; não é pendência ativa.
+
 - [ ] Implementar navegação Home/History/Settings, resumo/prontidão e Earned; dados RPC apenas como detalhe de carteira nas configurações.
 - [ ] Implementar histórico/detalhe não destrutivo e filtros/paginação.
 - [ ] Validar pagamentos pendentes/falhos/pagos, respostas gratuitas, RPC indisponível e carteira histórica.
 
 ### M4 — Configurações e janela
+
+**Retirado em 2026-10-24:** planejado para implementação; atual não implementado e fora do roadmap por descontinuação. Checkboxes preservados como histórico, sem aceite. Evidência/impacto: mesma entrada do WORKLOG; checkout e preferências existentes mantêm seus contratos próprios.
 
 - [ ] Implementar perfil/preferências globais, prova de carteira, conflitos e auditoria.
 - [ ] Integrar janela existente e, no canal aprovado, pedido, confirmação, retorno e expiração.
@@ -477,6 +487,8 @@ Artefatos concluídos e aprovados em [docs/mini-app-m1](../mini-app-m1/README.md
 - [ ] Verificar sincronização bot/painel, sobrescritas visíveis e rodadas cotadas preservadas.
 
 ### M5 — Redesign do checkout e homologação
+
+**Retirado em 2026-10-24:** planejado para implementação; atual não implementado e fora do roadmap por descontinuação. Checkboxes preservados como histórico, sem aceite. Evidência/impacto: mesma entrada do WORKLOG; não há autorização de redesign ou publicação.
 
 - [ ] Readequar frontend existente com tokens/componentes compartilhados, sem regressão financeira.
 - [ ] Homologar Android/iOS/Desktop/Web Telegram e carteira nos canais aprovados.

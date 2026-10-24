@@ -2,6 +2,8 @@
 
 These eight images are the original user-provided attachments, saved as PNG files in their original order. Their image bytes, dimensions and watermarks are preserved; no cropping, regeneration or watermark removal was performed.
 
+The Telegram Mini App was discontinued by the user on 2026-10-24. Its PRD and M1 prototype are archived; references to that product below describe historical design work. These assets remain available for the existing identity-window checkout under its own scope.
+
 Use them as art direction for the specialist Telegram Mini App and the existing identity-window checkout, as specified in [PRD.md](../PRDs/PRD-MVP-Mini-app-Telegram.md#12-direção-artística-e-design-system). In the revised local M1 prototype, the user explicitly requested the green botanical pattern (#5) as a button background; the prototype references its original bytes here. The other images guide original vector ornaments and typography. Their presence does not establish a license to publish or reuse artwork commercially; production patterns, ornaments and illustrations should be original or appropriately licensed. Watermarked references remain intact.
 
 | # | Reference | Dimensions | Design cues |
