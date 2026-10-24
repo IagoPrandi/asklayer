@@ -13,6 +13,8 @@ As informações abaixo consolidam os PRDs, os guias de implementação, o códi
 
 **Publicação documental verificada:** o plano de interação corrigido, o aceite de MTEST e o arquivamento do Mini App foram publicados em `docs/pendencias-interacao-agente-especialista`, commit `cd1cb3a4c998c5e362440757ea79ff444e55fb64`, com SHA remoto conferido em 2026-10-24. Evidência: WORKLOG, “Publication receipt — corrected interaction milestones”. Não representa merge na main ou deploy de produto.
 
+**Publicação de M4 verificada:** revisão de feedback, aceite explícito e registro da falha incidental WhatsApp M6 publicados na mesma branch, commit `5fd4540d0e7f664cf6d86c798c59b9a355529b5d`, com SHA remoto idêntico conferido em 2026-10-24. Evidência: WORKLOG, “Publication receipt — accepted interaction M4”. Publicação documental sem merge na main ou deploy de produto; M7/M8 e a falha M6 permanecem pendentes.
+
 ## Status e critérios
 
 | Status técnico | Significado |
