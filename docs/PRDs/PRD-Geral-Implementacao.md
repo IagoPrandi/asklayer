@@ -1,7 +1,11 @@
 # PRD geral de implementação — AskHuman
 
-**Última revisão:** 2026-10-23 (America/Sao_Paulo).
-**Escopo:** os oito PRDs específicos existentes em `docs/PRDs`, suas entregas e pendências. Este documento é o índice consolidado; não é uma nova implementação de produto.
+**Última revisão:** 2026-10-24 (America/Sao_Paulo).
+**Versão:** 0.10 · **Status da execução:** Parcial — há escopos implementados e pendentes; pagamentos invisíveis tem E0/M1 e entregas documentais M2.2–M2.4 aceitos, M2 parcial e configuração/homologação BlindPay atribuídas a E3.
+
+**Situação documental:** inventário atualizado; adequação estrutural do novo pacote pendente.
+
+**Escopo:** nove PRDs de primeiro nível: oito independentes e o macro de pagamentos invisíveis. As etapas E0–E7 são organizadas exclusivamente pelo macro e não possuem entradas próprias neste consolidado. O README do pacote é navegação.
 
 ## Objetivo e uso
 
@@ -11,13 +15,17 @@ As informações abaixo consolidam os PRDs, os guias de implementação, o códi
 
 ## Status e critérios
 
-| Status técnico | Significado |
+O campo **Status** (ou **Status da execução**) descreve a execução do escopo definido pelo PRD. Estado da especificação (`Rascunho`, `Proposta`, `Em revisão`, `Aprovada`), versão e aprovação documental são campos separados e não indicam avanço da execução. O histórico de alterações deste consolidado fica exclusivamente no [WORKLOG](../../WORKLOG.md); aqui consta apenas a versão atual.
+
+| Status da execução | Significado |
 | --- | --- |
 | Não iniciado | Existe especificação, sem implementação do escopo registrada. |
+| Em execução | Há trabalho em andamento registrado; indicar a etapa/milestone atual e sua evidência. |
 | Parcial | Existem entregas, mas faltam funcionalidades ou verificações obrigatórias do escopo. |
 | Implementado | O escopo indicado tem implementação e verificação registradas. O aceite ainda deve ser consultado separadamente. |
 | Bloqueado | A próxima entrega não pode avançar sem uma dependência identificada. Registrar qual, preservando as entregas existentes. |
-| Arquivado | Especificação substituída ou retirada do escopo ativo, com motivo e referência sucessora. |
+
+`Arquivado` descreve o estado documental: registrar separadamente o motivo e o sucessor, preservando o último status de execução. Uma especificação aprovada pode ter execução não iniciada; uma entrega implementada pode aguardar aceite. Conclusão integral exige cumprir o escopo e registrar verificações e aceite explícito, sem confundir publicação com execução.
 
 O status sempre se aplica ao escopo descrito. Um protótipo não conclui o runtime; testes sintéticos não concluem validações reais; feedback do agente não implementa o pipeline de avaliação. Não calcular conclusão pela quantidade de checkboxes: itens têm pesos e limites diferentes. Ausência de checkbox marcado não prova ausência de código.
 
@@ -25,7 +33,7 @@ Somente confirmação explícita do usuário permite marcar milestones. Esta con
 
 ## Visão geral dos PRDs
 
-| ID e PRD | Objetivo | O que foi implementado | Status de implementação | Aceite e principal pendência |
+| ID e PRD | Objetivo | O que foi implementado | Status da execução | Aceite e principal pendência |
 | --- | --- | --- | --- | --- |
 | PRD-01 — [MVP Telegram](PRD-MVP-Hackathon-Telegram.md) | Provar consulta e follow-up entre agente MCP e especialista humano. | Backend/PostgreSQL, MCP, webhook, Reply com atribuição, follow-up e cadastro privado pelo chat. | **Parcial** — núcleo funcional implementado; demonstração/aceite completo pendentes. | M1 e M3 marcados; M2/M4 parciais; M5 aberto. Claude Desktop e demonstração simultânea adiados. |
 | PRD-02 — [Pagamentos Solana](PRD-MVP-Pagamentos-Solana.md) | Provar depósito, retenção, liquidação e reembolso por rodada na devnet. | Escrow Anchor, integração backend/MCP, carteira, recibos, follow-ups pagos, orçamentos persistentes e launcher de teste real. | **Implementado no escopo base M1–M8**; extensões têm estados próprios. | M1–M8 marcados. Orçamentos/interrupção e launcher aguardam aceite complementar; M9 opcional não implementado. |
@@ -35,6 +43,7 @@ Somente confirmação explícita do usuário permite marcar milestones. Esta con
 | PRD-06 — [Landing de pré-cadastro](PRD-Landing-Pre-Cadastro-Especialistas.md) | Capturar inscrições privadas para avaliação antes da admissão de especialistas. | Landing EN/PT, formulário, captura idempotente, consentimento, revisão, retenção, métricas e hosting Vercel/Neon. | **Implementado**, com publicação registrada; aceite formal e limites de verificação pendentes. | M1–M5 continuam desmarcados. Guia operacional registra publicação posterior ao cabeçalho antigo do PRD. |
 | PRD-07 — [Interação especialista–agente](PRD-Melhoria-Interacao-Especialista-Agente.md) | Melhorar perguntas, privacidade, seleção profissional, investigações e feedback. | M1–M4: perguntas estruturadas, inspeção contextual nativa, perfis autorizados, dossiê, relatório e feedback com recibo. MTEST executado com limites. | **Parcial** — núcleo M1–M4 implementado; validação/aceite e documentos P2 pendentes. | M1–M3 confirmados. M4/MTEST aguardam confirmação; revisão humana e pacote de vídeo têm pendências. |
 | PRD-08 — [Integração WhatsApp](PRD-MVP-Integracao-WhatsApp.md) | Permitir participação sem Telegram, preservando privacidade, autoria e finanças. | Sessão e transporte Baileys, identidades, cadastro/consentimento/convites, consultas gratuitas/pagas locais e controles operacionais. | **Parcial** — M0/M2 concluídos; demais milestones com pendências reais. | M3 e implementação M4/M6 aceitas; preparação M5 aceita. Faltam vínculo real M1, convites M3, ciclos reais M4/M6 e piloto M5. |
+| PRD-09 — [Macro: pagamentos invisíveis](AskHuman-PRDs-Pagamentos-Invisiveis-v2/00-PRD-MACRO-Pagamentos-Invisiveis.md) | Preparar carteiras, taxas, fiat e autorização financeira sem custódia livre pela AskHuman. | E0/M1: baseline, contratos TS versionados, cinco interfaces e testes offline/locais; E0/M2: matriz de custódia/provedores e prova parcial Privy; fiat documental. | **Parcial** — M1 aceito; M2 com provas wallet/sponsor pendentes; E0/M3–M4 e E1–E7 não iniciados. | Aceitos M1.1–M1.4 e M2.2–M2.4 documentais em 24/10/2026; M2.1 e aceite integral M2 pendentes. BlindPay em E3; nenhum runtime financeiro novo ativo. |
 
 ## PRD-01 — Telegram
 
@@ -110,6 +119,18 @@ Somente confirmação explícita do usuário permite marcar milestones. Esta con
 
 **Evidência:** [PRD atual, seções 8–10](PRD-MVP-Integracao-WhatsApp.md), [Baileys](../whatsapp-baileys.md), [operações M4–M6](../whatsapp-operations.md), [consultas](../../src/whatsapp/consultations.ts) e WORKLOG de 2026-10-21 a 2026-10-23. Cloud API é histórico separado; seus testes não validam Baileys. Testes de M4/M6 usam inspetor, socket e gateways financeiros sintéticos; não comprovam consulta/transação real.
 
+## PRD-09 — Macro de pagamentos invisíveis
+
+**Objetivo:** coordenar a evolução pós-MVP para carteira do titular, patrocínio de taxas, entrada/saída fiduciária, aprovação por operação, delegação e vault. MCP permanece a única interface proposta para agentes; x402/MPP ficam fora do pacote.
+
+**Implementado / status:** **Parcial.** E0/M1 tem inventário de modelos/estados/rotas, precedência e divergências, contratos TS `financial.v1`, interfaces `WalletProvider`, `FiatRailProvider`, `FeeSponsor`, `PaymentAuthorizer`, `ChainEscrow` e harness offline com validação estrita, idempotência concorrente, timeout, correlação, moeda/rede/ativo e erros tipados. E0/M2 tem matriz de provedores, titularidade/custódia por evento, custos, responsabilidades propostas, prova parcial Privy e avaliação documental fiat. Preflight BlindPay é evidência histórica; sua configuração, termos, cadastro e homologação específica pertencem a E3/M1–M4, ainda não implementados. O módulo permanece isolado do runtime; não há novas rotas, SDK ou migração. A base dos PRD-02/03 permanece preservada; verificação local sintética e observação externa são evidências distintas.
+
+**Estado da especificação:** Proposta no escopo global; contratos E0/M1 implementados e aceitos. **Status da execução:** E0 parcial; M1 implementado/verificado; M2 com matriz e prova parcial; demais milestones/etapas não iniciados. **Aceite:** M1.1–M1.4 e entregas documentais M2.2–M2.4 confirmados em 24/10/2026 pelo pedido de marcar checkboxes e publicar em nova branch. M2.1, provas completas e aprovação integral M2 permanecem pendentes; nenhum fornecedor contratado/homologado ou produção autorizada. **Publicação:** nova branch autorizada, resultado registrado no WORKLOG após verificação remota. Direções D1–D13 e proposta D-E0-1 não equivalem a aceite de produção.
+
+**Pendências:** em E0/M2, completar M2.1/provas wallet/sponsor (controle/recuperação, políticas/revogação e patrocínio), decidir candidatos desse recorte e obter aceite integral, preservando a aprovação documental M2.2–M2.4. Em E3, configurar/homologar BlindPay, incluindo credenciais/ambiente, termos/tos_id, cliente/wallet, Pix/USDB, payout, expiração/reembolso e webhooks/conciliação; esse onboarding não bloqueia E0 e continua obrigatório antes de habilitar fiat. Fechar condições comerciais/jurídicas. E0/M3–M4 precisam persistência/eventos/reconciliação, migração/rollback e segurança. Permanecem adequação estrutural do pacote e decisões de gatilho da carteira, dependência do piloto, assinatura de testes, projeção MCP futura e contabilização de reembolsos; baseline E0 já registrado. Definir responsáveis e orçamento antes de testes externos com custo. Caminho mínimo e aceites históricos preservados: E0 → E1 → E2 → E4 → E7; E3 para Pix/saque; E5/E6 opcionais.
+
+**Evidência:** [macro e etapas](AskHuman-PRDs-Pagamentos-Invisiveis-v2/00-PRD-MACRO-Pagamentos-Invisiveis.md), [inventário/contratos](../payments/architecture.md), [custódia](../payments/trust-matrix.md), [provedores e evidência sandbox](../payments/provider-capabilities.md), [schemas](../../src/financial/contracts/schema.ts), [testes](../../test/financial-contracts.test.ts) e WORKLOG, entradas E0 M1/M2 de 2026-10-24. Tipos, lint, build e testes locais; fontes oficiais e observações autenticadas com limites registrados. Auditoria estrutural histórica permanece separada da entrega técnica.
+
 ## Manutenção obrigatória
 
 Aplicar a skill [askhuman-prd-governance](../../.claude/skills/askhuman-prd-governance/SKILL.md) para executar esta governança. Ela mantém o fluxo de atualização e inclui um verificador somente de leitura para inventário, IDs, seções detalhadas, UTF-8 e links locais. Executar da raiz do checkout:
@@ -118,14 +139,14 @@ Aplicar a skill [askhuman-prd-governance](../../.claude/skills/askhuman-prd-gove
 python .claude/skills/askhuman-prd-governance/scripts/check_prds.py --root .
 ```
 
-O verificador não confirma implementação, aceite, links remotos ou validade das evidências; esses pontos exigem revisão. A criação da skill não altera o status dos oito PRDs específicos.
+O verificador inclui arquivos numerados como `00-PRD-*.md` e confere a cobertura hierárquica: PRDs independentes e macros neste consolidado; etapas nos vínculos declarados pelo macro. Ele não confirma implementação, aceite, links remotos ou validade das evidências; esses pontos exigem revisão. Sua execução não substitui a revisão estrutural por `prd-etapas` nem altera status de execução.
 
-1. **Novo PRD:** na mesma tarefa em que criar ou adicionar um PRD, incluí-lo nesta visão geral e em uma seção detalhada. Atribuir ID estável, objetivo, escopo implementado, status, pendências, evidências e estado de aceite. Iniciar como `Não iniciado` somente quando não houver implementação prévia; registrar a origem quando documentar algo já existente.
-2. **Mudança de escopo ou implementação:** atualizar este consolidado sempre que requisitos, entregas, verificações, bloqueios, aceite ou publicação de um PRD mudarem. Uma tarefa de implementação só termina com PRD específico, consolidado e WORKLOG coerentes.
+1. **Novo PRD:** incluir PRDs independentes e macros nesta visão geral e em uma seção detalhada, com ID estável, objetivo, escopo implementado, status da execução, pendências, evidências e aceite. PRDs de etapa derivados de macro ficam na tabela de etapas da mãe, sem entrada própria neste consolidado; refletir aqui apenas o estado agregado do macro. Consultar o WORKLOG para não reutilizar IDs retirados do índice. Iniciar como `Não iniciado` somente quando não houver implementação prévia.
+2. **Mudança de escopo ou implementação:** registrar o desvio dentro do milestone correspondente do PRD responsável pela etapa, inclusive quando já fechado: data, previsto, realizado, motivo, evidência, efeito nos critérios/pendências e referência ao WORKLOG. Reconciliar a especificação afetada e preservar o aceite original; novo escopo ou mudança funcional tem verificação e aceite próprios. Retificação documental não reabre o milestone automaticamente. Atualizar aqui apenas o estado agregado atual quando requisitos, entregas, bloqueios, aceite ou publicação mudarem, sem trazer a cronologia dos ajustes para este consolidado. A tarefa só termina com PRD específico, mãe, consolidado e WORKLOG coerentes.
 3. **Confirmação:** registrar aceite explícito com data e alcance exato. Marcar somente itens autorizados no PRD específico; refletir esse alcance aqui sem transformar aceite parcial em conclusão integral.
 4. **Renomeação, movimentação ou substituição:** atualizar caminhos e referências; preservar o ID. Se o PRD for substituído/arquivado, registrar o motivo e o sucessor, sem apagar seu histórico. Documentos operacionais e arquivos históricos não viram novos PRDs ativos automaticamente.
-5. **Verificação:** listar os PRDs existentes, conferir cobertura de uma entrada por PRD específico, links locais, evidências, datas e ausência de contradição entre status/aceite. Ler arquivos ignorados também: `docs/PRDs` está sob regra local de ignore e isso não os exclui do inventário nem autoriza force-add/publicação.
-6. **Registro:** atualizar a data desta revisão e o WORKLOG com documentos abertos, alterações, checks e limites. Evidência histórica não vira nova execução. Ausência de evidência deve aparecer como `não verificado`, nunca como sucesso presumido.
+5. **Verificação:** listar os PRDs existentes, conferir uma entrada por PRD independente/macro e cobertura das etapas pela mãe, links locais, evidências, datas e ausência de contradição entre status/aceite. Ler arquivos ignorados também: `docs/PRDs` está sob regra local de ignore e isso não os exclui do inventário nem autoriza force-add/publicação.
+6. **Registro:** manter aqui somente a versão/data atuais e o estado consolidado. Registrar histórico de modificações e auditorias exclusivamente no WORKLOG, com documentos abertos, alterações, checks e limites. Evidência histórica não vira nova execução. Ausência de evidência deve aparecer como `não verificado`, nunca como sucesso presumido.
 
 Modelo para uma nova entrada detalhada:
 
@@ -138,13 +159,3 @@ Milestones e aceite do usuário (data/alcance ou pendente):
 Pendências e bloqueios:
 Evidência (código, guia e entrada datada no WORKLOG):
 ```
-
-## Histórico deste consolidado
-
-| Data | Alteração | Validação e aceite |
-| --- | --- | --- |
-| 2026-10-23 | Inventário inicial dos oito PRDs e regra permanente de manutenção em AGENTS.md e .claude/CLAUDE.md. | Revisão documental e referências locais; nenhum teste de runtime ou novo aceite de milestone. |
-| 2026-10-23 | Criação da skill askhuman-prd-governance, referência nas instruções e verificador estrutural somente de leitura. | Skill validada, inventário atual conferido e 13 cenários isolados exercitados; status e milestones preservados. |
-| 2026-10-23 | Preparação da publicação na branch e merge na main, solicitados pelo usuário; inclusão das sete movimentações existentes de PRDs e correção de referências. | Tipos, lint, build e verificação do consolidado passaram; os 28 hashes da implementação previamente testada foram preservados. Publicação e merge serão registrados após verificação remota. |
-| 2026-10-23 | Publicado na branch em `c7bbe70`; merge solicitado na main preparado sem conflitos. | SHA da branch verificado no remoto; consolidado publicado com oito PRDs. Trabalho concorrente local preservado; confirmação do merge remoto pendente. |
-| 2026-10-23 | Publicação da governança na branch `c7bbe70` e merge na main `4837c07` concluídos e verificados no remoto. | Merge sem conflitos; oito PRDs no snapshot publicado; trabalho concorrente local preservado. Audit: 13 ocorrências, zero críticas; sem novo aceite de milestone ou deploy manual. |

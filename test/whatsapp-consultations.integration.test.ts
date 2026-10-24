@@ -256,21 +256,25 @@ describe('WhatsApp M6 isolated payment flow',()=>{
     try {await expect(app.ready()).rejects.toThrow('BAILEYS_PAID_CONFIGURATION_REQUIRED');}
     finally {await app.close();}
   });
-  async function paid() {
-    const gateway=new Gateway(),payments=new PaymentService(pool,messenger,config,gateway);compose(payments);
+  async function paid(clock?: () => Date) {
+    const gateway=new Gateway(),payments=new PaymentService(pool,messenger,config,gateway,clock);compose(payments);
     await pool.query('UPDATE experts SET charges=true WHERE id=$1',[expertId]);
     await accept('paid');
     const session=await payments.consultations.start({buyerWallet:buyer,requestId:randomUUID(),objective:'Synthetic research',budgetAmount:'50',maxWaitSeconds:3600});
     const call=await create(randomUUID(),{buyerWallet:buyer,sessionId:session.sessionId});return {gateway,payments,call};
   }
   it('quotes without sending, verifies deposit, starts clock at claim and holds answers until finalized settlement',async()=>{
-    const {gateway,payments,call}=await paid();expect(call.payment?.status).toBe('awaiting_deposit');
+    let paymentTime=Date.now();
+    const {gateway,payments,call}=await paid(()=>new Date(paymentTime));expect(call.payment?.status).toBe('awaiting_deposit');
     expect((await pool.query("SELECT 1 FROM channel_outbox WHERE purpose='question'")).rowCount).toBe(0);
     gateway.state={status:'open'};await payments.confirmDeposit(call.callId,'synthetic-deposit');
     expect((await payments.getSummary(call.callId)).responseDeadlineAt).toBeNull();
     const stanza=await currentQuestion(),deadline=(await payments.getSummary(call.callId)).responseDeadlineAt;expect(deadline).not.toBeNull();
     await send('Paid private answer',stanza);expect((await calls.getCall(call.callId,token)).messages).toEqual([]);
     gateway.finalized=false;await payments.advance(call.callId);expect((await calls.getCall(call.callId,token)).messages).toEqual([]);
+    // Finality is observed only after the configured retry backoff. Do not rely
+    // on database execution time to advance the real clock past this boundary.
+    paymentTime+=config.retryBackoffMs+1;
     gateway.state={...gateway.state,finalized:true} as PaymentObservation;await payments.advance(call.callId);
     expect((await calls.getCall(call.callId,token)).messages.map(m=>m.content)).toEqual(['Paid private answer']);
     compose(payments);expect((await payments.getSummary(call.callId)).responseDeadlineAt).toBe(deadline);

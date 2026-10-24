@@ -37,13 +37,48 @@ def local_path(base, target):
     return (base / unquote(url.path)).resolve()
 
 
+def macro_children(indexed, contents, files, errors):
+    """A macro owns stages explicitly linked in its E0/E1/... table rows."""
+    owners = {}
+    for macro in sorted(indexed):
+        lines = list(visible_markdown(contents.get(macro, "")))
+        if not any(re.match(r"^# PRD MACRO\b", line) for line in lines):
+            continue
+        stage_ids = set()
+        for line in lines:
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            if not line.startswith("|") or len(cells) < 2 or not re.fullmatch(r"E\d+[a-z]?", cells[0]):
+                continue
+            stage_id = cells[0]
+            if stage_id in stage_ids:
+                errors.append(f"Duplicate stage {stage_id} in macro: {macro}")
+            stage_ids.add(stage_id)
+            targets = LINK.findall(cells[1])
+            child = local_path(macro.parent, targets[0]) if len(targets) == 1 else None
+            if child not in files:
+                errors.append(f"{macro.name} {stage_id}: expected one existing local stage PRD link")
+                continue
+            child_lines = visible_markdown(contents.get(child, ""))
+            if not any(re.match(rf"^# PRD {re.escape(stage_id)}\b", item) for item in child_lines):
+                errors.append(f"{macro.name} {stage_id}: linked PRD has no matching stage title: {child}")
+                continue
+            if child in owners:
+                errors.append(f"Stage PRD has multiple ownership entries: {child}")
+            owners[child] = macro
+            if child in indexed:
+                errors.append(f"Stage PRD must be indexed only by its macro, not by the general register: {child}")
+    return set(owners)
+
+
 def check(root):
     errors = []
     register = root / REGISTER
     if not register.is_file():
         return [f"Missing general register: {REGISTER.as_posix()}"], 0
 
-    files = set(root.glob("PRD*.md")) | set((root / "docs").rglob("PRD*.md"))
+    candidates = set(root.glob("*.md")) | set((root / "docs").rglob("*.md"))
+    # Ordered packages use names such as 00-PRD-MACRO-Topic.md.
+    files = {p for p in candidates if re.match(r"^(?:\d+-)?PRD.*\.md$", p.name)}
     files = {p.resolve() for p in files if p.is_file() and p.resolve() != register.resolve()}
     contents = {}
     for path in sorted(files | {register.resolve()}):
@@ -55,6 +90,8 @@ def check(root):
         return errors, len(files)
 
     lines = list(visible_markdown(contents[register.resolve()]))
+    if any(re.match(r"^(?:#{1,6}\s+|\*\*)Hist[oó]rico\b", line) for line in lines):
+        errors.append("General register must contain only the current version; move modification history to WORKLOG.md")
     entries = []
     details = []
     for line in lines:
@@ -88,7 +125,8 @@ def check(root):
     for entry_id in sorted(set(details) - ids):
         errors.append(f"Detailed section has no overview entry: {entry_id}")
     indexed = {p for _, p in entries}
-    for path in sorted(files - indexed):
+    children = macro_children(indexed, contents, files, errors)
+    for path in sorted(files - indexed - children):
         errors.append(f"Unregistered PRD: {path.relative_to(root).as_posix()}")
     for entry_id, path in entries:
         if path not in files:
@@ -111,7 +149,7 @@ def main():
     if errors:
         print(f"FAIL: {len(errors)} issue(s); no files changed.")
         return 1
-    print(f"PASS: {count} PRDs; inventory, IDs, detailed sections, UTF-8 and local links are consistent.")
+    print(f"PASS: {count} PRD files; hierarchical coverage, IDs, detailed sections, UTF-8 and local links are consistent.")
     print("Acceptance, implementation truth, anchors and remote availability require manual review.")
     return 0
 
