@@ -61,6 +61,7 @@
     "@solana-program/token": "0.17.0",
     "@solana/kit": "8.4.0",
     "@solana/wallet-standard-features": "1.5.0",
+    "@vercel/analytics": "^2.0.1",
     "@vercel/functions": "3.10.1",
     "@wallet-standard/app": "1.1.1",
     "@whiskeysockets/baileys": "7.0.0-rc14",
