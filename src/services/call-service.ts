@@ -1,3 +1,4 @@
+import { isWhatsAppCall, queueConsultationNotice, type WhatsAppConsultationService } from '../whatsapp/consultations.js';
 import { readPaymentSummary } from '../payments/service.js';
 import { telegramCallDestination } from '../channels/legacy-telegram.js';
 import { isAddress } from '@solana/kit';
@@ -92,7 +93,7 @@ export type TelegramReplyOutcome =
 
 export class CallService {
   async getConsultationContext(wallet?: string,filters:ExpertFilters={}) {
-    const context = await consultationContext(this.pool, this.payments?.consultations, wallet, this.clock);
+    const context = await consultationContext(this.pool, this.payments?.consultations, wallet, this.clock,this.whatsapp?.()?.account.namespace);
     context.privacy={policyVersion:PRIVACY_POLICY_VERSION,contextualInspectionConfigured:this.privacyService.configured,warning:PRIVACY_WARNING,documentsEnabled:false};
     context.experts = context.experts.filter(expert=>matchesProfessionalFilters(expert.professional,filters));
     const rent = await this.payments?.depositRent();
@@ -107,6 +108,7 @@ export class CallService {
     /** Test clock for identity reads; production uses the database clock. */
     private readonly clock?: IdentityClock,
     private readonly privacy?: PrivacyService,
+    private readonly whatsapp?: () => WhatsAppConsultationService | undefined,
   ) {
     this.notices = new TelegramNoticeService(pool, messenger);
   }
@@ -136,22 +138,26 @@ export class CallService {
       const matches = await client.query('SELECT 1 FROM experts WHERE id=$1 AND lower(specialty)=lower($2)',[expert.id,topic]);
       if (!matches.rowCount) throw new InputError('EXPERT_TOPIC_MISMATCH','The selected expert does not match the requested specialty');
       const billing = this.billingFor(expert);
+      if (expert.preferred_channel === 'whatsapp' && billing.mode === 'paid' && !this.whatsapp?.()?.paidEnabled)
+        throw new ServiceUnavailableError('WHATSAPP_PAID_NOT_ENABLED','Paid WhatsApp capability must be explicitly enabled');
       await this.inspectQuotedTransport(question,billing.mode);
       this.requirePaidAccess(billing, allowPaid);
       if (billing.mode === 'paid')
         await this.preparePaidRequest(client, input.buyerWallet, input, ['initial', question, topic, input.expertId ?? null]);
 
+      const whatsapp = expert.preferred_channel === 'whatsapp' ? this.whatsapp?.() : undefined;
+      const accepted = whatsapp ? await whatsapp.invitations.consume(client,input.investigationId,expert.id,question,billing.mode) : undefined;
       let result;
       try {
         result = await client.query<{ id: string; status: CallStatus }>(
           `
             INSERT INTO calls (
-              id, expert_id, original_question, topic, original_message_id, pending_message_id, status
+              id, expert_id, original_question, topic, original_message_id, pending_message_id, status, investigation_id, channel_identity_id, whatsapp_invitation_id
             )
-            VALUES ($1, $2, $3, $4, $5, $5, $6)
+            VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9)
             RETURNING id, status
           `,
-          [callId, expert.id, question, topic, originalMessageId, billing.mode === 'paid' ? 'awaiting_deposit' : 'open'],
+          [callId, expert.id, question, topic, originalMessageId, billing.mode === 'paid' ? 'awaiting_deposit' : 'open',input.investigationId ?? null,accepted?.identityId ?? null,accepted?.invitationId ?? null],
         );
       } catch (error) {
         if (isUniqueViolation(error)) {
@@ -187,7 +193,8 @@ export class CallService {
         return { callId: call.id, status: call.status, billing: 'paid', expert: await readPublicExpert(client, expert.id, call.id, this.clock), payment };
       }
 
-      await client.query('INSERT INTO free_question_deliveries(message_id) VALUES($1)',[originalMessageId]);
+      if (whatsapp) await whatsapp.enqueueQuestion(client,call.id,originalMessageId);
+      else await client.query('INSERT INTO free_question_deliveries(message_id) VALUES($1)',[originalMessageId]);
 
       return { callId: call.id, status: call.status, billing: 'free', expert: await readPublicExpert(client, expert.id, call.id, this.clock) };
     });
@@ -291,9 +298,11 @@ export class CallService {
         await this.payments.stopResponses(client, round);
       } else if (call.status !== 'closed') {
         await client.query("UPDATE calls SET status='closed', pending_message_id=NULL WHERE id=$1", [callId]);
-        await this.notices.enqueue(client, { key: `call:${callId}:stopped`, callId,
-          userId: await telegramCallDestination(client, callId),
-          content: `Call ${callId}\nThe buyer ended the response period. Answers are no longer accepted for this call.` });
+        const content = `Call ${callId}\nThe buyer ended the response period. Answers are no longer accepted for this call.`;
+        await client.query(`UPDATE channel_outbox o SET state='cancelled',failure_code='CALL_STOPPED' FROM whatsapp_consultation_outputs w
+          WHERE o.source_key=w.source_key AND w.call_id=$1 AND o.state='pending' AND o.purpose='question'`,[callId]);
+        if (await isWhatsAppCall(client,callId)) await queueConsultationNotice(client,callId,`call:${callId}:stopped`,content,undefined,'');
+        else await this.notices.enqueue(client,{key:`call:${callId}:stopped`,callId,userId:await telegramCallDestination(client,callId),content});
       }
       const status = (await client.query<{ status: CallStatus }>('SELECT status FROM calls WHERE id=$1', [callId])).rows[0]!.status;
       const payment = await this.currentPayment(client, callId);
@@ -360,6 +369,8 @@ export class CallService {
       // Preferences and quote commit under the same expert lock.
       const expert = await this.lockExpertById(client, call.expert_id, callId);
       const billing = this.billingFor(expert, call);
+      if (billing.mode === 'paid' && this.whatsapp?.() && await this.whatsapp()!.isCall(client,callId) && !this.whatsapp()!.paidEnabled)
+        throw new ServiceUnavailableError('WHATSAPP_PAID_NOT_ENABLED','Paid WhatsApp capability must be explicitly enabled');
       await this.inspectQuotedTransport(content,billing.mode);
       this.requirePaidAccess(billing, allowPaid);
       const paidRound = (await client.query<RoundRow>(
@@ -420,7 +431,8 @@ export class CallService {
         return { messageId: message.id, status: 'awaiting_deposit', billing: 'paid', payment };
       }
 
-      await client.query('INSERT INTO free_question_deliveries(message_id) VALUES($1)',[message.id]);
+      if (this.whatsapp?.() && await this.whatsapp()!.isCall(client,callId)) await this.whatsapp()!.enqueueQuestion(client,callId,message.id);
+      else await client.query('INSERT INTO free_question_deliveries(message_id) VALUES($1)',[message.id]);
 
       return { messageId: message.id, status: 'open', billing: 'free' };
     });
@@ -429,6 +441,7 @@ export class CallService {
   }
 
   private async dispatchFreeQuestion(callId: string, messageId?: string): Promise<'pending' | 'delivered' | 'delivery_unknown'> {
+    if (this.whatsapp?.() && await this.whatsapp()!.isCall(this.pool,callId)) return this.whatsapp()!.delivery(callId,messageId);
     // Privacy reinspection precedes a durable claim and the actual external send.
     const item = (await this.pool.query<{ message_id:string;state:'pending'|'delivered'|'delivery_unknown';content:string;expert_id:string;call_status:string;content_digest:string|null }>(`SELECT d.message_id,d.state,m.content,c.expert_id,c.status call_status,
       (SELECT p.content_digest FROM privacy_inspections p WHERE p.message_id=m.id AND p.purpose IN ('question','followup') ORDER BY p.created_at LIMIT 1) content_digest FROM free_question_deliveries d
@@ -715,15 +728,19 @@ export class CallService {
   private async lockExpertById(client: DatabaseClient, expertId: string, callId?: string): Promise<ExpertRow> {
     const result = await client.query<ExpertRow>(
       `SELECT e.id,e.wallet_address,e.charges,e.preferred_channel,
-        EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id AND i.channel='telegram' AND i.business_account_id='legacy' AND i.active
+        EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id AND (i.channel='telegram' AND i.business_account_id='legacy' OR i.channel='whatsapp' AND i.business_account_id=$3 AND i.invitation_consent_at IS NOT NULL AND i.consent_version='whatsapp-participation-1') AND i.active
           AND ($2::uuid IS NULL OR i.id=(SELECT channel_identity_id FROM calls WHERE id=$2 AND expert_id=e.id))) channel_ready
         FROM experts e WHERE e.id=$1 FOR UPDATE`,
-      [expertId, callId ?? null],
+      [expertId, callId ?? null,this.whatsapp?.()?.account.namespace ?? null],
     );
     const expert = result.rows[0];
     if (!expert) throw new NotFoundError('EXPERT_NOT_FOUND', 'Expert not found');
-    if (!expert.channel_ready || (!callId && expert.preferred_channel !== 'telegram'))
+    if (!expert.channel_ready || (!callId && expert.preferred_channel !== 'telegram' && !(expert.preferred_channel === 'whatsapp' && this.whatsapp?.())))
       throw new ServiceUnavailableError('EXPERT_CHANNEL_UNAVAILABLE', 'The selected expert channel is not available for consultations yet');
+    if (callId && this.whatsapp?.() && await this.whatsapp()!.isCall(client,callId)) {
+      const identity=(await client.query<{channel_identity_id:string}>('SELECT channel_identity_id FROM calls WHERE id=$1',[callId])).rows[0]!;
+      await this.whatsapp()!.ready(client,identity.channel_identity_id);
+    }
     return expert;
   }
 

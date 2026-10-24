@@ -34,6 +34,7 @@
     "solana:escrow-demo": "tsx --env-file-if-exists=.env scripts/solana/escrow-demo.ts",
     "solana:benchmark": "tsx --env-file-if-exists=.env scripts/solana/benchmark.ts",
     "telegram:set-webhook": "tsx src/telegram/set-webhook.ts",
+    "whatsapp:operate": "tsx --env-file-if-exists=.env scripts/whatsapp-operate.ts",
     "whatsapp:receive-test": "tsx --env-file-if-exists=.env scripts/whatsapp-webhook-test.ts",
     "whatsapp:baileys": "tsx --env-file-if-exists=.env scripts/whatsapp-baileys-test.ts",
     "whatsapp:verify-session": "tsx --env-file-if-exists=.env scripts/whatsapp-baileys-verify.ts",

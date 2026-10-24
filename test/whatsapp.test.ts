@@ -8,6 +8,13 @@ export const whatsappFixture: WhatsAppConfig = { graphApiVersion: 'v25.0', acces
 const input = { destination: { channel: 'whatsapp' as const, businessAccountId: '200001', externalUserId: '55000000001' }, purpose: 'question' as const, content: 'Synthetic question. Use Reply on this question to submit your answer.' };
 afterEach(() => vi.unstubAllGlobals());
 describe('WhatsApp transport configuration', () => {
+    it('requires a separate explicit paid Baileys capability', () => {
+        const base = { WHATSAPP_ENABLED: 'true' };
+        const disabled = loadWhatsAppConfig(base);
+        expect(disabled && 'provider' in disabled ? disabled.paidEnabled : undefined).toBeUndefined();
+        expect(loadWhatsAppConfig({ ...base, WHATSAPP_PAID_ENABLED: 'true' })).toMatchObject({ provider: 'baileys', paidEnabled: true });
+        expect(() => loadWhatsAppConfig({ ...base, WHATSAPP_PAID_ENABLED: 'yes' })).toThrow('WHATSAPP_PAID_ENABLED');
+    });
     it('is disabled by default and validates every required setting when enabled', () => {
         expect(loadWhatsAppConfig({})).toBeUndefined();
         expect(() => loadWhatsAppConfig({ WHATSAPP_ENABLED: 'yes' })).toThrow('true or false');

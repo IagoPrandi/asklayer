@@ -1,8 +1,8 @@
 # WhatsApp M0: operational preparation and evidence
 
-**Historical Meta/Cloud API record.** On 2026-10-21 the user selected Baileys because the official onboarding is not viable for this project's current stage. The account findings below are retained as evidence; they are no longer prerequisites for the new development connection. Current scope and M0: [WhatsApp PRD](../PRD-MVP-Integracao-WhatsApp.md) and [Baileys procedure](whatsapp-baileys.md). No existing Meta account setting is automatically removed by this decision.
+**Historical Meta/Cloud API record.** On 2026-10-21 the user selected Baileys because the official onboarding is not viable for this project's current stage. The account findings below are retained as evidence; they are no longer prerequisites for the new development connection. Current scope and M0: [WhatsApp PRD](PRDs/PRD-MVP-Integracao-WhatsApp.md) and [Baileys procedure](whatsapp-baileys.md). No existing Meta account setting is automatically removed by this decision.
 
-Reference: [WhatsApp integration PRD](../PRD-MVP-Integracao-WhatsApp.md), milestone 0. Reviewed on **2026-10-20**, America/Sao_Paulo.
+Reference: [WhatsApp integration PRD](PRDs/PRD-MVP-Integracao-WhatsApp.md), milestone 0. Reviewed on **2026-10-20**, America/Sao_Paulo.
 
 **Status: official MCP authenticated; targeted reads verify the registered test sender/account, but the user's failed delivery reports country restriction 130497. Operational setup is incomplete.** M0 is not complete or accepted. Public documentation and synthetic tests do not establish account eligibility or real delivery.
 

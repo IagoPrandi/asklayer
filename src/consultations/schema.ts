@@ -21,6 +21,7 @@ export const publicExpertSchema = z.object(expertFields).strict().refine(disclos
 const contextExpertSchema = z.object({
   ...expertFields,
   available: z.boolean(),
+  invitationRequired: z.boolean().optional(),
   billing: z.discriminatedUnion('mode', [
     z.object({ mode: z.literal('paid') }).strict(),
     z.object({ mode: z.literal('free'), reason: z.enum(['expert_choice', 'payments_disabled']) }).strict(),

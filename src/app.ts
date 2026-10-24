@@ -63,7 +63,8 @@ export function buildApp({
     bodyLimit: 16 * 1024,
   });
   let baileys: Awaited<ReturnType<typeof startBaileysRuntime>> | undefined;
-  registerInvitationRoutes(app, new WhatsAppInvitationService(pool, privacy, () => baileys));
+  const invitations = new WhatsAppInvitationService(pool, privacy, () => baileys,!!payments && !!whatsapp && 'provider' in whatsapp && !!whatsapp.paidEnabled);
+  registerInvitationRoutes(app,invitations);
   if (whatsapp && 'provider' in whatsapp) {
     const transportCounts = new Map<string, number>();
     app.addHook('onReady', async () => {
@@ -72,7 +73,7 @@ export function buildApp({
         const count = (transportCounts.get(code) ?? 0) + 1;
         transportCounts.set(code, count);
         app.log.info({ code, count }, 'WhatsApp transport event');
-      }, undefined, true);
+      }, undefined, true,payments);
     });
     app.addHook('onClose', async () => { await baileys?.stop(); });
   } else if (whatsapp) {
@@ -94,10 +95,12 @@ export function buildApp({
     payments,
     clock,
     privacy,
+    () => baileys?.consultations,
   );
   payments?.setPrivacyService(privacy);
+  payments?.setWhatsApp(()=>baileys?.consultations);
   registerRoutes(app, callService, payments);
-  const interactions = new InteractionService(pool,privacy,telegram?.messenger ?? new DisabledTelegramMessenger());
+  const interactions = new InteractionService(pool,privacy,telegram?.messenger ?? new DisabledTelegramMessenger(),()=>baileys?.consultations);
   registerInteractionRoutes(app,interactions);
   registerIdentityWindowRoutes(app, identityWindows);
   const botWindows = identityWindows ?? (telegram ? new IdentityWindowService(pool, telegram.messenger) : undefined);
@@ -142,6 +145,9 @@ export function buildApp({
       const id = typeof input.investigationId === 'string' ? input.investigationId : '';
       const body = {...input}; delete body.investigationId;
       switch(operation) {
+        case 'invite_expert': return invitations.create(id,body,token);
+        case 'get_expert_invitation': return invitations.get(id,typeof input.invitationId === 'string' ? input.invitationId : '',token);
+        case 'cancel_expert_invitation': return invitations.cancel(id,typeof input.invitationId === 'string' ? input.invitationId : '',token);
         case 'create_investigation': return interactions.create(input,token);
         case 'get_investigation': return interactions.get(id,token);
         case 'update_investigation': return interactions.update(id,body,token);

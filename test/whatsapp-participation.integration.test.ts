@@ -391,7 +391,8 @@ describe('WhatsApp M3 invitation gates and exact acceptance', () => {
     const down=await readFile(new URL('../src/db/migrations/024_whatsapp_onboarding.down.sql',import.meta.url),'utf8');
     const up=await readFile(new URL('../src/db/migrations/024_whatsapp_onboarding.up.sql',import.meta.url),'utf8');
     const client=await pool.connect();
-    try { await client.query('BEGIN'); await client.query(down); await client.query(up); await client.query('ROLLBACK');
+    const dependentDown=await readFile(new URL('../src/db/migrations/025_whatsapp_consultations.down.sql',import.meta.url),'utf8');
+    try { await client.query('BEGIN'); await client.query(dependentDown); await client.query(down); await client.query(up); await client.query('ROLLBACK');
       await send('REGISTER'); await client.query('BEGIN'); await expect(client.query(down)).rejects.toThrow('Retain WhatsApp onboarding');
     } finally { await client.query('ROLLBACK'); client.release(); }
   });

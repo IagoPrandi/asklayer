@@ -116,10 +116,10 @@ export class ConsultationService {
   }
 }
 
-export async function consultationContext(pool: DatabasePool, consultations?: ConsultationService, wallet?: string, clock?: IdentityClock): Promise<ConsultationContext> {
+export async function consultationContext(pool: DatabasePool, consultations?: ConsultationService, wallet?: string, clock?: IdentityClock, whatsappNamespace?: string): Promise<ConsultationContext> {
   return withTransaction(pool, async client => {
     if (consultations && wallet) await consultations.lockAccount(client, wallet);
-    const experts = await listPublicExperts(client, Boolean(consultations), clock);
+    const experts = await listPublicExperts(client, Boolean(consultations), clock,whatsappNamespace);
     const c = consultations?.config;
     const sessionRows = consultations && wallet ? (await client.query<{ sessionId: string; objective: string; status: 'active' | 'closed'; created_at: Date; max_wait_seconds: number }>(`SELECT s.id "sessionId",s.objective,s.status,s.created_at,s.max_wait_seconds
       FROM consultation_sessions s WHERE s.scope=$1 AND s.buyer_wallet=$2 AND

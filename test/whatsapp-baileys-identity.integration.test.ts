@@ -38,8 +38,23 @@ async function link(address = destination, options: { replaceIdentityId?: string
 async function call(expertId: string, identityId?: string) {
   return withTransaction(pool, async client => {
     const id = randomUUID(), messageId = randomUUID();
-    await client.query(`INSERT INTO calls(id,expert_id,original_question,topic,channel_identity_id,original_message_id,pending_message_id)
-      VALUES($1,$2,'Synthetic question?','Research',$3,$4,$4)`, [id, expertId, identityId ?? null, messageId]);
+    await client.query('SELECT id FROM experts WHERE id=$1 FOR UPDATE',[expertId]);
+    let investigationId:string|null=null, invitationId:string|null=null;
+    const wa=identityId && (await client.query<{business_account_id:string;external_user_id:string}>("SELECT business_account_id,external_user_id FROM expert_channel_identities WHERE id=$1 AND channel='whatsapp'",[identityId])).rows[0];
+    if (wa) {
+      // Historical-call fixture now includes M4's mandatory consumed invitation provenance.
+      investigationId=randomUUID(); invitationId=randomUUID();const eventId=randomUUID(),consentId=randomUUID(),inspectionId=randomUUID();
+      await client.query(`INSERT INTO investigations(id,owner_hash,request_id,input_hash,objective,dossier,state,max_rounds,wait_until)
+        VALUES($1,'synthetic',$2,'synthetic','Synthetic identity test','{}','active',10,clock_timestamp()+interval '1 hour')`,[investigationId,randomUUID()]);
+      await client.query(`INSERT INTO channel_inbox_events(id,business_account_id,event_key,kind,external_message_id,external_user_id,state)
+        VALUES($1,$2,$3,'text',$3,$4,'processed')`,[eventId,wa.business_account_id,randomUUID(),wa.external_user_id]);
+      await client.query(`INSERT INTO whatsapp_participation_events(id,identity_id,input_event_id,kind,policy) VALUES($1,$2,$3,'opt_in','whatsapp-participation-1')`,[consentId,identityId,eventId]);
+      await client.query(`INSERT INTO privacy_inspections(id,policy,digest,purpose,investigation_id) VALUES($1,'consultation-1','synthetic','identity-fixture',$2)`,[inspectionId,investigationId]);
+      await client.query(`INSERT INTO whatsapp_invitations(id,investigation_id,request_id,input_digest,identity_id,expert_id,investigation_version,question,question_digest,inspection_id,consent_event_id,state,expires_at,accepted_event_id,accepted_at)
+        VALUES($1,$2,$3,'synthetic',$4,$5,1,'Synthetic question?','synthetic',$6,$7,'consumed',clock_timestamp()+interval '1 hour',$8,clock_timestamp())`,[invitationId,investigationId,randomUUID(),identityId,expertId,inspectionId,consentId,eventId]);
+    }
+    await client.query(`INSERT INTO calls(id,expert_id,original_question,topic,channel_identity_id,original_message_id,pending_message_id,investigation_id,whatsapp_invitation_id)
+      VALUES($1,$2,'Synthetic question?','Research',$3,$4,$4,$5,$6)`, [id, expertId, identityId ?? null, messageId,investigationId,invitationId]);
     await client.query("INSERT INTO messages(id,call_id,author,content) VALUES($1,$2,'user','Synthetic question?')", [messageId, id]);
     return id;
   });
@@ -316,6 +331,7 @@ describe('Baileys M1 shared identity contracts', () => {
       await expect(client.query(down)).rejects.toThrow('explicit reconciliation');
       await client.query('ROLLBACK'); await client.query('BEGIN');
       await client.query('TRUNCATE baileys_accounts CASCADE');
+      await client.query(await readFile(new URL('../src/db/migrations/025_whatsapp_consultations.down.sql', import.meta.url), 'utf8'));
       await client.query(await readFile(new URL('../src/db/migrations/024_whatsapp_onboarding.down.sql', import.meta.url), 'utf8'));
       await client.query(down); await client.query(up);
       expect((await client.query('SELECT 1 FROM baileys_accounts')).rowCount).toBe(0);
@@ -325,6 +341,7 @@ describe('Baileys M1 shared identity contracts', () => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN'); await client.query('TRUNCATE baileys_accounts CASCADE');
+      await client.query(await readFile(new URL('../src/db/migrations/025_whatsapp_consultations.down.sql', import.meta.url), 'utf8'));
       await client.query(await readFile(new URL('../src/db/migrations/024_whatsapp_onboarding.down.sql', import.meta.url), 'utf8'));
       await client.query(await readFile(new URL('../src/db/migrations/022_baileys_identity.down.sql', import.meta.url), 'utf8'));
       const expertId = randomUUID(), callId = randomUUID(), messageId = randomUUID();

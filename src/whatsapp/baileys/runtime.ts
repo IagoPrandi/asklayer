@@ -17,6 +17,8 @@ import { BaileysTransport } from './transport.js';
 import { baileysSocketOptions } from './socket-options.js';
 import { WhatsAppControlNotices } from '../control-notices.js';
 import { WhatsAppInvitationService } from '../invitations.js';
+import type { PaymentService } from '../../payments/service.js';
+import { WhatsAppConsultationService } from '../consultations.js';
 import { WhatsAppParticipationService } from '../participation.js';
 
 type SocketFactory = ConstructorParameters<typeof BaileysSession>[0];
@@ -29,15 +31,17 @@ export class BaileysRuntime {
   readonly inbox: WhatsAppInbox;
   readonly outbox: ChannelOutbox;
   readonly invitations: WhatsAppInvitationService | undefined;
+  readonly consultations: WhatsAppConsultationService | undefined;
   private readonly worker: WhatsAppWorker;
   private previousState = '';
   private stopping: Promise<void> | undefined;
 
   constructor(pool: DatabasePool, binding: BaileysAccount, createSocket: SocketFactory, privacy: PrivacyService,
-    private readonly emit: (code: string) => void, authorize: Authorize = workflowUnavailable, extension?: WhatsAppInboxExtension, product = false) {
+    private readonly emit: (code: string) => void, authorize: Authorize = workflowUnavailable, extension?: WhatsAppInboxExtension, product = false, payments?: PaymentService) {
     validateAccount(binding);
-    this.invitations = product ? new WhatsAppInvitationService(pool, privacy, () => ({ outbox: this.outbox, account: binding })) : undefined;
-    if (this.invitations) extension = new WhatsAppParticipationService(pool, binding, this.invitations);
+    this.invitations = product ? new WhatsAppInvitationService(pool, privacy, () => ({ outbox: this.outbox, account: binding }),!!payments) : undefined;
+    this.consultations = this.invitations ? new WhatsAppConsultationService(pool,binding,this.invitations,()=>this.outbox,privacy,payments) : undefined;
+    if (this.invitations) extension = new WhatsAppParticipationService(pool, binding, this.invitations,this.consultations,!!payments);
     this.inbox = new WhatsAppInbox(pool, binding.namespace, binding, extension);
     this.session = new BaileysSession(createSocket,
       self => withTransaction(pool, client => bindBaileysAccount(client, binding, self)), {
@@ -52,11 +56,13 @@ export class BaileysRuntime {
       });
     const transport = new BaileysTransport(binding, this.session);
     this.outbox = new ChannelOutbox(pool, transport, privacy, this.invitations
-      ? (client, key, terms) => this.invitations!.authorize(client, key, terms) : authorize, binding);
+      ? (client, key, terms) => key.startsWith('whatsapp-invitation:') ? this.invitations!.authorize(client, key, terms)
+        : this.consultations!.authorize(client,key,terms) : authorize, binding, this.consultations ? (client,key)=>this.consultations!.claimed(client,key):undefined,
+      this.consultations ? (client,key)=>this.consultations!.lockOutput(client,key):undefined);
     const controls = product ? new WhatsAppControlNotices(pool, binding, transport) : undefined;
     this.worker = new WhatsAppWorker(this.inbox, code => emit(code ?? 'BAILEYS_WORKER_FAILED'), {
       outbox: this.outbox,
-      ...(controls ? { beforeDispatch: async () => { await this.invitations!.sweep(); await controls.dispatchNext(); } } : {}),
+      ...(controls ? { beforeDispatch: async () => { await this.invitations!.sweep(); await this.consultations!.flushNotices(); await controls.dispatchNext(); } } : {}),
       connected: () => {
         const state = this.session.status();
         const next = `${state.connection}:${state.error ?? ''}`;
@@ -85,7 +91,8 @@ export class BaileysRuntime {
 
 /** Uses an already paired M0 session; main runtime never displays QR or sends diagnostic messages. */
 export async function startBaileysRuntime(pool: DatabasePool, config: BaileysConfig, privacy: PrivacyService,
-  emit: (code: string) => void, verification?: { authorize: Authorize; inbox: WhatsAppInboxExtension }, product = false) {
+  emit: (code: string) => void, verification?: { authorize: Authorize; inbox: WhatsAppInboxExtension }, product = false, payments?: PaymentService) {
+  if (product && config.paidEnabled && !payments) throw new Error('BAILEYS_PAID_CONFIGURATION_REQUIRED');
   const authDir = await checkAuthDirectory(config.authDir, process.cwd());
   if (verification && !(await pool.query<{ name: string }>('SELECT current_database() AS name')).rows[0]?.name.endsWith('_test'))
     throw new Error('BAILEYS_VERIFICATION_DATABASE_REQUIRED');
@@ -124,7 +131,7 @@ export async function startBaileysRuntime(pool: DatabasePool, config: BaileysCon
     lease.on('error', onLeaseError);
     await pool.query('SELECT reply_author_jid,reply_outbox_id FROM channel_inbox_events LIMIT 0');
     await pool.query('SELECT observed_at FROM channel_delivery_evidence LIMIT 0');
-    if (product) await pool.query('SELECT prompt_id FROM whatsapp_workflow_sessions LIMIT 0');
+    if (product) { await pool.query('SELECT prompt_id FROM whatsapp_workflow_sessions LIMIT 0'); await pool.query('SELECT source_key FROM whatsapp_consultation_outputs LIMIT 0'); }
     const diagnostic = (level: string) => emit(`BAILEYS_LIBRARY_${/^[a-z0-9]+$/i.test(level) ? level.toUpperCase() : 'DIAGNOSTIC'}`);
     restoreConsole = protectBaileysConsole(console, diagnostic);
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
@@ -142,9 +149,9 @@ export async function startBaileysRuntime(pool: DatabasePool, config: BaileysCon
       ...baileysSocketOptions,
       });
       return Promise.resolve({ saveCreds, socket: activeSocket });
-    }, privacy, emit, verification?.authorize, verification?.inbox, product);
+    }, privacy, emit, verification?.authorize, verification?.inbox, product,config.paidEnabled ? payments:undefined);
     await runtime.start();
-    return { stop, session: runtime.session, outbox: runtime.outbox, account: binding,
+    return { stop, session: runtime.session, outbox: runtime.outbox, account: binding, ...(runtime.consultations ? {consultations:runtime.consultations}:{}),
       // Internal operator verification only; never exposed through HTTP/MCP.
       disconnect: async () => {
         if (!activeSocket?.ws.isOpen) throw new Error('BAILEYS_RECONNECT_CHECK_NOT_READY');

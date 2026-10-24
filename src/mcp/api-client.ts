@@ -271,7 +271,7 @@ export class HttpAskHumanApi implements AskHumanApi {
 
   private async request(
     path: string,
-    options: { method: 'GET' | 'POST'; body?: Record<string, unknown> },
+    options: { method: 'GET' | 'POST' | 'DELETE'; body?: Record<string, unknown> },
   ): Promise<unknown> {
     const url = new URL(path.replace(/^\//, ''), this.baseUrl);
     let response: Response;
@@ -307,12 +307,15 @@ export class HttpAskHumanApi implements AskHumanApi {
     return payload;
   }
   async interaction(operation:string,input:Record<string,unknown>):Promise<Record<string,unknown>> {
-    const {investigationId,feedbackId,cursor,limit,...body}=input;
+    const {investigationId,feedbackId,invitationId,cursor,limit,...body}=input;
     const root = `/investigations/${encodeURIComponent(typeof investigationId==='string' ? investigationId : '')}`;
     const query = new URLSearchParams();
     if(typeof cursor==='string') query.set('cursor',cursor);
     if(typeof limit==='number') query.set('limit',String(limit));
-    const paths:Record<string,{path:string;method:'GET'|'POST';body?:Record<string,unknown>}>={
+    const paths:Record<string,{path:string;method:'GET'|'POST'|'DELETE';body?:Record<string,unknown>}>={
+      invite_expert:{path:`${root}/invitations`,method:'POST',body},
+      get_expert_invitation:{path:`${root}/invitations/${encodeURIComponent(typeof invitationId==='string' ? invitationId : '')}`,method:'GET'},
+      cancel_expert_invitation:{path:`${root}/invitations/${encodeURIComponent(typeof invitationId==='string' ? invitationId : '')}`,method:'DELETE'},
       create_investigation:{path:'/investigations',method:'POST',body:input},
       get_investigation:{path:root,method:'GET'},
       update_investigation:{path:root,method:'POST',body},

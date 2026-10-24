@@ -1,3 +1,4 @@
+import { invitationInputSchema } from '../whatsapp/invitations.js';
 import { paymentSummarySchema } from '../payments/schema.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
@@ -25,6 +26,9 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
   );
   const idInput = {investigationId:z.string().uuid()};
   const operations = [
+    {name:'invite_expert',description:'Send a generic WhatsApp invitation for an exact reviewed investigation question and billing mode. No consultation, deposit or question dispatch occurs until exact authenticated ACCEPT and ask_expert. Requires explicit expertId and owner access.',schema:invitationInputSchema.extend(idInput)},
+    {name:'get_expert_invitation',description:'Read owned invitation acceptance, expiry and resulting call reference. Transport receipts do not mean acceptance.',schema:z.object({...idInput,invitationId:z.string().uuid()})},
+    {name:'cancel_expert_invitation',description:'Cancel an unconsumed owned invitation. A consumed invitation keeps its consultation; use stop_responses for that call.',schema:z.object({...idInput,invitationId:z.string().uuid()})},
     { name:'create_investigation', description:'Create a private, persistent sanitized dossier. This grants no spending permission. Requires the configured owner access token.', schema:investigationInputSchema },
     { name:'get_investigation', description:'Recover objective, versioned synthesis, round/time limits, costs, pending calls and feedback coverage. Does not consume answers.', schema:z.object(idInput) },
     { name:'update_investigation', description:'Update sanitized facts, hypotheses, gaps, decisions and an attributed report v1. Claims distinguish expert_finding from inference/hypothesis; disagreements cite distinct answers. Include all references in sourceAnswerIds. Completion requires a structured report. Use expectedVersion. Pausing blocks new questions but does not stop pending collection or financial recovery.', schema:investigationUpdateSchema.extend(idInput) },
@@ -35,7 +39,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
   ];
   for (const operation of operations) server.registerTool(operation.name,{
     description:operation.description,inputSchema:operation.schema.shape,
-    annotations:{readOnlyHint:operation.name.startsWith('get_'),destructiveHint:false,openWorldHint:operation.name==='share_answer_feedback'},
+    annotations:{readOnlyHint:operation.name.startsWith('get_'),destructiveHint:false,openWorldHint:['share_answer_feedback','invite_expert'].includes(operation.name)},
   },async (input:Record<string,unknown>)=>{
     try {
       if (!api.interaction) throw new Error('This client does not support investigation operations');

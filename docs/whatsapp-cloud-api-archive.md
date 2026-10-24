@@ -1,6 +1,6 @@
 # Historical Cloud API specification — superseded on 2026-10-21
 
-The user selected Baileys on 2026-10-21. This document preserves the previous specification, evidence and user-confirmed checkboxes; it is not the current transport plan. See the [current WhatsApp PRD](../PRD-MVP-Integracao-WhatsApp.md). Existing Meta account findings remain historical facts, not prerequisites for the Baileys development connection.
+The user selected Baileys on 2026-10-21. This document preserves the previous specification, evidence and user-confirmed checkboxes; it is not the current transport plan. See the [current WhatsApp PRD](PRDs/PRD-MVP-Integracao-WhatsApp.md). Existing Meta account findings remain historical facts, not prerequisites for the Baileys development connection.
 
 # PRD — MVP: Integração do WhatsApp como canal do especialista
 

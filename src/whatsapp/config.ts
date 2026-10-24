@@ -1,5 +1,5 @@
 import { baileysAuthDirectory } from './baileys/auth.js';
-export interface BaileysConfig { provider: 'baileys'; authDir: string }
+export interface BaileysConfig { provider: 'baileys'; authDir: string; paidEnabled?: boolean }
 export type WhatsAppRuntimeConfig = WhatsAppConfig | BaileysConfig;
 
 export interface WhatsAppWebhookConfig {
@@ -36,8 +36,11 @@ export function loadWhatsAppConfig(env: NodeJS.ProcessEnv): WhatsAppRuntimeConfi
     if (enabled === 'false')
         return undefined;
     const provider = env.WHATSAPP_PROVIDER?.trim() ?? 'baileys';
-    if (provider === 'baileys')
-        return { provider, authDir: baileysAuthDirectory(env) };
+    if (provider === 'baileys') {
+        const paid=env.WHATSAPP_PAID_ENABLED?.trim() ?? 'false';
+        if (!['true','false'].includes(paid)) throw new Error('WHATSAPP_PAID_ENABLED must be true or false');
+        return { provider, authDir: baileysAuthDirectory(env),...(paid === 'true' ? {paidEnabled:true}:{}) };
+    }
     if (provider !== 'cloud_api')
         throw new Error('WHATSAPP_PROVIDER must be baileys or cloud_api');
     const config = {

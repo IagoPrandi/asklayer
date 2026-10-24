@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabasePool, DatabaseClient } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
-import { ConflictError, ServiceUnavailableError } from '../domain/errors.js';
+import { AppError, ConflictError, ServiceUnavailableError } from '../domain/errors.js';
 import { type PrivacyService, digest } from '../interactions/privacy.js';
 import { validateWhatsAppText } from '../whatsapp/client.js';
 import { ChannelSendError, type ChannelTransport, type ChannelAddress, type ChannelSend } from './transport.js';
 import { validateAccount, type BaileysAccount } from '../whatsapp/baileys/identity.js';
-export interface OutboxTerms { identityId: string; sourceKey: string; purpose: 'question' | 'notice'; content: string }
+export interface OutboxTerms { phase?: 'enqueue'|'dispatch'; identityId: string; sourceKey: string; purpose: 'question' | 'notice'; content: string }
 interface OutboxRow {
     id: string;
     identity_id: string;
@@ -27,7 +27,9 @@ const binding = (row: Pick<OutboxRow, 'identity_id' | 'source_key' | 'purpose' |
  */
 export class ChannelOutbox {
     constructor(private readonly pool: DatabasePool, private readonly transport: ChannelTransport, private readonly privacy: PrivacyService,
-        private readonly authorize: (client: DatabaseClient, sourceKey: string, terms?: OutboxTerms) => Promise<void | { sharedText: string }>, private readonly account?: BaileysAccount) {
+        private readonly authorize: (client: DatabaseClient, sourceKey: string, terms?: OutboxTerms) => Promise<void | { sharedText: string }>, private readonly account?: BaileysAccount,
+        private readonly onClaim?: (client: DatabaseClient, source: string) => Promise<void>,
+        private readonly beforeClaim?: (client: DatabaseClient, source: string) => Promise<void>) {
         if (account) {
             validateAccount(account);
             if (!transport.prepareMessageId) throw new Error('BAILEYS_DURABLE_MESSAGE_ID_REQUIRED');
@@ -69,6 +71,8 @@ export class ChannelOutbox {
     async dispatchOne(id: string): Promise<void> {
         const claimToken = randomUUID();
         const claimed = await withTransaction(this.pool, async (client) => {
+            const source = (await client.query<{source_key:string}>('SELECT source_key FROM channel_outbox WHERE id=$1',[id])).rows[0];
+            if (source) await this.beforeClaim?.(client,source.source_key);
             // Same identity-before-outbox lock order as authenticated identity replacement.
             await client.query(`SELECT i.id FROM expert_channel_identities i
               JOIN channel_outbox o ON o.identity_id=i.id WHERE o.id=$1 FOR UPDATE OF i`, [id]);
@@ -77,17 +81,18 @@ export class ChannelOutbox {
             if (!row || row.state !== 'pending')
                 return undefined;
             const destination = await this.destination(client, row.identity_id);
-            const policy = await this.authorize(client, row.source_key, { identityId: row.identity_id, sourceKey: row.source_key, purpose: row.purpose, content: row.content });
+            const policy = await this.authorize(client, row.source_key, { phase:'dispatch', identityId: row.identity_id, sourceKey: row.source_key, purpose: row.purpose, content: row.content });
             validateWhatsAppText(row.content);
             const envelope = binding(row, destination);
             if (row.envelope_digest !== digest(envelope))
                 throw new ConflictError('CHANNEL_ENVELOPE_CHANGED', 'The approved channel envelope changed');
             const approval = await this.privacy.approveEnvelope(envelope, policy?.sharedText ?? row.content);
             await this.destination(client, row.identity_id);
-            await this.authorize(client, row.source_key, { identityId: row.identity_id, sourceKey: row.source_key, purpose: row.purpose, content: row.content });
+            await this.authorize(client, row.source_key, { phase:'dispatch', identityId: row.identity_id, sourceKey: row.source_key, purpose: row.purpose, content: row.content });
             const externalMessageId = this.transport.prepareMessageId?.();
             await client.query(`UPDATE channel_outbox SET state='sending',claimed_at=clock_timestamp(),claim_token=$2,
         inspection_id=$3,inspection_policy=$4,external_message_id=$5 WHERE id=$1`, [id, claimToken, approval.id, approval.policy, externalMessageId ?? null]);
+            await this.onClaim?.(client,row.source_key);
             return { destination, content: row.content, purpose: row.purpose, ...(externalMessageId ? { externalMessageId } : {}) } satisfies ChannelSend;
         });
         if (!claimed)
@@ -106,6 +111,7 @@ export class ChannelOutbox {
         }
         await withTransaction(this.pool, async (client) => {
             await client.query(`UPDATE channel_outbox SET state=$3,external_message_id=COALESCE($4,external_message_id),
+        accepted_at=CASE WHEN $3='accepted' THEN COALESCE(accepted_at,clock_timestamp()) ELSE accepted_at END,
         failure_code=CASE WHEN provider_failed THEN 'PROVIDER_FAILED' WHEN $3='accepted' THEN NULL ELSE 'TRANSPORT_SEND_FAILED' END
         WHERE id=$1 AND claim_token=$2 AND state IN ('sending','delivery_unknown')`, [id, claimToken, state, externalId]);
             // Authenticated early evidence becomes processable only after exact sender/message mapping is saved.
@@ -127,7 +133,12 @@ export class ChannelOutbox {
           AND (($1::text IS NULL AND i.business_account_id NOT LIKE 'baileys:%') OR i.business_account_id=$1)
           ORDER BY o.created_at,o.id LIMIT 1`, [this.account?.namespace ?? null])).rows[0];
         if (!row) return false;
-        await this.dispatchOne(row.id);
+        try { await this.dispatchOne(row.id); }
+        catch (error) {
+            if (error instanceof AppError && ['WHATSAPP_OUTPUT_INVALID','WHATSAPP_QUESTION_CLOSED','WHATSAPP_PAID_DISPATCH_INVALID','WHATSAPP_FEEDBACK_CHANGED','WHATSAPP_INVITATION_INVALID','WHATSAPP_NOT_READY','WHATSAPP_PARTICIPATION_REQUIRED','CHANNEL_ENVELOPE_CHANGED'].includes(error.code))
+                await this.pool.query(`UPDATE channel_outbox SET state='cancelled',failure_code=$2 WHERE id=$1 AND state='pending'`,[row.id,error.code]);
+            throw error;
+        }
         return true;
     }
     private async destination(client: DatabaseClient, identityId: string): Promise<ChannelAddress> {

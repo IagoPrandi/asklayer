@@ -1,3 +1,4 @@
+import { isWhatsAppCall, queueConsultationNotice, type WhatsAppConsultationService } from '../whatsapp/consultations.js';
 import { z } from 'zod';
 import { telegramCallDestination } from '../channels/legacy-telegram.js';
 import { randomUUID } from 'node:crypto';
@@ -56,6 +57,7 @@ export class InteractionService {
     private readonly pool: DatabasePool,
     private readonly privacy: PrivacyService,
     private readonly messenger: ExpertMessenger,
+    private readonly whatsapp?: () => WhatsAppConsultationService | undefined,
   ) {}
 
   async create(raw: unknown, token?: string) {
@@ -498,6 +500,19 @@ export class InteractionService {
       return { deliveryId: row.id, state: 'pending' };
     });
     if (delivery.state !== 'pending') return delivery;
+    const whatsapp = this.whatsapp?.();
+    {
+      const queued = await withTransaction(this.pool,async client=>{
+        const row = (await client.query<{call_id:string;content:string;approved_digest:string}>(`SELECT c.id call_id,d.content,p.digest approved_digest FROM feedback_deliveries d JOIN privacy_inspections p ON p.id=d.inspection_id
+          JOIN answer_feedback f ON f.id=d.feedback_id JOIN messages m ON m.id=f.answer_id JOIN calls c ON c.id=m.call_id WHERE d.id=$1`,[delivery.deliveryId])).rows[0];
+        if (!row || !await isWhatsAppCall(client,row.call_id)) return false;
+        if (digest(row.content)!==row.approved_digest) throw new InputError('PRIVACY_CONTENT_CHANGED','Shared feedback changed after inspection');
+        if (!whatsapp || !await whatsapp.isCall(client,row.call_id)) await queueConsultationNotice(client,row.call_id,`feedback:${delivery.deliveryId}`,row.content,delivery.deliveryId,input.comment);
+        else await whatsapp.enqueueNotice(client,row.call_id,`feedback:${delivery.deliveryId}`,row.content,delivery.deliveryId,input.comment);
+        return true;
+      });
+      if (queued) return delivery;
+    }
     const prepared = (
       await this.pool.query<{ content: string; digest: string }>(
         `SELECT d.content,p.digest FROM feedback_deliveries d JOIN privacy_inspections p ON p.id=d.inspection_id WHERE d.id=$1`,
