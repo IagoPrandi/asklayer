@@ -1,6 +1,8 @@
 # PRD geral de implementação — AskHuman
 
-**Última revisão:** 2026-10-23 (America/Sao_Paulo).
+**Última revisão:** 2026-10-24 (America/Sao_Paulo).
+**Versão:** 0.13 · **Status da execução:** Parcial — núcleo de interação implementado; operação real e pré-requisitos do piloto pendentes.
+
 **Escopo:** os oito PRDs específicos existentes em `docs/PRDs`, suas entregas e pendências. Este documento é o índice consolidado; não é uma nova implementação de produto.
 
 ## Objetivo e uso
@@ -94,6 +96,8 @@ Somente confirmação explícita do usuário permite marcar milestones. Esta con
 
 **Dependências:** novos envios/cotações requerem revisor nativo ativo e parecer válido; ausência ou timeout mantém bloqueio. Documentos P2 permanecem desabilitados, com requisitos de arquivos pendentes. Retenção/exclusão, backups e demais decisões operacionais impedem declarar piloto real liberado.
 
+**Prioridade sem evolução financeira:** operar o revisor no ambiente real, implementar/exercitar exclusão e backup/restauração e validar a consulta gratuita real com os pré-requisitos dos PRD-07/08. A espera e o encerramento de calls gratuitas dependem do agente; concluir/pausar o dossiê não interrompe coleta. Recuperação/rotação de credencial, pipeline PRD-05, Mini App e anexos são evoluções separadas. A [avaliação técnica](../expert-agent-interaction.md#avaliação-do-fluxo-sem-evolução-de-pagamentos-2026-10-24) registra o alcance: 48 testes locais de contrato passaram, sem nova validação nativa/semântica, PostgreSQL ou transporte real. Nenhum aceite adicional.
+
 **Evidência:** [PRD, seções 14–16](PRD-Melhoria-Interacao-Especialista-Agente.md), [guia técnico](../expert-agent-interaction.md), [serviço](../../src/interactions/service.ts), [relatório](../../src/interactions/report.ts) e WORKLOG de 2026-10-16 a 2026-10-19. Evidências locais de MTEST são apontadas pelo guia; não são artefatos públicos garantidos.
 
 ## PRD-08 — Integração WhatsApp
@@ -138,13 +142,3 @@ Milestones e aceite do usuário (data/alcance ou pendente):
 Pendências e bloqueios:
 Evidência (código, guia e entrada datada no WORKLOG):
 ```
-
-## Histórico deste consolidado
-
-| Data | Alteração | Validação e aceite |
-| --- | --- | --- |
-| 2026-10-23 | Inventário inicial dos oito PRDs e regra permanente de manutenção em AGENTS.md e .claude/CLAUDE.md. | Revisão documental e referências locais; nenhum teste de runtime ou novo aceite de milestone. |
-| 2026-10-23 | Criação da skill askhuman-prd-governance, referência nas instruções e verificador estrutural somente de leitura. | Skill validada, inventário atual conferido e 13 cenários isolados exercitados; status e milestones preservados. |
-| 2026-10-23 | Preparação da publicação na branch e merge na main, solicitados pelo usuário; inclusão das sete movimentações existentes de PRDs e correção de referências. | Tipos, lint, build e verificação do consolidado passaram; os 28 hashes da implementação previamente testada foram preservados. Publicação e merge serão registrados após verificação remota. |
-| 2026-10-23 | Publicado na branch em `c7bbe70`; merge solicitado na main preparado sem conflitos. | SHA da branch verificado no remoto; consolidado publicado com oito PRDs. Trabalho concorrente local preservado; confirmação do merge remoto pendente. |
-| 2026-10-23 | Publicação da governança na branch `c7bbe70` e merge na main `4837c07` concluídos e verificados no remoto. | Merge sem conflitos; oito PRDs no snapshot publicado; trabalho concorrente local preservado. Audit: 13 ocorrências, zero críticas; sem novo aceite de milestone ou deploy manual. |
