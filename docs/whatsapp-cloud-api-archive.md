@@ -4,7 +4,7 @@ The user selected Baileys on 2026-10-21. This document preserves the previous sp
 
 # PRD — MVP: Integração do WhatsApp como canal do especialista
 
-> Este documento amplia o canal do especialista definido em [PRD-MVP-Hackathon-Telegram.md](../PRD-MVP-Hackathon-Telegram.md) e segue a estrutura de [PRD-MVP-Pagamentos-Solana.md](../PRD-MVP-Pagamentos-Solana.md): objetivo, decisões, escopo, arquitetura, dados, protocolo, contratos, milestones, riscos, ameaças, sucesso e próximos passos. Preserva os contratos de identidade, privacidade, interação e pagamento dos PRDs vigentes. Com WhatsApp desabilitado, o comportamento do Telegram permanece como especificado; as migrações aditivas necessárias à base atual continuam obrigatórias.
+> Este documento amplia o canal do especialista definido em [PRD-MVP-Hackathon-Telegram.md](PRDs/PRD-MVP-Hackathon-Telegram.md) e segue a estrutura de [PRD-MVP-Pagamentos-Solana.md](PRDs/PRD-MVP-Pagamentos-Solana.md): objetivo, decisões, escopo, arquitetura, dados, protocolo, contratos, milestones, riscos, ameaças, sucesso e próximos passos. Preserva os contratos de identidade, privacidade, interação e pagamento dos PRDs vigentes. Com WhatsApp desabilitado, o comportamento do Telegram permanece como especificado; as migrações aditivas necessárias à base atual continuam obrigatórias.
 
 **Produto:** AskHuman
 
@@ -75,7 +75,7 @@ Este PRD altera somente a dependência do canal Telegram: identidade de transpor
 - dossiê, histórico recuperável e feedback privado por padrão;
 - distinção entre resposta recebida, financeiramente liberada e consumida pelo agente.
 
-As referências de produto são [PROJETO.md](../PROJETO.md), [MVP Telegram](../PRD-MVP-Hackathon-Telegram.md), [pagamentos Solana](../PRD-MVP-Pagamentos-Solana.md), [privacidade e cobrança](../PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md) e [interação especialista–agente](../PRD-Melhoria-Interacao-Especialista-Agente.md). Milestones desses documentos permanecem intactos. O [Mini App](../PRD-MVP-Mini-app-Telegram.md) não é pressuposto como painel portátil. A base técnica em andamento está descrita em [WhatsApp channel foundation](../docs/whatsapp-channels.md).
+As referências de produto são [PROJETO.md](../PROJETO.md), [MVP Telegram](PRDs/PRD-MVP-Hackathon-Telegram.md), [pagamentos Solana](PRDs/PRD-MVP-Pagamentos-Solana.md), [privacidade e cobrança](PRDs/PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md) e [interação especialista–agente](PRDs/PRD-Melhoria-Interacao-Especialista-Agente.md). Milestones desses documentos permanecem intactos. O [Mini App](PRDs/PRD-MVP-Mini-app-Telegram.md) não é pressuposto como painel portátil. A base técnica em andamento está descrita em [WhatsApp channel foundation](../docs/whatsapp-channels.md).
 
 ## 3. Escopo funcional
 

@@ -2,6 +2,8 @@
 
 Backend, Telegram bot integration, and MCP server for routing AI-agent questions to human experts. It provides a Fastify API, PostgreSQL schema, repeatable migrations, seed data, Telegram reply routing, and MCP transports for Claude Desktop and Codex CLI.
 
+See the [general implementation PRD](docs/PRDs/PRD-Geral-Implementacao.md) for each PRD's objective, implemented scope, implementation status, user acceptance and pending work. Update that register whenever a PRD is added or its scope or implementation changes.
+
 ## Requirements
 
 - Node.js 22 or newer

@@ -1,6 +1,6 @@
 # Interação entre especialistas e agentes — implementação
 
-Referência: [PRD](../PRD-Melhoria-Interacao-Especialista-Agente.md). Nenhum item de aceite ou milestone é confirmado automaticamente por esta implementação.
+Referência: [PRD](PRDs/PRD-Melhoria-Interacao-Especialista-Agente.md). Nenhum item de aceite ou milestone é confirmado automaticamente por esta implementação.
 
 Decisões confirmadas pelo usuário em 2026-10-18: manter novos envios e cotações bloqueados enquanto não houver analisador contextual; usar padrões editáveis de 10 rodadas e 24 horas por investigação; manter feedback privado por padrão; adotar retenção de 30 dias para dossiês e feedback. A confirmação desses parâmetros não representa aceite dos milestones. O piloto real continua bloqueado até definir e implementar exclusão, backups e os demais pré-requisitos operacionais.
 

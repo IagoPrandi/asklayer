@@ -1,0 +1,148 @@
+# PRD geral de implementação — AskHuman
+
+**Última revisão:** 2026-10-23 (America/Sao_Paulo).
+**Escopo:** os oito PRDs específicos existentes em `docs/PRDs`, suas entregas e pendências. Este documento é o índice consolidado; não é uma nova implementação de produto.
+
+## Objetivo e uso
+
+Permitir identificar o objetivo de cada PRD, o que já foi implementado, o status técnico, o aceite do usuário e o que falta para concluir. Consultar este documento antes de criar um PRD ou trabalhar em uma entrega existente; abrir também o PRD específico e suas evidências.
+
+As informações abaixo consolidam os PRDs, os guias de implementação, o código correspondente e o [WORKLOG](../../WORKLOG.md). Evidências de execução e publicação são registros históricos, não testes ou consultas ao ambiente realizados nesta revisão. Publicação na branch, publicação em produção, conclusão técnica e aceite são estados distintos.
+
+## Status e critérios
+
+| Status técnico | Significado |
+| --- | --- |
+| Não iniciado | Existe especificação, sem implementação do escopo registrada. |
+| Parcial | Existem entregas, mas faltam funcionalidades ou verificações obrigatórias do escopo. |
+| Implementado | O escopo indicado tem implementação e verificação registradas. O aceite ainda deve ser consultado separadamente. |
+| Bloqueado | A próxima entrega não pode avançar sem uma dependência identificada. Registrar qual, preservando as entregas existentes. |
+| Arquivado | Especificação substituída ou retirada do escopo ativo, com motivo e referência sucessora. |
+
+O status sempre se aplica ao escopo descrito. Um protótipo não conclui o runtime; testes sintéticos não concluem validações reais; feedback do agente não implementa o pipeline de avaliação. Não calcular conclusão pela quantidade de checkboxes: itens têm pesos e limites diferentes. Ausência de checkbox marcado não prova ausência de código.
+
+Somente confirmação explícita do usuário permite marcar milestones. Esta consolidação preserva todos os aceites e checkboxes existentes, sem conceder novos aceites, habilitações ou autorizações de publicação/transação.
+
+## Visão geral dos PRDs
+
+| ID e PRD | Objetivo | O que foi implementado | Status de implementação | Aceite e principal pendência |
+| --- | --- | --- | --- | --- |
+| PRD-01 — [MVP Telegram](PRD-MVP-Hackathon-Telegram.md) | Provar consulta e follow-up entre agente MCP e especialista humano. | Backend/PostgreSQL, MCP, webhook, Reply com atribuição, follow-up e cadastro privado pelo chat. | **Parcial** — núcleo funcional implementado; demonstração/aceite completo pendentes. | M1 e M3 marcados; M2/M4 parciais; M5 aberto. Claude Desktop e demonstração simultânea adiados. |
+| PRD-02 — [Pagamentos Solana](PRD-MVP-Pagamentos-Solana.md) | Provar depósito, retenção, liquidação e reembolso por rodada na devnet. | Escrow Anchor, integração backend/MCP, carteira, recibos, follow-ups pagos, orçamentos persistentes e launcher de teste real. | **Implementado no escopo base M1–M8**; extensões têm estados próprios. | M1–M8 marcados. Orçamentos/interrupção e launcher aguardam aceite complementar; M9 opcional não implementado. |
+| PRD-03 — [Privacidade e cobrança](PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md) | Dar ao especialista controle de identidade e de resposta paga/gratuita. | Alias, projeção redigida, janela paga de identidade, checkout, preferências globais/por chamada e rodadas mistas. | **Implementado** — M1–M6. | M1–M6 marcados; conclusão aceita registrada em 2026-10-06. Não representa habilitação de mainnet. |
+| PRD-04 — [Mini App Telegram](PRD-MVP-Mini-app-Telegram.md) | Oferecer cadastro, ganhos, histórico e configurações em interface do especialista. | Contrato M1, catálogo, tokens, assets e protótipo navegável de 14 telas. | **Parcial** — design/protótipo; runtime M2–M5 não iniciado. | M1 aprovado em 2026-10-06. Faltam autenticação, APIs, cadastro, painel, integração e homologação. |
+| PRD-05 — [Avaliação de respostas](PRD-MVP-Avaliacao-de-Respostas.md) | Validar aderência, medir qualidade/originalidade e simular bônus antes da entrega. | Especificação; nenhum componente deste pipeline registrado como implementado. | **Não iniciado**. | Proposta aprovada em conversa; M1–M7 abertos. Bônus real M7 bloqueado pelos pré-requisitos do PRD. |
+| PRD-06 — [Landing de pré-cadastro](PRD-Landing-Pre-Cadastro-Especialistas.md) | Capturar inscrições privadas para avaliação antes da admissão de especialistas. | Landing EN/PT, formulário, captura idempotente, consentimento, revisão, retenção, métricas e hosting Vercel/Neon. | **Implementado**, com publicação registrada; aceite formal e limites de verificação pendentes. | M1–M5 continuam desmarcados. Guia operacional registra publicação posterior ao cabeçalho antigo do PRD. |
+| PRD-07 — [Interação especialista–agente](PRD-Melhoria-Interacao-Especialista-Agente.md) | Melhorar perguntas, privacidade, seleção profissional, investigações e feedback. | M1–M4: perguntas estruturadas, inspeção contextual nativa, perfis autorizados, dossiê, relatório e feedback com recibo. MTEST executado com limites. | **Parcial** — núcleo M1–M4 implementado; validação/aceite e documentos P2 pendentes. | M1–M3 confirmados. M4/MTEST aguardam confirmação; revisão humana e pacote de vídeo têm pendências. |
+| PRD-08 — [Integração WhatsApp](PRD-MVP-Integracao-WhatsApp.md) | Permitir participação sem Telegram, preservando privacidade, autoria e finanças. | Sessão e transporte Baileys, identidades, cadastro/consentimento/convites, consultas gratuitas/pagas locais e controles operacionais. | **Parcial** — M0/M2 concluídos; demais milestones com pendências reais. | M3 e implementação M4/M6 aceitas; preparação M5 aceita. Faltam vínculo real M1, convites M3, ciclos reais M4/M6 e piloto M5. |
+
+## PRD-01 — Telegram
+
+**Implementado:** API de consultas, persistência e migrações, integração MCP stdio/HTTP, envio/recebimento Telegram, correlação exata por Reply, atribuição à pergunta original, follow-up e orientação para texto solto. Cadastro privado via `/register`, revisão, confirmação e recuperação de rascunho foram adicionados separadamente ao núcleo inicial.
+
+**Milestones e pendências:** M1 e M3 têm todos os itens marcados. M2 mantém Claude Desktop adiado. M4 tem consulta e follow-up aceitos, mas a demonstração simultânea com especialistas reais está adiada e os itens de exclusividade/atribuição seguem sem marcação. M5 permanece aberto, embora README e tratamentos de erro já existam. A confirmação do cadastro pelo chat continua pendente no PRD. A proposta de avaliação da seção 11 pertence ao PRD-05 e não está implementada.
+
+**Evidência:** [PRD, seções 8 e 12](PRD-MVP-Hackathon-Telegram.md), [README](../../README.md), [serviço de consultas](../../src/services/call-service.ts), [MCP](../../src/mcp/server.ts), [cadastro Telegram](../../src/telegram/registration.ts) e entradas do WORKLOG de 2026-09-28 a 2026-10-06. A existência de implementação posterior não autoriza marcar itens antigos automaticamente.
+
+## PRD-02 — Pagamentos Solana
+
+**Implementado:** programa de escrow, depósito assinado pelo comprador, verificação on-chain, retenção de respostas até liquidação finalizada, divisão, reembolso, tentativas limitadas, recibos e novo cofre a cada follow-up. M1–M8 têm aceite registrado, incluindo benchmark de dez ciclos na devnet.
+
+**Extensões:** orçamento cumulativo e por sessão, reservas concorrentes, intenções de depósito, recuperação, interrupção de respostas e `npm run test:live` estão implementados e documentados; os checklists das seções 13 e 14 aguardam confirmação. A política atual usa `ASKHUMAN_TOTAL_BUDGET`, substituindo o limite histórico por chamada. M9, de múltiplos especialistas integrados por rodada, continua opcional e não implementado; suporte do contrato a até três beneficiários não conclui essa jornada de produto.
+
+**Evidência:** [PRD, seções 8, 13 e 14](PRD-MVP-Pagamentos-Solana.md), [benchmark devnet](../solana-devnet-benchmark-2026-10-03.md), [programa](../../programs/askhuman_escrow/src/lib.rs), [serviço financeiro](../../src/payments/service.ts), [launcher](../../scripts/live-test.ts) e WORKLOG de 2026-10-01 a 2026-10-04. Evidência limitada a devnet/localnet e ativos de teste; não é lançamento financeiro em produção.
+
+## PRD-03 — Privacidade e cobrança do especialista
+
+**Implementado e aceito:** M1–M6 cobrem alias estável, identidade oculta por padrão, divulgação conforme janela e consentimento, compra/verificação atômica da janela, expiração, checkout de carteira, comandos autenticados, preferências por chamada, cobrança gratuita/paga e validação de rodadas mistas. O PRD e o WORKLOG registram a aceitação final.
+
+**Limites:** nome e contato dependem da política de divulgação; dados privados de cadastro não são automaticamente públicos. Aceite deste recorte não implementa reputação, avaliação de respostas, preço livre por especialista ou o painel do Mini App. Evoluções fora do recorte continuam no roadmap próprio.
+
+**Evidência:** [PRD, seção 8](PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md), [preferências](../../src/preferences/service.ts), [projeção pública](../../src/preferences/public-expert.ts), [janelas de identidade](../../src/identity-windows/service.ts) e WORKLOG de 2026-10-04 a 2026-10-06.
+
+## PRD-04 — Mini App Telegram
+
+**Implementado e aceito em M1:** contrato de produto/distribuição, catálogo inicial, direção visual, tokens, assets e protótipo de 14 telas. Evidência histórica de QA do protótipo: 196 combinações de tela, tema e largura. O aceite M1 não representa implantação do Mini App.
+
+**Falta implementar:** M2, autenticação, sessões e cadastro individual/empresa; M3, painel Earned e histórico; M4, configurações e integração da janela; M5, redesign integrado do checkout e homologação nos clientes. Formulário da landing e cadastro pelo chat não concluem esses milestones. Limites de desempenho, licença de assets e validação em dispositivos continuam descritos no guia M1.
+
+**Evidência:** [PRD, seção 17](PRD-MVP-Mini-app-Telegram.md), [guia e limites M1](../mini-app-m1/README.md) e WORKLOG de 2026-10-05/06.
+
+## PRD-05 — Avaliação de respostas
+
+**Estado:** somente especificação aprovada em conversa. Não há implementação registrada do conjunto rotulado/harness M1, baseline obrigatório M2, gate/tradução M3, qualidade M4, originalidade M5 ou simulação de bônus M6. Todos os milestones permanecem abertos.
+
+**Bloqueio M7:** bônus com efeito financeiro exige contestação, múltiplos especialistas, programa ponderado testado/auditado e confirmação explícita. Feedback por resposta no PRD-07 não equivale a esse pipeline. A retenção financeira existente também não constitui gate de validade. Números de migração propostos no PRD precisam ser reconciliados com as migrações atuais antes da implementação; não presumir que a migração 014 da landing implementou avaliação.
+
+**Evidência:** [PRD, seções 1 e 12](PRD-MVP-Avaliacao-de-Respostas.md), [limites da implementação de interação](../expert-agent-interaction.md) e WORKLOG de 2026-10-07. O [review conversacional de 2026-10-04](../consultation-agent-evaluation.md) é uma análise simulada de instruções, não um pipeline de avaliação em execução.
+
+## PRD-06 — Landing de pré-cadastro
+
+**Implementado:** landing e aviso de privacidade em inglês/português, captura privada `pending_review`, consentimento, validação, idempotência, controles de abuso, revisão operacional, limpeza de retenção e métricas agregadas. Hosting Vercel/Neon, papéis restritos e armazenamento privado de relatórios têm implementação e publicação registradas no guia operacional.
+
+**Publicação registrada:** o guia informa release público em 2026-10-18, posterior ao status inicial do PRD que ainda descreve requisitos de publicação como pendentes. Esse cabeçalho é histórico e não deve ocultar a publicação documentada. Esta revisão não consultou a disponibilidade atual do serviço.
+
+**Pendências e limites:** M1–M5 continuam sem marcação até confirmação explícita. Domínio personalizado segue adiado. Diferenciar QA visual local histórico dos checks HTTP/de persistência de cada release; o guia não afirma nova inspeção visual em navegador na última publicação. Pré-cadastro não ativa conta, credenciamento, pagamento ou admissão automática.
+
+**Evidência:** [PRD, seções 10–15](PRD-Landing-Pre-Cadastro-Especialistas.md), [guia operacional e publicação](../expert-landing.md), [implementação](../../src/expert-landing) e WORKLOG de 2026-10-13 a 2026-10-18.
+
+## PRD-07 — Interação especialista–agente
+
+**Implementado:** M1, perguntas estruturadas e barreiras de privacidade; M2, perfil profissional público separado dos dados privados com consentimento/revogação; M3, investigação persistente, histórico, retomada, relatório e custos; M4, feedback privado com compartilhamento selecionado, recibo autenticado e reconciliação. M1/M2/M3 têm confirmação explícita registrada; M4 aguarda confirmação.
+
+**Validação MTEST:** cinco rodadas, retomada e variantes foram exercitadas com participantes nativos independentes e fronteiras externas sintéticas. Permanecem revisão humana S4, pacote integral de vídeo S5 e aceite. Houve falha na captura financeira e interrupção de repetição por cota; o usuário dispensou novas repetições havendo evidência suficiente. Não apresentar isso como aprovação de todos os critérios.
+
+**Dependências:** novos envios/cotações requerem revisor nativo ativo e parecer válido; ausência ou timeout mantém bloqueio. Documentos P2 permanecem desabilitados, com requisitos de arquivos pendentes. Retenção/exclusão, backups e demais decisões operacionais impedem declarar piloto real liberado.
+
+**Evidência:** [PRD, seções 14–16](PRD-Melhoria-Interacao-Especialista-Agente.md), [guia técnico](../expert-agent-interaction.md), [serviço](../../src/interactions/service.ts), [relatório](../../src/interactions/report.ts) e WORKLOG de 2026-10-16 a 2026-10-19. Evidências locais de MTEST são apontadas pelo guia; não são artefatos públicos garantidos.
+
+## PRD-08 — Integração WhatsApp
+
+| Milestone | Implementado e aceito | O que falta para concluir |
+| --- | --- | --- |
+| M0 | Sessão de desenvolvimento, pareamento, mensagem fixa, restauração, reconexão e revogação reais; concluído e confirmado em 2026-10-21. | Nenhuma pendência do recorte M0; não substitui validações posteriores. |
+| M1 | Identidades, namespace/conta fixados, vínculo, preferência e exclusão entre canais; aceite parcial e prova real de posse. | Jornada autenticada de vínculo com cadastro existente e confirmação na origem. O participante somente WhatsApp não exige Telegram artificial. |
+| M2 | Transporte durável, inbox/outbox, entrega/leitura, Reply exato, recuperação sem reenvio e persistência real; concluído e confirmado em 2026-10-21. | Nenhuma pendência do recorte M2; transporte não conclui consulta de produto. |
+| M3 | Cadastro sem Telegram, revisão, participação gratuita, consentimento, STOP/START e convites locais; implementação aceita em 2026-10-22. | Configurar/verificar inspeção contextual nativa e executar convites reais, cancelamento, expiração, ACCEPT exato e recuperação. |
+| M4 | Consulta gratuita, consumo único de convite, follow-up, atribuição/histórico/relatório e feedback; implementação isolada aceita em 2026-10-23. | Ciclo gratuito completo real no transporte pareado com privacidade e recuperação observáveis. |
+| M5 | CLI privada, admissão, pausa/retomada, contagem de pendências, desligamento e runbook; preparação aceita em 2026-10-23. | Todos os quatro critérios do piloto: pré-requisitos/participantes autorizados, armazenamento/backup/restauração/retenção/suporte, operação real e revisão de riscos/custos. |
+| M6 | Capacidade paga separada, carteira/cobrança, gates de depósito, prazo, retenção e recuperação; implementação isolada aceita em 2026-10-23. | Cenários financeiros no Baileys real após pré-requisitos e autorização específica. Capacidade paga continua desativada por padrão. |
+
+**Evidência:** [PRD atual, seções 8–10](PRD-MVP-Integracao-WhatsApp.md), [Baileys](../whatsapp-baileys.md), [operações M4–M6](../whatsapp-operations.md), [consultas](../../src/whatsapp/consultations.ts) e WORKLOG de 2026-10-21 a 2026-10-23. Cloud API é histórico separado; seus testes não validam Baileys. Testes de M4/M6 usam inspetor, socket e gateways financeiros sintéticos; não comprovam consulta/transação real.
+
+## Manutenção obrigatória
+
+Aplicar a skill [askhuman-prd-governance](../../.claude/skills/askhuman-prd-governance/SKILL.md) para executar esta governança. Ela mantém o fluxo de atualização e inclui um verificador somente de leitura para inventário, IDs, seções detalhadas, UTF-8 e links locais. Executar da raiz do checkout:
+
+```powershell
+python .claude/skills/askhuman-prd-governance/scripts/check_prds.py --root .
+```
+
+O verificador não confirma implementação, aceite, links remotos ou validade das evidências; esses pontos exigem revisão. A criação da skill não altera o status dos oito PRDs específicos.
+
+1. **Novo PRD:** na mesma tarefa em que criar ou adicionar um PRD, incluí-lo nesta visão geral e em uma seção detalhada. Atribuir ID estável, objetivo, escopo implementado, status, pendências, evidências e estado de aceite. Iniciar como `Não iniciado` somente quando não houver implementação prévia; registrar a origem quando documentar algo já existente.
+2. **Mudança de escopo ou implementação:** atualizar este consolidado sempre que requisitos, entregas, verificações, bloqueios, aceite ou publicação de um PRD mudarem. Uma tarefa de implementação só termina com PRD específico, consolidado e WORKLOG coerentes.
+3. **Confirmação:** registrar aceite explícito com data e alcance exato. Marcar somente itens autorizados no PRD específico; refletir esse alcance aqui sem transformar aceite parcial em conclusão integral.
+4. **Renomeação, movimentação ou substituição:** atualizar caminhos e referências; preservar o ID. Se o PRD for substituído/arquivado, registrar o motivo e o sucessor, sem apagar seu histórico. Documentos operacionais e arquivos históricos não viram novos PRDs ativos automaticamente.
+5. **Verificação:** listar os PRDs existentes, conferir cobertura de uma entrada por PRD específico, links locais, evidências, datas e ausência de contradição entre status/aceite. Ler arquivos ignorados também: `docs/PRDs` está sob regra local de ignore e isso não os exclui do inventário nem autoriza force-add/publicação.
+6. **Registro:** atualizar a data desta revisão e o WORKLOG com documentos abertos, alterações, checks e limites. Evidência histórica não vira nova execução. Ausência de evidência deve aparecer como `não verificado`, nunca como sucesso presumido.
+
+Modelo para uma nova entrada detalhada:
+
+```text
+PRD-ID — título e link
+Objetivo:
+Implementado:
+Status técnico e escopo:
+Milestones e aceite do usuário (data/alcance ou pendente):
+Pendências e bloqueios:
+Evidência (código, guia e entrada datada no WORKLOG):
+```
+
+## Histórico deste consolidado
+
+| Data | Alteração | Validação e aceite |
+| --- | --- | --- |
+| 2026-10-23 | Inventário inicial dos oito PRDs e regra permanente de manutenção em AGENTS.md e .claude/CLAUDE.md. | Revisão documental e referências locais; nenhum teste de runtime ou novo aceite de milestone. |
+| 2026-10-23 | Criação da skill askhuman-prd-governance, referência nas instruções e verificador estrutural somente de leitura. | Skill validada, inventário atual conferido e 13 cenários isolados exercitados; status e milestones preservados. |
+| 2026-10-23 | Preparação da publicação na branch e merge na main, solicitados pelo usuário; inclusão das sete movimentações existentes de PRDs e correção de referências. | Tipos, lint, build e verificação do consolidado passaram; os 28 hashes da implementação previamente testada foram preservados. Publicação e merge serão registrados após verificação remota. |

@@ -19,7 +19,7 @@ A conexão não oficial não oferece garantia de disponibilidade ou de aceitaç�
 
 Permitir ao especialista participar pelo WhatsApp, sem exigir Telegram, preservando autoria, privacidade, continuidade e controle financeiro. O comprador e o agente continuam usando HTTP/MCP.
 
-Permanecem obrigatórios os contratos de [produto](../../PROJETO.md), [MVP Telegram](../../PRD-MVP-Hackathon-Telegram.md), [interação](../../PRD-Melhoria-Interacao-Especialista-Agente.md), [privacidade/cobrança](../../PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md) e [pagamentos Solana](../../PRD-MVP-Pagamentos-Solana.md):
+Permanecem obrigatórios os contratos de [produto](../../PROJETO.md), [MVP Telegram](PRD-MVP-Hackathon-Telegram.md), [interação](PRD-Melhoria-Interacao-Especialista-Agente.md), [privacidade/cobrança](PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md) e [pagamentos Solana](PRD-MVP-Pagamentos-Solana.md):
 
 - Mesmo expert_id, alias, histórico, carteira e preferências; nenhum Telegram ID fictício.
 - Destino e canal fixados por consulta; preferência afeta consultas futuras.
