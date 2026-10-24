@@ -11,6 +11,8 @@ Permitir identificar o objetivo de cada PRD, o que já foi implementado, o statu
 
 As informações abaixo consolidam os PRDs, os guias de implementação, o código correspondente e o [WORKLOG](../../WORKLOG.md). Evidências de execução e publicação são registros históricos, não testes ou consultas ao ambiente realizados nesta revisão. Publicação na branch, publicação em produção, conclusão técnica e aceite são estados distintos.
 
+**Publicação documental verificada:** o plano de interação corrigido, o aceite de MTEST e o arquivamento do Mini App foram publicados em `docs/pendencias-interacao-agente-especialista`, commit `cd1cb3a4c998c5e362440757ea79ff444e55fb64`, com SHA remoto conferido em 2026-10-24. Evidência: WORKLOG, “Publication receipt — corrected interaction milestones”. Não representa merge na main ou deploy de produto.
+
 ## Status e critérios
 
 | Status técnico | Significado |
