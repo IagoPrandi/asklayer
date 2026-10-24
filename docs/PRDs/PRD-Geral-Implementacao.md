@@ -1,7 +1,7 @@
 # PRD geral de implementação — AskHuman
 
 **Última revisão:** 2026-10-24 (America/Sao_Paulo).
-**Versão:** 0.11 · **Status da execução:** Parcial — há escopos implementados e pendentes; pagamentos invisíveis tem E0/M1 e entregas documentais M2.2–M2.4 aceitos, M2 parcial e configuração/homologação BlindPay atribuídas a E3.
+**Versão:** 0.12 · **Status da execução:** Parcial — evolução de pagamentos pausada pelo usuário; E0/M1 e entregas documentais M2.2–M2.4 aceitos, M2 parcial e configuração/homologação BlindPay atribuídas a E3.
 
 **Situação documental:** inventário atualizado; adequação estrutural do novo pacote pendente.
 
@@ -120,6 +120,8 @@ Somente confirmação explícita do usuário permite marcar milestones. Esta con
 **Evidência:** [PRD atual, seções 8–10](PRD-MVP-Integracao-WhatsApp.md), [Baileys](../whatsapp-baileys.md), [operações M4–M6](../whatsapp-operations.md), [consultas](../../src/whatsapp/consultations.ts) e WORKLOG de 2026-10-21 a 2026-10-23. Cloud API é histórico separado; seus testes não validam Baileys. Testes de M4/M6 usam inspetor, socket e gateways financeiros sintéticos; não comprovam consulta/transação real.
 
 ## PRD-09 — Macro de pagamentos invisíveis
+
+**Continuidade:** implementação pausada pelo usuário até nova orientação. Preservados escopo, entregas parciais, aceites e pendências abaixo; a pausa não altera flags, serviços ou obrigações financeiras existentes.
 
 **Objetivo:** coordenar a evolução pós-MVP para carteira do titular, patrocínio de taxas, entrada/saída fiduciária, aprovação por operação, delegação e vault. MCP permanece a única interface proposta para agentes; x402/MPP ficam fora do pacote.
 

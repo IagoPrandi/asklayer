@@ -8,6 +8,8 @@
 
 **Escopo:** evolução financeira pós-MVP; não ativa pagamentos reais por si só.
 
+**Continuidade:** implementação da evolução de pagamentos pausada por solicitação do usuário em 24/10/2026, até nova orientação. O estado técnico parcial e os aceites acima permanecem válidos; pendências E0–E7 não foram concluídas ou dispensadas. A avaliação da interação agente–especialista segue no fluxo gratuito. A pausa não desativa serviços ou altera compromissos financeiros existentes. Registro: WORKLOG, “Pause payment implementation and assess agent–specialist interaction”.
+
 > **Relação com a documentação existente.** Este conjunto **complementa**, não reescreve, `PRD-MVP-Pagamentos-Solana.md`, `PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md`, `PRD-MVP-Mini-app-Telegram.md`, `PRD-MVP-Hackathon-Telegram.md`, `PRD-MVP-Integracao-WhatsApp.md`, `PRD-Melhoria-Interacao-Especialista-Agente.md`, `PRD-MVP-Avaliacao-de-Respostas.md` e `PRD-Landing-Pre-Cadastro-Especialistas.md`. Nenhum checklist anteriormente concluído é desmarcado ou usado como prova de que os novos fluxos funcionam em produção. Prevalece **somente após aceite explícito** para carteira, custódia, abstração de taxa, pagamento fiduciário e autorização financeira. Todo o restante continua vigente.
 
 ## 1. Contexto e problema
