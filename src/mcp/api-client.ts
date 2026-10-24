@@ -3,9 +3,11 @@ import { z } from 'zod';
 import { consultationContextSchema, publicExpertSchema, sessionDetailSchema, type ConsultationOptions, type StartSessionInput, type SessionDetail, type ConsultationContext } from '../consultations/schema.js';
 import { paymentErrorMessage } from '../solana/errors.js';
 import { BuyerPaymentError, type BuyerPaymentSigner } from '../solana/buyer.js';
+import type { QuestionInput,ExpertFilters } from '../interactions/schema.js';
 
 const callStatusSchema = z.enum(['open', 'answered', 'closed', 'awaiting_deposit']);
 const callSummarySchema = z.object({
+  deliveryStatus:z.enum(['pending','delivered','delivery_unknown']).optional(),
   callId: z.string().uuid(),
   status: callStatusSchema,
   billing: z.enum(['free', 'paid']),
@@ -13,6 +15,7 @@ const callSummarySchema = z.object({
   payment: paymentSummarySchema.optional(),
 });
 const followupSchema = z.object({
+  deliveryStatus:z.enum(['pending','delivered','delivery_unknown']).optional(),
   messageId: z.string().uuid(),
   status: callStatusSchema,
   billing: z.enum(['free', 'paid']),
@@ -25,6 +28,7 @@ const callAnswerSchema = callSummarySchema.extend({
   messages: z.array(
     z.object({
       id: z.string().uuid(),
+      version:z.number().int().positive().optional(),
       author: z.literal('expert'),
       billing: z.enum(['free', 'paid']),
       round: z.number().int().positive().optional(),
@@ -46,14 +50,15 @@ export type FollowupResult = z.infer<typeof followupSchema>;
 export type CallAnswerResult = z.infer<typeof callAnswerSchema>;
 
 export interface AskHumanApi {
-  getConsultationContext(): Promise<ConsultationContext>;
+  getConsultationContext(filters?:ExpertFilters): Promise<ConsultationContext>;
   startSession(input: Omit<StartSessionInput, 'buyerWallet'>): Promise<SessionDetail>;
   getSession(sessionId: string): Promise<SessionDetail>;
   endSession(sessionId: string): Promise<SessionDetail>;
   stopResponses(callId: string): Promise<CallSummaryResult>;
-  askExpert(question: string, topic: string, options?: ConsultationOptions): Promise<CallSummaryResult>;
-  sendFollowup(callId: string, message: string, options?: ConsultationOptions): Promise<FollowupResult>;
+  askExpert(question: QuestionInput, topic: string, options?: ConsultationOptions): Promise<CallSummaryResult>;
+  sendFollowup(callId: string, message: QuestionInput, options?: ConsultationOptions): Promise<FollowupResult>;
   getAnswer(callId: string): Promise<CallAnswerResult>;
+  interaction?(operation:string,input:Record<string,unknown>):Promise<Record<string,unknown>>;
 }
 
 export class AskHumanApiError extends Error {
@@ -69,6 +74,7 @@ export class AskHumanApiError extends Error {
 }
 
 interface HttpAskHumanApiOptions {
+  accessToken?: string;
   baseUrl: string;
   timeoutMs?: number;
   fetchImplementation?: typeof fetch;
@@ -76,6 +82,7 @@ interface HttpAskHumanApiOptions {
 }
 
 export class HttpAskHumanApi implements AskHumanApi {
+  private readonly accessToken: string | undefined;
   private readonly baseUrl: URL;
   private readonly timeoutMs: number;
   private readonly fetchImplementation: typeof fetch;
@@ -84,18 +91,23 @@ export class HttpAskHumanApi implements AskHumanApi {
 
   constructor({
     baseUrl,
-    timeoutMs = 10_000,
+    // Native privacy review can require multiple inspections in one mutation.
+    timeoutMs = 300_000,
     fetchImplementation = fetch,
     buyer,
+    accessToken,
   }: HttpAskHumanApiOptions) {
     this.baseUrl = normalizeBaseUrl(baseUrl);
     this.timeoutMs = timeoutMs;
     this.fetchImplementation = fetchImplementation;
     this.buyer = buyer;
+    this.accessToken = accessToken;
   }
 
-  async getConsultationContext(): Promise<ConsultationContext> {
-    const context = consultationContextSchema.parse(await this.request(`/consultation-context${this.buyer ? `?buyerWallet=${encodeURIComponent(this.buyer.wallet)}` : ''}`, { method: 'GET' }));
+  async getConsultationContext(filters:ExpertFilters={}): Promise<ConsultationContext> {
+    const query=new URLSearchParams(Object.entries(filters).filter((entry):entry is [string,string]=>typeof entry[1]==='string'));
+    if(this.buyer)query.set('buyerWallet',this.buyer.wallet);
+    const context = consultationContextSchema.parse(await this.request(`/consultation-context${query.size ? `?${query}` : ''}`, { method: 'GET' }));
     if (this.buyer && context.budget?.totalAmount !== this.buyer.totalBudget.toString())
       throw new AskHumanApiError('BUDGET_CONFIG_MISMATCH', 'Buyer and backend must use the same general budget configuration', 409);
     return context;
@@ -120,7 +132,7 @@ export class HttpAskHumanApi implements AskHumanApi {
   private requireSession(options: ConsultationOptions) {
     if (this.buyer && (!options.sessionId || !options.requestId)) throw new AskHumanApiError('SESSION_REQUIRED', 'Paid calls require sessionId and a stable requestId; authorize a session first', 400);
   }
-  async askExpert(question: string, topic: string, options: ConsultationOptions = {}): Promise<CallSummaryResult> {
+  async askExpert(question: QuestionInput, topic: string, options: ConsultationOptions = {}): Promise<CallSummaryResult> {
     if (this.buyer && this.paying)
       throw new AskHumanApiError(
         'BUYER_CALL_IN_PROGRESS',
@@ -211,7 +223,7 @@ export class HttpAskHumanApi implements AskHumanApi {
     }
   }
 
-  async sendFollowup(callId: string, message: string, options: ConsultationOptions = {}): Promise<FollowupResult> {
+  async sendFollowup(callId: string, message: QuestionInput, options: ConsultationOptions = {}): Promise<FollowupResult> {
     if (this.buyer && this.paying)
       throw new AskHumanApiError('BUYER_CALL_IN_PROGRESS', 'A buyer call is already in progress', 409);
     if (this.buyer) this.paying = true;
@@ -259,7 +271,7 @@ export class HttpAskHumanApi implements AskHumanApi {
 
   private async request(
     path: string,
-    options: { method: 'GET' | 'POST'; body?: Record<string, unknown> },
+    options: { method: 'GET' | 'POST' | 'DELETE'; body?: Record<string, unknown> },
   ): Promise<unknown> {
     const url = new URL(path.replace(/^\//, ''), this.baseUrl);
     let response: Response;
@@ -268,9 +280,9 @@ export class HttpAskHumanApi implements AskHumanApi {
       const requestInit: RequestInit = {
         method: options.method,
         signal: AbortSignal.timeout(this.timeoutMs),
+        headers: { ...(this.accessToken ? {authorization:`Bearer ${this.accessToken}`} : {}),...(options.body ? {'content-type':'application/json'} : {}) },
       };
       if (options.body) {
-        requestInit.headers = { 'content-type': 'application/json' };
         requestInit.body = JSON.stringify(options.body);
       }
       response = await this.fetchImplementation(url, requestInit);
@@ -294,6 +306,29 @@ export class HttpAskHumanApi implements AskHumanApi {
 
     return payload;
   }
+  async interaction(operation:string,input:Record<string,unknown>):Promise<Record<string,unknown>> {
+    const {investigationId,feedbackId,invitationId,cursor,limit,...body}=input;
+    const root = `/investigations/${encodeURIComponent(typeof investigationId==='string' ? investigationId : '')}`;
+    const query = new URLSearchParams();
+    if(typeof cursor==='string') query.set('cursor',cursor);
+    if(typeof limit==='number') query.set('limit',String(limit));
+    const paths:Record<string,{path:string;method:'GET'|'POST'|'DELETE';body?:Record<string,unknown>}>={
+      invite_expert:{path:`${root}/invitations`,method:'POST',body},
+      get_expert_invitation:{path:`${root}/invitations/${encodeURIComponent(typeof invitationId==='string' ? invitationId : '')}`,method:'GET'},
+      cancel_expert_invitation:{path:`${root}/invitations/${encodeURIComponent(typeof invitationId==='string' ? invitationId : '')}`,method:'DELETE'},
+      create_investigation:{path:'/investigations',method:'POST',body:input},
+      get_investigation:{path:root,method:'GET'},
+      update_investigation:{path:root,method:'POST',body},
+      get_investigation_history:{path:`${root}/history?${query}`,method:'GET'},
+      get_answer_feedback:{path:`${root}/feedback?${query}`,method:'GET'},
+      record_answer_feedback:{path:`${root}/feedback`,method:'POST',body},
+      share_answer_feedback:{path:`${root}/feedback/${encodeURIComponent(typeof feedbackId==='string' ? feedbackId : '')}/share`,method:'POST',body},
+    };
+    const request = paths[operation];
+    if (!request) throw new AskHumanApiError('INTERACTION_UNSUPPORTED','Unsupported interaction operation',400);
+    if (!this.accessToken) throw new AskHumanApiError('INTERACTION_AUTH_REQUIRED','Configure a persistent ASKHUMAN_INTERACTION_TOKEN before using investigations',401);
+    return z.record(z.string(),z.unknown()).parse(await this.request(request.path,request));
+  }
 }
 
 function samePaymentTerms(
@@ -301,6 +336,7 @@ function samePaymentTerms(
   right: z.infer<typeof paymentSummarySchema>,
 ): boolean {
   return (
+    left.privacyInspectionId === right.privacyInspectionId &&
     left.round === right.round &&
     left.sessionId === right.sessionId &&
     left.buyerWallet === right.buyerWallet &&

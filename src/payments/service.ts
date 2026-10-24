@@ -1,6 +1,9 @@
+import { isWhatsAppCall, queueConsultationNotice, type WhatsAppConsultationService } from '../whatsapp/consultations.js';
 import { isAddress } from '@solana/kit';
+import { telegramCallDestination } from '../channels/legacy-telegram.js';
 import type { QueryResultRow } from 'pg';
 import {
+  AppError,
   ConflictError,
   InputError,
   NotFoundError,
@@ -18,6 +21,8 @@ import type { PaymentGateway, PaymentQuote } from './gateway.js';
 import { PaymentGatewayError } from './solana-gateway.js';
 import type { PaymentEvent, PaymentTelemetry } from './telemetry.js';
 import { paymentErrorMessage } from '../solana/errors.js';
+import { PrivacyService, paidQuestionEnvelope,digest } from '../interactions/privacy.js';
+import { saveInspection } from '../interactions/service.js';
 
 export type RoundStatus =
   | 'awaiting_deposit'
@@ -29,6 +34,7 @@ export type RoundStatus =
   | 'refunded'
   | 'settle_failed';
 export interface RoundRow extends QueryResultRow {
+  privacy_inspection_id:string|null;
   id: string;
   call_id: string;
   round: number;
@@ -51,6 +57,7 @@ export interface RoundRow extends QueryResultRow {
   last_error: string | null;
 }
 export interface PaymentSummary {
+  privacyInspectionId?:string;
   sessionId?: string;
   sessionBudget?: SessionSummary;
   round: number;
@@ -70,6 +77,11 @@ export interface PaymentSummary {
   error?: { code: string; message: string };
 }
 export class PaymentService {
+  private privacy = new PrivacyService();
+  private whatsapp: (()=>WhatsAppConsultationService | undefined) | undefined;
+  setWhatsApp(get: ()=>WhatsAppConsultationService | undefined) { this.whatsapp=get; }
+  setPrivacyService(privacy: PrivacyService) { this.privacy = privacy; }
+  get privacyService() { return this.privacy; }
   depositRent() { return this.gateway.depositRent?.(); }
   readonly consultations: ConsultationService;
   recordAnswerReceived(callId: string, escrow: string, receivedAt: Date): void {
@@ -123,6 +135,7 @@ export class PaymentService {
   async reserve(
     client: DatabaseClient,
     input: {
+      privacyInspectionId:string;
       callId: string;
       round?: number;
       questionMessageId: string;
@@ -133,6 +146,8 @@ export class PaymentService {
       fingerprint?: string;
     },
   ): Promise<PaymentSummary> {
+    const inspection=await client.query('SELECT id FROM privacy_inspections WHERE id=$1 AND message_id=$2',[input.privacyInspectionId,input.questionMessageId]);
+    if(!inspection.rowCount)throw new InputError('PRIVACY_APPROVAL_REQUIRED','A paid quote requires an approved inspection for this question version');
     if (!input.buyerWallet || !isAddress(input.buyerWallet))
       throw new InputError(
         'BUYER_WALLET_INVALID',
@@ -171,8 +186,8 @@ export class PaymentService {
       const result = await client.query<RoundRow>(
         `INSERT INTO call_escrows
         (call_id,round,question_message_id,buyer_wallet,expert_wallet,escrow_address,fund_amount,fee_amount,
-         deadline_at,deposit_expires_at,max_dispatch_attempts)
-        VALUES ($1,$11,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+         deadline_at,deposit_expires_at,max_dispatch_attempts,privacy_inspection_id)
+        VALUES ($1,$11,$2,$3,$4,$5,$6,$7,$8,$9,$10,$12) RETURNING *`,
         [
           input.callId,
           input.questionMessageId,
@@ -185,9 +200,15 @@ export class PaymentService {
           expires,
           this.config.maxDispatchAttempts,
           quote.round,
+          input.privacyInspectionId,
         ],
       );
       const row = result.rows[0]!;
+      if (await isWhatsAppCall(client,row.call_id)) {
+        const whatsapp=this.whatsapp?.();
+        if (!whatsapp?.paidEnabled) throw new ServiceUnavailableError('WHATSAPP_PAID_NOT_ENABLED','Paid WhatsApp capability must be explicitly enabled');
+        await whatsapp.inspectPaidQuote(client,row);
+      }
       await client.query(`INSERT INTO budget_rounds(escrow_id,scope,session_id,amount,state,request_id,fingerprint)
         VALUES($1,$2,$3,$4,'reserved',$5,$6)`, [row.id, this.config.budgetScope, input.sessionId,
         (this.config.fundAmount+this.config.feeAmount).toString(), input.requestId, input.fingerprint]);
@@ -317,6 +338,11 @@ export class PaymentService {
     await this.locked(callId, async (client, round) => {
       if (round.round !== intent.round || round.status !== 'awaiting_deposit' || this.now() >= round.deposit_expires_at)
         throw new ConflictError('PAYMENT_QUOTE_EXPIRED', 'The quoted round is no longer accepting deposits');
+      if (await isWhatsAppCall(client,callId)) {
+        const whatsapp=this.whatsapp?.();
+        if (!whatsapp?.paidEnabled) throw new ServiceUnavailableError('WHATSAPP_PAID_NOT_ENABLED','Paid WhatsApp capability is unavailable before deposit');
+        await whatsapp.inspectPaidQuote(client,round,false);
+      }
       const b = (await client.query<{ session_id: string | null; deposit_signature: string | null; last_valid_block_height: string | null }>('SELECT * FROM budget_rounds WHERE escrow_id=$1 FOR UPDATE', [round.id])).rows[0]!;
       if (b.deposit_signature) {
         if (b.deposit_signature === intent.signature && b.last_valid_block_height === intent.lastValidBlockHeight) return;
@@ -524,6 +550,16 @@ export class PaymentService {
         await this.failure(client, round, 'ESCROW_MISSING');
         return;
       }
+      if (round.status === 'funded' && !round.response_deadline_at && await isWhatsAppCall(client,round.call_id)) {
+        const output = (await client.query<{state:string}>(`SELECT o.state FROM channel_outbox o JOIN whatsapp_consultation_outputs w ON w.source_key=o.source_key
+          WHERE w.escrow_id=$1 AND w.attempt=$2`,[round.id,round.dispatch_attempt])).rows[0];
+        if (!output || ['failed','cancelled','delivery_unknown'].includes(output.state) || this.now().getTime()+this.config.responseTimeoutMs>round.deadline_at.getTime()) {
+          await client.query(`UPDATE channel_outbox o SET state='cancelled',failure_code='PAID_DEADLINE_UNAVAILABLE'
+            FROM whatsapp_consultation_outputs w WHERE o.source_key=w.source_key AND w.escrow_id=$1 AND o.state='pending'`,[round.id]);
+          await this.transition(client,round,'refunding'); await this.failure(client,round,'DISPATCH_UNCERTAIN');
+        }
+        return;
+      }
       if (round.status === 'awaiting_deposit' && observed.status === 'open') {
         const signature = await this.gateway.depositSignature?.(
           round.escrow_address,
@@ -716,15 +752,41 @@ export class PaymentService {
     }
     const info = await client.query<{
       expert_id: string;
-      telegram_user_id: string;
       content: string;
     }>(
-      `SELECT c.expert_id,e.telegram_user_id,m.content
-      FROM calls c JOIN experts e ON e.id = c.expert_id JOIN messages m ON m.id = $2 WHERE c.id = $1`,
+      `SELECT c.expert_id,m.content
+      FROM calls c JOIN messages m ON m.id = $2 AND m.call_id=c.id WHERE c.id = $1`,
       [round.call_id, round.question_message_id],
     );
     const row = info.rows[0]!;
+    const whatsapp = this.whatsapp?.();
+    if (await isWhatsAppCall(client,round.call_id)) {
+      if (!whatsapp?.paidEnabled || !await whatsapp.isCall(client,round.call_id)) {
+        await this.transition(client,round,'refunding'); await this.failure(client,round,'WHATSAPP_RUNTIME_UNAVAILABLE');return;
+      }
+      const prior = (await client.query<{state:string;provider_failed:boolean}>(`SELECT o.state,o.provider_failed FROM channel_outbox o
+        JOIN whatsapp_consultation_outputs w ON w.source_key=o.source_key WHERE w.escrow_id=$1 AND w.attempt=$2`,[round.id,round.dispatch_attempt])).rows[0];
+      if (prior && (prior.state !== 'accepted' || prior.provider_failed)) {
+        await this.transition(client,round,'refunding'); await this.failure(client,round,'DISPATCH_UNCERTAIN'); return;
+      }
+      try { await whatsapp.enqueueQuestion(client,round.call_id,round.question_message_id,round); }
+      catch (error) {
+        if (!(error instanceof AppError)) throw error;
+        await this.transition(client,round,'refunding'); await this.failure(client,round,'WHATSAPP_DISPATCH_BLOCKED'); return;
+      }
+      await client.query(`UPDATE call_escrows SET status='funded',dispatch_attempt=$2,response_deadline_at=NULL,next_attempt_at=NULL,updated_at=now() WHERE id=$1`,[round.id,round.dispatch_attempt+1]);
+      await client.query("UPDATE calls SET status='open' WHERE id=$1",[round.call_id]);
+      return;
+    }
+    const destination = await telegramCallDestination(client, round.call_id);
+    if(round.privacy_inspection_id){
+      const inspection=(await client.query<{content_digest:string|null}>('SELECT content_digest FROM privacy_inspections WHERE id=$1 AND message_id=$2',[round.privacy_inspection_id,round.question_message_id])).rows[0];
+      if(inspection?.content_digest!==digest(row.content))throw new InputError('PRIVACY_CONTENT_CHANGED','Question content changed after quotation; reconcile the original round before proceeding');
+    }
     const attempt = round.dispatch_attempt + 1;
+    const envelope = paidQuestionEnvelope(row.content,{...this.config,fundAmount:BigInt(round.fund_amount),maxDispatchAttempts:round.max_dispatch_attempts},attempt);
+    const approval = await this.privacy.approveEnvelope(envelope,row.content);
+    await saveInspection(client,approval,'paid_dispatch',undefined,round.question_message_id);
     const claimed = await this.journalPool.query(
       `INSERT INTO payment_dispatches (escrow_address,attempt)
       VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING attempt`,
@@ -752,8 +814,8 @@ export class PaymentService {
     } else {
       try {
         messageId = await this.messenger.sendMessage(
-          row.telegram_user_id,
-          `${attempt > 1 ? 'Reminder\n' : ''}Reward: ${formatTestTokens(BigInt(round.fund_amount))} test tokens\nReply in ${this.config.responseTimeoutMs / 1000}s (${attempt}/${round.max_dispatch_attempts})\n\n${row.content}\n\nUse Reply.`,
+          destination,
+          envelope,
         );
       } catch {
         await this.transition(client, round, 'refunding');
@@ -806,14 +868,14 @@ export class PaymentService {
     kind: 'settled' | 'expired' | 'refunded' | 'stopped',
     content: string,
   ): Promise<void> {
-    const expert = await client.query<{ telegram_user_id: string }>(
-      'SELECT e.telegram_user_id FROM calls c JOIN experts e ON e.id = c.expert_id WHERE c.id = $1',
-      [round.call_id],
-    );
+    if (await isWhatsAppCall(client,round.call_id)) {
+      await queueConsultationNotice(client,round.call_id,`round:${round.id}:${kind}`,content,undefined,'');
+      return;
+    }
     await this.notices.enqueue(client, {
       key: `round:${round.id}:${kind}`,
       escrowId: round.id,
-      userId: expert.rows[0]!.telegram_user_id,
+      userId: await telegramCallDestination(client, round.call_id),
       content: `Call ${round.call_id}, round ${round.round}\n${content}`,
     });
   }
@@ -838,6 +900,7 @@ function summarize(row: RoundRow): PaymentSummary {
     ? 'DEPOSIT_EXPIRED' : row.last_error;
   const message = code ? paymentErrorMessage(code) : undefined;
   return {
+    ...(row.privacy_inspection_id ? {privacyInspectionId:row.privacy_inspection_id} : {}),
     round: row.round,
     buyerWallet: row.buyer_wallet,
     expertWallet: row.expert_wallet,

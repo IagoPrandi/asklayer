@@ -1,3 +1,5 @@
+import { freeQuestionEnvelope } from '../src/interactions/privacy.js';
+import { syntheticPrivacy } from './helpers/privacy.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { randomUUID } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -82,7 +84,7 @@ const webhookSecret = 'test_webhook_secret_123';
 beforeAll(async () => {
   pool = createPool(testDatabaseUrl);
   await runMigrations(pool);
-  app = buildApp({
+  app = buildApp({ privacy: syntheticPrivacy,
     pool,
     telegram: { messenger: telegram, webhookSecret },
   });
@@ -160,7 +162,7 @@ describe('calls API', () => {
       expect.objectContaining({
         kind: 'question',
         content:
-          'How do teams evaluate this product?\n\nThis question is unpaid, according to your settings. Reply to answer.',
+          freeQuestionEnvelope('How do teams evaluate this product?'),
       }),
     ]);
     const mapping = await pool.query<{
@@ -187,7 +189,7 @@ describe('calls API', () => {
     ]);
   });
 
-  it('rolls back call creation when Telegram delivery fails', async () => {
+  it('keeps a durable delivery_unknown record when Telegram delivery fails', async () => {
     const expertId = await insertExpert();
     telegram.shouldFail = true;
 
@@ -197,8 +199,9 @@ describe('calls API', () => {
       payload: { expertId, question: 'Will this be rolled back?', topic: 'B2B SaaS' },
     });
 
-    expect(response.statusCode).toBe(500);
-    expect((await pool.query('SELECT 1 FROM calls')).rowCount).toBe(0);
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({ deliveryStatus: 'delivery_unknown' });
+    expect((await pool.query('SELECT 1 FROM calls')).rowCount).toBe(1);
   });
 
   it('selects an available expert by exact specialty when expertId is omitted', async () => {
@@ -312,7 +315,7 @@ describe('calls API', () => {
     expect(telegram.deliveries.at(-1)).toMatchObject({
       kind: 'question',
       content:
-        'Can you share a concrete example?\n\nThis question is unpaid, according to your settings. Reply to answer.',
+        freeQuestionEnvelope('Can you share a concrete example?'),
     });
     expect(
       (
@@ -584,7 +587,7 @@ describe('Telegram webhook', () => {
       method: 'POST', url: '/calls', payload: { expertId, question: 'Free question?', topic: 'B2B SaaS' },
     });
     expect(call.statusCode).toBe(201);
-    expect(telegram.deliveries.at(-1)).toMatchObject({ kind: 'question', content: 'Free question?\n\nThis question is unpaid, according to your settings. Reply to answer.' });
+    expect(telegram.deliveries.at(-1)).toMatchObject({ kind: 'question', content: freeQuestionEnvelope('Free question?') });
     expect((await pool.query('SELECT * FROM call_escrows')).rowCount).toBe(0);
   });
 
@@ -645,13 +648,23 @@ describe('MCP Streamable HTTP transport', () => {
       const tools = await client.listTools();
       expect(tools.tools.map(({ name }) => name).sort()).toEqual([
         'ask_expert',
+        'cancel_expert_invitation',
+        'create_investigation',
         'end_session',
         'get_answer',
+        'get_answer_feedback',
         'get_consultation_context',
+        'get_expert_invitation',
+        'get_investigation',
+        'get_investigation_history',
         'get_session',
+        'invite_expert',
+        'record_answer_feedback',
         'send_followup',
+        'share_answer_feedback',
         'start_session',
         'stop_responses',
+        'update_investigation',
       ]);
       expect(tools.tools.find(({ name }) => name === 'get_answer')?.annotations).toMatchObject({
         readOnlyHint: false,

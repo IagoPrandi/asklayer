@@ -1,3 +1,4 @@
+import { syntheticPrivacy, createTestPaymentService } from './helpers/privacy.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { mkdtemp, writeFile, readFile } from 'node:fs/promises';
@@ -37,7 +38,7 @@ import {
   SolanaEscrowGateway,
   callIdBytes,
 } from '../src/payments/solana-gateway.js';
-import { PaymentService, type RoundRow } from '../src/payments/service.js';
+import { type RoundRow } from '../src/payments/service.js';
 import { CallService } from '../src/services/call-service.js';
 import { buildApp } from '../src/app.js';
 import { PaymentWorker } from '../src/payments/worker.js';
@@ -422,12 +423,12 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         sendNotice: (_user, content) => { notices.push(content); return Promise.resolve(); },
       };
       const liveConfig = { ...config, totalBudget: 11_000_000n, depositWindowMs: 60_000, responseTimeoutMs: 60_000 };
-      const payments = new PaymentService(pool, messenger, liveConfig, gateway, undefined, telemetry);
+      const payments = createTestPaymentService(pool, messenger, liveConfig, gateway, undefined, telemetry);
       let identityNow = new Date();
       const windows = new IdentityWindowService(pool, messenger,
         { price: 1_000_000n, periodSeconds: 60, requestTtlSeconds: 600, publicUrl: 'https://local-test.example', cluster: 'localnet' },
         new SolanaIdentityWindowGateway(rpc), telemetry, () => identityNow);
-      const app = buildApp({ pool, payments, identityWindows: windows, clock: () => identityNow,
+      const app = buildApp({ privacy: syntheticPrivacy, pool, payments, identityWindows: windows, clock: () => identityNow,
         telegram: { messenger, webhookSecret: 'm6-local-secret' },
         logger: { level: 'info', redact: [], stream: { write(line) { logs.push(line); } } } });
       // Provision one fixture only; all subsequent state changes use authenticated
@@ -629,7 +630,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
       const identityGateway = new SolanaIdentityWindowGateway(rpc);
       let clock = new Date();
       const windows = new IdentityWindowService(pool, messenger, { price: 1000000n, periodSeconds: 60, requestTtlSeconds: 600, publicUrl: 'https://local-test.example' }, identityGateway, telemetry, () => clock);
-      const app = buildApp({ pool, identityWindows: windows, telegram: { messenger, webhookSecret: 'local-identity-secret' } });
+      const app = buildApp({ privacy: syntheticPrivacy, pool, identityWindows: windows, telegram: { messenger, webhookSecret: 'local-identity-secret' } });
       let next = 99000;
       const create = async (user: number) => {
         await pool.query("INSERT INTO experts (name,specialty,telegram_user_id,wallet_address) VALUES ('Hidden local specialist','Identity Test',$1,$2)", [user, buyer.address]);
@@ -903,7 +904,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
       };
       let now = new Date(Number(await chainTime(rpc)) * 1000);
       const baseline = Date.now();
-      const payments = new PaymentService(
+      const payments = createTestPaymentService(
         pool,
         messenger,
         config,
@@ -915,7 +916,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
       await pool.query(
         `INSERT INTO experts(name,specialty,telegram_user_id) VALUES ('Local expert','Research',12345)`,
       );
-      const app = buildApp({
+      const app = buildApp({ privacy: syntheticPrivacy,
         pool,
         payments,
         telegram: { messenger, webhookSecret: 'localnet_webhook_secret' },
@@ -1024,10 +1025,10 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         sendNotice: async () => { await Promise.resolve(); },
       };
       const liveConfig = { ...config, totalBudget: 11_000_000n, depositWindowMs: 60_000, responseTimeoutMs: 60_000 };
-      const payments = new PaymentService(pool, messenger, liveConfig, gateway, () => new Date(), telemetry);
+      const payments = createTestPaymentService(pool, messenger, liveConfig, gateway, () => new Date(), telemetry);
       const calls = new CallService(pool, messenger, payments);
       await pool.query(`INSERT INTO experts(name,specialty,telegram_user_id,wallet_address) VALUES ('M7 expert','Research',12345,$1)`, [expert]);
-      const app = buildApp({ pool, payments, telegram: { messenger, webhookSecret: 'localnet_webhook_secret' } });
+      const app = buildApp({ privacy: syntheticPrivacy, pool, payments, telegram: { messenger, webhookSecret: 'localnet_webhook_secret' } });
       const baseUrl = await app.listen({ port: 0, host: '127.0.0.1' });
       const signer = new SolanaBuyer(rpc, { network, keypairPath: path.join(directory, 'unused-m7.json'), mint, feeRecipient: fee, totalBudget: 11_000_000n }, buyer);
       await signer.initialize();
@@ -1101,10 +1102,10 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         sendNotice: async () => { await Promise.resolve(); },
       };
       const liveConfig = { ...config, depositWindowMs: 60_000, responseTimeoutMs: 60_000 };
-      const payments = new PaymentService(pool, messenger, liveConfig, gateway, () => new Date(), telemetry);
+      const payments = createTestPaymentService(pool, messenger, liveConfig, gateway, () => new Date(), telemetry);
       const calls = new CallService(pool, messenger, payments);
       await pool.query(`INSERT INTO experts(name,specialty,telegram_user_id,wallet_address) VALUES ('MCP expert','Research',12345,$1)`, [expert]);
-      const app = buildApp({ pool, payments, telegram: { messenger, webhookSecret: 'localnet_webhook_secret' } });
+      const app = buildApp({ privacy: syntheticPrivacy, pool, payments, telegram: { messenger, webhookSecret: 'localnet_webhook_secret' } });
       const apiUrl = await app.listen({ port: 0, host: '127.0.0.1' });
       const { proxy, keyPath, env } = await buyerEnvironment(apiUrl, config.totalBudget);
       const transport = new StdioClientTransport({ command: process.execPath,

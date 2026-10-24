@@ -1,3 +1,4 @@
+import { syntheticPrivacy } from './helpers/privacy.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -35,7 +36,7 @@ const messenger = {
   },
 };
 function makeApp() {
-  return buildApp({ pool, telegram: { messenger, webhookSecret: secret },
+  return buildApp({ privacy: syntheticPrivacy, pool, telegram: { messenger, webhookSecret: secret },
     logger: { level: 'info', redact: [], stream: { write(line) { logs.push(line); } } } });
 }
 beforeAll(async () => { pool = createPool(db); await runMigrations(pool); });

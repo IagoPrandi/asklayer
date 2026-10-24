@@ -24,7 +24,7 @@ Essa decisão resolve o canal deste recorte sem prometer lançamento comercial d
 
 ## Contrato de cadastro aprovado para M1
 
-O [PRD](../../PRD.md) continua sendo a fonte de todos os campos e limites. Esta entrega não reduz sua obrigatoriedade.
+O [PRD](../PRDs/PRD-MVP-Mini-app-Telegram.md) continua sendo a fonte de todos os campos e limites. Esta entrega não reduz sua obrigatoriedade.
 
 | Tema | Contrato para implementação |
 |---|---|

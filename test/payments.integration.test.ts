@@ -1,3 +1,5 @@
+import { freeQuestionEnvelope, paidQuestionEnvelope } from '../src/interactions/privacy.js';
+import { syntheticPrivacy, createTestPaymentService } from './helpers/privacy.js';
 import { randomUUID, createHash } from 'node:crypto';
 import { getAddressDecoder } from '@solana/kit';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -7,7 +9,7 @@ import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from 'vites
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { CallService } from '../src/services/call-service.js';
-import { PaymentService, type RoundRow } from '../src/payments/service.js';
+import type { PaymentService, RoundRow } from '../src/payments/service.js';
 import { PaymentGatewayError } from '../src/payments/solana-gateway.js';
 import type {
   PaymentGateway,
@@ -128,10 +130,10 @@ beforeEach(async () => {
   now = new Date('2026-10-02T12:00:00Z');
   gateway = new FakePaymentGateway();
   messenger = new FakeMessenger();
-  payments = new PaymentService(pool, messenger, config, gateway, () => now);
+  payments = createTestPaymentService(pool, messenger, config, gateway, () => now);
   calls = new CallService(pool, messenger, payments);
   sessionId = (await payments.consultations.start({ buyerWallet: buyer, requestId: randomUUID(), objective: 'Test research', budgetAmount: config.totalBudget.toString(), maxWaitSeconds: 86400 })).sessionId;
-  app = buildApp({
+  app = buildApp({ privacy: syntheticPrivacy,
     pool,
     payments,
     telegram: { messenger, webhookSecret: secret },
@@ -185,10 +187,10 @@ function move(ms: number) {
 describe('persistent consultation budgets', () => {
   async function setup(total = 18n) {
     await payments.consultations.get(sessionId, true);
-    payments = new PaymentService(pool, messenger, { ...config, totalBudget: total }, gateway, () => now);
+    payments = createTestPaymentService(pool, messenger, { ...config, totalBudget: total }, gateway, () => now);
     calls = new CallService(pool, messenger, payments);
     await app.close();
-    app = buildApp({ pool, payments, telegram: { messenger, webhookSecret: secret } });
+    app = buildApp({ privacy: syntheticPrivacy, pool, payments, telegram: { messenger, webhookSecret: secret } });
     url = await app.listen({ host: '127.0.0.1', port: 0 });
   }
   async function authorize(amount = '12', seconds = 3600) {
@@ -248,7 +250,7 @@ describe('persistent consultation budgets', () => {
   it('blocks new deposits after lowering the ceiling but still finalizes existing work', async () => {
     await setup(18n); await authorize('12');
     const call = await funded(); await reply(call.callId);
-    payments = new PaymentService(pool, messenger, { ...config, totalBudget: 5n }, gateway, () => now);
+    payments = createTestPaymentService(pool, messenger, { ...config, totalBudget: 5n }, gateway, () => now);
     calls = new CallService(pool, messenger, payments);
     expect((await calls.getConsultationContext(buyer)).budget?.overcommitted).toBe(true);
     await expect(payments.registerDepositIntent(call.callId, { round: 1, signature: '1'.repeat(64), lastValidBlockHeight: '100' })).rejects.toMatchObject({ code: 'PAYMENT_QUOTE_EXPIRED' });
@@ -391,7 +393,7 @@ describe('persistent consultation budgets', () => {
     await expect(api.askExpert('Which constraint matters most?', 'Research', options)).rejects.toMatchObject({ code: 'DEPOSIT_INTENT_EXISTS' });
     expect(deposits).toBe(1);
     const callId = (await api.getSession(s.sessionId)).calls[0]!.callId;
-    await new PaymentService(pool, messenger, { ...config, totalBudget: 12n }, gateway, () => now).advance(callId);
+    await createTestPaymentService(pool, messenger, { ...config, totalBudget: 12n }, gateway, () => now).advance(callId);
     expect(await api.askExpert('Which constraint matters most?', 'Research', options)).toMatchObject({ callId, status: 'open', payment: { depositSignature: signature } });
     expect(deposits).toBe(1);
     expect((await pool.query('SELECT * FROM budget_rounds')).rowCount).toBe(1);
@@ -766,7 +768,7 @@ describe('off-chain payment domain', () => {
     });
     expect(invalidSecret.statusCode).toBe(401);
     expect((await pool.query<{ wallet_address: string }>('SELECT wallet_address FROM experts')).rows[0]!.wallet_address).toBe(expertWallet);
-    expect(messenger.notices).toEqual([]);
+    expect(messenger.notices).toEqual([expect.stringContaining('Register as a specialist with /register')]);
   });
 
   it('treats a wallet command sent as Reply as registration, never as a paid answer', async () => {
@@ -807,7 +809,7 @@ describe('off-chain payment domain', () => {
     const call = await funded();
     expect(messenger.deliveries[0]!.content).toContain('Reward: 0.000005 test tokens');
     expect(messenger.deliveries[0]!.content).toContain('Reply in 900s (1/2)');
-    expect(messenger.deliveries[0]!.content).toContain('Use Reply.');
+    expect(messenger.deliveries[0]!.content).toContain('using Reply.');
     move(config.responseTimeoutMs + 1);
     await payments.retryDispatch(call.callId, 1);
     await payments.retryDispatch(call.callId, 1);
@@ -818,9 +820,9 @@ describe('off-chain payment domain', () => {
   });
 
   it('keeps a maximum-length paid question within Telegram limits without truncating it', async () => {
-    const question = 'Q'.repeat(4000);
     const largeConfig = { ...config, fundAmount: 9_223_372_036_854_775_806n, maxDispatchAttempts: 10 };
-    const largePayments = new PaymentService(pool, messenger, largeConfig, gateway, () => now);
+    const question = 'Q'.repeat(4096 - paidQuestionEnvelope('', largeConfig, 10).length);
+    const largePayments = createTestPaymentService(pool, messenger, largeConfig, gateway, () => now);
     const largeCalls = new CallService(pool, messenger, largePayments);
     const call = await largeCalls.createCall({ expertId, question, topic: 'Research', buyerWallet: buyer, sessionId, requestId: randomUUID() });
     gateway.state = { status: 'open' };
@@ -902,7 +904,7 @@ describe('off-chain payment domain', () => {
     }
     expect((await row(call.callId)).status).toBe('settled');
     expect(messenger.notices).toEqual([]);
-    const restarted = new PaymentService(pool, messenger, config, gateway, () => now);
+    const restarted = createTestPaymentService(pool, messenger, config, gateway, () => now);
     await restarted.runBatch();
     await restarted.runBatch();
     expect(messenger.notices).toHaveLength(1);
@@ -944,7 +946,7 @@ describe('off-chain payment domain', () => {
     expect(messenger.notices).toHaveLength(1);
     expect((await row(call.callId)).status).toBe('settled');
     expect((await pool.query<{ status: string }>('SELECT status FROM telegram_notices')).rows[0]!.status).toBe('sending');
-    await new PaymentService(pool, messenger, config, gateway, () => now).runBatch();
+    await createTestPaymentService(pool, messenger, config, gateway, () => now).runBatch();
     expect(messenger.notices).toHaveLength(1);
     expect(gateway.settlements).toBe(1);
   });
@@ -1226,7 +1228,7 @@ describe('off-chain payment domain', () => {
     // Ensure a settlement step occurred before advancing the retry clock.
     await payments.advance(call.callId);
     move(1001);
-    const restarted = new PaymentService(
+    const restarted = createTestPaymentService(
       pool,
       messenger,
       config,
@@ -1332,7 +1334,7 @@ describe('off-chain payment domain', () => {
   it('keeps a held answer hidden when payments are disabled later and blocks paid follow-ups', async () => {
     const call = await funded();
     await reply(call.callId);
-    const disabled = new CallService(pool, messenger);
+    const disabled = new CallService(pool, messenger, undefined, undefined, syntheticPrivacy);
     expect((await disabled.getCall(call.callId)).messages).toEqual([]);
     await expect(
       disabled.addUserMessage(call.callId, 'Follow up'),
@@ -1394,7 +1396,7 @@ describe('off-chain payment domain', () => {
         'DROP TRIGGER fail_test_release ON messages; DROP FUNCTION fail_test_release();',
       );
     }
-    const restarted = new PaymentService(
+    const restarted = createTestPaymentService(
       pool,
       messenger,
       config,
@@ -1515,7 +1517,7 @@ describe('privacy M5 per-expert round billing', () => {
     move(10 * config.responseTimeoutMs);
     await payments.runBatch();
     expect(messenger.deliveries).toHaveLength(1);
-    expect(messenger.deliveries[0]!.content).toContain('This question is unpaid, according to your settings. Reply to answer.');
+    expect(messenger.deliveries[0]!.content).toContain('This question is unpaid, according to your settings.');
     expect(messenger.deliveries[0]!.content).not.toMatch(/deadline|fee|amount|round \d/i);
     expect(await reply(call.callId, now, 100, ++update)).toBe('accepted');
     expect((await pool.query("SELECT release_status FROM messages WHERE author='expert'")).rows).toEqual([{ release_status: 'not_required' }]);
@@ -1526,9 +1528,9 @@ describe('privacy M5 per-expert round billing', () => {
     expect(derive).not.toHaveBeenCalled(); expect(read).not.toHaveBeenCalled();
   });
 
-  it.each(['initial', 'followup'])('preserves the complete 4000-character free %s within the Telegram limit', async operation => {
+  it.each(['initial', 'followup'])('preserves the maximum rendered free %s within the Telegram limit', async operation => {
     await charge('off');
-    const content = 'Q'.repeat(4000);
+    const content = 'Q'.repeat(4096 - freeQuestionEnvelope('').length);
     if (operation === 'initial') {
       expect(await calls.createCall({ expertId, topic: 'Research', question: content })).toMatchObject({ billing: 'free' });
     } else {
@@ -1536,7 +1538,7 @@ describe('privacy M5 per-expert round billing', () => {
       expect(await reply(call.callId, now, 100, ++update)).toBe('accepted');
       expect(await calls.addUserMessage(call.callId, content)).toMatchObject({ billing: 'free' });
     }
-    expect(messenger.deliveries.at(-1)!.content).toBe(`${content}\n\nThis question is unpaid, according to your settings. Reply to answer.`);
+    expect(messenger.deliveries.at(-1)!.content).toBe(freeQuestionEnvelope(content));
     expect(messenger.deliveries.at(-1)!.content.length).toBeLessThanOrEqual(4096);
     expect(await financialCounts()).toEqual({ escrows: 0, budgets: 0, payouts: 0, dispatches: 0 });
   });
@@ -1709,8 +1711,8 @@ describe('privacy M5 per-expert round billing', () => {
   });
 
   it('treats all experts and new rounds as free when payments are disabled, keeping preferences saved', async () => {
-    await app.close(); app = buildApp({ pool, telegram: { messenger, webhookSecret: secret } });
-    const disabled = new CallService(pool, messenger);
+    await app.close(); app = buildApp({ privacy: syntheticPrivacy, pool, telegram: { messenger, webhookSecret: secret } });
+    const disabled = new CallService(pool, messenger, undefined, undefined, syntheticPrivacy);
     await pool.query(`INSERT INTO experts(name,specialty,telegram_user_id,charges) VALUES('Free expert','Research',67890,false)`);
     const context = await disabled.getConsultationContext();
     expect(context.experts.every(expert => expert.billing.mode === 'free' && expert.billing.reason === 'payments_disabled' && expert.identity === 'hidden')).toBe(true);

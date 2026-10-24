@@ -140,7 +140,7 @@ No MVP, uma conta empresarial tem um único representante vinculado ao Telegram 
 
 Adotar **Área de especialidade**, com label **`Area of expertise`**, em vez de "Área para ser consultado". Ajuda: `Choose the subject you can advise on from first-hand experience.`
 
-Uma área principal obrigatória é escolhida em catálogo versionado alinhado às especialidades realmente atendidas. O catálogo v1 aprovado no M1 contém B2B SaaS, Retail Operations e Logistics, preservando o mapeamento literal das especialidades seedadas; Other permanece sugestão sem rota. Sales, Customer Success, Operations, Software Engineering e Supply Chain são candidatos de curadoria futura, não oferta já disponível. O catálogo e seus códigos estão em [docs/mini-app-m1](docs/mini-app-m1/README.md#catálogo-v1); mapeamento não prova disponibilidade atual de especialistas.
+Uma área principal obrigatória é escolhida em catálogo versionado alinhado às especialidades realmente atendidas. O catálogo v1 aprovado no M1 contém B2B SaaS, Retail Operations e Logistics, preservando o mapeamento literal das especialidades seedadas; Other permanece sugestão sem rota. Sales, Customer Success, Operations, Software Engineering e Supply Chain são candidatos de curadoria futura, não oferta já disponível. O catálogo e seus códigos estão em [docs/mini-app-m1](../mini-app-m1/README.md#catálogo-v1); mapeamento não prova disponibilidade atual de especialistas.
 
 Persistir código estável e label. Mapear a área ao `specialty` já usado pelo roteamento; manter o limite atual de 120 caracteres e compatibilidade com os tópicos existentes. Não introduzir matching por currículo ou similaridade sem novo escopo. Uma sugestão `Other` pode ser salva, mas não torna a conta roteável até possuir mapeamento aprovado; explicar `Your area needs a routing category before you can receive questions`.
 
@@ -260,7 +260,7 @@ Por orientação do usuário, a cobrança pode abrir uma aplicação externa de 
 6. `Return to Telegram` usa destino permitido. Ao retomar o Mini App, consultar status e identidade efetiva no backend. A notificação do bot existente também confirma o resultado.
 7. Se o checkout for interrompido, reabrir o mesmo pedido e reconciliar status. Assinatura recusada, pendência, falha ou resultado incerto não produz divulgação nem novo pagamento automático.
 
-**Decisão confirmada pelo usuário no M1 (2026-10-05): manter Solana em testes Devnet e adiar a compra pública.** O Mini App público apresenta compra indisponível, sem criar pedido Solana ou promover renovação; a implementação deve aplicar o mesmo bloqueio no backend e na entrada do bot desse canal. O ambiente de testes mantém o checkout externo solicitado. Janelas existentes continuam sendo lidas pelas regras atuais. O runtime atual não foi alterado pelo M1. O contrato de canal e os protótipos estão em [docs/mini-app-m1](docs/mini-app-m1/README.md).
+**Decisão confirmada pelo usuário no M1 (2026-10-05): manter Solana em testes Devnet e adiar a compra pública.** O Mini App público apresenta compra indisponível, sem criar pedido Solana ou promover renovação; a implementação deve aplicar o mesmo bloqueio no backend e na entrada do bot desse canal. O ambiente de testes mantém o checkout externo solicitado. Janelas existentes continuam sendo lidas pelas regras atuais. O runtime atual não foi alterado pelo M1. O contrato de canal e os protótipos estão em [docs/mini-app-m1](../mini-app-m1/README.md).
 
 O pagamento externo é a decisão de experiência de testes deste PRD, não uma conclusão de conformidade com a plataforma. Stars não é substituição automática do fluxo autorizado: qualquer compra pública ou mudança de provedor/prova de pagamento exige recorte específico com recibos, reembolsos e compatibilidade com o entitlement atual. Não bloquear o desenvolvimento do cadastro/painel por essa decisão de distribuição.
 
@@ -279,7 +279,7 @@ O pagamento externo é a decisão de experiência de testes deste PRD, não uma 
 
 ### Conceito: um gabinete de conhecimento em linguagem editorial
 
-As imagens fornecidas combinam gravura monocromática, xilogravura de oficina tipográfica, capitulares ornamentadas, florões, bordas de livros, papel quente e padrões vegetais verdes. Os oito anexos originais foram preservados em [`docs/design-references`](docs/design-references/README.md), com índice na ordem de envio. Traduzir essas características em ordem tipográfica e pequenos acentos gráficos, com prioridade ao conteúdo profissional.
+As imagens fornecidas combinam gravura monocromática, xilogravura de oficina tipográfica, capitulares ornamentadas, florões, bordas de livros, papel quente e padrões vegetais verdes. Os oito anexos originais foram preservados em [`docs/design-references`](../design-references/README.md), com índice na ordem de envio. Traduzir essas características em ordem tipográfica e pequenos acentos gráficos, com prioridade ao conteúdo profissional.
 
 | Referência | Aplicação proposta |
 |---|---|
@@ -308,7 +308,7 @@ O usuário solicitou no ajuste do M1 uso mais direto das referências: o protót
 | Corpo/controles | M1: sans do sistema (`system-ui`); corpo mínimo 16 px; Source Sans 3 permanece alternativa futura |
 | Dados financeiros | Numerais tabulares; monoespaçada apenas para referências técnicas |
 
-O protótipo usa Cormorant Garamond servida localmente, com SIL OFL preservada, e fonte de sistema nos controles. Assets vetoriais originais e padrão botânico 05 no protótipo têm origem documentada em [docs/mini-app-m1](docs/mini-app-m1/README.md#sistema-visual-v1). Paleta, contraste e fonte são verificados no navegador; a homologação Telegram permanece posterior. A entrega visual de M1 foi aprovada em 2026-10-06; aprovação não equivale a licença comercial do bitmap ou cumprimento das metas de produção.
+O protótipo usa Cormorant Garamond servida localmente, com SIL OFL preservada, e fonte de sistema nos controles. Assets vetoriais originais e padrão botânico 05 no protótipo têm origem documentada em [docs/mini-app-m1](../mini-app-m1/README.md#sistema-visual-v1). Paleta, contraste e fonte são verificados no navegador; a homologação Telegram permanece posterior. A entrega visual de M1 foi aprovada em 2026-10-06; aprovação não equivale a licença comercial do bitmap ou cumprimento das metas de produção.
 
 ### Aplicação por tela
 
@@ -318,7 +318,7 @@ O protótipo usa Cormorant Garamond servida localmente, com SIL OFL preservada, 
 - **History:** linhas ornamentadas compactas com fonte reduzida, pergunta/trecho da resposta e estado; item inteiro abre o detalhe correto por clique/teclado.
 - **Settings:** seções pequenas e listas de opções com filetes e controles nas linhas; sem cards de agrupamento.
 - **Botões e marca:** preenchimento botânico, filetes de gravura, florões em verde/ocre/vermelho e capitular ornamentada; reduzir espaços mantendo alvos de toque.
-- **Aspecto desbotado irregular:** fundos botânicos/gravados recebem manchas suaves de papel, com regiões mais apagadas e outras mais nítidas. Bordas, florões e moldura da capitular usam máscaras de desgaste espacialmente variável, além da saturação reduzida. Texto, valores, estados e foco mantêm opacidade integral; verificar contraste da camada base e dos extremos de desgaste nos dois temas. A skill [askhuman-design](.claude/skills/askhuman-design/SKILL.md) registra a aplicação consistente.
+- **Aspecto desbotado irregular:** fundos botânicos/gravados recebem manchas suaves de papel, com regiões mais apagadas e outras mais nítidas. Bordas, florões e moldura da capitular usam máscaras de desgaste espacialmente variável, além da saturação reduzida. Texto, valores, estados e foco mantêm opacidade integral; verificar contraste da camada base e dos extremos de desgaste nos dois temas. A skill [askhuman-design](../../.claude/skills/askhuman-design/SKILL.md) registra a aplicação consistente.
 - **Bordas estilizadas:** os antigos contornos simples dos botões, opções de cadastro, Earned e respostas são substituídos por acanto e volutas inspirados nas referências 07 e 01. Moldura desbotada de 6 px nos botões/opções, 12 px em Earned e 9 px nas respostas, reservando espaço livre para o texto e sem interceptar cliques. Ações textuais, navegação e linhas de Settings permanecem simples. Foco de teclado continua visível; filetes entre seções e bordas de campos editáveis permanecem.
 - **Hierarquia e legendas:** títulos comuns em 24–28/20/18 px, abertura em 26–30 px. Ocultar slogans, subtítulos genéricos e legendas duplicadas; manter labels, progresso, dados amostrais/rede, estados, erros e consentimentos necessários. O fundo ornamentado também destaca Earned e escolhas selecionadas; não usar textura atrás de campos editáveis.
 - **Checkout:** mesma paleta/tipografia/componentes, com preço, duração e consentimento como prioridade.
@@ -449,7 +449,7 @@ Os itens são marcados somente após confirmação explícita do usuário. Em 20
 
 ### M1 — Contrato de produto e identidade visual
 
-Artefatos concluídos e aprovados em [docs/mini-app-m1](docs/mini-app-m1/README.md): contrato de distribuição confirmado, catálogo v1, tokens/tipografia/assets e protótipo navegável das 14 telas, revisado conforme feedback: sem Balance/ganhos pendentes, Earned destacado, bordas estilizadas e desbotamento não uniforme. A skill askhuman-design preserva a consistência visual. Os quatro itens foram marcados conforme autorização do usuário de 2026-10-06, após verificação. Evidências e limites estão no documento; produzir protótipos não equivale a implementar M2–M5.
+Artefatos concluídos e aprovados em [docs/mini-app-m1](../mini-app-m1/README.md): contrato de distribuição confirmado, catálogo v1, tokens/tipografia/assets e protótipo navegável das 14 telas, revisado conforme feedback: sem Balance/ganhos pendentes, Earned destacado, bordas estilizadas e desbotamento não uniforme. A skill askhuman-design preserva a consistência visual. Os quatro itens foram marcados conforme autorização do usuário de 2026-10-06, após verificação. Evidências e limites estão no documento; produzir protótipos não equivale a implementar M2–M5.
 
 - [x] Confirmar este PRD, dados/obrigatoriedade e distinção entre intenção e identidade efetiva.
 - [x] Resolver estratégia de compra/distribuição da janela no Telegram; documentar qualquer novo contrato.

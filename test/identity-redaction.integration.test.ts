@@ -1,3 +1,4 @@
+import { syntheticPrivacy } from './helpers/privacy.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -60,7 +61,7 @@ let nextUpdateId = 1;
 beforeAll(async () => {
   pool = createPool(testDatabaseUrl);
   await runMigrations(pool);
-  app = buildApp({
+  app = buildApp({ privacy: syntheticPrivacy,
     pool,
     telegram: { messenger: new FakeTelegramMessenger(), webhookSecret },
     clock: () => now,

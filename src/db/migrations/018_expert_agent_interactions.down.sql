@@ -1,0 +1,11 @@
+DROP TABLE free_question_deliveries;
+DROP TABLE feedback_deliveries;
+DROP TABLE answer_feedback;
+DROP TABLE investigation_operations;
+ALTER TABLE call_escrows DROP COLUMN privacy_inspection_id;
+DROP TABLE privacy_inspections;
+ALTER TABLE messages DROP COLUMN version;
+ALTER TABLE calls DROP COLUMN investigation_id;
+DROP TABLE investigations;
+DROP TABLE professional_profile_events;
+DROP TABLE expert_professional_profiles;

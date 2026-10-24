@@ -1,0 +1,4 @@
+interface:
+  display_name: "AskHuman PRD Governance"
+  short_description: "Maintain PRD status, evidence and acceptance"
+  default_prompt: "Use $askhuman-prd-governance to reconcile AskHuman PRDs, update the general register and worklog, and report remaining implementation and acceptance gaps."

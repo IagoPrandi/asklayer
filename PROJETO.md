@@ -171,7 +171,7 @@ O [x402](https://github.com/x402-foundation/x402) é um protocolo HTTP em que o 
 
 **Recomendação de arquitetura:** preservar o escrow atual para consultas e o checkout atual para identidade. Avaliar x402 primeiro no acesso a Knowledge Objects já disponíveis, quando esse produto for implementado. Priorizar a integração quando parceiros ou agentes externos demandarem o padrão. Antes de ampliar para consultas, verificar em ambiente de teste criação do escrow, finalização antes da entrega, reembolsos, divisão dos valores e idempotência das tentativas. Esta recomendação não introduz x402 no runtime nem altera o escopo dos MVPs.
 
-Referências técnicas: [documentação oficial de x402 na Solana](https://solana.com/docs/payments/agentic-payments/x402), [esquema `exact` em SVM](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_svm.md) e [esquema `upto` em SVM](https://github.com/x402-foundation/x402/blob/main/specs/schemes/upto/scheme_upto_svm.md), consultados em 2026-10-12. Escopo implementado: [PRD de pagamentos](PRD-MVP-Pagamentos-Solana.md) e [PRD de privacidade e cobrança](PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md).
+Referências técnicas: [documentação oficial de x402 na Solana](https://solana.com/docs/payments/agentic-payments/x402), [esquema `exact` em SVM](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_svm.md) e [esquema `upto` em SVM](https://github.com/x402-foundation/x402/blob/main/specs/schemes/upto/scheme_upto_svm.md), consultados em 2026-10-12. Escopo implementado: [PRD de pagamentos](docs/PRDs/PRD-MVP-Pagamentos-Solana.md) e [PRD de privacidade e cobrança](docs/PRDs/PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md).
 
 ## 5. Tecnologia e arquitetura
 

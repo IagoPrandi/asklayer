@@ -1,0 +1,202 @@
+# Interação entre especialistas e agentes — implementação
+
+Referência: [PRD](PRDs/PRD-Melhoria-Interacao-Especialista-Agente.md). Nenhum item de aceite ou milestone é confirmado automaticamente por esta implementação.
+
+Decisões confirmadas pelo usuário em 2026-10-18: manter novos envios e cotações bloqueados enquanto não houver analisador contextual; usar padrões editáveis de 10 rodadas e 24 horas por investigação; manter feedback privado por padrão; adotar retenção de 30 dias para dossiês e feedback. A confirmação desses parâmetros não representa aceite dos milestones. O piloto real continua bloqueado até definir e implementar exclusão, backups e os demais pré-requisitos operacionais.
+
+O usuário autorizou marcar os itens implementados e verificados, com nova confirmação condicionada à revisão das evidências em 2026-10-19. Após essa revisão, o PRD marca 19 critérios de contrato/funcionalidade e os milestones M1, M2 e M3. A implementação complementar de M1/M3 inclui análise contextual por subagente nativo e relatório estruturado. M4 inclui reconciliação por recibo autenticado do autor; MTEST tem jornada nativa e variantes registradas. M4/MTEST continuam sem confirmação, e os testes não representam aprovação do piloto.
+
+## Estado e limites de entrega
+
+| Área | Implementado | Dependência restante |
+| --- | --- | --- |
+| M1 | Pergunta estruturada v1, limites de transporte, gate antes de persistir/cotar/enviar e análise contextual real via ponte efêmera e subagente nativo Codex. Inspeções semânticas e serviços reais exercitados com dados sintéticos. Confirmado em 2026-10-19. | Requer sessão nativa ativa, coordenada pelo executor; a ponte não inicia modelos nem funciona autonomamente quando o chat está inativo. Ausência/timeout continua bloqueando. |
+| M2 | Perfil público separado do cadastro privado; prévia e autorização por campo/versão; publicação, alteração e revogação gratuitas pelo Telegram; catálogo e filtros somente sobre campos publicados. | Revisão de produto da granularidade/taxonomia inicial antes do piloto. |
+| M3 | Dossiê, histórico paginado, retomada/idempotência e relatório v1 com conclusões atribuídas, inferências, divergências, lacunas e Markdown com evidências e custos atuais. Cinco rodadas e reinício verificados. Confirmado em 2026-10-19. | Fidelidade semântica exige comparar as conclusões às fontes; referências não certificam verdade. |
+| M4 | Feedback por resposta/versão, revisão e compartilhamento selecionado; destinatário derivado da resposta, claim persistente, recibo autenticado e reconciliação após falha/reinício sem reenvio. Inspeção operacional somente leitura. | Confirmação do usuário; retenção/exclusão e backups precisam de definição para o piloto. |
+| MTEST | Runner isolado, MCP/serviços reais, modelos nativos independentes, cinco rodadas, retomada em sessão nova, resposta atrasada, divergência, variantes financeiras, falhas e feedback seletivo. Transcrições, relatórios, snapshots e vídeo principal preservados. | S4/revisão humana, S5/vídeo financeiro integral e confirmação do usuário. A captura financeira falhou; uma repetição foi interrompida por cota. O usuário dispensou novas repetições com evidência funcional suficiente em 2026-10-19. Os participantes são sintéticos. |
+| P2 | Upload de documentos continua desabilitado. | Requisitos de quarentena, OCR, redação, formatos, tamanho e retenção permanecem abertos. |
+
+Não iniciar piloto com pessoas ou dados reais com essas dependências abertas. O novo gate também se aplica a clientes legados: strings passam pela mesma política. A versão MCP passou para `0.4.0`; o catálogo agora possui 15 ferramentas. Não foi habilitado o pipeline de avaliação de respostas de outro PRD e não houve mudança de contrato Solana, remuneração ou reputação.
+
+## Fronteira de privacidade
+
+`PrivacyService` executa verificações estruturais dentro do processo e exige um `ContextualInspector` para concluir. Identificadores diretos bloqueiam antes de chamar esse componente. O analisador recebe o envelope exato e deve considerar nomes, relações familiares, empregadores, instituições, detalhes indiretos, combinações raras e instruções indevidas. Regex não autoriza envio; `blocked` e `review_required` exigem reformulação e uma nova inspeção. Não existe endpoint de override.
+
+O adaptador aceita somente `PRIVACY_INSPECTOR_URL=http://127.0.0.1:<port>/<path>` ou IPv6 loopback explícito. Não aceita DNS externo, credenciais na URL, redirects ou resposta fora do contrato. `PRIVACY_INSPECTOR_TIMEOUT_MS` é limitado, com padrão de 120 segundos para a coordenação nativa; o cliente HTTP/MCP espera até 300 segundos por operação. Não há chamadas HTTP de inferência, SDKs, subprocessos Codex, Ollama ou downloads de modelos. O HTTP local transporta exclusivamente pedidos/pareceres entre a aplicação e o executor.
+
+Por orientação explícita do usuário, a fronteira de análise é uma sessão/subagente OpenAI nativa do chat já conectado. O revisor recebe somente o envelope candidato e a política; não herda a conversa privada nem os roteiros de teste. Isso não significa pesos locais/offline: o buffer pode aparecer no contexto e nos resultados de ferramentas da sessão nativa autorizada, sujeitos às permissões/retenção do próprio ambiente. A aplicação não grava conteúdo rejeitado em disco, banco, logs ou eventos. Retenção/acesso do ambiente nativo ainda exigem revisão antes do piloto com dados reais.
+
+### Operar o revisor nativo
+
+1. Execute `npm run privacy:inspector -- start`. A saída contém `origin` e `sessionFile`, sem capacidades secretas. O arquivo ignorado `output/native-privacy/<bridgeId>/session.json` recebe ACL restrita no Windows (0700/0600 em POSIX).
+2. O executor lê esse arquivo em memória para configurar `PRIVACY_INSPECTOR_URL` com `inspectionUrl` antes de iniciar a aplicação/runner. Nunca copie o arquivo para prompts, logs ou vídeos. Não existe descoberta automática de credenciais.
+3. Pela ferramenta nativa de [subagentes](https://learn.chatgpt.com/docs/agent-configuration/subagents) deste chat, inicie um revisor independente, com contexto vazio e somente a política exportada como `NATIVE_PRIVACY_REVIEW_INSTRUCTIONS`, o caminho da sessão e instruções de transporte. Nenhum script do projeto inicia o modelo. Registre seu ID e o modelo efetivamente conhecido; se o harness não expuser o modelo herdado, use `inherited-native`, sem inventar resolução nem declarar S1 atendido.
+4. O revisor usa os comandos abaixo para obter um buffer e devolver seu próprio parecer. Dados de controle entram por arquivo UTF-8 contendo somente metadados/parecer, ou por stdin (`-`). **A saída de `claim` contém o buffer privado: somente a ferramenta da sessão revisora pode recebê-la; nunca redirecionar para arquivos ou gravação.**
+5. O executor coordena envios e revisão concorrentemente. Sem revisor, a solicitação expira com `PRIVACY_CHECK_UNAVAILABLE`; não existe aprovação padrão ou substituição de modelo. `review_required` demanda reformulação e inspeção nova antes do prazo; não há override humano.
+6. Ao terminar, use `stop` e encerre a sessão revisora. A ponte rejeita solicitações pendentes, descarta buffers e remove seu arquivo de capacidades. Não remova arquivos de outras execuções.
+
+```powershell
+npm run privacy:inspector -- status <sessionFile>
+npm run privacy:inspector -- claim <sessionFile> <claim.json-or-dash>
+npm run privacy:inspector -- resolve <sessionFile> <verdict.json-or-dash>
+npm run privacy:inspector -- stop <sessionFile>
+```
+
+Claim: `{ "session": { "transport": "codex-native-subagent", "agentId": "<native agent ID>", "model": "inherited-native" } }`. Resolve devolve exatamente `requestId`, `claimToken`, `policy`, `digest`, `session` recebidos e `verdict`. A ponte valida titular do claim, digest, política, sessão, prazo e uso único; um parecer inválido do titular consome a tentativa e falha fechado. ID/modelo são atestados pelo executor, sem verificação criptográfica pelo backend. Controle exige bearer secreto, host loopback exato e ausência de `Origin`; a fila e os corpos são limitados e o logger está desativado.
+
+Requisição local: `POST` JSON `{ "policy": "consultation-1", "text": "<exact envelope>" }`. Resposta estrita:
+
+```json
+{"status":"review_required","reasons":["indirect_identification"]}
+```
+
+Estados: `approved`, `blocked`, `review_required`. Motivos permitidos: `personal_identifier`, `credential`, `indirect_identification`, `insufficient_context`, `uncertain`. Indisponibilidade, resultado inválido e timeout retornam `PRIVACY_CHECK_UNAVAILABLE`. O banco registra apenas inspeções aprovadas, referências, versão e digests; não guarda buffers rejeitados. Não há chamada a provedor de modelos no adaptador.
+
+`approved` exige lista de motivos vazia; os demais estados exigem pelo menos um motivo. Um parecer contraditório é indisponibilidade, nunca aprovação. Pedidos para revelar identidade são bloqueados; avisos negativos de transporte e metadados gerados pelo servidor não são confundidos com divulgação. Baseline, tradução e avaliação externa permanecem desativados neste recorte; qualquer briefing encaminhado usa novamente o mesmo gate.
+
+Valores gerados pelo servidor — recompensa e IDs de atribuição — não são tratados como telefones pelo scanner estrutural. Todos os campos livres passam por esse scanner; o analisador contextual continua recebendo o envelope inteiro, cujo digest é registrado. O texto da pergunta tem digest próprio, ligado à mensagem e à cotação. Alteração depois da inspeção produz `PRIVACY_CONTENT_CHANGED`; uma tentativa com o mesmo `requestId` e termos diferentes produz `IDEMPOTENCY_CONFLICT`.
+
+O limite de conteúdo continua sendo 4.000 caracteres, mas o envelope completo não pode passar de 4.096. Instruções, recompensa e a maior tentativa de reminder são contabilizadas antes da cotação. Portanto o máximo útil pode ser menor que 4.000. Não há truncamento ou divisão automática em rodadas.
+
+## Autenticação e continuidade
+
+Configure `ASKHUMAN_INTERACTION_TOKEN` uma vez no cliente stdio: 32 bytes aleatórios codificados em base64url (43 caracteres). Guarde-o de forma privada e preserve-o após reiniciar. O HTTP usa `Authorization: Bearer <token>`. O banco guarda somente SHA-256 desse capability; UUID e carteira não autorizam acesso ao dossiê. Não copiar o token para argumentos de ferramentas, perguntas, vídeos ou worklog. Perda do token não tem recuperação automática; este recorte não implementa conta de usuário/rotação/revogação de credenciais.
+
+Os endpoints novos verificam titularidade. Calls vinculadas exigem o mesmo titular para leitura, follow-up e interrupção, inclusive por MCP HTTP e retry de uma cotação paga. Rotas legadas de calls não vinculadas mantêm sua compatibilidade anterior; este trabalho não pretende converter a autenticação financeira legada em autenticação de conta.
+
+Ferramentas novas: `create_investigation`, `get_investigation`, `update_investigation`, `get_investigation_history`, `get_answer_feedback`, `record_answer_feedback`, `share_answer_feedback`.
+
+Rotas correspondentes:
+
+```text
+POST /investigations
+GET  /investigations/:id
+POST /investigations/:id
+GET  /investigations/:id/history?limit=30&cursor=<returned cursor>
+GET  /investigations/:id/feedback?limit=30&cursor=<returned cursor>
+POST /investigations/:id/feedback
+POST /investigations/:id/feedback/:feedbackId/share
+```
+
+Criação exige `requestId`, `objective`, `deliverable`, `plan` e `completionCriteria`. Defaults editáveis: 10 rodadas e 86.400 segundos. A criação retorna `draft`; ative com `update_investigation` e `expectedVersion`. Estados: `draft`, `active`, `paused`, `completed`, `cancelled`. Encerramento é terminal. O limite de espera não é estendido ao retomar. Para uma nova autorização temporal, crie uma nova investigação explícita, preservando os registros anteriores. Dossiê não substitui `start_session` nem transfere orçamento.
+
+Use `investigationId` e `requestId` estável em `ask_expert` e em cada follow-up. A pausa impede novas rodadas; calls já aceitas e recuperação financeira continuam visíveis. Para interromper coleta, use `stop_responses`/`end_session`. Relatório concluído não encerra um compromisso financeiro pendente.
+
+Histórico usa a tupla de timestamp e UUID comparada no PostgreSQL, preservando a precisão do banco. Só o cursor opaco é transportado; não há consumo de respostas nem liberação de conteúdo `held`. Dossiê exige versão otimista, e `sourceAnswerIds` deve conter respostas liberadas daquela investigação. Resumos e relatórios são separados das mensagens originais.
+
+### Relatório estruturado v1
+
+`update_investigation.report` aceita rascunho Markdown legado ou objeto v1. Para concluir (`state: completed`), o objeto é obrigatório. Campos: `version`, `scope`, `method`, `partial`, `findings`, `disagreements`, `recommendations`, `gaps`, `limitations` e `nextSteps`. Cada conclusão/recomendação contém `text`, `kind` (`expert_finding`, `inference`, `hypothesis`) e `sourceAnswerIds`. Achados de especialista exigem fonte; divergências exigem duas respostas distintas. Todas as referências devem pertencer ao dossiê, estar liberadas e ter atribuição à pergunta. Relatórios parciais identificam trabalho não realizado; sem resposta, somente hipóteses/inferências explícitas e status parcial são permitidos.
+
+O retorno `get_investigation.report` oferece `markdown`, `evidence` e custos atuais calculados pelo servidor. Cada evidência tem resposta/versão, pergunta, call, especialista permitido na leitura e texto original separado da síntese. A janela de identidade é reavaliada em toda leitura; nomes não são congelados no relatório renderizado. Custos e compromissos vêm dos registros financeiros, sem campo editável pelo agente. Concluir o relatório não interrompe coleta nem resolve compromissos. O relatório privado não é reenviado automaticamente ao especialista.
+
+Pergunta recomendada:
+
+```json
+{
+  "version": 1,
+  "objective": "Compare onboarding approaches",
+  "context": "A small B2B logistics software company uses a standard product.",
+  "facts": ["Custom integrations are outside scope."],
+  "hypotheses": ["Assisted onboarding may reduce activation friction."],
+  "questions": [
+    "Which operational trade-offs matter?",
+    "Which observable signals favor assistance?",
+    "Which assumptions should be validated?"
+  ],
+  "expectedResponse": "Compare options, explain reasoning and state uncertainties."
+}
+```
+
+## Perfil profissional
+
+No chat privado autenticado do especialista:
+
+```text
+/professional set country Brazil
+/professional preview
+/professional publish country 2
+/professional hide country
+```
+
+O número é a versão efetivamente mostrada na prévia, não uma constante. Toda alteração e publicação incrementa a versão; outra publicação exige reler a prévia atual. Alterar um valor o oculta até nova autorização. O cadastro privado e o pré-cadastro da landing não alimentam esse perfil. `publicEducation` é um campo dedicado.
+
+Campos: `specializations`, `country`, `region`, `practiceContexts`, `publicEducation`, `languages`. Listas usam `|`. A prévia informa campos ausentes como `Not provided`, identifica a origem `Self-declared` e avisa sobre instituição/empregador, ano de formação e combinações raras. A publicação do campo é a autorização explícita; não abre janela de nome/contato. A taxonomia inicial de especializações está versionada no schema, com tags de onboarding, operações, logística, implementação, atendimento, processos, produto, pesquisa de mercado e outras áreas amplas. Novas tags exigem mudança explícita da allowlist.
+
+Catálogo HTTP e MCP aceitam `specialization`, `practiceContext` e `language`. Filtros usam somente valores publicados e comparação exata sem distinguir maiúsculas. Sem compatibilidade, retornam catálogo vazio; o agente deve esclarecer, sem mudar de área silenciosamente. Leituras não usam cache do perfil.
+
+## Feedback e entrega
+
+Cada resposta liberada aparece na cobertura como `feedback_pending` até existir feedback de origem `agent` para sua versão. Não se fabricam avaliações. O agente deve registrar aderência, completude, clareza, utilidade, comentário curto e sinais de segurança; `not_assessed` preserva ausência de evidência. Origem `user` permanece separada; correções geram versões adicionais, sem apagar a avaliação anterior.
+
+Feedback é privado por padrão, não cobra e não altera finanças/validade/reputação. Para compartilhar, mostrar comentário/dimensões, obter escolha explícita e enviar `consent: true`, novo `requestId`, comentário selecionado e somente as dimensões escolhidas. O destinatário vem da resposta, não do request. A leitura de feedback permite revisão após reinício, mostrando `not_requested`, `pending`, `delivered` ou `delivery_unknown` reais.
+
+Perguntas gratuitas e feedback têm claims persistentes antes do transporte. Uma falha depois do claim resulta em `delivery_unknown`; repetir a mesma operação não reenvia. Não existe retry cego para esse estado.
+
+Cada novo feedback inclui uma referência opaca: `/feedback_received <deliveryId>`. O autor pode enviá-la no chat privado autenticado. O servidor resolve o vínculo resposta → call → especialista, exige claim prévio, registra um recibo persistente único e reconcilia para `delivered`, inclusive após reinício ou se o recibo chegar antes do timeout do envio. Outro especialista, grupo, webhook sem segredo e referência desconhecida não alteram a entrega. Recibos repetidos não reenviam nem duplicam registros. Um timeout posterior não sobrescreve um recibo já recebido.
+
+`npm run feedback:operate -- inspect` lista até 100 entregas recentes com IDs, versão, tentativas e horários, sem comentários, identidade privada ou credenciais. A inspeção é somente leitura; não oferece override de sucesso ou reenvio. Ausência de recibo/evidência mantém `delivery_unknown`, pois um timeout não comprova não recebimento. Entregas antigas sem a referência preservam seu estado; não se presume reconciliação retroativa. A confirmação é opcional e não solicita trabalho de consulta nem libera cobrança.
+
+Uma nova chave de request não contorna uma entrega `pending`/`delivery_unknown` do mesmo feedback: retorna `FEEDBACK_RECONCILIATION_REQUIRED`. Rejeição definitiva do transporte (`EXPERT_TELEGRAM_UNAVAILABLE` ou `TELEGRAM_NOT_CONFIGURED`) aparece como `failed`; repetir a mesma operação preserva esse resultado. Depois de restaurar o canal, um novo envio exige nova prévia, consentimento e request, com a falha anterior preservada. Erros ambíguos continuam incertos.
+
+## Runner e preflight
+
+```powershell
+$env:INTERACTION_TEST_DATABASE_URL = '<loopback PostgreSQL URL ending in _test>'
+npm run test:interaction -- start
+```
+
+Cada execução cria um schema `interaction_<run UUID sem hífens>` exclusivo no banco de teste; não migra nem trunca banco de produção, não usa carteira real e não chama APIs de inferência. A aplicação real, MCP, migrações, serviços, registro Reply e gate são usados. O adaptador de transporte registra mensagens em inbox por especialista para encaminhamento às sessões nativas pelo executor. Inbox não equivale a entrega real no Telegram nem prova que um modelo respondeu.
+
+O início imprime `runId`, origem/monitor e o caminho de `control-session.json`. Esse arquivo contém credencial local e é privado; não o publique. Saídas ficam em `output/interaction-tests/<runId>/`, ignoradas por Git. Windows aplica ACL ao diretório do usuário atual; POSIX usa modo 0700/0600. Retenção do pacote sintético: sete dias para revisão, com descarte operacional explícito depois; não há job automático de limpeza neste recorte.
+
+Controle acessível ao executor:
+
+```powershell
+# Salve um dos objetos abaixo em um arquivo UTF-8; nenhuma credencial entra nele.
+npm run test:interaction -- control <control-session.json> <command.json>
+```
+
+```json
+{"command":"status"}
+{"command":"resume"}
+{"command":"pause"}
+{"command":"advance","checkpointId":"<returned checkpoint UUID>"}
+{"command":"inject","fault":"inspection_unavailable","enabled":true}
+{"command":"inject","fault":"transport_uncertain","enabled":true}
+{"command":"inject","fault":"feedback_uncertain","enabled":true}
+{"command":"expert_reply","expert":"operations","replyToMessageId":100,"text":"<native specialist response>"}
+{"command":"stop"}
+```
+
+`advance` libera um checkpoint e exige estado retomado. Toda call, follow-up, leitura de resposta, Reply e compartilhamento de feedback aguarda checkpoint com prazo de 120 segundos. O Reply precisa referir uma pergunta efetivamente entregue ao inbox correto e entra pelo webhook autenticado; nunca escreve resposta aprovada diretamente no banco. `stop` rejeita checkpoints pendentes e encerra apenas o servidor/pool próprios; preserva schema e evidências. Uma repetição cria outro runId/schema.
+
+O preflight é `blocked` enquanto faltarem as atestações externas de sessões/modelos e gravação, ou a configuração do analisador contextual. O registro desses pré-requisitos não comprova disponibilidade contínua do revisor nem aprovação funcional; o gate real continua bloqueando qualquer operação sem parecer válido. O manifesto não inventa IDs de sessão, esforço, tokens ou custo. O runner oferece gateway e comprador sintéticos, orçamento de 6.000.000 unidades base e preço de 1.100.000 por rodada, incluindo taxa. Os serviços reais preservam cotação, autorização, retenção e liberação; nenhum RPC ou carteira real é usado. Assinaturas sintéticas são distintas por operação/escrow. Disponibilidade do adaptador não significa cenário aprovado. Não substituir os participantes por diálogos roteirizados ou stubs de inspeção.
+
+## Validação e operação
+
+```powershell
+npx tsc --noEmit
+npm run lint
+npm run build
+# TEST_DATABASE_URL precisa selecionar um banco isolado terminado em _test.
+npx vitest run test/interaction-privacy.test.ts test/interactions.integration.test.ts
+```
+
+Os testes ordinários usam um `ContextualInspector` explicitamente sintético para provar contratos e falhas. `test/native-privacy.test.ts` testa transporte/claims, sem fingir detecção. A validação opt-in `test/native-privacy-live.test.ts` usa um subagente nativo independente com pareceres reais: 14 casos semânticos e 13 inspeções nos serviços de dossiê, pergunta, follow-up e feedback. Todos passaram na execução de 2026-10-18; não houve identificador rejeitado entregue nem compromisso financeiro criado. Configure `NATIVE_PRIVACY_SESSION_FILE` e `TEST_DATABASE_URL` (loopback isolado terminado em `_test`), mantenha o revisor nativo ativo e execute `npx vitest run test/native-privacy-live.test.ts`. A suíte nunca gera seus próprios pareceres nem aciona APIs de modelos.
+
+Evidências locais ignoradas de M1/M3: `output/m1m3/native-semantic-results.json`, `native-services-results.json`, `five-round-report.md` e `five-round-report.json`. Essa verificação anterior usa respostas sintéticas roteirizadas. A jornada autônoma MTEST posterior está separada em `output/m4mtest/README.md`: usuário/especialistas `gpt-6-luna`, agente `gpt-6.1-sol` com esforço `low`, sessões nativas independentes e revisor nativo isolado. O caso principal tem cinco rodadas, seis respostas incluindo uma atrasada, reinício após a terceira rodada e seis feedbacks privados. A variante mista tem uma rodada paga simulada, uma gratuita, limite de 1.100.000 unidades base consumido e somente um feedback compartilhado, reconciliado por recibo em uma tentativa. O caso separado de prazo usa um segundo, sem autorização financeira adicional. Os vídeos foram gravados durante a execução; o índice registra também a tentativa inicial falha e as limitações dos hashes/fontes em execução. Revisão humana e aceite continuam pendentes.
+
+Migrações necessárias: `018_expert_agent_interactions` e `019_feedback_delivery_receipts`, aditivas e reversíveis, sem copiar formação privada nem publicar contas existentes. Nenhuma migração de produção é executada por build, commit ou push desta branch. O prazo de retenção de dossiês e feedback foi confirmado em 30 dias. Antes do piloto real, definir o início da contagem, exceções para preservação financeira, retenção das filas, backups, cifragem em repouso e acesso de revisores, e implementar uma rotina verificável de exclusão. Os 365 dias da landing não são herdados. A confirmação do prazo não ativa exclusão automática: essa rotina permanece pendente e o piloto real continua bloqueado.
+
+
+## Controle MTEST ampliado (2026-10-19)
+
+`agent-session.json` é uma capability privada separada do controle do executor. A sessão nativa usa `npx tsx scripts/interactions/agent-client.ts <agent-session.json> list` e, para uma chamada, substitui `list` pelo caminho de um JSON `{ "name": "<MCP tool>", "arguments": {} }`. O adaptador conecta o Client MCP real por Streamable HTTP em `/test/mcp`; não executa modelo. O comprador sintético permanece no runner, sem substituir schemas ou serviços. Resultados e argumentos aprovados entram no monitor; candidatos rejeitados têm argumentos removidos da trilha. Históricos e relatórios grandes usam frames completos com ID/índice/total, reconstituídos na avaliação, sem truncamento silencioso.
+
+Além dos comandos anteriores, o executor dispõe de `scenario`, `participant` (mensagem observável por papel), `native_session` (modelo/ID/esforço selecionados), `recording`, `snapshot`, `charge`, `advance_clock`, `payments_tick` e `feedback_receipt`. Cobrança e recibos passam pelo webhook autenticado; recibo de teste exige que o aviso realmente tenha chegado ao inbox do especialista correspondente. `payments_tick` avança os serviços reais; depósito e liquidação simulados têm checkpoints próprios. O relógio avançável é financeiro; não expira retroativamente o dossiê. Não há comando que escreva resposta liberada, aprove inspeção ou force entrega no banco.
+
+`inject` aceita `inspection_unavailable`, `inspection_inconclusive`, `transport_uncertain` e `feedback_uncertain`. As duas falhas de inspeção só negam a operação; nenhuma produz aprovação sintética. Uma revisão inconclusiva exige reformulação e outra inspeção real. `feedback_uncertain` representa mensagem aceita pelo inbox cujo reconhecimento se perdeu; a reconciliação usa o recibo do próprio especialista, sem reenvio. `snapshot` exporta estado isolado; a fonte e as capabilities permanecem privadas. `scripts/interactions/package-evidence.ts <run-directory>` recompõe os frames, falha se algum faltar e produz transcrição, trilha MCP, relatório e manifesto, sem aprovar cenários automaticamente.
+
+O monitor é gravado ao vivo no container oficial Playwright por `scripts/interactions/record-monitor.mjs <origin> <output-directory>`. O início aguarda DOM e estado real, pois o polling impede usar `networkidle` como prontidão. O comando `recording` exige WebM, screenshot inicial e metadata de prontidão do próprio run antes de registrar captura ativa. O executor cria `stop-recording` nesse diretório para finalizar WebM e screenshots. O limite de duas horas usa relógio de parede; atingir esse limite sem parada registra gravação incompleta. Incluir vídeo integral, eventos JSONL, transcrição, snapshots, manifesto, hashes das fontes, prompts por papel e avaliação independente; excluir os dois arquivos de capability do pacote. Sessões/modelos e gravação são atestações do executor, não provas criptográficas ou aprovação funcional. O empacotador preserva relatórios de cada investigação e sinaliza metadata final ausente como `evidence_incomplete`, sem esconder logs de tentativas falhas. Revisão humana e confirmação dos marcos continuam obrigatórias.

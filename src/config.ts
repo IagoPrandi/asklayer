@@ -1,5 +1,6 @@
 import { loadPaymentConfig, type PaymentConfig } from './payments/config.js';
 import { loadIdentityWindowConfig, type IdentityWindowConfig } from './identity-windows/config.js';
+import { loadWhatsAppConfig, type WhatsAppRuntimeConfig } from './whatsapp/config.js';
 const LOG_LEVELS = new Set(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']);
 
 export interface AppConfig {
@@ -8,6 +9,7 @@ export interface AppConfig {
   port: number;
   logLevel: string;
   telegram?: TelegramConfig;
+  whatsapp?: WhatsAppRuntimeConfig;
   payments?: PaymentConfig;
   identityWindows?: IdentityWindowConfig;
 }
@@ -58,5 +60,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const identityWindows = loadIdentityWindowConfig(env);
   if (identityWindows) config.identityWindows = identityWindows;
   if (botToken && webhookSecret) config.telegram = { botToken, webhookSecret };
+  const whatsapp = loadWhatsAppConfig(env);
+  if (whatsapp) config.whatsapp = whatsapp;
   return config;
 }

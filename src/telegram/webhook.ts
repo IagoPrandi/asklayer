@@ -6,6 +6,9 @@ import type { IdentityWindowService } from '../identity-windows/service.js';
 import type { PreferenceService } from '../preferences/service.js';
 import { parsePreferenceCommand } from './preference-commands.js';
 import type { TelegramRegistrationService } from './registration.js';
+import type { ProfessionalProfileService } from '../interactions/professional-profile.js';
+import type { FeedbackReceiptService } from '../interactions/feedback-receipts.js';
+import type { TelegramChannelLinkService } from './channel-link.js';
 
 interface TelegramUpdate {
   update_id: number;
@@ -25,6 +28,9 @@ export function registerTelegramWebhook(
   identityWindows?: IdentityWindowService,
   preferences?: PreferenceService,
   registration?: TelegramRegistrationService,
+  professional?: ProfessionalProfileService,
+  feedbackReceipts?: FeedbackReceiptService,
+  channelLinks?: TelegramChannelLinkService,
 ): void {
   app.post<{ Body: TelegramUpdate }>(
     '/telegram/webhook',
@@ -46,6 +52,21 @@ export function registerTelegramWebhook(
       const content = message?.text?.trim();
       const privateChat = message?.chat?.type === 'private' && message.chat.id === telegramUserId;
       let outcome: string = 'ignored_unsupported_update';
+      if (content && telegramUserId !== undefined && channelLinks && await channelLinks.handle({
+        updateId: request.body.update_id, telegramUserId: String(telegramUserId), privateChat,
+        reply: replyToMessageId !== undefined, text: content,
+      })) return reply.code(200).send({ ok: true });
+      if (content && /^\/feedback_received(?:@[A-Za-z0-9_]+)?(?:\s|$)/.test(content)) {
+        const match = /^\/feedback_received(?:@[A-Za-z0-9_]+)?\s+([a-f0-9-]{36})$/i.exec(content);
+        if (privateChat && telegramUserId !== undefined && match && feedbackReceipts)
+          await feedbackReceipts.acknowledge({ telegramUserId: String(telegramUserId),
+            updateId: request.body.update_id, deliveryId: match[1]! });
+        // Identical response for an unknown reference, wrong author or duplicate receipt.
+        return reply.code(200).send({ ok: true });
+      }
+      if (message && telegramUserId !== undefined && content && professional && await professional.handle({
+        updateId:request.body.update_id,telegramUserId:String(telegramUserId),privateChat,text:content,reply:replyToMessageId !== undefined,
+      })) return reply.code(200).send({ok:true});
 
       if (message && telegramUserId !== undefined && registration) {
         const registrationOutcome = await registration.handle({

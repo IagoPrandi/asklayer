@@ -2,10 +2,18 @@
 
 Backend, Telegram bot integration, and MCP server for routing AI-agent questions to human experts. It provides a Fastify API, PostgreSQL schema, repeatable migrations, seed data, Telegram reply routing, and MCP transports for Claude Desktop and Codex CLI.
 
+See the [general implementation PRD](docs/PRDs/PRD-Geral-Implementacao.md) for each PRD's objective, implemented scope, implementation status, user acceptance and pending work. Update that register whenever a PRD is added or its scope or implementation changes.
+
 ## Requirements
 
 - Node.js 22 or newer
 - Docker with Docker Compose
+
+## WhatsApp development connection with Baileys
+
+Run `npm run whatsapp:baileys -- --check`, then `npm run whatsapp:baileys` and open **http://127.0.0.1:3113**. Pair your WhatsApp account through **Linked devices → Link a device**. The local panel offers one fixed test message to the linked account itself, with no automatic replies, consultation dispatch or payment operations. It needs no Meta credentials or database. Keep session files private and outside this project.
+
+This is M0 connection testing. M2 durable transport is implemented and the main runtime remains disabled by default; enabling it requires an already paired session and migrated database. M3 now implements WhatsApp-only registration, exact review confirmation, free participation, versioned invitation consent, STOP/START and owner-scoped generic invitations. Product commands run only in the explicitly enabled main Baileys application; M0/M2 diagnostic launchers do not enroll participants. The user accepted the M3 implementation on 2026-10-22 after real registration, free participation, consent, STOP/START and restart validation. The remaining live invitation test is explicitly deferred: first connect/configure the native contextual reviewer in that executor, then verify sending, cancellation/expiry, exact Reply acceptance and recovery. Invitations stay blocked without valid contextual approval; M3 is not fully complete. M4 now implements accepted-invitation consumption, exact question Replies, follow-ups and feedback through the shared domain services. M6 adds paid dispatch with a separately disabled WHATSAPP_PAID_ENABLED flag; existing buyer authorization, deposit and settlement gates remain required. M5 has operational admission/shutdown controls and a runbook, while the real M4 cycle, pilot and paid transport validation remain pending. See [consultation and pilot operations](docs/whatsapp-operations.md). See the [current WhatsApp PRD](docs/PRDs/PRD-MVP-Integracao-WhatsApp.md) and [Baileys procedure](docs/whatsapp-baileys.md) for session protection, shutdown and pending integration. The previous Cloud API specification and evidence are retained as history.
 
 ## Start a real Codex + Telegram + devnet test
 
