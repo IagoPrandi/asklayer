@@ -247,6 +247,8 @@ Em 2026-10-22, um reinício controlado da mesma sessão/banco restaurou conexão
 
 **Pendência de transporte real:** componentes financeiros podem receber testes isolados, mas o uso pago pelo WhatsApp depende do pareamento e da comprovação real dos milestones anteriores. Isso não concede autorização para transações reais.
 
+**Verificação incidental em 2026-10-24:** durante o fechamento de feedback M4 do [PRD de interação](PRD-Melhoria-Interacao-Especialista-Agente.md#fechamento-de-m4--feedback), o teste existente “quotes without sending, verifies deposit, starts clock at claim and holds answers until finalized settlement” falhou na asserção de liberação após liquidação sintética (`test/whatsapp-consultations.integration.test.ts:275`). A resposta permaneceu retida. Os demais 52 testes da execução, incluindo feedback WhatsApp, passaram; não se declara regressão ampla aprovada. Evidência: `output/m4-review-2026-10-24/results.json`, com fonte identificada em `verification.json`, e WORKLOG, “Review M4 feedback closure”. Causa ainda não confirmada; investigar/revalidar este cenário antes de usar essa execução como evidência de M6. Nenhum runtime financeiro, requisito ou checkbox foi alterado; o aceite histórico de implementação em 2026-10-23 é preservado e não representa aprovação deste resultado novo.
+
 - [x] Implementar capacidade paga explicitamente e preservar cotação/autorização/depósito, verificados em testes isolados; a capacidade permanece desativada na instalação.
 - [x] Fixar em testes isolados a evidência de início do relógio e recuperação em desconexão/entrega incerta.
 - [x] Demonstrar em testes isolados retenção até liquidação e recuperação/reembolso nos prazos originais.

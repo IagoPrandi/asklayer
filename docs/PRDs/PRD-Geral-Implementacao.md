@@ -1,7 +1,7 @@
 # PRD geral de implementação — AskHuman
 
 **Última revisão:** 2026-10-24 (America/Sao_Paulo).
-**Versão:** 0.15 · **Status da execução:** Parcial — núcleo de interação implementado; MTEST validado; interação real pendente em M7/M8 do PRD-07. Mini App Telegram arquivado.
+**Versão:** 0.17 · **Status da execução:** Parcial — núcleo de interação implementado; M4 revisado e aceito; MTEST validado; interação real pendente em M7/M8 do PRD-07. Mini App Telegram arquivado.
 
 **Escopo:** os oito PRDs específicos existentes (sete ativos e um arquivado) em `docs/PRDs`, suas entregas e pendências. Este documento é o índice consolidado; não é uma nova implementação de produto.
 
@@ -9,7 +9,7 @@
 
 Permitir identificar o objetivo de cada PRD, o que já foi implementado, o status técnico, o aceite do usuário e o que falta para concluir. Consultar este documento antes de criar um PRD ou trabalhar em uma entrega existente; abrir também o PRD específico e suas evidências.
 
-As informações abaixo consolidam os PRDs, os guias de implementação, o código correspondente e o [WORKLOG](../../WORKLOG.md). Evidências de execução e publicação são registros históricos, não testes ou consultas ao ambiente realizados nesta revisão. Publicação na branch, publicação em produção, conclusão técnica e aceite são estados distintos.
+As informações abaixo consolidam os PRDs, os guias de implementação, o código correspondente e o [WORKLOG](../../WORKLOG.md). Evidências de publicação são históricas; a verificação local de M4 em 2026-10-24 está discriminada no PRD-07, sem presumir nova execução das demais evidências. Publicação na branch, publicação em produção, conclusão técnica e aceite são estados distintos.
 
 **Publicação documental verificada:** o plano de interação corrigido, o aceite de MTEST e o arquivamento do Mini App foram publicados em `docs/pendencias-interacao-agente-especialista`, commit `cd1cb3a4c998c5e362440757ea79ff444e55fb64`, com SHA remoto conferido em 2026-10-24. Evidência: WORKLOG, “Publication receipt — corrected interaction milestones”. Não representa merge na main ou deploy de produto.
 
@@ -25,7 +25,7 @@ As informações abaixo consolidam os PRDs, os guias de implementação, o códi
 
 O status sempre se aplica ao escopo descrito. Um protótipo não conclui o runtime; testes sintéticos não concluem validações reais; feedback do agente não implementa o pipeline de avaliação. Não calcular conclusão pela quantidade de checkboxes: itens têm pesos e limites diferentes. Ausência de checkbox marcado não prova ausência de código.
 
-Somente confirmação explícita do usuário permite marcar milestones. Esta consolidação preserva todos os aceites e checkboxes existentes, sem conceder novos aceites, habilitações ou autorizações de publicação/transação.
+Somente confirmação explícita do usuário permite marcar milestones. Esta consolidação registra somente os aceites explícitos do usuário e preserva os demais checkboxes, sem conceder habilitações ou autorizações de transação. A publicação na branch solicitada em 2026-10-24 é limitada à entrega documental de M4.
 
 ## Visão geral dos PRDs
 
@@ -37,7 +37,7 @@ Somente confirmação explícita do usuário permite marcar milestones. Esta con
 | PRD-04 — [Mini App Telegram](PRD-MVP-Mini-app-Telegram.md) | Recorte descontinuado de cadastro, ganhos, histórico e configurações em interface do especialista. | M1: contrato, catálogo, tokens, assets e protótipo de 14 telas, preservados como histórico. | **Arquivado** — descontinuado pelo usuário em 2026-10-24; runtime M2–M5 não implementado. | M1 aceito preservado; M2–M5 retirados do escopo ativo, sem aceite. Sem sucessor de interface definido. |
 | PRD-05 — [Avaliação de respostas](PRD-MVP-Avaliacao-de-Respostas.md) | Validar aderência, medir qualidade/originalidade e simular bônus antes da entrega. | Especificação; nenhum componente deste pipeline registrado como implementado. | **Não iniciado**. | Proposta aprovada em conversa; M1–M7 abertos. Bônus real M7 bloqueado pelos pré-requisitos do PRD. |
 | PRD-06 — [Landing de pré-cadastro](PRD-Landing-Pre-Cadastro-Especialistas.md) | Capturar inscrições privadas para avaliação antes da admissão de especialistas. | Landing EN/PT, formulário, captura idempotente, consentimento, revisão, retenção, métricas e hosting Vercel/Neon. | **Implementado**, com publicação registrada; aceite formal e limites de verificação pendentes. | M1–M5 continuam desmarcados. Guia operacional registra publicação posterior ao cabeçalho antigo do PRD. |
-| PRD-07 — [Interação especialista–agente](PRD-Melhoria-Interacao-Especialista-Agente.md) | Melhorar perguntas, privacidade, seleção profissional, investigações e feedback; concluir a mecânica de interação no canal real. | M1–M4 implementados; jornada MTEST executada e confirmada como validada pelo usuário em 2026-10-24. | **Parcial** — M4 sem confirmação, M7/M8 reais abertos e documentos P2 não implementados. | M1–M3 aceitos e MTEST validado. M5/M6 pertencem à camada de validação, M9 removido; faltam admissão/convites e jornada real. |
+| PRD-07 — [Interação especialista–agente](PRD-Melhoria-Interacao-Especialista-Agente.md) | Melhorar perguntas, privacidade, seleção profissional, investigações e feedback; concluir a mecânica de interação no canal real. | M1–M4 implementados; feedback M4 revisado/revalidado localmente; jornada MTEST confirmada como validada em 2026-10-24. | **Parcial** — M1–M4 aceitos, M7/M8 reais abertos e documentos P2 não implementados. | M4 confirmado em 2026-10-24 após revisão; MTEST validado; faltam admissão/convites e jornada real. M5/M6 da interação pertencem à camada de validação e M9 foi removido. |
 | PRD-08 — [Integração WhatsApp](PRD-MVP-Integracao-WhatsApp.md) | Permitir participação sem Telegram, preservando privacidade, autoria e finanças. | Sessão e transporte Baileys, identidades, cadastro/consentimento/convites, consultas gratuitas/pagas locais e controles operacionais. | **Parcial** — M0/M2 concluídos; demais milestones com pendências reais. | M3 e implementação M4/M6 aceitas; preparação M5 aceita. Faltam vínculo real M1, convites M3, ciclos reais M4/M6 e piloto M5. |
 
 ## PRD-01 — Telegram
@@ -92,15 +92,17 @@ Somente confirmação explícita do usuário permite marcar milestones. Esta con
 
 ## PRD-07 — Interação especialista–agente
 
-**Implementado:** M1, perguntas estruturadas e barreiras de privacidade; M2, perfil profissional público separado dos dados privados com consentimento/revogação; M3, investigação persistente, histórico, retomada, relatório e custos; M4, feedback privado com compartilhamento selecionado, recibo autenticado e reconciliação. M1/M2/M3 têm confirmação explícita registrada; M4 aguarda confirmação.
+**Implementado:** M1, perguntas estruturadas e barreiras de privacidade; M2, perfil profissional público separado dos dados privados com consentimento/revogação; M3, investigação persistente, histórico, retomada, relatório e custos; M4, feedback privado com compartilhamento selecionado, recibo autenticado e reconciliação. M1–M4 têm confirmação explícita registrada; M4 aceito em 2026-10-24 mediante “confirmo, publique na branch”, após a revisão abaixo.
+
+**Revisão de M4:** critérios D1–D4 confrontados com código, contratos, snapshots históricos e testes atuais em 2026-10-24. Os cenários de feedback passaram; nenhuma implementação adicional foi identificada no recorte atual. O usuário confirmou esse recorte em 2026-10-24, sem aceitar a falha incidental WhatsApp M6 ou concluir M7/M8. A execução de três suítes teve 52 aprovações e uma falha no cenário pago WhatsApp M6 após liquidação sintética, fora do feedback. A falha está preservada, sem diagnóstico conclusivo ou correção financeira nesta tarefa; não há aprovação da regressão ampla. Banco temporário removido; nenhum transporte real ou modelo foi acionado. Evidências locais: `output/m4-review-2026-10-24/results.json`, `verification.json` e `historical-feedback-check.json`; matriz D1–D4 na seção 15.1 do PRD específico. A revisão preserva as dependências de M7/M8 e o aceite posterior limita-se a M4. Referências: WORKLOG, “Review M4 feedback closure” e “Accept and publish interaction M4”. A publicação na branch foi autorizada separadamente na mesma confirmação.
 
 **Validação MTEST:** o usuário confirmou em 2026-10-24 que MTEST já foi validado; milestone marcado no PRD-07. As cinco rodadas, retomada e variantes nativas existentes sustentam o aceite funcional. Falha histórica do vídeo financeiro e interrupção por cota permanecem documentadas; a dispensa anterior de repetições foi preservada. Essas ressalvas não reabrem MTEST nem afirmam que vídeos/revisões ausentes foram produzidos.
 
 **Dependências:** novos envios/cotações requerem revisor nativo ativo e parecer válido; ausência ou timeout mantém bloqueio. Documentos P2 permanecem desabilitados, com requisitos de arquivos pendentes. Retenção/exclusão, backups e demais decisões operacionais impedem declarar piloto real liberado.
 
-**Prioridade sem evolução financeira:** concluir M7/M8 da interação no canal real e o aceite pendente de M4. Operação do revisor e ciclo de dados são dependências da camada de validação, sem milestones M5/M6 no PRD-07. Espera e encerramento gratuitos continuam assistidos pelo agente. Recuperação de credencial, pipeline PRD-05 e anexos são evoluções separadas; Mini App foi descontinuado. A [avaliação técnica](../expert-agent-interaction.md#avaliação-do-fluxo-sem-evolução-de-pagamentos-2026-10-24) preserva a evidência histórica dos 48 testes locais; nenhum teste novo foi executado nesta correção documental.
+**Prioridade sem evolução financeira:** concluir M7/M8 da interação no canal real; M4 já está aceito. Operação do revisor e ciclo de dados são dependências da camada de validação, sem milestones M5/M6 no PRD-07. Espera e encerramento gratuitos continuam assistidos pelo agente. Recuperação de credencial, pipeline PRD-05 e anexos são evoluções separadas; Mini App foi descontinuado. A [avaliação técnica](../expert-agent-interaction.md#avaliação-do-fluxo-sem-evolução-de-pagamentos-2026-10-24) preserva a evidência histórica dos 48 testes locais; a nova execução de fechamento M4 está separada acima.
 
-**Plano restante:** a [seção 15.1 do PRD-07](PRD-Melhoria-Interacao-Especialista-Agente.md#151-milestones-restantes--fluxo-textual-assistido) mantém M4 (aceite de feedback) e M7 admissão/convites reais → M8 jornada gratuita completa. IDs preservados; M5/M6 retirados para a camada de validação e M9 removido por orientação explícita do usuário. MTEST validado não integra a fila restante. Os critérios dos PRD-01/08 continuam com seus aceites próprios. A seção 15.2 não inclui mais Mini App no roadmap. Evidência: instrução do usuário e WORKLOG, “Correct interaction scope and discontinue Telegram Mini App”.
+**Plano restante:** a [seção 15.1 do PRD-07](PRD-Melhoria-Interacao-Especialista-Agente.md#151-milestones-restantes--fluxo-textual-assistido) mantém o fechamento aceito de M4 como referência e M7 admissão/convites reais → M8 jornada gratuita completa como pendências. IDs preservados; M5/M6 retirados para a camada de validação e M9 removido por orientação explícita do usuário. MTEST validado não integra a fila restante. Os critérios dos PRD-01/08 continuam com seus aceites próprios. A seção 15.2 não inclui mais Mini App no roadmap. Evidência: instrução do usuário e WORKLOG, “Correct interaction scope and discontinue Telegram Mini App”.
 
 **Evidência:** [PRD, seções 14–16](PRD-Melhoria-Interacao-Especialista-Agente.md), [guia técnico](../expert-agent-interaction.md), [serviço](../../src/interactions/service.ts), [relatório](../../src/interactions/report.ts) e WORKLOG de 2026-10-16 a 2026-10-19. Evidências locais de MTEST são apontadas pelo guia; não são artefatos públicos garantidos.
 
@@ -117,6 +119,8 @@ Somente confirmação explícita do usuário permite marcar milestones. Esta con
 | M6 | Capacidade paga separada, carteira/cobrança, gates de depósito, prazo, retenção e recuperação; implementação isolada aceita em 2026-10-23. | Cenários financeiros no Baileys real após pré-requisitos e autorização específica. Capacidade paga continua desativada por padrão. |
 
 **Evidência:** [PRD atual, seções 8–10](PRD-MVP-Integracao-WhatsApp.md), [Baileys](../whatsapp-baileys.md), [operações M4–M6](../whatsapp-operations.md), [consultas](../../src/whatsapp/consultations.ts) e WORKLOG de 2026-10-21 a 2026-10-23. Cloud API é histórico separado; seus testes não validam Baileys. Testes de M4/M6 usam inspetor, socket e gateways financeiros sintéticos; não comprovam consulta/transação real.
+
+**Limite novo de verificação:** a execução incidental de 2026-10-24 no fechamento de feedback PRD-07 teve uma falha no cenário de liquidação/liberação paga WhatsApp M6, com os demais 52 testes aprovados. O PRD-08 registra a evidência e a necessidade de investigação/revalidação, preservando o aceite histórico e os critérios reais pendentes. Não há correção financeira nem nova aprovação de regressão ampla. WORKLOG, “Review M4 feedback closure”.
 
 ## Manutenção obrigatória
 
