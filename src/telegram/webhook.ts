@@ -52,6 +52,14 @@ export function registerTelegramWebhook(
       const content = message?.text?.trim();
       const privateChat = message?.chat?.type === 'private' && message.chat.id === telegramUserId;
       let outcome: string = 'ignored_unsupported_update';
+      const sessionText=content?.toUpperCase();
+      const profileInput=content && telegramUserId !== undefined && privateChat && !content.startsWith('/') && replyToMessageId === undefined
+        && await registration?.hasDraft(String(telegramUserId)) && !['ACCEPT','DECLINE'].includes(sessionText ?? '')
+        && !(['YES','NO'].includes(sessionText ?? '') && await callService.hasTelegramAnswerDraft(String(telegramUserId)));
+      if (content && telegramUserId !== undefined && privateChat && !content.startsWith('/') && !profileInput && await callService.handleTelegramSession({
+        updateId:request.body.update_id,telegramUserId:String(telegramUserId),content,receivedAt,
+        ...(replyToMessageId !== undefined ? {replyToMessageId}:{}),
+      })) return reply.code(200).send({ok:true});
       if (content && telegramUserId !== undefined && channelLinks && await channelLinks.handle({
         updateId: request.body.update_id, telegramUserId: String(telegramUserId), privateChat,
         reply: replyToMessageId !== undefined, text: content,
@@ -101,7 +109,7 @@ export function registerTelegramWebhook(
         outcome = await preferences.handleTelegramCommand({ updateId: request.body.update_id,
           telegramUserId: String(telegramUserId), privateChat,
           ...(replyToMessageId !== undefined ? { replyToMessageId } : {}) }, parsePreferenceCommand(message.text!));
-      } else if (message && telegramUserId !== undefined && replyToMessageId !== undefined && content) {
+      } else if (privateChat && message && telegramUserId !== undefined && replyToMessageId !== undefined && content) {
         outcome = await callService.recordTelegramReply({
           updateId: request.body.update_id,
           telegramUserId: String(telegramUserId),

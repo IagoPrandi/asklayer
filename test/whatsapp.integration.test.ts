@@ -1,3 +1,4 @@
+import { automaticSpecialist } from './helpers/specialist-session.js';
 import { createHmac, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -133,7 +134,10 @@ describe('M1 channel identity migration and linking', () => {
         const id = await expert();
         let next = 41;
         const send = vi.fn(() => Promise.resolve(++next));
-        const telegramApp = buildApp({ pool, privacy: syntheticPrivacy, telegram: { messenger: { sendMessage: send, sendNotice: () => Promise.resolve() }, webhookSecret: 'synthetic-telegram-secret' } });
+        const messenger={sendMessage:send,sendNotice:()=>Promise.resolve()};
+        const install=automaticSpecialist(pool,messenger);
+        const telegramApp = buildApp({ pool, privacy: syntheticPrivacy, telegram: { messenger, webhookSecret: 'synthetic-telegram-secret' } });
+        install(telegramApp);
         try {
             const response = await telegramApp.inject({ method: 'POST', url: '/calls', payload: { expertId: id, topic: 'Research', question: 'Synthetic question?' } });
             expect(response.statusCode).toBe(201);

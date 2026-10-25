@@ -1,3 +1,4 @@
+import { ExpertSessionService, discardAnswerDraft, startResponseWindow } from '../consultations/expert-session.js';
 import { isWhatsAppCall, queueConsultationNotice, type WhatsAppConsultationService } from '../whatsapp/consultations.js';
 import { isAddress } from '@solana/kit';
 import { telegramCallDestination } from '../channels/legacy-telegram.js';
@@ -112,23 +113,21 @@ export class PaymentService {
   private async stopSessionResponses(client: DatabaseClient, sessionId: string): Promise<void> {
     const calls = await client.query<{ id: string }>(`SELECT c.id FROM calls c
       WHERE EXISTS(SELECT 1 FROM call_escrows e JOIN budget_rounds b ON b.escrow_id=e.id
-        WHERE e.call_id=c.id AND b.session_id=$1 AND e.status IN ('awaiting_deposit','funded'))
+        WHERE e.call_id=c.id AND b.session_id=$1 AND e.question_message_id=COALESCE(c.pending_message_id,
+          (SELECT id FROM messages WHERE call_id=c.id AND author='user' ORDER BY created_at DESC,id DESC LIMIT 1))) AND c.status<>'closed'
       ORDER BY c.id FOR UPDATE`, [sessionId]);
     for (const call of calls.rows) {
-      const rounds = await client.query<RoundRow>(`SELECT e.* FROM call_escrows e
-        JOIN budget_rounds b ON b.escrow_id=e.id WHERE e.call_id=$1 AND b.session_id=$2
-        AND e.status IN ('awaiting_deposit','funded') ORDER BY e.round FOR UPDATE OF e`, [call.id, sessionId]);
-      for (const round of rounds.rows) await this.stopResponses(client, round);
+      await new ExpertSessionService(this.pool,this.messenger,this).close(client,call.id,'The requester ended this session. You can receive new consultation requests.');
     }
   }
 
   /** Keep commitments until chain proof; an already accepted answer still settles. */
-  async stopResponses(client: DatabaseClient, round: RoundRow): Promise<void> {
+  async stopResponses(client: DatabaseClient, round: RoundRow, notify = true): Promise<void> {
     if (!['awaiting_deposit', 'funded'].includes(round.status)) return;
     await this.transition(client, round, round.status === 'funded' ? 'refunding' : 'unfunded_expired');
     await client.query('UPDATE call_escrows SET last_error=$2 WHERE id=$1', [round.id, 'RESPONSE_PERIOD_STOPPED']);
     await this.restoreCall(client, round);
-    if (round.dispatch_attempt > 0) await this.queueRoundNotice(client, round, 'stopped',
+    if (notify && round.dispatch_attempt > 0) await this.queueRoundNotice(client, round, 'stopped',
       'The buyer ended the response period early. Answers and reminders are no longer accepted for this round. No expert payment was made; any deposit remains subject to refund reconciliation.');
   }
 
@@ -384,7 +383,7 @@ export class PaymentService {
     await this.notices.flush(limit);
   }
 
-  /** Retry with the expected attempt makes duplicate worker delivery a no-op. */
+  /** Legacy retry entry point reconciles expiry without resending a session question. */
   async retryDispatch(callId: string, expectedAttempt: number): Promise<void> {
     await this.locked(callId, async (client, round) => {
       if (
@@ -394,9 +393,7 @@ export class PaymentService {
         this.now() <= round.response_deadline_at
       )
         return;
-      if (round.dispatch_attempt < round.max_dispatch_attempts)
-        await this.dispatch(client, round);
-      else await this.transition(client, round, 'refunding');
+      await new ExpertSessionService(this.pool,this.messenger,this).close(client,round.call_id,'The response window has ended. You can receive new consultation requests.');
     });
   }
 
@@ -486,7 +483,7 @@ export class PaymentService {
         );
         await client.query("UPDATE budget_rounds SET state='spent',scope=$2 WHERE escrow_id=$1", [round.id, this.config.budgetScope]);
         await client.query(
-          "UPDATE calls SET status = 'answered', pending_message_id = NULL WHERE id = $1",
+          "UPDATE calls SET status = CASE WHEN status='closed' THEN status ELSE 'answered'::call_status END, pending_message_id = NULL WHERE id = $1",
           [callId],
         );
         afterCommit({
@@ -503,7 +500,7 @@ export class PaymentService {
           client,
           round,
           'settled',
-          `Payment finalized: ${formatTestTokens(BigInt(round.fund_amount))} test tokens sent to ${round.expert_wallet}.\n${this.transactionReceipt(observed.signature)}`,
+          `Payment finalized: ${formatTestTokens(BigInt(round.fund_amount))} test tokens received.`,
         );
         return;
       }
@@ -519,7 +516,7 @@ export class PaymentService {
           client,
           round,
           'refunded',
-          `This round was refunded to the buyer. Answers are no longer accepted and no expert payment was made.\n${this.transactionReceipt(observed.signature)}`,
+          'The consultation payment was refunded to the requester. No expert payment was made.',
         );
         return;
       }
@@ -549,6 +546,9 @@ export class PaymentService {
       if (observed.status === 'absent' && round.status !== 'awaiting_deposit') {
         await this.failure(client, round, 'ESCROW_MISSING');
         return;
+      }
+      if (round.status === 'funded' && !round.response_deadline_at && !await isWhatsAppCall(client,round.call_id)) {
+        await this.dispatch(client,round); return;
       }
       if (round.status === 'funded' && !round.response_deadline_at && await isWhatsAppCall(client,round.call_id)) {
         const output = (await client.query<{state:string}>(`SELECT o.state FROM channel_outbox o JOIN whatsapp_consultation_outputs w ON w.source_key=o.source_key
@@ -584,9 +584,7 @@ export class PaymentService {
         round.response_deadline_at &&
         this.now() > round.response_deadline_at
       ) {
-        if (round.dispatch_attempt < round.max_dispatch_attempts)
-          await this.dispatch(client, round);
-        else await this.transition(client, round, 'refunding');
+        await new ExpertSessionService(this.pool,this.messenger,this).close(client,round.call_id,'The response window has ended. You can receive new consultation requests.');
         return;
       }
       if (round.status === 'settle_failed') {
@@ -705,11 +703,12 @@ export class PaymentService {
     client: DatabaseClient,
     round: RoundRow,
   ): Promise<void> {
-    await client.query(
+    const restored=await client.query(
       `UPDATE calls SET status = CASE WHEN original_message_id=$2 THEN 'closed'::call_status ELSE 'answered'::call_status END,
-         pending_message_id=NULL WHERE id=$1 AND pending_message_id=$2`,
+         pending_message_id=NULL,invitation_pending=false WHERE id=$1 AND pending_message_id=$2 AND status<>'closed'`,
       [round.call_id, round.question_message_id],
     );
+    if (restored.rowCount) await discardAnswerDraft(client,round.call_id);
   }
   private async failure(
     client: DatabaseClient,
@@ -742,6 +741,14 @@ export class PaymentService {
     client: DatabaseClient,
     round: RoundRow,
   ): Promise<void> {
+    const session=(await client.query<{status:string;invitation_pending:boolean}>('SELECT status,invitation_pending FROM calls WHERE id=$1',[round.call_id])).rows[0]!;
+    if (session.status === 'closed') { await this.stopResponses(client,round,false);return; }
+    if (session.invitation_pending) {
+      // A verified deposit reserves funds while the specialist decides; it is not a dispatch.
+      await client.query("UPDATE call_escrows SET status='funded',updated_at=now() WHERE id=$1 AND status='awaiting_deposit'",[round.id]);
+      await client.query("UPDATE calls SET status='open' WHERE id=$1",[round.call_id]);
+      return;
+    }
     if (
       this.now().getTime() + this.config.responseTimeoutMs >
       round.deadline_at.getTime()
@@ -854,12 +861,7 @@ export class PaymentService {
     await client.query("UPDATE calls SET status = 'open' WHERE id = $1", [
       round.call_id,
     ]);
-  }
-
-  private transactionReceipt(signature: string): string {
-    return this.gateway.cluster === 'devnet'
-      ? `Transaction: https://explorer.solana.com/tx/${encodeURIComponent(signature)}?cluster=devnet`
-      : `Transaction${this.gateway.cluster === 'localnet' ? ' (localnet)' : ''}: ${signature}`;
+    await startResponseWindow(client,round.question_message_id,this.config.responseTimeoutMs);
   }
 
   private async queueRoundNotice(
@@ -876,7 +878,7 @@ export class PaymentService {
       key: `round:${round.id}:${kind}`,
       escrowId: round.id,
       userId: await telegramCallDestination(client, round.call_id),
-      content: `Call ${round.call_id}, round ${round.round}\n${content}`,
+      content,
     });
   }
 }

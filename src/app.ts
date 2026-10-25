@@ -97,6 +97,18 @@ export function buildApp({
     privacy,
     () => baileys?.consultations,
   );
+  let sessionTimer: ReturnType<typeof setInterval> | undefined;
+  let sessionTick: Promise<void> | undefined;
+  app.addHook('onReady',async()=>{
+    await pool.query('SELECT question_id FROM consultation_response_windows LIMIT 0');
+    sessionTimer=setInterval(()=>{
+      if (sessionTick) return;
+      sessionTick=callService.processSessionTimers().catch(()=>{app.log.error({code:'SESSION_TIMER_FAILED'},'Session timers could not be processed');})
+        .finally(()=>{sessionTick=undefined;});
+    },1000);
+    sessionTimer.unref();
+  });
+  app.addHook('onClose',async()=>{if(sessionTimer)clearInterval(sessionTimer);await sessionTick;});
   payments?.setPrivacyService(privacy);
   payments?.setWhatsApp(()=>baileys?.consultations);
   registerRoutes(app, callService, payments);

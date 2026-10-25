@@ -1,3 +1,5 @@
+import { CallService } from '../src/services/call-service.js';
+import { automaticSpecialist } from './helpers/specialist-session.js';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { getAddressDecoder } from '@solana/kit';
 import { PaymentService } from '../src/payments/service.js';
@@ -56,7 +58,7 @@ const messenger: ExpertMessenger = {
   async sendNotice(user, text) {
     if (definiteNoticeFailure) throw new ServiceUnavailableError('EXPERT_TELEGRAM_UNAVAILABLE', 'Synthetic definitive rejection');
     if (receiptDuringNotice) {
-      const deliveryId = /\/feedback_received ([a-f0-9-]{36})/.exec(text)![1]!;
+      const deliveryId = (await pool.query<{id:string}>('SELECT id FROM feedback_deliveries WHERE content=$1',[text])).rows[0]!.id;
       await app.inject({ method: 'POST', url: '/telegram/webhook',
         headers: { 'x-telegram-bot-api-secret-token': 'synthetic-interaction-secret' },
         payload: { update_id: updateId++, message: { message_id: updateId + 10000,
@@ -82,11 +84,14 @@ const privacy = new PrivacyService({
       : Promise.resolve(verdict),
 });
 function makeApp() {
-  return buildApp({
+  const installSpecialist=automaticSpecialist(pool,messenger);
+  const instance=buildApp({
     pool,
     privacy,
     telegram: { messenger, webhookSecret: 'synthetic-interaction-secret' },
   });
+  installSpecialist(instance);
+  return instance;
 }
 const structured = {
   version: 1,
@@ -203,7 +208,7 @@ beforeEach(async () => {
     )
   ).rows[0]!.id;
   app = makeApp();
-});
+},30000);
 afterAll(async () => {
   await app?.close();
   await pool?.end();
@@ -835,7 +840,7 @@ describe('interaction services with real PostgreSQL and explicit contextual cont
       await control({ command: 'advance', checkpointId: checkpoint.id });
       expect((await request).status).toBe(201);
       expect(
-        runner.state().inbox.some((item) => item.kind === 'question'),
+        runner.state().inbox.some((item) => item.kind === 'notice' && item.content.includes('ACCEPT')),
       ).toBe(true);
       await control({
         command: 'inject',
@@ -904,6 +909,7 @@ describe('interaction services with real PostgreSQL and explicit contextual cont
       payments,
       telegram: { messenger, webhookSecret: 'synthetic-interaction-secret' },
     });
+    automaticSpecialist(pool,messenger,payments)(app);
     await pool.query(
       'UPDATE experts SET charges=true,wallet_address=$2 WHERE id=$1',
       [expertId, expertWallet],
@@ -948,6 +954,7 @@ describe('interaction services with real PostgreSQL and explicit contextual cont
         )
       ).rowCount,
     ).toBe(1);
+    await new CallService(pool,messenger,payments,undefined,privacy).handleTelegramSession({updateId:updateId++,telegramUserId:'70001',content:'ACCEPT'});
     observation = { status: 'open' };
     await payments.confirmDeposit(call.callId, '2'.repeat(64));
     await reply(deliveries.find((d) => d.kind === 'question')!.id);

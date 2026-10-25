@@ -13,6 +13,7 @@ import { bindBaileysAccount } from '../src/whatsapp/baileys/identity.js';
 import { normalizeBaileysMessages } from '../src/whatsapp/baileys/events.js';
 import { PrivacyService, digest, type PrivacyVerdict } from '../src/interactions/privacy.js';
 import { ChannelOutbox } from '../src/channels/outbox.js';
+import { privacyDestination } from '../src/channels/privacy.js';
 import { ChannelSendError, type ChannelSend } from '../src/channels/transport.js';
 import { registerInvitationRoutes } from '../src/whatsapp/invitation-routes.js';
 import { ChannelIdentityService } from '../src/channels/identities.js';
@@ -334,11 +335,17 @@ describe('WhatsApp M3 invitation gates and exact acceptance', () => {
     await expect(outbox.enqueueText({identityId:expert.identity_id,sourceKey:`whatsapp-invitation:${result.invitationId}`,operationKey:randomUUID(),purpose:'question',content:'Changed content'}))
       .rejects.toMatchObject({code:'WHATSAPP_INVITATION_INVALID'});
   });
-  it('keeps complete contextual envelopes while excluding only validated generated invitation metadata from identifier patterns', async () => {
+  it('binds exact contextual content and route without disclosing private provider identifiers to the reviewer', async () => {
     const {result}=await invite();
-    const inspected=inspect.mock.calls;
-    expect(inspected.some(([text])=>text.includes(result.invitationId)&&text.includes(account.namespace)&&text.includes(user))).toBe(true);
-    expect(inspected.some(([text])=>text.includes('unpaid-consultation-question')&&text.includes(account.namespace)&&text.includes(user))).toBe(true);
+    const inspected=inspect.mock.calls.map(([text])=>text).filter(text=>text.includes(result.invitationId));
+    const destinationBinding=privacyDestination({channel:'whatsapp',businessAccountId:account.namespace,externalUserId:user});
+    expect(inspected.length).toBeGreaterThanOrEqual(3);
+    expect(inspected.some(text=>(JSON.parse(text) as Record<string,unknown>).purpose==='unpaid-consultation-question')).toBe(true);
+    for (const text of inspected) {
+      expect((JSON.parse(text) as Record<string,unknown>).destinationBinding).toEqual(destinationBinding);
+      expect(text).not.toContain(account.namespace);
+      expect(text).not.toContain(user);
+    }
   });
   it('revalidates the exact question, deadline and consent generation and bounds reserved investigation rounds', async () => {
     const {id,result,expert,stanza}=await invite();

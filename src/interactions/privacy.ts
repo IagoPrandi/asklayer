@@ -70,7 +70,7 @@ export function renderQuestion(input: QuestionInput): string {
     .join('\n\n');
 }
 export const QUESTION_TRANSPORT_SUFFIX =
-  '\n\nReply directly to this message using Reply. Do not request information that could identify the user or anyone else.';
+  '\n\nSend your answer here. You will confirm it before sending. Send DECLINE if you cannot answer. Do not request information that could identify the user or anyone else.';
 export function questionEnvelope(content: string): string {
   if (
     content.length > 4000 ||
@@ -104,9 +104,13 @@ export function paidQuestionEnvelope(
   },
   attempt: number,
 ): string {
+  if (!Number.isSafeInteger(attempt) || attempt<1 || attempt>terms.maxDispatchAttempts)
+    throw new InputError('DISPATCH_ATTEMPT_INVALID','The dispatch attempt is outside the configured limit');
+  const seconds=Math.ceil(terms.responseTimeoutMs/1000);
+  const duration=seconds%60===0 ? `${seconds/60} ${seconds===60 ? 'minute':'minutes'}` : `${seconds} ${seconds===1 ? 'second':'seconds'}`;
   const reward = `${terms.fundAmount / 1_000_000n}.${(terms.fundAmount % 1_000_000n).toString().padStart(6, '0')}`;
   return transportLimit(
-    `${attempt > 1 ? 'Reminder\n' : ''}Reward: ${reward} test tokens\nReply in ${terms.responseTimeoutMs / 1000}s (${attempt}/${terms.maxDispatchAttempts})\n\n${questionEnvelope(content)}`,
+    `Reward: ${reward} test tokens\nResponse time: ${duration}\n\n${questionEnvelope(content)}`,
   );
 }
 

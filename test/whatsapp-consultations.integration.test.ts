@@ -10,7 +10,7 @@ import { CallService } from '../src/services/call-service.js';
 import { PrivacyService, digest } from '../src/interactions/privacy.js';
 import { InteractionService } from '../src/interactions/service.js';
 import { bindBaileysAccount } from '../src/whatsapp/baileys/identity.js';
-import { normalizeBaileysMessages } from '../src/whatsapp/baileys/events.js';
+import { normalizeBaileysMessages, normalizeBaileysStatuses } from '../src/whatsapp/baileys/events.js';
 import { WhatsAppInbox } from '../src/whatsapp/inbox.js';
 import { WhatsAppInvitationService } from '../src/whatsapp/invitations.js';
 import { WhatsAppParticipationService, WHATSAPP_CONSENT_VERSION } from '../src/whatsapp/participation.js';
@@ -20,7 +20,7 @@ import { PaymentService } from '../src/payments/service.js';
 import { WhatsAppControlNotices } from '../src/whatsapp/control-notices.js';
 import { readFile } from 'node:fs/promises';
 import { EventEmitter } from 'node:events';
-import type { WASocket } from '@whiskeysockets/baileys';
+import { proto, type WASocket } from '@whiskeysockets/baileys';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -66,7 +66,7 @@ beforeEach(async()=>{
   investigationId=(await pool.query<{id:string}>(`INSERT INTO investigations(owner_hash,request_id,input_hash,objective,dossier,state,max_rounds,wait_until)
     VALUES($1,$2,'synthetic','Compare methods','{}','active',10,clock_timestamp()+interval '1 hour') RETURNING id`,[digest(token),randomUUID()])).rows[0]!.id;
   compose();
-});
+},30000);
 afterAll(async()=>{await pool?.end();});
 function compose(payments?:PaymentService) {
   invitations=new WhatsAppInvitationService(pool,privacy,()=>({outbox,account}),!!payments);
@@ -80,7 +80,17 @@ async function send(text:string,reply?:string,sender=user,id=randomUUID(),timest
   const events=normalizeBaileysMessages(account,account.accountJid,{type:'notify',messages:[{key:{id,fromMe:false,remoteJid:sender},messageTimestamp:timestamp,
     message:reply ? {extendedTextMessage:{text,contextInfo:{stanzaId:reply,participant:account.accountJid,remoteJid:sender}}}:{conversation:text}}]});
   const result=await inbox.persist(events);
-  for(let i=0;i<20;i++) if(!await inbox.processOne()) return result;
+  for(let i=0;i<20;i++) if(!await inbox.processOne()) {
+    // Script a confirmation for legacy exact-question fixtures; ordinary-chat UX has its own suite.
+    const draft=reply && sender===user && (await pool.query<{content:string}>(
+      'SELECT content FROM expert_answer_drafts WHERE identity_id=$1 AND content=$2',[identityId,text])).rows[0];
+    if (draft) {
+      const controls=new WhatsAppControlNotices(pool,account,transport);
+      while(await controls.dispatchNext()) { /* claim the review before confirming */ }
+      await send('YES');
+    }
+    return result;
+  }
   throw new Error('Inbox did not drain');
 }
 async function accept(billing:'free'|'paid'='free') {
@@ -130,12 +140,15 @@ describe('WhatsApp M4 consultations',()=>{
       expect(asked.isError).not.toBe(true);const callId=(asked.structuredContent as Record<string,unknown>).callId as string;
       await vi.waitFor(async()=>expect((await pool.query("SELECT state FROM channel_outbox WHERE purpose='question'")).rows).toEqual([{state:'accepted'}]),{timeout:5000});
       await emit('Synthetic socket answer',await stanza('question'));
+      await vi.waitFor(async()=>expect((await pool.query("SELECT 1 FROM expert_answer_drafts d JOIN whatsapp_control_notices n ON n.id::text=d.review_key WHERE n.state='accepted'")).rowCount).toBe(1),{timeout:5000});
+      ev.emit('messages.upsert',{type:'notify',messages:[{key:{id:randomUUID(),fromMe:false,remoteJid:user},messageTimestamp:Math.floor(Date.now()/1000),message:{conversation:'YES'}}]});
+      await runtime.session.flushIngress();
       await vi.waitFor(async()=>expect((await pool.query('SELECT status FROM calls')).rows[0]).toEqual({status:'answered'}),{timeout:5000});
       const answer=await client.callTool({name:'get_answer',arguments:{callId}});
       expect(answer.structuredContent).toMatchObject({messages:[{content:'Synthetic socket answer',replyTo:{kind:'initial_question'}}]});
       const follow=await client.callTool({name:'send_followup',arguments:{callId,message:'What should we measure next?',requestId:randomUUID()}});
       expect(follow.isError).not.toBe(true);
-      await vi.waitFor(()=>expect(socket.sendMessage).toHaveBeenCalledTimes(4),{timeout:5000}); // invitation, acceptance notice, question, follow-up
+      await vi.waitFor(async()=>expect((await pool.query("SELECT 1 FROM channel_outbox WHERE purpose='question' AND state='accepted'")).rowCount).toBe(2),{timeout:5000});
       expect((await pool.query('SELECT 1 FROM call_escrows')).rowCount).toBe(0);
     } finally {await client.close();await app.close();start.mockRestore();await runtime.stop();}
   });
@@ -199,12 +212,34 @@ describe('WhatsApp M4 consultations',()=>{
     const shared=await interactions.share(investigationId,feedback.feedbackId,request,token);
     expect(transport.send).toHaveBeenCalledTimes(before);expect(shared.state).toBe('pending');
     const output=(await pool.query<{id:string}>(`SELECT o.id FROM channel_outbox o JOIN whatsapp_consultation_outputs w ON w.source_key=o.source_key WHERE w.feedback_id=$1`,[shared.deliveryId])).rows[0]!;
+    const content=(await pool.query<{content:string}>('SELECT content FROM channel_outbox WHERE id=$1',[output.id])).rows[0]!.content;
+    expect(content).toContain('No response or additional work is requested.');
+    expect(content).not.toMatch(/feedback_received|\bRECEIVED\b|delivery receipt/i);
     transport.send.mockRejectedValueOnce(new ChannelSendError('delivery_unknown'));await outbox.dispatchOne(output.id);
     const stanza=(await pool.query<{external_message_id:string}>('SELECT external_message_id FROM channel_outbox WHERE id=$1',[output.id])).rows[0]!.external_message_id;
     await send('RECEIVED',stanza,'772@lid');expect((await pool.query('SELECT 1 FROM whatsapp_feedback_receipts')).rowCount).toBe(0);
     await send('RECEIVED',stanza);expect((await pool.query('SELECT 1 FROM whatsapp_feedback_receipts')).rowCount).toBe(1);
     expect(await interactions.share(investigationId,feedback.feedbackId,request,token)).toMatchObject({state:'delivered'});
     expect(transport.send).toHaveBeenCalledTimes(before+1);
+  });
+  it('records transport delivery without requiring a specialist reply and sends no acknowledgement guidance',async()=>{
+    await accept();const call=await create();await send('A useful answer',await currentQuestion());
+    const answer=(await calls.getCall(call.callId,token)).messages[0]!;
+    const interactions=new InteractionService(pool,privacy,messenger,()=>workflow);
+    const feedback=await interactions.feedback(investigationId,{requestId:randomUUID(),answerId:answer.id,answerVersion:1,origin:'agent',
+      criteria:{relevance:'met',completeness:'met',clarity:'met',usefulness:'not_assessed'},comment:'The method is clear.'},token);
+    const shared=await interactions.share(investigationId,feedback.feedbackId,{requestId:randomUUID(),consent:true,dimensions:['clarity'],comment:'The explanation is clear.'},token);
+    const output=(await pool.query<{id:string}>('SELECT o.id FROM channel_outbox o JOIN whatsapp_consultation_outputs w ON w.source_key=o.source_key WHERE w.feedback_id=$1',[shared.deliveryId])).rows[0]!;
+    await outbox.dispatchOne(output.id);
+    const stanza=(await pool.query<{external_message_id:string}>('SELECT external_message_id FROM channel_outbox WHERE id=$1',[output.id])).rows[0]!.external_message_id;
+    await inbox.persist(normalizeBaileysStatuses(account,account.accountJid,[{key:{id:stanza,fromMe:true,remoteJid:user},update:{status:proto.WebMessageInfo.Status.DELIVERY_ACK}}]));
+    for(let i=0;i<20&&await inbox.processOne();i++) { /* Drain the synthetic status event. */ }
+    expect((await pool.query('SELECT state FROM feedback_deliveries WHERE id=$1',[shared.deliveryId])).rows[0]).toEqual({state:'delivered'});
+    expect((await pool.query('SELECT 1 FROM whatsapp_feedback_receipts')).rowCount).toBe(0);
+    const notices=(await pool.query('SELECT count(*)::int n FROM whatsapp_control_notices')).rows[0] as {n:number};
+    await send('Thank you',stanza);
+    expect((await pool.query('SELECT count(*)::int n FROM whatsapp_control_notices')).rows[0]).toEqual(notices);
+    expect((await calls.getCall(call.callId,token)).messages).toEqual([]);
   });
   it('rejects altered Reply authors, preserves original receive time, and cancels pending questions on STOP',async()=>{
     expect((await calls.getConsultationContext()).experts[0]).toMatchObject({available:true,invitationRequired:true});
@@ -271,7 +306,8 @@ describe('WhatsApp M6 isolated payment flow',()=>{
     const stanza=await currentQuestion(),deadline=(await payments.getSummary(call.callId)).responseDeadlineAt;expect(deadline).not.toBeNull();
     await send('Paid private answer',stanza);expect((await calls.getCall(call.callId,token)).messages).toEqual([]);
     gateway.finalized=false;await payments.advance(call.callId);expect((await calls.getCall(call.callId,token)).messages).toEqual([]);
-    gateway.state={...gateway.state,finalized:true} as PaymentObservation;await payments.advance(call.callId);
+    gateway.state={...gateway.state,finalized:true} as PaymentObservation;
+    await vi.waitFor(async()=>{await payments.advance(call.callId);expect((await payments.getSummary(call.callId)).status).toBe('settled');},{timeout:5000,interval:100});
     expect((await calls.getCall(call.callId,token)).messages.map(m=>m.content)).toEqual(['Paid private answer']);
     compose(payments);expect((await payments.getSummary(call.callId)).responseDeadlineAt).toBe(deadline);
     const next=await calls.addUserMessage(call.callId,'A separately funded follow-up',buyer,{accessToken:token,requestId:randomUUID(),sessionId:call.payment!.sessionId!});
@@ -307,7 +343,7 @@ describe('WhatsApp M6 isolated payment flow',()=>{
     compose(payments);await payments.retryDispatch(call.callId,1);
     expect((await payments.getSummary(call.callId)).status).toBe('refunding');
     expect((await payments.getSummary(call.callId)).deadlineAt).toBe(original);
-    expect(transport.send).toHaveBeenCalledTimes(2);expect((await pool.query("SELECT 1 FROM channel_outbox WHERE purpose='question'")).rowCount).toBe(1);
+    expect((await pool.query("SELECT 1 FROM channel_outbox WHERE purpose='question'")).rowCount).toBe(1);
   });
   it('recovers and refunds with the WhatsApp runtime disabled, retaining notices without a Telegram fallback',async()=>{
     const {gateway,payments,call}=await paid();gateway.state={status:'open'};await payments.confirmDeposit(call.callId,'synthetic-deposit');

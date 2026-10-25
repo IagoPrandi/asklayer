@@ -62,7 +62,11 @@ export class BaileysRuntime {
     const controls = product ? new WhatsAppControlNotices(pool, binding, transport) : undefined;
     this.worker = new WhatsAppWorker(this.inbox, code => emit(code ?? 'BAILEYS_WORKER_FAILED'), {
       outbox: this.outbox,
-      ...(controls ? { beforeDispatch: async () => { await this.invitations!.sweep(); await this.consultations!.flushNotices(); await controls.dispatchNext(); } } : {}),
+      ...(controls ? {
+        beforeProcessing:async()=>{await this.invitations!.sweep();},
+        afterProcessing:async()=>{await this.consultations!.tick();},
+        beforeDispatch: async () => { await this.consultations!.flushNotices(); await controls.dispatchNext(); },
+      } : {}),
       connected: () => {
         const state = this.session.status();
         const next = `${state.connection}:${state.error ?? ''}`;

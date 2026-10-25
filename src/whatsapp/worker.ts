@@ -5,7 +5,7 @@ export class WhatsAppWorker {
     private running: Promise<void> | undefined;
     private stopped = true;
     constructor(private readonly inbox: WhatsAppInbox, private readonly onError: (code?: string) => void,
-        private readonly dispatcher?: { outbox: ChannelOutbox; connected: () => boolean; beforeDispatch?: () => Promise<void> }) { }
+        private readonly dispatcher?: { outbox: ChannelOutbox; connected: () => boolean; beforeDispatch?: () => Promise<void>; beforeProcessing?: () => Promise<void>; afterProcessing?: () => Promise<void> }) { }
     start(): void {
         if (!this.stopped)
             return;
@@ -26,11 +26,13 @@ export class WhatsAppWorker {
     }
     private async tick(): Promise<void> {
         try {
+            await this.dispatcher?.beforeProcessing?.();
             await this.inbox.reconcile();
             if (this.dispatcher) await this.dispatcher.outbox.recoverInterrupted();
             for (let i = 0; i < 50 && !this.stopped; i++)
                 if (!await this.inbox.processOne())
                     break;
+            await this.dispatcher?.afterProcessing?.();
             if (this.dispatcher?.connected() && !this.stopped) {
                 await this.dispatcher.beforeDispatch?.();
                 if (!this.stopped) await this.dispatcher.outbox.dispatchNext();

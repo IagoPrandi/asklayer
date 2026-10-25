@@ -93,7 +93,7 @@ O backend continua sendo a fonte de verdade do estado da conversa; a cadeia cont
 - **Falha de infraestrutura.** Se, ao fim da `EVALUATION_WINDOW`, a resposta ainda estiver `pending_validation` ou `evaluation_unavailable`, ela é tratada como não aceita e a rodada segue para reembolso. É o mesmo comportamento fail-closed já aceito em `PRD-MVP-Pagamentos-Solana.md` (seção 9, falha de infraestrutura contra o especialista).
 - **Novas respostas após `invalid`.** Enquanto houver janela aberta, o especialista pode responder de novo à mesma pergunta, até `MAX_ANSWER_ATTEMPTS` (valor inicial 3) por rodada, para limitar custo e a tentativa de "aprender" o gate. Depois da primeira resposta `valid`, a rodada se encerra como hoje.
 - **Rodadas gratuitas** seguem o mesmo gate, sem escrow nem `EVALUATION_WINDOW`: a resposta é liberada quando considerada válida.
-- **Limite do Telegram.** Cada mensagem tem no máximo 4096 caracteres. Hoje cada Reply é uma resposta; textos maiores só serão possíveis com outro canal (Mini App). Os testes de independência de tamanho (seção 15) usam fixtures próprias e não dependem desse canal.
+- **Limite do Telegram.** Cada mensagem tem no máximo 4096 caracteres. Hoje cada Reply é uma resposta; textos maiores exigiriam um canal ou contrato específico ainda não definido. O Mini App Telegram foi descontinuado por decisão do usuário em 2026-10-24 e não é dependência desta avaliação. Os testes de independência de tamanho (seção 15) usam fixtures próprias e não dependem desse canal.
 
 ## 5. Gate de validade
 
@@ -279,6 +279,8 @@ Todas terminam com: `You can reply again to the same question until {time}.` e, 
 Nenhum item é marcado antes da implementação, da verificação e da confirmação explícita do usuário.
 
 ### Milestone 1 — Conjunto de avaliação e harness
+
+**Dependência atualizada em 2026-10-24:** o canal Mini App antes citado para textos longos foi descontinuado. O harness continua baseado em fixtures, sem depender desse canal; critérios e estado não iniciado preservados. Motivo/evidência/impacto: decisão do usuário e WORKLOG, “Correct interaction scope and discontinue Telegram Mini App”.
 - [ ] Conjunto rotulado em inglês e português do Brasil, inclusive combinações de idioma entre pergunta, resposta e baseline: respostas válidas e inválidas, humanas, de pelo menos três famílias de LLM com dois estilos de instrução (inclusive "escreva como humano"), editadas e parafraseadas, além de respostas legítimas longas e curtas
 - [ ] Conjuntos de questões por idioma (inglês e português do Brasil), revisados por falante nativo, com equivalência de níveis testada
 - [ ] Teste comparativo dos braços T, N e M (seção 5) para validade e critérios, com decisão de `input_mode` por idioma registrada no `WORKLOG.md`
@@ -379,5 +381,5 @@ Fora deste PRD. A ideia: quando houver dúvida sobre a qualidade ou a correção
 - revisores leem respostas e perguntas antes da liquidação, o que exige confidencialidade e o mínimo de campos;
 - o incentivo deve ser valor fixo por revisão concluída, com itens-teste de gabarito, e não pagamento por concordar com a maioria;
 - custo diante da taxa de plataforma, necessidade de volume de especialistas e prazo do `deadline` on-chain;
-- novo tipo de tarefa no Telegram ou Mini App, pois hoje só há resposta por Reply;
+- novo tipo de tarefa no Telegram ou canal a definir, pois hoje só há resposta por Reply; Mini App Telegram está descontinuado;
 - é o candidato natural ao mecanismo de contestação exigido pelo milestone 7.

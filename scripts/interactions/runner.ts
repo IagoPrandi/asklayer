@@ -45,6 +45,7 @@ const commandSchema = z.discriminatedUnion('command', [
     ]),
     enabled: z.boolean(),
   }),
+  z.object({command:z.literal('expert_message'),expert:z.enum(['operations','implementation']),text:z.string().min(1).max(4000)}),
   z.object({
     command: z.literal('expert_reply'),
     expert: z.enum(['operations', 'implementation']),
@@ -397,10 +398,10 @@ export async function createInteractionRunner(options: {
       checkpoint.resolve();
     }
     if (input.command === 'inject') faults[input.fault] = input.enabled;
-    if (input.command === 'expert_reply') {
+    if (input.command === 'expert_reply' || input.command === 'expert_message') {
       const user = input.expert === 'operations' ? 70001 : 70002;
       if (
-        !inbox.some(
+        input.command === 'expert_reply' && !inbox.some(
           (m) =>
             m.expert === input.expert &&
             m.messageId === input.replyToMessageId &&
@@ -414,7 +415,7 @@ export async function createInteractionRunner(options: {
       const currentUpdate = updateId++;
       event('expert_reply_submitted', {
         expert: input.expert,
-        replyToMessageId: input.replyToMessageId,
+        ...(input.command === 'expert_reply' ? {replyToMessageId:input.replyToMessageId}:{}),
         content: input.text,
       });
       void app
@@ -429,7 +430,7 @@ export async function createInteractionRunner(options: {
               from: { id: user },
               chat: { id: user, type: 'private' },
               text: input.text,
-              reply_to_message: { message_id: input.replyToMessageId },
+              ...(input.command === 'expert_reply' ? {reply_to_message:{message_id:input.replyToMessageId}}:{}),
             },
           },
         })

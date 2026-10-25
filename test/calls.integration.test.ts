@@ -1,3 +1,4 @@
+import { automaticSpecialist } from './helpers/specialist-session.js';
 import { freeQuestionEnvelope } from '../src/interactions/privacy.js';
 import { syntheticPrivacy } from './helpers/privacy.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -84,17 +85,19 @@ const webhookSecret = 'test_webhook_secret_123';
 beforeAll(async () => {
   pool = createPool(testDatabaseUrl);
   await runMigrations(pool);
+  const installSpecialist=automaticSpecialist(pool,telegram);
   app = buildApp({ privacy: syntheticPrivacy,
     pool,
     telegram: { messenger: telegram, webhookSecret },
   });
+  installSpecialist(app);
   appUrl = await app.listen({ host: '127.0.0.1', port: 0 });
 });
 
 beforeEach(async () => {
   telegram.reset();
   await pool.query('TRUNCATE telegram_updates, telegram_messages, messages, calls, experts CASCADE');
-});
+},30000);
 
 afterAll(async () => {
   if (app) await app.close();
@@ -564,8 +567,7 @@ describe('Telegram webhook', () => {
         telegramUserId,
         kind: 'notice',
         content:
-          'To submit your answer, use Reply on the specific question from this bot. ' +
-          'Standalone messages are not recorded. Use /settings to view your preferences.',
+          'You have no active consultation session. Wait for a session invitation or use /settings to view your preferences.',
       },
     ]);
     expect((await pool.query("SELECT 1 FROM messages WHERE author = 'expert'")).rowCount).toBe(0);

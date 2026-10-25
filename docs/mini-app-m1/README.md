@@ -1,6 +1,8 @@
 # M1 — Contrato e identidade visual do especialista
 
-Data inicial: 2026-10-05. M1 concluído e aprovado em 2026-10-06: o usuário autorizou marcar os quatro checkboxes e publicar os artefatos após a verificação final. PRD, catálogo e identidade visual compõem essa entrega; M2–M5 continuam pendentes. A decisão de distribuição abaixo permanece confirmada.
+**Archived on 2026-10-24:** the user discontinued the Telegram Mini App. This directory preserves the accepted M1 prototype and evidence; it is not an active product roadmap. See the [archived PRD](../PRDs/PRD-MVP-Mini-app-Telegram.md). No successor interface is defined.
+
+Data inicial: 2026-10-05. M1 concluído e aprovado em 2026-10-06: o usuário autorizou marcar os quatro checkboxes e publicar os artefatos após a verificação final. PRD, catálogo e identidade visual compõem essa entrega; M2–M5 foram retirados do escopo ativo, sem implementação. As decisões abaixo são o contrato histórico de M1 e não autorizam retomar o Mini App ou alterar o checkout existente.
 
 Abra [index.html](index.html) diretamente no navegador. O protótipo não precisa do backend, de `.env`, de Docker ou de conexão de carteira. `Preview screen` permite visitar as 14 telas; `Preview state` mostra cenários explicitamente rotulados; `Dark theme` alterna o tema. Use apenas dados fictícios. A memória de formulário dura somente enquanto a página está aberta; `Save draft` informa essa limitação e não afirma persistência no servidor. A ação final de cadastro não cria conta nem registra consentimento.
 
