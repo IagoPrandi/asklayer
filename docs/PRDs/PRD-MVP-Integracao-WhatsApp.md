@@ -1,5 +1,8 @@
 # PRD — MVP: Integração do WhatsApp como canal do especialista
 
+
+**Current interaction contract:** [PRD-07 M10](PRD-Melhoria-Interacao-Especialista-Agente.md#m10--ordinary-chat-specialist-sessions) supersedes the historical mandatory Reply, immediate answer submission and question-resend descriptions below. The revised session flow is implemented and verified locally; revised real-channel/financial validation and explicit user acceptance remain pending. Earlier checked criteria preserve their original accepted scope.
+
 **Produto:** AskHuman
 **Data:** 2026-10-21
 **Transporte escolhido:** Baileys, conectado a uma conta WhatsApp existente como dispositivo vinculado.
@@ -194,6 +197,8 @@ Evidências: [procedimento Baileys](../whatsapp-baileys.md), [testes de sessão/
 
 ### M3 — Cadastro, consentimento e convites — Concluído no recorte aceito
 
+**Scope change (2026-10-24):** [PRD-07 M10](PRD-Melhoria-Interacao-Especialista-Agente.md) supersedes the historical mandatory Reply and immediate answer submission with ordinary authenticated ACCEPT/DECLINE and private draft/YES confirmation. Answered sessions retain exclusivity; persisted response windows produce one reminder at 50% and one at 80%, then close at expiry without question resend. Reason: the user's explicit session UX request. Routing, owner/consent/privacy and payment finality gates remain enforced. Original accepted M3/M4 evidence remains historical; the revision has separate tests and pending real-channel/user acceptance. Evidence/criteria/pending work: M10, migration 026 and WORKLOG, "Improve specialist session conversation".
+
 **Implementação local de 2026-10-21 aceita pelo usuário em 2026-10-22:** cadastro de cinco campos com validação compartilhada com Telegram, rascunho privado de 30 minutos e ativação apenas por CONFIRM em Reply à revisão atual. Cadastro novo mantém cobrança ligada, identidade oculta e convites desligados. CHARGE OFF e START têm revisões/confirmações separadas; STOP revoga convites e cancela saídas pendentes, sem reativá-las por START. Respostas a comandos são duráveis, limitadas ao remetente autenticado e não repetem envios incertos. Conteúdo processado de cadastro sai do inbox; conteúdo enviado dos avisos é descartado, preservando digest/proveniência. O perfil confirmado segue privado no banco e sujeito à política de retenção do piloto. O usuário autorizou marcar os itens concluídos e publicar a implementação na branch, mantendo a etapa real de convites e seu pré-requisito de inspeção explicitamente pendentes.
 
 Convites pertencem ao proprietário de uma investigação ativa e sua versão, requestId, identidade e geração de consentimento. A inspeção contextual vincula pergunta, destino, finalidade e prazo; a outbox inspeciona novamente o convite genérico exato. Aceite exige ACCEPT por Reply ao convite exato e revalida consentimento, disponibilidade, versão, prazo, limite de rodadas e inspeção. Reserva disponibilidade entre canais até cancelamento/expiração; não cria call_id, pergunta de domínio ou escrow. O consumo da reserva, envio da pergunta e liberação de resposta pertencem a M4. A API HTTP autenticada permite criar, consultar e cancelar o convite, sem alterar ferramentas MCP existentes nem disponibilizar envio arbitrário.
@@ -217,6 +222,8 @@ Em 2026-10-22, um reinício controlado da mesma sessão/banco restaurou conexão
 - [x] Concluir a etapa real de convites: configurar a inspeção contextual no executor e validar envio, STOP/cancelamento, expiração, ACCEPT por Reply exato e recuperação, sem confundir entrega/leitura com consentimento.
 
 ### M4 — Consulta gratuita completa — Concluído no recorte aceito
+
+**Scope change (2026-10-24):** [PRD-07 M10](PRD-Melhoria-Interacao-Especialista-Agente.md) supersedes the historical mandatory Reply and immediate answer submission with ordinary authenticated ACCEPT/DECLINE and private draft/YES confirmation. Answered sessions retain exclusivity; persisted response windows produce one reminder at 50% and one at 80%, then close at expiry without question resend. Reason: the user's explicit session UX request. Routing, owner/consent/privacy and payment finality gates remain enforced. Original accepted M3/M4 evidence remains historical; the revision has separate tests and pending real-channel/user acceptance. Evidence/criteria/pending work: M10, migration 026 and WORKLOG, "Improve specialist session conversation".
 
 **Verificação real para interação M8 em 2026-10-24:** uma call gratuita consumiu o convite aceito, com três perguntas/respostas atribuídas e um follow-up respondido cerca de 23 minutos depois. Retry não duplicou a call; histórico recuperou resposta consumida e feedback após reinício. Três feedbacks foram registrados, somente o primeiro explicitamente compartilhado, uma tentativa e entrega real sem confirmação humana. O usuário solicitou encerramento no limite original; `stop_responses` fechou a call, sem pergunta pendente. Relatório final versão 5 concluído, três fontes e custo zero. A variante adicional de complemento antigo com outra pergunta pendente não ocorreu como previsto; não se afirma parada com pergunta pendente. Ambas têm cobertura isolada, sem inventar evidência real. Critério real deste recorte e correção de feedback abaixo aceitos explicitamente em 2026-10-24; somente o checkbox real correspondente foi acrescentado aos já aceitos. Os 78 testes após minimização e os 36 após a correção de UX passaram em bancos temporários removidos; falhas históricas permanecem registradas, sem diagnóstico financeiro. Evidências: seção 15.1 do PRD-07, `output/m7m8-2026-10-24/` e WORKLOG, “Close real M7/M8 evidence and remove feedback acknowledgement requests”.
 
@@ -250,6 +257,8 @@ Em 2026-10-22, um reinício controlado da mesma sessão/banco restaurou conexão
 - [ ] Revisar riscos, custos de infraestrutura e documentação com o usuário.
 
 ### M6 — Rodadas pagas
+
+**Current scope and verification (2026-10-25):** [PRD-07 M10](PRD-Melhoria-Interacao-Especialista-Agente.md#m10--ordinary-chat-specialist-sessions) replaces immediate Reply-based submission and question retries with private draft/YES confirmation, threshold reminders and session closure at the original response deadline. Verified deposit, held answers, finality and refund proof remain mandatory. Current isolated payment/session and WhatsApp consultation suites pass under this revised protocol, including the former local settlement scenario with explicit confirmation and its bounded reconciliation wait. This is new synthetic evidence, not a diagnosis of the historical 2026-10-24 failure or real paid-channel acceptance. Original M6 acceptance is preserved; revised real financial validation remains pending. Planned-versus-actual reason, evidence and impact: the user's requested session structure, M10 and WORKLOG, "Improve specialist session conversation".
 
 **Implementação aceita pelo usuário em 2026-10-23:** os quatro critérios de implementação abaixo foram concluídos e verificados em ambiente isolado. Transações e validação no transporte real permanecem abertas; o milestone completo ainda não está concluído.
 

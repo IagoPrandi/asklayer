@@ -1,5 +1,8 @@
 # PRD — MVP Hackathon: Rede de Conhecimento Humano para Agentes de IA
 
+
+**Current interaction contract:** [PRD-07 M10](PRD-Melhoria-Interacao-Especialista-Agente.md#m10--ordinary-chat-specialist-sessions) supersedes the historical mandatory Reply, immediate answer submission and question-resend descriptions below. The revised session flow is implemented and verified locally; revised real-channel/financial validation and explicit user acceptance remain pending. Earlier checked criteria preserve their original accepted scope.
+
 ## 1. Objetivo do MVP
 
 Demonstrar o ciclo completo de uma consulta entre um agente de IA (via MCP) e um especialista humano, usando o Telegram como interface do especialista. O foco é provar a mecânica de comunicação e integração entre agente e humano, não a economia do produto.
@@ -122,6 +125,8 @@ Uma mensagem de texto enviada por um especialista conhecido sem `reply_to_messag
 - [x] Ignorar sem erro mensagens inválidas ou de remetentes desconhecidos, sem expor dados da call
 
 ### Milestone 4 — Integração ponta a ponta
+
+**Scope change (2026-10-24):** the planned direct-question/Reply-only flow is superseded by [PRD-07 M10](PRD-Melhoria-Interacao-Especialista-Agente.md): generic invitation before the question, ordinary ACCEPT/DECLINE, private answer draft with YES/NO confirmation, one non-closed session including answered calls, persisted free-response windows and 50%/80% reminders. Reason: the user's session interaction requirements. Exact attribution remains internal; valid optional historical Replies remain supported. Original milestone acceptance is preserved, while this added scope needs its own verification/acceptance. Evidence and impact: M10, migration 026, session integration tests and WORKLOG, "Improve specialist session conversation". Historical Reply requirements elsewhere describe the original contract.
 - [x] Consulta inicial completa: `ask_expert` → Telegram → resposta → `get_answer`
 - [x] Follow-up completo dentro da mesma call
 - [ ] Duas calls simultâneas com especialistas diferentes não se misturam -> **ADIADO POR FALTA DE ESPECILISTAS REAIS**

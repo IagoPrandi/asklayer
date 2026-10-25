@@ -12,7 +12,7 @@ import { PreferenceService } from '../preferences/service.js';
 
 export const WHATSAPP_CONSENT_VERSION = 'whatsapp-participation-1';
 const terms = 'AskHuman participation notice (whatsapp-participation-1): Messages pass through WhatsApp/Meta and the locally linked AskHuman session. Your authorized consultation answers may be shared with the requesting agent and its user. External copies cannot be recalled. Your transport identifiers, education, email and phone stay private. Name and separately configured contact sharing follow your identity settings. You may receive generic consultation invitations. Use STOP to pause invitations and pending dispatches. START requires a new review and confirmation. Consent does not turn charging off.';
-const help = 'AskHuman specialist commands: REGISTER, REGISTER RESTART, PROFILE, BACK, CANCEL, SETTINGS, CHARGE OFF, CHARGE ON, WALLET <address>, START, STOP and HELP. Reply CONFIRM to the exact current review to save a profile, opt in or choose free participation. Reply to each registration prompt with its field value. LINK <code> claims a link started in your authenticated Telegram account; review and confirm there. No Telegram account is needed to register here. Consultation answers require Reply on the exact question.';
+const help = 'AskHuman specialist commands: REGISTER, REGISTER RESTART, PROFILE, BACK, CANCEL, SETTINGS, CHARGE OFF, CHARGE ON, WALLET <address>, START, STOP and HELP. Reply CONFIRM to the exact current review to save a profile, opt in or choose free participation. Reply to each registration prompt with its field value. LINK <code> claims a link started in your authenticated Telegram account; review and confirm there. No Telegram account is needed to register here. Send ACCEPT or DECLINE for a session invitation. Send your answer normally during a session, then YES to confirm or NO to edit it.';
 const prompts = ['Send your full name (1 to 120 characters).', 'Send your specialty (1 to 120 characters). Agents can see it.',
   'Send your education and qualifications (1 to 1,000 characters). These are self-declared, not verified.',
   'Send your contact email (up to 200 characters).', 'Send your contact phone with + and country code (8 to 15 digits).'];
@@ -65,6 +65,9 @@ export class WhatsAppParticipationService implements WhatsAppInboxExtension {
       const active = await client.query(`SELECT 1 FROM calls c JOIN expert_channel_identities i ON i.id=c.channel_identity_id
         WHERE i.business_account_id=$1 AND i.external_user_id=$2 AND c.status<>'closed'`,[this.account.namespace,event.userId]);
       if (active.rowCount) return 'allow';
+      const invitation=await client.query(`SELECT 1 FROM whatsapp_invitations v JOIN expert_channel_identities i ON i.id=v.identity_id
+        WHERE i.business_account_id=$1 AND i.external_user_id=$2 AND v.state IN ('pending','accepted') AND v.expires_at>clock_timestamp()`,[this.account.namespace,event.userId]);
+      if (invitation.rowCount) return 'allow';
     }
     return 'ignore';
   }
@@ -75,7 +78,7 @@ export class WhatsAppParticipationService implements WhatsAppInboxExtension {
     const command = participationCommand(event.content ?? '');
     const identity = (await client.query<Identity>(`SELECT id,expert_id FROM expert_channel_identities WHERE channel='whatsapp'
       AND business_account_id=$1 AND external_user_id=$2 AND active`, [event.business_account_id, event.external_user_id])).rows[0];
-    if (event.reply_to_external_id && !command && await this.invitations.acceptReply(client, event)) return true;
+    if (!command && await this.invitations.acceptReply(client, event)) return true;
     const session = (await client.query<Session>(`SELECT * FROM whatsapp_workflow_sessions WHERE business_account_id=$1
       AND external_user_id=$2 AND expires_at>clock_timestamp() FOR UPDATE`, [event.business_account_id, event.external_user_id])).rows[0];
     const notice = (content: string) => queueControlNotice(client, event, content);

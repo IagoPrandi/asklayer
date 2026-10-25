@@ -35,6 +35,19 @@ export class TelegramNoticeService {
   async flush(limit = 20): Promise<void> {
     for (let i = 0; i < limit; i++) {
       const notice = await withTransaction(this.pool, async (client) => {
+        await client.query(`UPDATE telegram_notices n SET status='cancelled'
+          WHERE n.status='pending' AND (
+            n.idempotency_key LIKE 'session-invite:%' AND NOT EXISTS(SELECT 1 FROM calls c WHERE c.id=n.call_id
+              AND c.invitation_pending AND c.status<>'closed' AND c.invitation_expires_at>clock_timestamp())
+            OR n.idempotency_key LIKE 'session-reminder:%' AND NOT EXISTS(SELECT 1 FROM calls c
+              JOIN consultation_response_windows w ON w.question_id=c.pending_message_id WHERE c.id=n.call_id
+              AND n.idempotency_key LIKE 'session-reminder:'||w.question_id::text||':%' AND c.status='open' AND w.deadline_at>clock_timestamp()
+              AND NOT EXISTS(SELECT 1 FROM messages a WHERE a.reply_to_message_id=w.question_id AND a.author='expert'))
+            OR n.idempotency_key LIKE 'answer-review:%' AND NOT EXISTS(SELECT 1 FROM expert_answer_drafts d
+              JOIN calls c ON c.id=d.call_id JOIN consultation_response_windows w ON w.question_id=d.question_id
+              WHERE d.review_key=n.idempotency_key AND c.status<>'closed' AND w.deadline_at>clock_timestamp())
+          )`);
+
         const result = await client.query<{
           idempotency_key: string;
           telegram_user_id: string;

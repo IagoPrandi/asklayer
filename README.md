@@ -1,5 +1,8 @@
 # AskHuman
 
+
+The current specialist conversation is **invitation -> ACCEPT -> question -> private draft -> YES confirmation -> answer**. NO permits editing and DECLINE ends the session. No Reply is required. A specialist remains occupied after answering until the requester ends collection, the specialist declines or the response window expires. Two reminders occur at 50% and 80% of that window. Free questions use 15 minutes by default, capped by the investigation deadline; configured payment response duration applies when enabled. Migration 026 is required. See [PRD-07 M10](docs/PRDs/PRD-Melhoria-Interacao-Especialista-Agente.md#m10--ordinary-chat-specialist-sessions) and the [technical contract](docs/expert-agent-interaction.md). The earlier transport evidence below remains historical; the revised flow needs its own real-channel acceptance.
+
 Backend, Telegram bot integration, and MCP server for routing AI-agent questions to human experts. It provides a Fastify API, PostgreSQL schema, repeatable migrations, seed data, Telegram reply routing, and MCP transports for Claude Desktop and Codex CLI.
 
 See the [general implementation PRD](docs/PRDs/PRD-Geral-Implementacao.md) for each PRD's objective, implemented scope, implementation status, user acceptance and pending work. Update that register whenever a PRD is added or its scope or implementation changes.

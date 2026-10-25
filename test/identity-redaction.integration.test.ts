@@ -1,3 +1,4 @@
+import { automaticSpecialist } from './helpers/specialist-session.js';
 import { syntheticPrivacy } from './helpers/privacy.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -61,12 +62,15 @@ let nextUpdateId = 1;
 beforeAll(async () => {
   pool = createPool(testDatabaseUrl);
   await runMigrations(pool);
+  const messenger=new FakeTelegramMessenger();
+  const install=automaticSpecialist(pool,messenger);
   app = buildApp({ privacy: syntheticPrivacy,
     pool,
-    telegram: { messenger: new FakeTelegramMessenger(), webhookSecret },
+    telegram: { messenger, webhookSecret },
     clock: () => now,
     logger: { level: 'trace', redact: [], stream: { write: (line) => void logs.push(line) } },
   });
+  install(app);
   appUrl = await app.listen({ host: '127.0.0.1', port: 0 });
 });
 
@@ -188,7 +192,7 @@ function collectExperts(value: unknown, found: Record<string, unknown>[] = []): 
 
 /** Context rows add planning fields; the rest must match the expert contract exactly. */
 function identityPart(found: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(found).filter(([key]) => !['available', 'billing', 'paymentReady'].includes(key)));
+  return Object.fromEntries(Object.entries(found).filter(([key]) => !['available', 'billing', 'paymentReady','invitationRequired'].includes(key)));
 }
 
 /** Drives every agent-facing surface: HTTP bodies, errors, MCP structured content and text mirrors. */

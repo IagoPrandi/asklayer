@@ -1,4 +1,5 @@
-import { isWhatsAppCall, queueConsultationNotice, type WhatsAppConsultationService } from '../whatsapp/consultations.js';
+import { ExpertSessionService, SESSION_INVITATION, PAID_SESSION_INVITATION, startResponseWindow } from '../consultations/expert-session.js';
+import type { WhatsAppConsultationService } from '../whatsapp/consultations.js';
 import { readPaymentSummary } from '../payments/service.js';
 import { telegramCallDestination } from '../channels/legacy-telegram.js';
 import { isAddress } from '@solana/kit';
@@ -77,7 +78,7 @@ interface StandaloneTelegramTextInput {
 }
 
 const STANDALONE_MESSAGE_GUIDANCE =
-  'To submit your answer, use Reply on the specific question from this bot. Standalone messages are not recorded. Use /settings to view your preferences.';
+  'You have no active consultation session. Wait for a session invitation or use /settings to view your preferences.';
 
 export type TelegramReplyOutcome =
   | 'accepted'
@@ -101,6 +102,7 @@ export class CallService {
     return context;
   }
   private readonly notices: TelegramNoticeService;
+  readonly sessions: ExpertSessionService;
   constructor(
     private readonly pool: DatabasePool,
     private readonly messenger: ExpertMessenger,
@@ -111,6 +113,7 @@ export class CallService {
     private readonly whatsapp?: () => WhatsAppConsultationService | undefined,
   ) {
     this.notices = new TelegramNoticeService(pool, messenger);
+    this.sessions = new ExpertSessionService(pool,messenger,payments);
   }
   private get privacyService() { return this.privacy ?? this.payments?.privacyService ?? new PrivacyService(); }
 
@@ -182,6 +185,12 @@ export class CallService {
       );
       await saveInspection(client,approval,'question',input.investigationId,originalMessageId,question);
       await this.recordInvestigationOperation(client,input.investigationId,input.requestId,['initial',question,topic,input.expertId ?? null],call.id,originalMessageId);
+      if (!whatsapp) {
+        await this.privacyService.approve(billing.mode==='paid' ? PAID_SESSION_INVITATION:SESSION_INVITATION);
+        await client.query(`UPDATE calls SET invitation_pending=true,invitation_expires_at=LEAST(clock_timestamp()+interval '10 minutes',
+          (SELECT wait_until FROM investigations WHERE id=$2)) WHERE id=$1`,[call.id,input.investigationId ?? null]);
+        await this.sessions.notice(client,call.id,`session-invite:${call.id}`,billing.mode==='paid' ? PAID_SESSION_INVITATION:SESSION_INVITATION);
+      }
 
       if (billing.mode === 'paid') {
         const payment = await this.payments!.reserve(client, {
@@ -190,6 +199,8 @@ export class CallService {
           ...(input.buyerWallet ? { buyerWallet: input.buyerWallet } : {}),
           ...this.paidTerms(input, ['initial', question, topic, input.expertId ?? null]),
         });
+        if (!whatsapp) await client.query(`UPDATE calls SET invitation_expires_at=LEAST(invitation_expires_at,$2::timestamptz-($3::double precision*interval '1 millisecond')) WHERE id=$1`,
+          [call.id,payment.deadlineAt,this.payments!.config.responseTimeoutMs]);
         return { callId: call.id, status: call.status, billing: 'paid', expert: await readPublicExpert(client, expert.id, call.id, this.clock), payment };
       }
 
@@ -199,6 +210,8 @@ export class CallService {
       return { callId: call.id, status: call.status, billing: 'free', expert: await readPublicExpert(client, expert.id, call.id, this.clock) };
     });
     if (result.billing === 'free') result.deliveryStatus = await this.dispatchFreeQuestion(result.callId);
+    await this.notices.flush();
+    result.expertSession=await this.expertSession(this.pool,result.callId);
     return result;
   }
 
@@ -257,6 +270,7 @@ export class CallService {
         ...(payment ? { payment } : {}),
         callId: call.id,
         status: call.status,
+        expertSession:await this.expertSession(client,call.id),
         originalQuestion: call.original_question,
         topic: call.topic,
         createdAt: call.created_at.toISOString(),
@@ -284,26 +298,21 @@ export class CallService {
     });
   }
 
+  private async expertSession(client: Pick<DatabaseClient,'query'>,callId:string):Promise<NonNullable<CallSummary['expertSession']>> {
+    const row=(await client.query<{status:string;invitation_pending:boolean;invitation_expires_at:Date|null;deadline_at:Date|null}>(`SELECT c.status,c.invitation_pending,c.invitation_expires_at,w.deadline_at
+      FROM calls c LEFT JOIN consultation_response_windows w ON w.question_id=(SELECT m.id FROM messages m JOIN consultation_response_windows rw ON rw.question_id=m.id WHERE m.call_id=c.id AND m.author='user' ORDER BY m.created_at DESC,m.id DESC LIMIT 1)
+      WHERE c.id=$1`,[callId])).rows[0]!;
+    return {state:row.status==='closed' ? 'ended':row.invitation_pending ? 'awaiting_acceptance':'active',
+      invitationExpiresAt:row.invitation_pending ? row.invitation_expires_at!.toISOString():null,responseDeadlineAt:row.deadline_at?.toISOString() ?? null};
+  }
+
   async stopResponses(callId: string, accessToken?: string): Promise<CallSummary> {
     const result = await withTransaction(this.pool, async client => {
       await authorizeCall(client,callId,accessToken);
       if (this.payments) await this.payments.lockBudgetForCall(client, callId);
       const call = (await client.query<CallRow>('SELECT * FROM calls WHERE id=$1 FOR UPDATE', [callId])).rows[0];
       if (!call) throw new NotFoundError('CALL_NOT_FOUND', 'Call not found');
-      const round = (await client.query<RoundRow>(`SELECT * FROM call_escrows WHERE call_id=$1
-        AND question_message_id = COALESCE($2::uuid, (SELECT id FROM messages WHERE call_id=$1 AND author='user' ORDER BY created_at DESC,id DESC LIMIT 1))
-        FOR UPDATE`, [callId, call.pending_message_id])).rows[0];
-      if (round) {
-        if (!this.payments) throw new ServiceUnavailableError('PAYMENTS_DISABLED', 'Stopping paid responses requires payments to be enabled');
-        await this.payments.stopResponses(client, round);
-      } else if (call.status !== 'closed') {
-        await client.query("UPDATE calls SET status='closed', pending_message_id=NULL WHERE id=$1", [callId]);
-        const content = `Call ${callId}\nThe buyer ended the response period. Answers are no longer accepted for this call.`;
-        await client.query(`UPDATE channel_outbox o SET state='cancelled',failure_code='CALL_STOPPED' FROM whatsapp_consultation_outputs w
-          WHERE o.source_key=w.source_key AND w.call_id=$1 AND o.state='pending' AND o.purpose='question'`,[callId]);
-        if (await isWhatsAppCall(client,callId)) await queueConsultationNotice(client,callId,`call:${callId}:stopped`,content,undefined,'');
-        else await this.notices.enqueue(client,{key:`call:${callId}:stopped`,callId,userId:await telegramCallDestination(client,callId),content});
-      }
+      await this.sessions.close(client,callId,'The requester ended this session. You can receive new consultation requests.');
       const status = (await client.query<{ status: CallStatus }>('SELECT status FROM calls WHERE id=$1', [callId])).rows[0]!.status;
       const payment = await this.currentPayment(client, callId);
       return { callId, status, billing: payment ? 'paid' as const : 'free' as const, expert: await readPublicExpert(client, call.expert_id, callId, this.clock), ...(payment ? { payment } : {}) };
@@ -360,6 +369,10 @@ export class CallService {
       if (call.status === 'closed') {
         throw new ConflictError('CALL_CLOSED', 'Messages cannot be added to a closed call');
       }
+      if ((await client.query(`SELECT 1 FROM consultation_response_windows w JOIN messages m ON m.id=w.question_id
+        WHERE m.call_id=$1 AND m.id=(SELECT q.id FROM messages q JOIN consultation_response_windows rw ON rw.question_id=q.id WHERE q.call_id=$1 AND q.author='user' ORDER BY q.created_at DESC,q.id DESC LIMIT 1)
+          AND w.deadline_at<=clock_timestamp()`,[callId])).rowCount)
+        throw new ConflictError('SESSION_RESPONSE_EXPIRED','The specialist session response window has ended');
       if (call.status === 'open' || call.status === 'awaiting_deposit') {
         throw new ConflictError(
           'CALL_AWAITING_ANSWER',
@@ -390,7 +403,7 @@ export class CallService {
         `
           SELECT id
           FROM calls
-          WHERE expert_id = $1 AND status IN ('open', 'awaiting_deposit') AND id <> $2
+          WHERE expert_id = $1 AND status <> 'closed' AND id <> $2
           LIMIT 1
         `,
         [call.expert_id, callId],
@@ -449,6 +462,7 @@ export class CallService {
       WHERE c.id=$1 AND m.id=COALESCE($2::uuid,c.original_message_id)`,[callId,messageId ?? null])).rows[0];
     if (!item) throw new ServiceUnavailableError('DELIVERY_STATE_UNAVAILABLE','The question delivery record is unavailable; reconcile this call before retrying');
     if (item.state !== 'pending') return item.state;
+    if ((await this.pool.query<{invitation_pending:boolean}>('SELECT invitation_pending FROM calls WHERE id=$1',[callId])).rows[0]?.invitation_pending) return 'pending';
     const destination = await telegramCallDestination(this.pool, callId);
     if(item.call_status==='closed')throw new ConflictError('CALL_CLOSED','The call was stopped before dispatch');
     if(item.content_digest!==digest(item.content))throw new InputError('PRIVACY_CONTENT_CHANGED','Question content changed after inspection; reconcile the saved request instead of sending altered terms');
@@ -457,7 +471,10 @@ export class CallService {
     const claimed = await withTransaction(this.pool,async client=>{
       const claim = await client.query(`UPDATE free_question_deliveries SET state='delivery_unknown',claimed_at=clock_timestamp()
         WHERE message_id=$1 AND state='pending' RETURNING message_id`,[item.message_id]);
-      if (claim.rowCount) await saveInspection(client,approval,'free_dispatch',undefined,item.message_id);
+      if (claim.rowCount) {
+        await saveInspection(client,approval,'free_dispatch',undefined,item.message_id);
+        await startResponseWindow(client,item.message_id,this.payments?.config.responseTimeoutMs);
+      }
       return !!claim.rowCount;
     });
     if (!claimed) return (await this.pool.query<{state:'delivered'|'delivery_unknown'}>('SELECT state FROM free_question_deliveries WHERE message_id=$1',[item.message_id])).rows[0]!.state;
@@ -477,75 +494,56 @@ export class CallService {
     if(config.maxDispatchAttempts>1) await this.privacyService.approveEnvelope(paidQuestionEnvelope(content,config,config.maxDispatchAttempts),content);
   }
 
-  async recordTelegramReply(input: TelegramReplyInput): Promise<TelegramReplyOutcome> {
+  async hasTelegramAnswerDraft(userId:string):Promise<boolean> {
+    return !!(await this.pool.query(`SELECT 1 FROM expert_answer_drafts d JOIN expert_channel_identities i ON i.id=d.identity_id
+      WHERE i.channel='telegram' AND i.business_account_id='legacy' AND i.external_user_id=$1 AND i.active`,[userId])).rowCount;
+  }
+
+  async handleTelegramSession(input: {updateId:number;telegramUserId:string;content:string;receivedAt?:Date;replyToMessageId?:number}): Promise<boolean> {
+    let dispatch: string | undefined;
     const receivedAt = input.receivedAt ?? new Date();
-    let acceptedRound: RoundRow | undefined;
-    const outcome: TelegramReplyOutcome = await withTransaction(this.pool, async (client) => {
-      const updateResult = await client.query(
-        `
-          INSERT INTO telegram_updates (telegram_update_id)
-          VALUES ($1)
-          ON CONFLICT DO NOTHING
-          RETURNING telegram_update_id
-        `,
-        [input.updateId],
-      );
-      if (updateResult.rowCount === 0) return 'ignored_duplicate';
-
-      const mappingResult = await client.query<{
-        call_id: string;
-        status: CallStatus;
-        source_message_id: string;
-        pending_message_id: string | null;
-      }>(
-        `
-          SELECT tm.call_id, tm.source_message_id, c.status, c.pending_message_id
-          FROM channel_message_mappings tm
-          JOIN expert_channel_identities i ON i.id=tm.identity_id AND i.expert_id=tm.expert_id
-          JOIN calls c ON c.id=tm.call_id AND c.channel_identity_id=i.id
-          WHERE i.channel='telegram' AND i.business_account_id='legacy' AND i.external_user_id=$1 AND i.active
-            AND tm.external_message_id=$2::text
-          FOR UPDATE OF c
-        `,
-        [input.telegramUserId, input.replyToMessageId],
-      );
-      const mapping = mappingResult.rows[0];
-      if (!mapping) return 'ignored_unknown_reply';
-      const roundResult = await client.query<RoundRow>('SELECT * FROM call_escrows WHERE call_id=$1 AND question_message_id=$2 FOR UPDATE', [mapping.call_id, mapping.source_message_id]);
-      const round = roundResult.rows[0];
-      if (round && !this.payments) {
-        await this.queuePaymentReplyGuidance(client, input, round,
-          'Paid answers are unavailable while payments are disabled. Your reply was not recorded.');
-        return 'ignored_payment_round';
+    const handled = await withTransaction(this.pool,async client=>{
+      const identity = (await client.query<{id:string}>(`SELECT i.id FROM expert_channel_identities i
+        WHERE i.channel='telegram' AND i.business_account_id='legacy' AND i.external_user_id=$1 AND i.active
+        AND EXISTS(SELECT 1 FROM calls c WHERE c.channel_identity_id=i.id AND c.status<>'closed')`,[input.telegramUserId])).rows[0];
+      if (!identity) return false;
+      let questionId: string | undefined;
+      if (input.replyToMessageId !== undefined) {
+        const mapping = (await client.query<{source_message_id:string}>(`SELECT source_message_id FROM channel_message_mappings
+          WHERE identity_id=$1 AND external_message_id=$2`,[identity.id,String(input.replyToMessageId)])).rows[0];
+        if (!mapping) return false;
+        questionId=mapping.source_message_id;
       }
-      if (round && !await this.payments!.acceptReply(client, round, mapping.source_message_id, receivedAt)) {
-        await this.queuePaymentReplyGuidance(client, input, round,
-          'This payment round is no longer accepting answers. Your reply was not recorded. Use Reply on a new question when it arrives.');
-        return 'ignored_payment_round';
-      }
-      if (mapping.status === 'closed') return 'ignored_closed_call';
-
-      await client.query(
-        `
-          INSERT INTO messages (call_id, author, content, reply_to_message_id, release_status)
-          VALUES ($1, 'expert', $2, $3, $4)
-        `,
-        [mapping.call_id, input.content, mapping.source_message_id, round ? 'held' : 'not_required'],
-      );
-      if (!round && mapping.pending_message_id === mapping.source_message_id) {
-        await client.query(
-          "UPDATE calls SET status = 'answered', pending_message_id = NULL WHERE id = $1",
-          [mapping.call_id],
-        );
-      }
-      acceptedRound = round;
-      return 'accepted';
+      if (!(await client.query('INSERT INTO telegram_updates(telegram_update_id) VALUES($1) ON CONFLICT DO NOTHING RETURNING telegram_update_id',[input.updateId])).rowCount) return true;
+      const result=await this.sessions.handle(client,{identityId:identity.id,content:input.content,receivedAt,
+        ...(questionId ? {questionId}:{}),
+        notice:async content=>{const key=this.sessions.reviewKey(content);await this.notices.enqueue(client,{key,userId:input.telegramUserId,updateId:input.updateId,content});return key;},
+        reviewClaimed:async key=>!!(await client.query(`SELECT 1 FROM telegram_notices WHERE idempotency_key=$1 AND telegram_user_id=$2
+          AND status IN ('sending','sent','uncertain') AND date_trunc('milliseconds',claimed_at)<=$3`,[key,input.telegramUserId,receivedAt])).rowCount,
+      });
+      dispatch=result.dispatch;
+      return result.handled;
     });
-    if (acceptedRound)
-      this.payments!.recordAnswerReceived(acceptedRound.call_id, acceptedRound.escrow_address, receivedAt);
-    if (outcome === 'ignored_payment_round' || outcome === 'ignored_duplicate')
-      await this.notices.flush();
-    return outcome;
+    if (handled) await this.notices.flush();
+    if (dispatch) {
+      const round=(await this.pool.query<RoundRow>('SELECT * FROM call_escrows WHERE call_id=$1 ORDER BY round DESC LIMIT 1',[dispatch])).rows[0];
+      if (round) await this.payments?.advance(dispatch,round.id);
+      else await this.dispatchFreeQuestion(dispatch);
+    }
+    return handled;
+  }
+
+  async processSessionTimers() {
+    await this.sessions.tick();
+    const pending=(await this.pool.query<{call_id:string;message_id:string}>(`SELECT c.id call_id,d.message_id FROM free_question_deliveries d
+      JOIN messages m ON m.id=d.message_id JOIN calls c ON c.id=m.call_id
+      WHERE d.state='pending' AND c.status='open' AND NOT c.invitation_pending AND c.pending_message_id=m.id
+      ORDER BY c.created_at LIMIT 20`)).rows;
+    for (const item of pending) await this.dispatchFreeQuestion(item.call_id,item.message_id);
+  }
+
+  async recordTelegramReply(input: TelegramReplyInput): Promise<TelegramReplyOutcome> {
+    return await this.handleTelegramSession(input) ? 'guidance_sent':'ignored_unknown_reply';
   }
 
   private async prepareInvestigationRound(client: DatabaseClient, id: string | undefined, token: string | undefined, requestId: string | undefined, terms: unknown[]) {
@@ -664,20 +662,6 @@ export class CallService {
     return outcome;
   }
 
-  private async queuePaymentReplyGuidance(
-    client: DatabaseClient,
-    input: TelegramReplyInput,
-    round: RoundRow,
-    content: string,
-  ): Promise<void> {
-    await this.notices.enqueue(client, {
-      key: `reply:${input.updateId}`,
-      updateId: input.updateId,
-      userId: input.telegramUserId,
-      content: `Call ${round.call_id}, round ${round.round}\n${content}`,
-    });
-  }
-
   async handleStandaloneTelegramText(
     input: StandaloneTelegramTextInput,
   ): Promise<TelegramReplyOutcome> {
@@ -756,7 +740,7 @@ export class CallService {
           AND e.preferred_channel='telegram'
           AND EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id AND i.channel='telegram' AND i.active)
           AND NOT EXISTS (
-            SELECT 1 FROM calls c WHERE c.expert_id = e.id AND c.status IN ('open', 'awaiting_deposit')
+            SELECT 1 FROM calls c WHERE c.expert_id = e.id AND c.status <> 'closed'
           )
         ORDER BY e.id
         FOR UPDATE OF e
@@ -766,7 +750,7 @@ export class CallService {
     // The lock query may have waited for a concurrent creation. Refresh availability
     // under the acquired expert locks before selecting or checking homogeneity.
     const busy = new Set((await client.query<{ expert_id: string }>(
-      "SELECT expert_id FROM calls WHERE expert_id=ANY($1::uuid[]) AND status IN ('open','awaiting_deposit')",
+      "SELECT expert_id FROM calls WHERE expert_id=ANY($1::uuid[]) AND status <> 'closed'",
       [result.rows.map(expert => expert.id)],
     )).rows.map(call => call.expert_id));
     const available = result.rows.filter(expert => !busy.has(expert.id));

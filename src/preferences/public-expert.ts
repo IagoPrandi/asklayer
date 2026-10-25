@@ -94,14 +94,14 @@ export async function listPublicExperts(
     await client.query<ExpertIdentityRow & { available: boolean; invitation_required:boolean; published:ProfessionalProfile|null;professional_version:number|null;professional_updated_at:Date|null }>(
       `WITH clock AS (SELECT COALESCE($1::timestamptz, clock_timestamp()) AS now)
        SELECT ${EXPERT_COLUMNS}, clock.now,p.published,p.version professional_version,p.updated_at professional_updated_at,
-              e.preferred_channel='whatsapp' AS invitation_required,
+              true AS invitation_required,
               ((e.preferred_channel='telegram' AND EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id AND i.channel='telegram' AND i.active))
                 OR (e.preferred_channel='whatsapp' AND ($3::boolean OR NOT e.charges) AND EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id
                   AND i.channel='whatsapp' AND i.business_account_id=$2 AND i.active AND i.invitation_consent_at IS NOT NULL AND i.consent_version='whatsapp-participation-1'
                   AND NOT EXISTS(SELECT 1 FROM whatsapp_operations p WHERE p.business_account_id=i.business_account_id AND NOT p.accepting_work))))
               AND NOT EXISTS(SELECT 1 FROM whatsapp_invitations v WHERE v.expert_id=e.id AND v.state IN ('pending','accepted') AND v.expires_at>clock.now)
               AND NOT EXISTS (
-                SELECT 1 FROM calls c WHERE c.expert_id = e.id AND c.status IN ('open', 'awaiting_deposit')
+                SELECT 1 FROM calls c WHERE c.expert_id = e.id AND c.status<>'closed'
               ) AS available
        FROM experts e CROSS JOIN clock LEFT JOIN expert_professional_profiles p ON p.expert_id=e.id
        ORDER BY e.specialty, e.alias, e.id`,

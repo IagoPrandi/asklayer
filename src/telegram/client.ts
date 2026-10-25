@@ -35,10 +35,7 @@ export class TelegramClient implements ExpertMessenger, ChannelTransport {
     const result = await this.call('sendMessage', {
       chat_id: input.destination.externalUserId,
       text: input.content,
-      ...(input.purpose === 'question' ? { reply_markup: {
-        force_reply: true,
-        input_field_placeholder: 'Reply to this Expert Call',
-      } } : {}),
+
     });
     const message = result as TelegramMessage;
     if (!Number.isSafeInteger(message.message_id)) {

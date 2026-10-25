@@ -501,10 +501,11 @@ describe('identity window', () => {
   it('materializes expiry idempotently: hidden, identity overrides erased, nothing restored on renewal', async () => {
     const expert = await insertExpert({ contact: 'expert@example.com' });
     const first = await insertCall(expert.id);
-    const second = await insertCall(expert.id);
     await unlock(expert.id);
     await command(expert.telegramUserId, { setting: 'identity', value: 'name' });
     await command(expert.telegramUserId, { setting: 'identity', value: 'name_and_contact' }, first);
+    await pool.query("UPDATE calls SET status='closed' WHERE id=$1",[first]);
+    const second=await insertCall(expert.id);
     await command(expert.telegramUserId, { setting: 'identity', value: 'hidden' }, second);
     await command(expert.telegramUserId, { setting: 'charges', value: 'off' }, second);
     const windowId = (await expertRow(expert.id)).identity_window_id;

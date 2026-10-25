@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { AskHumanApi } from './api-client.js';
 import { publicToolError } from './api-client.js';
 import { CONSULTATION_INSTRUCTIONS } from './instructions.js';
-import { consultationContextSchema, publicExpertSchema, sessionDetailSchema, startSessionSchema } from '../consultations/schema.js';
+import { consultationContextSchema, expertSessionSchema, publicExpertSchema, sessionDetailSchema, startSessionSchema } from '../consultations/schema.js';
 import { questionSchema, feedbackInputSchema, investigationInputSchema, investigationUpdateSchema, shareFeedbackSchema,expertFilterSchema,type ExpertFilters } from '../interactions/schema.js';
 
 const SERVER_NAME = 'askhuman';
@@ -100,6 +100,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
           .describe('Expert specialty used for exact, case-insensitive routing'),
       },
       outputSchema: {
+        expertSession:expertSessionSchema.optional(),
         deliveryStatus:z.enum(['pending','delivered','delivery_unknown']).optional(),
         callId: z.string().uuid(),
         status: statusSchema,
@@ -170,6 +171,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
         'Return new, not-yet-delivered expert messages and the exact prompt each one answers. A successful read consumes the returned messages.',
       inputSchema: { callId: callIdSchema },
       outputSchema: {
+        expertSession:expertSessionSchema.optional(),
         callId: z.string().uuid(),
         status: statusSchema,
         billing: z.enum(['free', 'paid']),
@@ -204,6 +206,7 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
       try {
         const answer = await api.getAnswer(callId);
         const result = {
+          ...(answer.expertSession ? {expertSession:answer.expertSession}:{}),
           callId: answer.callId,
           status: answer.status,
           billing: answer.billing,

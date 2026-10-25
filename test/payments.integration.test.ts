@@ -1,3 +1,4 @@
+import { automaticCallService, automaticSpecialist } from './helpers/specialist-session.js';
 import { freeQuestionEnvelope, paidQuestionEnvelope } from '../src/interactions/privacy.js';
 import { syntheticPrivacy, createTestPaymentService } from './helpers/privacy.js';
 import { randomUUID, createHash } from 'node:crypto';
@@ -8,7 +9,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
-import { CallService } from '../src/services/call-service.js';
+import type { CallService } from '../src/services/call-service.js';
 import type { PaymentService, RoundRow } from '../src/payments/service.js';
 import { PaymentGatewayError } from '../src/payments/solana-gateway.js';
 import type {
@@ -127,17 +128,19 @@ beforeEach(async () => {
   await pool.query(
     'TRUNCATE budget_accounts, consultation_sessions, budget_rounds, telegram_updates, telegram_messages, messages, calls, experts CASCADE',
   );
-  now = new Date('2026-10-02T12:00:00Z');
+  now = new Date();
   gateway = new FakePaymentGateway();
   messenger = new FakeMessenger();
   payments = createTestPaymentService(pool, messenger, config, gateway, () => now);
-  calls = new CallService(pool, messenger, payments);
+  calls = automaticCallService(pool, messenger, payments);
   sessionId = (await payments.consultations.start({ buyerWallet: buyer, requestId: randomUUID(), objective: 'Test research', budgetAmount: config.totalBudget.toString(), maxWaitSeconds: 86400 })).sessionId;
+  const install=automaticSpecialist(pool,messenger,payments);
   app = buildApp({ privacy: syntheticPrivacy,
     pool,
     payments,
     telegram: { messenger, webhookSecret: secret },
   });
+  install(app);
   url = await app.listen({ host: '127.0.0.1', port: 0 });
   expertId = (
     await pool.query<{ id: string }>(
@@ -188,7 +191,7 @@ describe('persistent consultation budgets', () => {
   async function setup(total = 18n) {
     await payments.consultations.get(sessionId, true);
     payments = createTestPaymentService(pool, messenger, { ...config, totalBudget: total }, gateway, () => now);
-    calls = new CallService(pool, messenger, payments);
+    calls = automaticCallService(pool, messenger, payments);
     await app.close();
     app = buildApp({ privacy: syntheticPrivacy, pool, payments, telegram: { messenger, webhookSecret: secret } });
     url = await app.listen({ host: '127.0.0.1', port: 0 });
@@ -251,7 +254,7 @@ describe('persistent consultation budgets', () => {
     await setup(18n); await authorize('12');
     const call = await funded(); await reply(call.callId);
     payments = createTestPaymentService(pool, messenger, { ...config, totalBudget: 5n }, gateway, () => now);
-    calls = new CallService(pool, messenger, payments);
+    calls = automaticCallService(pool, messenger, payments);
     expect((await calls.getConsultationContext(buyer)).budget?.overcommitted).toBe(true);
     await expect(payments.registerDepositIntent(call.callId, { round: 1, signature: '1'.repeat(64), lastValidBlockHeight: '100' })).rejects.toMatchObject({ code: 'PAYMENT_QUOTE_EXPIRED' });
     await payments.advance(call.callId); move(1001); await payments.advance(call.callId);
@@ -430,7 +433,7 @@ describe('early response interruption', () => {
       status: 'refunding', error: { code: 'RESPONSE_PERIOD_STOPPED' }, sessionBudget: { reservedAmount: '6' },
     } });
     await api.stopResponses(call.callId);
-    expect(messenger.notices.filter(n => n.includes('ended the response period early'))).toHaveLength(1);
+    expect(messenger.notices.filter(n => n.includes('requester ended this session'))).toHaveLength(1);
     expect(gateway.refunds).toBe(0);
     expect(await reply(call.callId)).toBe('ignored_payment_round');
     move(config.responseTimeoutMs + 1);
@@ -457,7 +460,7 @@ describe('early response interruption', () => {
       await expect(create()).rejects.toMatchObject({ code: 'SESSION_CLOSED' });
       expect(await reply(call.callId)).toBe('ignored_payment_round');
       await payments.endSession(sessionId);
-      expect(messenger.notices.filter(n => n.includes('ended the response period early'))).toHaveLength(1);
+      expect(messenger.notices.filter(n => n.includes('requester ended this session'))).toHaveLength(1);
     } finally { await client.close(); }
   });
 
@@ -505,22 +508,14 @@ describe('early response interruption', () => {
     expect((await payments.consultations.get(sessionId)).reservedAmount).toBe('6');
   });
 
-  it('does not stop a newer follow-up financed by another session when ending the old session again', async () => {
-    const call = await funded();
-    await reply(call.callId);
-    await payments.advance(call.callId); move(1001); await payments.advance(call.callId);
-    await payments.endSession(sessionId);
-    const oldSession = sessionId;
-    sessionId = (await payments.consultations.start({ buyerWallet: buyer, requestId: randomUUID(), objective: 'Follow-up research', budgetAmount: '6', maxWaitSeconds: 3600 })).sessionId;
-    await calls.addUserMessage(call.callId, 'More detail?', buyer, { sessionId, requestId: randomUUID() });
-    gateway.state = { status: 'open' };
-    await payments.confirmDeposit(call.callId, 'followup-deposit');
-    await payments.endSession(oldSession);
-    expect((await payments.getSummary(call.callId))).toMatchObject({ status: 'funded', sessionId });
-    const stopped = await calls.stopResponses(call.callId);
-    expect(stopped).toMatchObject({ status: 'answered', payment: { status: 'refunding', round: 2 } });
-    expect((await calls.getCall(call.callId)).messages).toMatchObject([{ round: 1, content: privateAnswer }]);
-    expect(await reply(call.callId, now, 101, 2)).toBe('ignored_payment_round');
+  it('does not stop a new specialist session when ending an old financial session again',async()=>{
+    const first=await funded();await reply(first.callId);await payments.advance(first.callId);move(1001);await payments.advance(first.callId);
+    const oldSession=sessionId;await payments.endSession(oldSession);
+    sessionId=(await payments.consultations.start({buyerWallet:buyer,requestId:randomUUID(),objective:'New consultation',budgetAmount:'6',maxWaitSeconds:3600})).sessionId;
+    gateway.state={status:'absent'};const next=await funded();await payments.endSession(oldSession);
+    expect((await payments.getSummary(next.callId)).status).toBe('funded');
+    expect((await calls.getCall(first.callId)).status).toBe('closed');
+    expect((await calls.stopResponses(next.callId)).status).toBe('closed');
     expect((await pool.query('SELECT 1 FROM payouts')).rowCount).toBe(1);
   });
 
@@ -610,37 +605,21 @@ describe('off-chain payment domain', () => {
     expect((await followup(call.callId)).json()).toMatchObject({ status: 'awaiting_deposit', payment: { round: 3 } });
   });
 
-  it('accepts a reply to the first follow-up attempt in the second attempt window', async () => {
-    const call = await settledCall();
-    await followup(call.callId);
-    gateway.state = { status: 'open' };
-    await payments.confirmDeposit(call.callId, 'second-deposit');
-    move(config.responseTimeoutMs + 1);
-    await payments.retryDispatch(call.callId, 1);
-    await payments.retryDispatch(call.callId, 1);
-    expect(messenger.deliveries).toHaveLength(3);
-    expect(await reply(call.callId, now, 101, 2)).toBe('accepted');
-    expect((await payments.getSummary(call.callId)).status).toBe('settling');
+  it('ends an unanswered follow-up at its first deadline without opening another response window',async()=>{
+    const call=await settledCall();await followup(call.callId);gateway.state={status:'open'};await payments.confirmDeposit(call.callId,'second-deposit');
+    move(config.responseTimeoutMs+1);await payments.retryDispatch(call.callId,1);await payments.retryDispatch(call.callId,1);
+    expect(messenger.deliveries).toHaveLength(2);
+    expect((await payments.getSummary(call.callId)).status).toBe('refunding');
+    expect((await calls.getCall(call.callId)).status).toBe('closed');
+    expect(await reply(call.callId,now,101,2)).toBe('ignored_payment_round');
   });
 
-  it('refunds a follow-up after both attempts and restores answered without changing its first payout', async () => {
-    const call = await settledCall();
-    await followup(call.callId);
-    gateway.state = { status: 'open' };
-    await payments.confirmDeposit(call.callId, 'second-deposit');
-    move(config.responseTimeoutMs + 1);
-    await payments.advance(call.callId);
-    move(config.responseTimeoutMs + 1);
-    await payments.advance(call.callId);
-    expect((await payments.getSummary(call.callId)).status).toBe('refunding');
-    await payments.advance(call.callId);
-    await payments.advance(call.callId);
-    expect(await calls.getCall(call.callId)).toMatchObject({ status: 'answered', payment: { round: 2, status: 'refunded' } });
-    expect((await pool.query('SELECT * FROM payouts')).rowCount).toBe(1);
-    expect(gateway.refunds).toBe(1);
-    expect(await reply(call.callId, now, 101, 2)).toBe('ignored_payment_round');
-    gateway.state = { status: 'absent' };
-    expect((await followup(call.callId)).json()).toMatchObject({ payment: { round: 3 } });
+  it('refunds an expired follow-up and keeps its specialist session closed without changing the first payout',async()=>{
+    const call=await settledCall();await followup(call.callId);gateway.state={status:'open'};await payments.confirmDeposit(call.callId,'second-deposit');
+    move(config.responseTimeoutMs+1);await payments.advance(call.callId);await payments.advance(call.callId);await payments.advance(call.callId);
+    expect(await calls.getCall(call.callId)).toMatchObject({status:'closed',payment:{round:2,status:'refunded'}});
+    expect((await pool.query('SELECT * FROM payouts')).rowCount).toBe(1);expect(gateway.refunds).toBe(1);
+    expect((await followup(call.callId)).json()).toMatchObject({error:{code:'CALL_CLOSED'}});
   });
 
   it('serializes concurrent paid follow-ups and rolls back the losing request', async () => {
@@ -657,8 +636,7 @@ describe('off-chain payment domain', () => {
     const missing = await app.inject({ method: 'POST', url: `/calls/${call.callId}/messages`, payload: { message: 'Follow-up' } });
     expect(missing.json()).toMatchObject({ error: { code: 'BUYER_WALLET_INVALID' } });
     expect((await followup(call.callId, expertWallet)).json()).toMatchObject({ error: { code: 'BUYER_WALLET_MISMATCH' } });
-    await create();
-    expect((await followup(call.callId)).json()).toMatchObject({ error: { code: 'EXPERT_HAS_OPEN_CALL' } });
+    await expect(create()).rejects.toMatchObject({code:'EXPERT_HAS_OPEN_CALL'});
     expect((await pool.query('SELECT * FROM call_escrows WHERE call_id = $1', [call.callId])).rowCount).toBe(1);
   });
 
@@ -744,6 +722,7 @@ describe('off-chain payment domain', () => {
     await payments.advance(call.callId);
     expect((await pool.query<{ wallet_address: string }>('SELECT wallet_address FROM payouts')).rows[0]!.wallet_address).toBe(expertWallet);
     gateway.state = { status: 'absent' };
+    await calls.stopResponses(call.callId);
     expect((await create()).payment!.expertWallet).toBe(newWallet);
   });
 
@@ -802,28 +781,22 @@ describe('off-chain payment domain', () => {
     expect((await walletCommand(`/wallet ${expertWallet}`, 711)).statusCode).toBe(200);
     expect((await pool.query<{ wallet_address: string }>('SELECT wallet_address FROM experts')).rows[0]!.wallet_address).toBe(buyer);
     expect(messenger.notices).toEqual([]);
-    expect((await pool.query<{ status: string }>('SELECT status FROM telegram_notices')).rows[0]!.status).toBe('uncertain');
+    expect((await pool.query<{ status: string }>("SELECT status FROM telegram_notices WHERE telegram_update_id=711")).rows[0]!.status).toBe('uncertain');
   });
 
-  it('includes the reward and response window on each separate replyable attempt', async () => {
-    const call = await funded();
-    expect(messenger.deliveries[0]!.content).toContain('Reward: 0.000005 test tokens');
-    expect(messenger.deliveries[0]!.content).toContain('Reply in 900s (1/2)');
-    expect(messenger.deliveries[0]!.content).toContain('using Reply.');
-    move(config.responseTimeoutMs + 1);
-    await payments.retryDispatch(call.callId, 1);
-    await payments.retryDispatch(call.callId, 1);
-    expect(messenger.deliveries).toHaveLength(2);
-    expect(messenger.deliveries[1]!.content).toContain('Reminder\nReward: 0.000005 test tokens');
-    expect(messenger.deliveries[1]!.content).toContain('Reply in 900s (2/2)');
-    expect(messenger.deliveries[1]!.id).not.toBe(messenger.deliveries[0]!.id);
+  it('shows the useful reward and response time without Reply instructions or attempt counters',async()=>{
+    const call=await funded();const content=messenger.deliveries[0]!.content;
+    expect(content).toContain('Reward: 0.000005 test tokens');expect(content).toContain('Response time: 15 minutes');
+    expect(content).not.toMatch(/Reply|1\/2|2\/2/);
+    move(config.responseTimeoutMs+1);await payments.retryDispatch(call.callId,1);await payments.retryDispatch(call.callId,1);
+    expect(messenger.deliveries).toHaveLength(1);expect((await payments.getSummary(call.callId)).status).toBe('refunding');
   });
 
   it('keeps a maximum-length paid question within Telegram limits without truncating it', async () => {
     const largeConfig = { ...config, fundAmount: 9_223_372_036_854_775_806n, maxDispatchAttempts: 10 };
     const question = 'Q'.repeat(4096 - paidQuestionEnvelope('', largeConfig, 10).length);
     const largePayments = createTestPaymentService(pool, messenger, largeConfig, gateway, () => now);
-    const largeCalls = new CallService(pool, messenger, largePayments);
+    const largeCalls = automaticCallService(pool, messenger, largePayments);
     const call = await largeCalls.createCall({ expertId, question, topic: 'Research', buyerWallet: buyer, sessionId, requestId: randomUUID() });
     gateway.state = { status: 'open' };
     await largePayments.confirmDeposit(call.callId, 'deposit');
@@ -858,32 +831,20 @@ describe('off-chain payment domain', () => {
     await payments.advance(call.callId);
     expect(messenger.notices).toHaveLength(1);
     expect(messenger.notices[0]).toContain('Payment finalized: 0.000005 test tokens');
-    expect(messenger.notices[0]).toContain(expertWallet);
-    expect(messenger.notices[0]).toContain('https://explorer.solana.com/tx/settle-signature?cluster=devnet');
+    expect(messenger.notices[0]).not.toContain(expertWallet);
+    expect(messenger.notices[0]).not.toContain('https://explorer.solana.com');
     expect(messenger.notices[0]).not.toContain(privateAnswer);
   });
 
-  it('sends distinct expiry and finalized refund notices once, without claiming a failed refund succeeded', async () => {
-    const call = await funded();
-    move(config.responseTimeoutMs + 1);
-    await payments.retryDispatch(call.callId, 1);
-    expect(messenger.notices).toEqual([]);
-    move(config.responseTimeoutMs + 1);
-    await payments.retryDispatch(call.callId, 2);
-    await payments.retryDispatch(call.callId, 2);
-    expect(messenger.notices).toHaveLength(1);
-    expect(messenger.notices[0]).toContain('A refund is pending');
-    gateway.failRefund = true;
-    await payments.advance(call.callId);
-    expect(messenger.notices).toHaveLength(1);
-    gateway.failRefund = false;
-    move(1001);
-    await payments.advance(call.callId);
-    await payments.advance(call.callId);
-    await payments.advance(call.callId);
-    expect(messenger.notices).toHaveLength(2);
-    expect(messenger.notices[1]).toContain('was refunded to the buyer');
-    expect(messenger.notices[1]).toContain('https://explorer.solana.com/tx/refund-signature?cluster=devnet');
+  it('separates response-window closure from finalized refund and never claims a failed refund succeeded',async()=>{
+    const call=await funded();move(config.responseTimeoutMs+1);await payments.retryDispatch(call.callId,1);await payments.retryDispatch(call.callId,1);
+    expect(messenger.notices.filter(n=>n.includes('A refund is pending'))).toHaveLength(1);
+    expect(messenger.notices.filter(n=>n.includes('payment was refunded'))).toHaveLength(0);
+    gateway.failRefund=true;await payments.advance(call.callId);
+    expect(messenger.notices.filter(n=>n.includes('payment was refunded'))).toHaveLength(0);
+    gateway.failRefund=false;move(1001);await payments.advance(call.callId);await payments.advance(call.callId);await payments.advance(call.callId);
+    expect(messenger.notices.filter(n=>n.includes('payment was refunded'))).toHaveLength(1);
+    expect(messenger.notices.join(' ')).not.toContain('https://explorer.solana.com');
     expect((await calls.getCall(call.callId)).messages).toEqual([]);
   });
 
@@ -920,7 +881,7 @@ describe('off-chain payment domain', () => {
     await expect(payments.advance(call.callId)).rejects.toMatchObject({ code: 'TELEGRAM_NOTICE_UNCERTAIN' });
     expect((await row(call.callId)).status).toBe('settled');
     expect((await pool.query('SELECT * FROM payouts')).rowCount).toBe(1);
-    expect((await pool.query('SELECT status,last_error FROM telegram_notices')).rows[0]).toEqual({ status: 'uncertain', last_error: 'TELEGRAM_NOTICE_UNCERTAIN' });
+    expect((await pool.query("SELECT status,last_error FROM telegram_notices WHERE idempotency_key LIKE 'round:%:settled'")).rows[0]).toEqual({ status: 'uncertain', last_error: 'TELEGRAM_NOTICE_UNCERTAIN' });
     expect((await calls.getCall(call.callId)).messages[0]!.content).toBe(privateAnswer);
     messenger.failNotice = false;
     await payments.runBatch();
@@ -945,7 +906,7 @@ describe('off-chain payment domain', () => {
     }
     expect(messenger.notices).toHaveLength(1);
     expect((await row(call.callId)).status).toBe('settled');
-    expect((await pool.query<{ status: string }>('SELECT status FROM telegram_notices')).rows[0]!.status).toBe('sending');
+    expect((await pool.query<{ status: string }>("SELECT status FROM telegram_notices WHERE idempotency_key LIKE 'round:%:settled'")).rows[0]!.status).toBe('sending');
     await createTestPaymentService(pool, messenger, config, gateway, () => now).runBatch();
     expect(messenger.notices).toHaveLength(1);
     expect(gateway.settlements).toBe(1);
@@ -1030,10 +991,8 @@ describe('off-chain payment domain', () => {
     expect((await row(call.callId)).last_error).toBe('DISPATCH_UNCERTAIN');
     expect(messenger.deliveries).toHaveLength(0);
   });
-  it('accepts the last-second answer in the last window and settles inside grace', async () => {
+  it('accepts the last-second confirmation in the original response window and settles inside grace', async () => {
     const call = await funded();
-    move(config.responseTimeoutMs + 1);
-    await payments.retryDispatch(call.callId, 1);
     const r = await row(call.callId);
     const received = new Date(r.response_deadline_at!.getTime() - 1000);
     now = new Date(r.deadline_at.getTime() + 1000);
@@ -1055,29 +1014,19 @@ describe('off-chain payment domain', () => {
       (await pool.query("SELECT * FROM messages WHERE author = 'expert'")).rows,
     ).toHaveLength(0);
   });
-  it('serializes a timely Reply racing with a reminder into one accepted answer', async () => {
-    const call = await funded();
-    const receipt = new Date(
-      (await row(call.callId)).response_deadline_at!.getTime() - 1000,
-    );
-    move(config.responseTimeoutMs + 1);
-    const result = await Promise.all([
-      reply(call.callId, receipt),
-      payments.retryDispatch(call.callId, 1),
-    ]);
-    expect(result[0]).toBe('accepted');
+  it('serializes duplicate timely submissions into one confirmed paid answer',async()=>{
+    const call=await funded();const receipt=new Date((await row(call.callId)).response_deadline_at!.getTime()-1000);
+    await Promise.all([reply(call.callId,receipt),reply(call.callId,receipt)]);
     expect((await row(call.callId)).status).toBe('settling');
-    expect(
-      (await pool.query("SELECT * FROM messages WHERE author = 'expert'")).rows,
-    ).toHaveLength(1);
-    expect(gateway.refunds).toBe(0);
+    expect((await pool.query("SELECT 1 FROM messages WHERE author='expert'")).rowCount).toBe(1);expect(gateway.refunds).toBe(0);
   });
-  it('refunds when the second delivery fails', async () => {
+
+  it('does not attempt another delivery after the response window ends', async () => {
     const call = await funded();
     move(config.responseTimeoutMs + 1);
     messenger.fail = true;
     await payments.advance(call.callId);
-    expect((await row(call.callId)).last_error).toBe('DISPATCH_FAILED');
+    expect((await row(call.callId)).last_error).toBe('RESPONSE_PERIOD_STOPPED');
     move(1001);
     await payments.advance(call.callId);
     await payments.advance(call.callId);
@@ -1260,24 +1209,15 @@ describe('off-chain payment domain', () => {
     expect((await calls.getCall(call.callId)).messages).toEqual([]);
     expect((await row(call.callId)).last_error).toBe('SETTLEMENT_MISMATCH');
   });
-  it('retries exactly once per expected attempt and accepts a Reply to attempt 1 during attempt 2', async () => {
-    const call = await funded();
-    await payments.confirmDeposit(call.callId, 'duplicate');
-    move(config.responseTimeoutMs + 1);
-    await Promise.all([
-      payments.retryDispatch(call.callId, 1),
-      payments.retryDispatch(call.callId, 1),
-    ]);
-    await payments.retryDispatch(call.callId, 1);
-    expect(messenger.deliveries).toHaveLength(2);
-    expect((await row(call.callId)).dispatch_attempt).toBe(2);
-    expect(await reply(call.callId, now, 100)).toBe('accepted');
-    expect(await reply(call.callId, now, 101, 2)).toBe('ignored_payment_round');
-    expect(
-      (await pool.query("SELECT * FROM messages WHERE author = 'expert'")).rows,
-    ).toHaveLength(1);
+  it('makes concurrent timeout reconciliation idempotent without creating a second question attempt',async()=>{
+    const call=await funded();await payments.confirmDeposit(call.callId,'duplicate');move(config.responseTimeoutMs+1);
+    await Promise.all([payments.retryDispatch(call.callId,1),payments.retryDispatch(call.callId,1)]);await payments.retryDispatch(call.callId,1);
+    expect(messenger.deliveries).toHaveLength(1);expect((await row(call.callId)).dispatch_attempt).toBe(1);
+    expect((await row(call.callId)).status).toBe('refunding');expect(await reply(call.callId,now,100)).toBe('ignored_payment_round');
+    expect((await pool.query("SELECT 1 FROM messages WHERE author='expert'")).rowCount).toBe(0);
   });
-  it('exhausts both windows and refunds only once under concurrent processing', async () => {
+
+  it('reconciles an expired response window and refunds only once under concurrent processing', async () => {
     const call = await funded();
     move(config.responseTimeoutMs + 1);
     await payments.retryDispatch(call.callId, 1);
@@ -1334,7 +1274,7 @@ describe('off-chain payment domain', () => {
   it('keeps a held answer hidden when payments are disabled later and blocks paid follow-ups', async () => {
     const call = await funded();
     await reply(call.callId);
-    const disabled = new CallService(pool, messenger, undefined, undefined, syntheticPrivacy);
+    const disabled = automaticCallService(pool, messenger, undefined, undefined, syntheticPrivacy);
     expect((await disabled.getCall(call.callId)).messages).toEqual([]);
     await expect(
       disabled.addUserMessage(call.callId, 'Follow up'),
@@ -1514,14 +1454,14 @@ describe('privacy M5 per-expert round billing', () => {
     const call = response.json<{ callId: string }>();
     expect(response.json()).toMatchObject({ billing: 'free', status: 'open', expert: { identity: 'hidden' } });
     expect(response.json()).not.toHaveProperty('payment');
-    move(10 * config.responseTimeoutMs);
-    await payments.runBatch();
     expect(messenger.deliveries).toHaveLength(1);
     expect(messenger.deliveries[0]!.content).toContain('This question is unpaid, according to your settings.');
     expect(messenger.deliveries[0]!.content).not.toMatch(/deadline|fee|amount|round \d/i);
-    expect(await reply(call.callId, now, 100, ++update)).toBe('accepted');
+    const freeOutcome=await reply(call.callId,now,100,++update);
+    expect(freeOutcome,messenger.notices.at(-1)).toBe('accepted');
     expect((await pool.query("SELECT release_status FROM messages WHERE author='expert'")).rows).toEqual([{ release_status: 'not_required' }]);
     expect((await calls.getCall(call.callId)).messages).toMatchObject([{ billing: 'free', content: privateAnswer }]);
+    move(10 * config.responseTimeoutMs);await payments.runBatch();
     expect(await financialCounts()).toEqual({ escrows: 0, budgets: 0, payouts: 0, dispatches: 0 });
     expect((await pool.query<{ n: number }>('SELECT count(*)::int n FROM budget_accounts')).rows[0]!.n).toBe(1);
     expect(await payments.consultations.get(sessionId)).toEqual(before);
@@ -1617,11 +1557,11 @@ describe('privacy M5 per-expert round billing', () => {
     const before = await payments.consultations.get(sessionId);
     expect(await calls.stopResponses(call.callId)).toMatchObject({ status: 'closed', billing: 'free' });
     expect(await calls.stopResponses(call.callId)).not.toHaveProperty('payment');
-    expect(await reply(call.callId, now, 101, ++update)).toBe('ignored_closed_call');
+    expect(await reply(call.callId, now, 101, ++update)).toBe('ignored_unknown_reply');
     expect((await payments.getSummary(call.callId)).status).toBe('settled');
     expect((await calls.getCall(call.callId)).messages).toMatchObject([{ billing: 'paid', round: 1 }]);
     expect(await payments.consultations.get(sessionId)).toEqual(before);
-    expect(messenger.notices.filter(text => text.includes('Answers are no longer accepted for this call.'))).toHaveLength(1);
+    expect(messenger.notices.filter(text => text.includes('requester ended this session'))).toHaveLength(1);
   });
 
   it('does not let ending the old paid session stop a subsequent free question', async () => {
@@ -1632,15 +1572,16 @@ describe('privacy M5 per-expert round billing', () => {
     expect((await calls.getCall(call.callId)).messages.map(message => message.billing)).toEqual(['paid', 'free']);
   });
 
-  it('supports a free initial question followed by the first paid escrow and restores the answered call on expiry', async () => {
+  it('keeps a stopped mixed specialist session closed and permits a new free session', async () => {
     const call = await freeInitial(); expect(await reply(call.callId, now, 100, ++update)).toBe('accepted');
     await charge('on');
     const paid = await calls.addUserMessage(call.callId, 'First paid?', buyer, { sessionId, requestId: randomUUID() });
     expect(paid.payment!.round).toBe(1);
-    expect(await calls.stopResponses(call.callId)).toMatchObject({ status: 'answered', billing: 'paid', payment: { round: 1, status: 'unfunded_expired' } });
+    expect(await calls.stopResponses(call.callId)).toMatchObject({ status: 'closed', billing: 'paid', payment: { round: 1, status: 'unfunded_expired' } });
     await payments.advance(call.callId);
     await charge('off');
-    expect(await calls.addUserMessage(call.callId, 'Free again?')).toMatchObject({ status: 'open', billing: 'free' });
+    await expect(calls.addUserMessage(call.callId,'Free again?')).rejects.toMatchObject({code:'CALL_CLOSED'});
+    expect(await freeInitial()).toMatchObject({status:'open',billing:'free'});
   });
 
   it('uses call overrides for future quotes and returns to the global value with default', async () => {
@@ -1657,7 +1598,7 @@ describe('privacy M5 per-expert round billing', () => {
     const requestId = randomUUID();
     const terms = { expertId, question: 'Immutable?', topic: 'Research', buyerWallet: buyer, sessionId, requestId };
     const first = await calls.createCall(terms); await charge('off');
-    expect(await new CallService(pool, messenger, payments).createCall(terms)).toEqual(first);
+    expect(await automaticCallService(pool, messenger, payments).createCall(terms)).toEqual(first);
     await expect(calls.createCall({ ...terms, question: 'Changed?' })).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
     expect((await pool.query<{ n: number }>('SELECT count(*)::int n FROM call_escrows')).rows[0]!.n).toBe(1);
   });
@@ -1712,7 +1653,7 @@ describe('privacy M5 per-expert round billing', () => {
 
   it('treats all experts and new rounds as free when payments are disabled, keeping preferences saved', async () => {
     await app.close(); app = buildApp({ privacy: syntheticPrivacy, pool, telegram: { messenger, webhookSecret: secret } });
-    const disabled = new CallService(pool, messenger, undefined, undefined, syntheticPrivacy);
+    const disabled = automaticCallService(pool, messenger, undefined, undefined, syntheticPrivacy);
     await pool.query(`INSERT INTO experts(name,specialty,telegram_user_id,charges) VALUES('Free expert','Research',67890,false)`);
     const context = await disabled.getConsultationContext();
     expect(context.experts.every(expert => expert.billing.mode === 'free' && expert.billing.reason === 'payments_disabled' && expert.identity === 'hidden')).toBe(true);

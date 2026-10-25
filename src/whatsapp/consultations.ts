@@ -1,3 +1,4 @@
+import { ExpertSessionService, startResponseWindow } from '../consultations/expert-session.js';
 import { withTransaction, type DatabaseClient, type DatabasePool } from '../db/pool.js';
 import { channelTextEnvelope, type ChannelOutbox, type OutboxTerms } from '../channels/outbox.js';
 import { AppError, ConflictError, ServiceUnavailableError } from '../domain/errors.js';
@@ -30,6 +31,9 @@ export async function queueConsultationNotice(client: DatabaseClient,callId: str
 export class WhatsAppConsultationService {
   constructor(private readonly pool: DatabasePool, readonly account: BaileysAccount, readonly invitations: WhatsAppInvitationService,
     private readonly outbox: () => ChannelOutbox, private readonly privacy: PrivacyService, private readonly payments?: PaymentService) {}
+
+  private get sessions() { return new ExpertSessionService(this.pool,undefined,this.payments); }
+  async tick() { await this.sessions.tick(this.account.namespace); }
 
   get paidEnabled() { return !!this.payments; }
   async isCall(client: Pick<DatabaseClient, 'query'>, callId: string) {
@@ -95,7 +99,12 @@ export class WhatsAppConsultationService {
     const rows = (await this.pool.query<{call_id:string;source_key:string;content:string;feedback_id:string|null;shared_text:string}>(`SELECT w.* FROM whatsapp_consultation_outputs w
       JOIN calls c ON c.id=w.call_id JOIN expert_channel_identities i ON i.id=c.channel_identity_id
       WHERE i.business_account_id=$1 AND w.message_id IS NULL AND w.content IS NOT NULL
-      AND NOT EXISTS(SELECT 1 FROM channel_outbox o WHERE o.source_key=w.source_key) ORDER BY w.source_key LIMIT 20`,[this.account.namespace])).rows;
+      AND NOT EXISTS(SELECT 1 FROM channel_outbox o WHERE o.source_key=w.source_key)
+      AND (w.source_key NOT LIKE 'whatsapp-notice:session-reminder:%' OR c.status='open'
+        AND w.source_key LIKE 'whatsapp-notice:session-reminder:'||c.pending_message_id::text||':%'
+        AND EXISTS(SELECT 1 FROM consultation_response_windows rw WHERE rw.question_id=c.pending_message_id AND rw.deadline_at>clock_timestamp())
+        AND NOT EXISTS(SELECT 1 FROM messages a WHERE a.reply_to_message_id=c.pending_message_id AND a.author='expert'))
+      ORDER BY w.source_key LIMIT 20`,[this.account.namespace])).rows;
     for (const row of rows) {
       await withTransaction(this.pool,client=>this.enqueueNotice(client,row.call_id,row.source_key.slice('whatsapp-notice:'.length),row.content,row.feedback_id ?? undefined,row.shared_text));
     }
@@ -134,6 +143,12 @@ export class WhatsAppConsultationService {
       } else if (terms.content !== freeQuestionEnvelope(question.content)) throw new ConflictError('WHATSAPP_OUTPUT_INVALID','Question envelope changed');
       return {sharedText:question.content};
     }
+    if (source.startsWith('whatsapp-notice:session-reminder:')) {
+      const pending=await client.query(`SELECT 1 FROM calls c JOIN consultation_response_windows w ON w.question_id=c.pending_message_id
+        WHERE c.id=$1 AND c.status='open' AND w.deadline_at>clock_timestamp()
+        AND NOT EXISTS(SELECT 1 FROM messages a WHERE a.reply_to_message_id=w.question_id AND a.author='expert')`,[row.call_id]);
+      if (!pending.rowCount) throw new ConflictError('SESSION_REMINDER_CLOSED','This question no longer needs a reminder');
+    }
     if (row.feedback_id) {
       const feedback = (await client.query<{ content: string }>('SELECT content FROM feedback_deliveries WHERE id=$1 AND state=\'pending\'',[row.feedback_id])).rows[0];
       if (!feedback || feedback.content !== terms.content) throw new ConflictError('WHATSAPP_FEEDBACK_CHANGED','Shared feedback terms changed');
@@ -160,6 +175,8 @@ export class WhatsAppConsultationService {
       AND o.claimed_at+($2::double precision*interval '1 millisecond')<=e.deadline_at`,
     [source,this.payments?.config.responseTimeoutMs ?? 0]);
     if (paid && !updated.rowCount) throw new ConflictError('WHATSAPP_PAID_DISPATCH_INVALID','The original response window is no longer available');
+    const question=(await client.query<{message_id:string}>('SELECT message_id FROM whatsapp_consultation_outputs WHERE source_key=$1 AND message_id IS NOT NULL',[source])).rows[0];
+    if (question) await startResponseWindow(client,question.message_id,this.payments?.config.responseTimeoutMs);
   }
   async delivery(callId: string, messageId?: string): Promise<'pending'|'delivered'|'delivery_unknown'> {
     const row = (await this.pool.query<{ state: string; provider_status: string | null }>(`SELECT o.state,o.provider_status FROM channel_outbox o
@@ -170,18 +187,15 @@ export class WhatsAppConsultationService {
       : row?.state === 'delivery_unknown' || row?.state === 'failed' || row?.state === 'cancelled' ? 'delivery_unknown':'pending';
   }
   async processReply(client: DatabaseClient, event: InboxRow): Promise<boolean> {
-    if (!event.reply_to_external_id) {
-      await queueControlNotice(client,event,'Use Reply on the exact AskHuman question to submit an answer. Standalone text is not recorded as an answer.'); return true;
-    }
-    if (event.reply_author_jid !== this.account.accountJid || event.reply_chat_jid !== event.external_user_id) return false;
+    if (event.reply_to_external_id && (event.reply_author_jid !== this.account.accountJid || event.reply_chat_jid !== event.external_user_id)) return false;
     const row = (await client.query<{ outbox_id: string; call_id: string; message_id: string; status: string; pending_message_id: string | null; escrow_id: string | null }>(
       `SELECT o.id outbox_id,w.call_id,w.message_id,w.escrow_id,c.status,c.pending_message_id FROM channel_outbox o
       JOIN whatsapp_consultation_outputs w ON w.source_key=o.source_key JOIN calls c ON c.id=w.call_id
       JOIN expert_channel_identities i ON i.id=c.channel_identity_id AND i.id=o.identity_id AND i.expert_id=c.expert_id
       WHERE i.active AND i.business_account_id=$1 AND i.external_user_id=$2 AND o.external_message_id=$3
-      AND o.purpose='question' AND o.claimed_at<=$4 AND o.state IN ('sending','accepted','delivery_unknown') FOR UPDATE OF c`,
+      AND o.purpose='question' AND date_trunc('milliseconds',o.claimed_at)<=$4 AND o.state IN ('sending','accepted','delivery_unknown') FOR UPDATE OF c`,
     [event.business_account_id,event.external_user_id,event.reply_to_external_id,event.received_at])).rows[0];
-    if (!row) {
+    if (!row && event.reply_to_external_id) {
       const feedback = (await client.query<{id:string;outbox_id:string}>(`SELECT d.id,o.id outbox_id FROM feedback_deliveries d
         JOIN whatsapp_consultation_outputs w ON w.feedback_id=d.id JOIN channel_outbox o ON o.source_key=w.source_key
         JOIN calls c ON c.id=w.call_id JOIN expert_channel_identities i ON i.id=c.channel_identity_id AND i.id=o.identity_id
@@ -195,20 +209,17 @@ export class WhatsAppConsultationService {
       // Accept historical acknowledgements silently; feedback never asks for a reply.
       return true;
     }
-    await client.query('UPDATE channel_inbox_events SET reply_outbox_id=$2 WHERE id=$1',[event.id,row.outbox_id]);
-    let round: RoundRow | undefined;
-    if (row.escrow_id) {
-      round = (await client.query<RoundRow>('SELECT * FROM call_escrows WHERE id=$1 FOR UPDATE',[row.escrow_id])).rows[0];
-      if (!round || !this.payments || !await this.payments.acceptReply(client,round,row.message_id,event.received_at)) {
-        await queueControlNotice(client,event,'This paid round is no longer accepting answers. Your reply was not recorded.'); return true;
-      }
-    }
-    if (row.status === 'closed') { await queueControlNotice(client,event,'This consultation is closed. Your reply was not recorded.'); return true; }
-    const answer = (await client.query<{ id: string }>(`INSERT INTO messages(call_id,author,content,reply_to_message_id,release_status)
-      VALUES($1,'expert',$2,$3,$4) RETURNING id`,[row.call_id,event.content,row.message_id,round ? 'held':'not_required'])).rows[0]!;
-    await client.query('UPDATE channel_inbox_events SET answer_message_id=$2 WHERE id=$1',[event.id,answer.id]);
-    if (!round && row.pending_message_id === row.message_id)
-      await client.query(`UPDATE calls SET status='answered',pending_message_id=NULL WHERE id=$1`,[row.call_id]);
-    return true;
+    const identity=(await client.query<{id:string}>(`SELECT id FROM expert_channel_identities WHERE active AND channel='whatsapp'
+      AND business_account_id=$1 AND external_user_id=$2`,[event.business_account_id,event.external_user_id])).rows[0];
+    if (!identity) return false;
+    if (row) await client.query('UPDATE channel_inbox_events SET reply_outbox_id=$2 WHERE id=$1',[event.id,row.outbox_id]);
+    const result=await this.sessions.handle(client,{identityId:identity.id,content:event.content ?? '',receivedAt:event.received_at,
+      ...(row ? {questionId:row.message_id}:{}),notice:content=>queueControlNotice(client,event,content),
+      reviewClaimed:async key=>!!(await client.query(`SELECT 1 FROM whatsapp_control_notices WHERE id=$1 AND business_account_id=$2
+        AND external_user_id=$3 AND state IN ('sending','accepted','delivery_unknown') AND date_trunc('milliseconds',claimed_at)<=$4`,
+      [key,event.business_account_id,event.external_user_id,event.received_at])).rowCount,
+    });
+    if (result.accepted) await client.query('UPDATE channel_inbox_events SET answer_message_id=$2 WHERE id=$1',[event.id,result.accepted]);
+    return result.handled;
   }
 }

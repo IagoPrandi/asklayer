@@ -1,3 +1,4 @@
+import { automaticSpecialist } from './helpers/specialist-session.js';
 import { syntheticPrivacy } from './helpers/privacy.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -36,8 +37,10 @@ const messenger = {
   },
 };
 function makeApp() {
-  return buildApp({ privacy: syntheticPrivacy, pool, telegram: { messenger, webhookSecret: secret },
+  const install=automaticSpecialist(pool,messenger);
+  const instance=buildApp({ privacy: syntheticPrivacy, pool, telegram: { messenger, webhookSecret: secret },
     logger: { level: 'info', redact: [], stream: { write(line) { logs.push(line); } } } });
+  install(instance);return instance;
 }
 beforeAll(async () => { pool = createPool(db); await runMigrations(pool); });
 beforeEach(async () => {
@@ -110,7 +113,7 @@ describe('Telegram specialist registration', () => {
 
   it('preserves standalone guidance for registered specialists instead of inviting them to register', async () => {
     await completeDraft(); await send('/confirm');
-    await send('Hello'); expect(lastNotice()).toContain('Reply');
+    await send('Hello'); expect(lastNotice()).toContain('no active consultation session');
     expect(lastNotice()).not.toContain('Welcome to AskHuman');
     expect(await draft()).toBeUndefined();
   });

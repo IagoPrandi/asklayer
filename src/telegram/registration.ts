@@ -41,6 +41,10 @@ function prompt(draft: Draft): string {
 export class TelegramRegistrationService {
   constructor(private readonly pool: DatabasePool, private readonly notices: TelegramNoticeService) {}
 
+  async hasDraft(telegramUserId:string):Promise<boolean> {
+    return !!(await this.pool.query('SELECT 1 FROM expert_registration_drafts WHERE telegram_user_id=$1',[telegramUserId])).rowCount;
+  }
+
   /** null leaves the update to existing settings, wallet or call Reply handling. */
   async handle(context: Context): Promise<string | null> {
     const text = context.text ?? '';

@@ -16,9 +16,9 @@ import { WHATSAPP_CONSENT_VERSION } from './participation.js';
 
 export const invitationInputSchema = z.object({ requestId: z.string().uuid(), expertId: z.string().uuid(),
   investigationVersion: z.number().int().positive(), question: questionSchema, billing: z.enum(['free','paid']).optional() }).strict();
-export const invitationInstructions = 'A new AskHuman consultation is available. Use Reply on this exact invitation and send ACCEPT to accept this unpaid consultation. No question is shared until all consultation gates pass. Send STOP to pause invitations.';
-export const paidInvitationInstructions = invitationInstructions.replace('unpaid consultation','paid consultation (a separate buyer-authorized quote and verified deposit are required)');
-export const invitationText = (id: string, expires: Date, billing = 'free') => `A new AskHuman consultation is available.\nReference: ${id}\nExpires: ${expires.toUTCString()}.\n${billing === 'paid' ? paidInvitationInstructions.slice(paidInvitationInstructions.indexOf('Use Reply')) : invitationInstructions.slice(invitationInstructions.indexOf('Use Reply'))}`;
+export const invitationInstructions = 'A new AskHuman consultation is available. Would you like to start a session? Send ACCEPT to start or DECLINE to decline. Send STOP to pause future invitations.';
+export const paidInvitationInstructions = invitationInstructions.replace('A new AskHuman consultation','A new paid AskHuman consultation');
+export const invitationText = (_id: string, _expires: Date, billing = 'free') => billing === 'paid' ? paidInvitationInstructions : invitationInstructions;
 interface Invitation {
   id: string; investigation_id: string; request_id: string; input_digest: string; identity_id: string; expert_id: string;
   investigation_version: number; question: string; question_digest: string; consent_event_id: string;
@@ -111,26 +111,37 @@ export class WhatsAppInvitationService {
     return { sharedText: row.billing === 'paid' ? paidInvitationInstructions:invitationInstructions };
   }
   async acceptReply(client: DatabaseClient, event: InboxRow): Promise<boolean> {
-    const row = (await client.query<Invitation>(`SELECT v.* FROM whatsapp_invitations v JOIN channel_outbox o ON o.source_key=$1||v.id::text
-      JOIN expert_channel_identities i ON i.id=v.identity_id WHERE i.business_account_id=$2 AND i.external_user_id=$3
-      AND o.identity_id=i.id AND o.external_message_id=$4 AND o.purpose='notice' AND o.state IN ('sending','accepted','delivery_unknown')`,
-    ['whatsapp-invitation:', event.business_account_id, event.external_user_id, event.reply_to_external_id])).rows[0];
-    if (!row) return false;
+    const matches = (await client.query<Invitation>(`SELECT v.* FROM whatsapp_invitations v JOIN channel_outbox o ON o.source_key=$1||v.id::text
+      JOIN expert_channel_identities i ON i.id=v.identity_id WHERE i.active AND i.business_account_id=$2 AND i.external_user_id=$3
+      AND o.identity_id=i.id AND o.purpose='notice' AND o.state IN ('sending','accepted','delivery_unknown')
+      AND date_trunc('milliseconds',o.claimed_at)<=$5 AND o.external_message_id IS NOT NULL
+      AND (CASE WHEN $4::text IS NULL THEN v.state IN ('pending','accepted') AND v.expires_at>clock_timestamp() ELSE o.external_message_id=$4 END)`,
+    ['whatsapp-invitation:', event.business_account_id, event.external_user_id, event.reply_to_external_id,event.received_at])).rows;
+    if (matches.length !== 1) return false;
+    const row=matches[0]!;
     const notice = (text: string) => queueControlNotice(client, event, text);
-    if (event.content?.trim().toUpperCase() !== 'ACCEPT') {
-      await notice('Use Reply on the exact invitation to send ACCEPT, or send STOP to pause invitations. Reading or replying with other text does not accept it.'); return true;
+    const command=event.content?.trim().toUpperCase();
+    if (command !== 'ACCEPT' && command !== 'DECLINE') {
+      if (!event.reply_to_external_id) return false;
+      await notice('Send ACCEPT to start this session, or DECLINE to decline.'); return true;
     }
-    const own = (await client.query<{ account_jid: string }>('SELECT account_jid FROM baileys_accounts WHERE namespace=$1', [event.business_account_id])).rows[0];
-    if (event.reply_author_jid !== own?.account_jid || event.reply_chat_jid !== event.external_user_id) return false;
+    if (event.reply_to_external_id) {
+      const own = (await client.query<{ account_jid: string }>('SELECT account_jid FROM baileys_accounts WHERE namespace=$1', [event.business_account_id])).rows[0];
+      if (event.reply_author_jid !== own?.account_jid || event.reply_chat_jid !== event.external_user_id) return false;
+    }
     // Same investigation -> expert -> identity order as creation; STOP locks expert -> identity.
     await client.query('SELECT id FROM investigations WHERE id=$1 FOR UPDATE', [row.investigation_id]);
     await client.query('SELECT id FROM experts WHERE id=$1 FOR UPDATE', [row.expert_id]);
     await client.query('SELECT id FROM expert_channel_identities WHERE id=$1 FOR UPDATE', [row.identity_id]);
     const current = (await client.query<Invitation>('SELECT * FROM whatsapp_invitations WHERE id=$1 FOR UPDATE', [row.id])).rows[0]!;
-    if (['accepted','consumed'].includes(current.state)) { await notice('This invitation was already accepted. No duplicate consultation or payment was created.'); return true; }
+    if (command === 'DECLINE' && ['pending','accepted'].includes(current.state)) {
+      await this.close(client,current.id,'cancelled');
+      await notice('Invitation declined. You can receive new consultation requests.');return true;
+    }
+    if (['accepted','consumed'].includes(current.state)) { await notice('This session request has already been accepted.'); return true; }
     if (current.state !== 'pending' || !await this.gates(client, current)) {
       await this.close(client, current.id, 'invalidated');
-      await notice('This invitation is unavailable, expired or its terms changed. No consultation or payment was created.'); return true;
+      await notice('This invitation is no longer available. Wait for a new consultation request.'); return true;
     }
     const envelope = await this.questionBinding(client, current.id, current.investigation_id, current.investigation_version, current.identity_id, current.question, current.expires_at,current.billing);
     await client.query('SAVEPOINT invitation_review');
@@ -141,11 +152,11 @@ export class WhatsAppInvitationService {
       await client.query(`UPDATE whatsapp_invitations SET state='accepted',accepted_event_id=$2,accepted_at=clock_timestamp(),inspection_id=$3 WHERE id=$1`,
         [current.id, event.id, approval.id]);
       await client.query('UPDATE channel_inbox_events SET reply_outbox_id=o.id FROM channel_outbox o WHERE channel_inbox_events.id=$1 AND o.source_key=$2', [event.id, source(current.id)]);
-      await notice('Invitation accepted for the reviewed request. Availability is reserved until the invitation deadline. The requesting agent may now create the consultation under the reviewed terms. Paid work still requires a quote, buyer authorization and verified deposit. STOP or CANCEL cancels an unconsumed reservation.');
+      await notice('Invitation accepted. Your session is reserved. The question will arrive when it is ready. Send DECLINE if you cannot continue.');
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
       await client.query('ROLLBACK TO SAVEPOINT invitation_review');
-      await notice('Acceptance could not pass the current privacy or participation gates. No consultation or payment was created. Reply ACCEPT again only after the issue is resolved and before expiry.');
+      await notice('This session could not start. Your acceptance was not saved. Please try again later.');
     }
     return true;
   }

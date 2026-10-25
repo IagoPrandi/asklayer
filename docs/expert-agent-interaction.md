@@ -1,5 +1,18 @@
 # Interação entre especialistas e agentes — implementação
 
+
+## Current session revision - PRD-07 M10
+
+The new contract is invitation -> authenticated ordinary ACCEPT -> question -> private answer draft -> YES confirmation -> submitted answer. NO allows revision; DECLINE releases the session. Telegram creates an owned call with `invitation_pending` before the question; WhatsApp retains the existing owned invitation/poll/consume sequence. Calls expose optional `expertSession` state and the actual response deadline through HTTP/MCP. Internal attribution IDs remain persisted but are absent from specialist messages and shared feedback.
+
+The shared `ExpertSessionService` owns draft confirmation, time limits, closure and idempotent reminder intent. Only confirmed answers enter `messages`, history, reports or payment acceptance. A claimed confirmation notice, current pinned identity and a still-live original question window are required. Valid optional legacy question Replies preserve exact old-question attribution; an unknown/foreign reference never becomes plain text. A new follow-up cannot extend an expired session or an old draft's deadline.
+
+The controlled runner supports `expert_message` for ordinary ACCEPT/DECLINE, draft text and YES/NO; `expert_reply` remains available for optional exact legacy references. Telegram deposits can be funded before specialist acceptance without starting a response clock. Explicit profile editing remains a separate private input mode. Claim comparisons use the same millisecond precision as trusted receive timestamps.
+
+Migration 026 adds `consultation_response_windows`, `expert_answer_drafts`, `consultation_reminders` and Telegram invitation fields. New calls serialize on the expert and exclude every non-closed session, including answered calls, across channels. Historical ambiguous sessions are not silently closed or attributed. Free questions default to 15 minutes, or the configured response duration with payments enabled, capped by investigation waitUntil; paid work retains its quote/deposit/finality boundaries. Two notices are due at 50%/80%; expiry ends collection without a question resend. Persisted claims/windows survive recovery. Offline workers can materialize closure and queued reminders; outbound delivery still requires connectivity, consent and privacy review. Obsolete unsent notices are cancelled or rejected. Financial recovery never reopens a closed session.
+
+Historical sections below retain the previously accepted assisted-flow evidence. Their no-free-timer, mandatory-Reply and immediate-answer descriptions are superseded by M10. Revised real transport/financial checks and user acceptance remain distinct from isolated tests. See WORKLOG, "Improve specialist session conversation".
+
 Referência: [PRD](PRDs/PRD-Melhoria-Interacao-Especialista-Agente.md). Nenhum item de aceite ou milestone é confirmado automaticamente por esta implementação.
 
 Decisões confirmadas pelo usuário em 2026-10-18: manter novos envios e cotações bloqueados enquanto não houver analisador contextual; usar padrões editáveis de 10 rodadas e 24 horas por investigação; manter feedback privado por padrão; adotar retenção de 30 dias para dossiês e feedback. A confirmação desses parâmetros não representa aceite dos milestones. O piloto real continua bloqueado até definir e implementar exclusão, backups e os demais pré-requisitos operacionais.

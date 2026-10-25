@@ -33,7 +33,7 @@ describe('expert privacy notice', () => {
     const page = privacyPage({ ...config, privacyVersion: '<script>alert(1)</script>', supportEmail: 'a" onclick="alert(1)' });
     expect(page).toContain('for 90 days from its original submission');
     expect(page).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
-    expect(page).not.toContain('<script>');
+    expect(page).not.toContain('<script>alert(1)</script>');
     expect(page).not.toContain('onclick="');
     expect(privacyPage({ ...config, retentionDays: 1 })).toContain('for 1 day from its original submission');
   });

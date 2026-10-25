@@ -136,7 +136,7 @@ export class ChannelOutbox {
         if (!row) return false;
         try { await this.dispatchOne(row.id); }
         catch (error) {
-            if (error instanceof AppError && ['WHATSAPP_OUTPUT_INVALID','WHATSAPP_QUESTION_CLOSED','WHATSAPP_PAID_DISPATCH_INVALID','WHATSAPP_FEEDBACK_CHANGED','WHATSAPP_INVITATION_INVALID','WHATSAPP_NOT_READY','WHATSAPP_PARTICIPATION_REQUIRED','CHANNEL_ENVELOPE_CHANGED'].includes(error.code))
+            if (error instanceof AppError && ['SESSION_REMINDER_CLOSED','WHATSAPP_OUTPUT_INVALID','WHATSAPP_QUESTION_CLOSED','WHATSAPP_PAID_DISPATCH_INVALID','WHATSAPP_FEEDBACK_CHANGED','WHATSAPP_INVITATION_INVALID','WHATSAPP_NOT_READY','WHATSAPP_PARTICIPATION_REQUIRED','CHANNEL_ENVELOPE_CHANGED'].includes(error.code))
                 await this.pool.query(`UPDATE channel_outbox SET state='cancelled',failure_code=$2 WHERE id=$1 AND state='pending'`,[row.id,error.code]);
             throw error;
         }

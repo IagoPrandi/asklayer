@@ -1,5 +1,8 @@
 # PRD — MVP Hackathon: Pagamento e Liquidação em Solana
 
+
+**Current interaction contract:** [PRD-07 M10](PRD-Melhoria-Interacao-Especialista-Agente.md#m10--ordinary-chat-specialist-sessions) supersedes the historical mandatory Reply, immediate answer submission and question-resend descriptions below. The revised session flow is implemented and verified locally; revised real-channel/financial validation and explicit user acceptance remain pending. Earlier checked criteria preserve their original accepted scope.
+
 > Este documento é a evolução econômica do `PRD-MVP-Hackathon-Telegram.md` e a primeira especificação implementável derivada do modelo de `PROJETO.md`. Ele **não altera** o escopo, os milestones nem os critérios de aceitação do MVP Telegram: com pagamentos desabilitados, o comportamento daquele MVP permanece idêntico.
 
 ## 1. Objetivo do MVP
@@ -236,6 +239,8 @@ A camada de maior risco técnico, isolada do backend.
 - [x] Script na devnet: `open_call` → `settle` com 3 beneficiários e `open_call` → `refund` pelo comprador após `deadline + SETTLE_GRACE`, com assinaturas no `WORKLOG.md`; incluir `settle` dentro da folga (aceito) e depois dela (rejeitado)
 
 ### Milestone 4 — Backend integrado à Solana
+
+**Scope change (2026-10-24):** [PRD-07 M10](PRD-Melhoria-Interacao-Especialista-Agente.md) replaces mandatory Reply, immediate submission and D11 question resends with a private answer draft, explicit confirmation within the original response window, and two reminders at 50%/80%. Window expiry ends collection and starts existing refund reconciliation; accepted answers still settle after session closure and stay held until finality. On-chain deadlines, prices, authorizations and settlement/refund proof remain unchanged. Reason: the user's requested interaction structure. Original acceptance is preserved; revised synthetic and real financial verification/acceptance are tracked separately in M10. Evidence/criteria/impact: session integration tests and WORKLOG, "Improve specialist session conversation".
 - [x] `SolanaEscrowGateway`: PDAs, cotação, leitura e verificação do `Escrow` e do cofre, simulação antes de enviar
 - [x] `POST /calls` devolve cotação; `POST /calls/:id/payment` verifica a cadeia e só então promove a rodada, enviando a pergunta ao especialista de forma idempotente
 - [x] Worker de liquidação: `SKIP LOCKED`, `finalized`, retentativas limitadas com backoff e reconciliação pela leitura da cadeia
@@ -256,6 +261,8 @@ A camada de maior risco técnico, isolada do backend.
 - [x] Validação com Codex CLI via stdio. Claude Desktop segue adiado, como no MVP Telegram
 
 ### Milestone 6 — Especialista no Telegram
+
+**Scope change (2026-10-24):** [PRD-07 M10](PRD-Melhoria-Interacao-Especialista-Agente.md) replaces mandatory Reply, immediate submission and D11 question resends with a private answer draft, explicit confirmation within the original response window, and two reminders at 50%/80%. Window expiry ends collection and starts existing refund reconciliation; accepted answers still settle after session closure and stay held until finality. On-chain deadlines, prices, authorizations and settlement/refund proof remain unchanged. Reason: the user's requested interaction structure. Original acceptance is preserved; revised synthetic and real financial verification/acceptance are tracked separately in M10. Evidence/criteria/impact: session integration tests and WORKLOG, "Improve specialist session conversation".
 - [x] `/wallet <address>` valida o endereço e o associa ao especialista autenticado pelo Telegram ID; trocar a carteira não afeta rodadas já cotadas
 - [x] Chamada recusada com `EXPERT_WALLET_MISSING` para especialista sem carteira
 - [x] Pergunta com valor e prazo de resposta, mantendo a instrução de Reply

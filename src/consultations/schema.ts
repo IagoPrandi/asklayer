@@ -78,3 +78,7 @@ export const depositIntentSchema = z.object({
   round: z.number().int().positive(), signature: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,88}$/),
   lastValidBlockHeight: z.string().regex(/^\d+$/).max(20),
 }).strict();
+
+export const expertSessionSchema=z.object({
+  state:z.enum(['awaiting_acceptance','active','ended']),invitationExpiresAt:z.string().nullable(),responseDeadlineAt:z.string().nullable(),
+});

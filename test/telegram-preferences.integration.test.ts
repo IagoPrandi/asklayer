@@ -1,3 +1,4 @@
+import { automaticSpecialist } from './helpers/specialist-session.js';
 import { syntheticPrivacy } from './helpers/privacy.js';
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
@@ -78,9 +79,11 @@ afterEach(async () => { vi.restoreAllMocks(); await app.close(); });
 afterAll(async () => { await pool?.end(); });
 
 function makeApp(identityWindows?: IdentityWindowService) {
-  return buildApp({ privacy: syntheticPrivacy, pool, telegram: { messenger, webhookSecret: secret },
+  const install=automaticSpecialist(pool,messenger);
+  const instance=buildApp({ privacy: syntheticPrivacy, pool, telegram: { messenger, webhookSecret: secret },
     ...(identityWindows ? { identityWindows } : {}), clock: () => now,
     logger: { level: 'info', redact: [], stream: { write(line) { logs.push(line); } } } });
+  install(instance);return instance;
 }
 
 function send(text: string, options: { reply?: number; user?: number; update?: number;
@@ -430,6 +433,6 @@ describe('Telegram specialist preference commands', () => {
     for (const protectedValue of [privateName, privateContact, '/contact', String(userId), wallet])
       expect(logs.join('')).not.toContain(protectedValue);
     await send('Standalone answer');
-    expect(lastNotice()).toContain('Use /settings');
+    expect(lastNotice()).toContain('/settings');
   });
 });
