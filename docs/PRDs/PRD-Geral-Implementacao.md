@@ -1,7 +1,7 @@
 # PRD geral de implementação — AskHuman
 
 **Última revisão:** 2026-10-25 (America/Sao_Paulo).
-**Versão:** 0.21 · **Status da execução:** Parcial — núcleo de interação implementado; M4 revisado e aceito; MTEST validado; M7/M8 reais e correção de feedback sem pedido de confirmação verificados e aceitos em 2026-10-24 no recorte registrado. Mini App Telegram arquivado.
+**Versão:** 0.22 · **Status da execução:** Parcial — núcleo de interação implementado; M4 revisado e aceito; MTEST validado; M7/M8 reais e correção de feedback sem pedido de confirmação verificados e aceitos em 2026-10-24 no recorte registrado. Mini App Telegram arquivado.
 
 **Escopo:** os oito PRDs específicos existentes (sete ativos e um arquivado) em `docs/PRDs`, suas entregas e pendências. Este documento é o índice consolidado; não é uma nova implementação de produto.
 
@@ -16,6 +16,8 @@ As informações abaixo consolidam os PRDs, os guias de implementação, o códi
 **Publicação de M4 verificada:** revisão de feedback, aceite explícito e registro da falha incidental WhatsApp M6 publicados na mesma branch, commit `5fd4540d0e7f664cf6d86c798c59b9a355529b5d`, com SHA remoto idêntico conferido em 2026-10-24. Evidência: WORKLOG, “Publication receipt — accepted interaction M4”. Publicação documental sem merge na main ou deploy de produto; M7/M8 e a falha M6 permanecem pendentes.
 
 **Publicação de M7/M8 verificada:** implementação, testes, evidências documentadas e aceite explícito de M7/M8, dos critérios reais WhatsApp M3/M4 e da correção de feedback publicados na mesma branch, commit `185c666dfcdb6051b57e486c607be6ed9f2a901e`. O SHA remoto foi conferido idêntico em 2026-10-24. As ressalvas de evidência real são preservadas; a falha histórica M6 não foi diagnosticada por essa publicação. Evidência: WORKLOG, “Publication receipt — accepted interaction M7/M8”. Sem merge na main, piloto, transação ou deploy de produção; artefatos privados locais não foram publicados.
+
+**M10 branch publication verified (2026-10-25):** session implementation, migration 026, tests and documentation were published to `origin/docs/pendencias-interacao-agente-especialista`, source commit `588b6c0b1fb41130558ec4bfb845890ee6af9f57`. The remote SHA matched after push. Source/test hashes match the recorded local verification. Revised real-channel/financial validation and explicit M10 acceptance remain pending. No milestone was ticked, main merged, private evidence published or production deployed. Evidence: WORKLOG, “Publication receipt — specialist session M10”.
 
 ## Status e critérios
 

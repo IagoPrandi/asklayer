@@ -529,6 +529,8 @@ Requested on 2026-10-24; M9 remains retired. This revision has its own acceptanc
 
 **Verification status:** local implementation and isolated verification are delivered; final commands/results and limitations are recorded in WORKLOG. The existing local test runtime uses migration 026. Revised real transport/financial validation and explicit user acceptance remain pending and are distinct from synthetic service/database checks. No production publication is authorized by this task.
 
+**Branch publication (2026-10-25):** source commit `588b6c0b1fb41130558ec4bfb845890ee6af9f57` was pushed to `origin/docs/pendencias-interacao-agente-especialista`; remote SHA equality was verified. This publishes the locally verified implementation and its documentation. Revised real-channel/financial validation and explicit acceptance remain pending. No production deployment or milestone acceptance is implied. WORKLOG, “Publication receipt — specialist session M10”.
+
 - [ ] M10: invitation-first ordinary-chat sessions and private answer confirmation verified and accepted.
 - [ ] M10: one active session, decline/requester closure/expiry and both timed reminders verified and accepted.
 
