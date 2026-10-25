@@ -485,7 +485,7 @@ export class InteractionService {
       )).rowCount)
         throw new ConflictError('FEEDBACK_RECONCILIATION_REQUIRED', 'Reconcile the existing feedback delivery before authorizing another send');
       const deliveryId = randomUUID();
-      const content = `Feedback on question ${feedback.question_id}, answer ${feedback.answer_id} (version 1)\n${input.dimensions.map((d) => `${d}: ${feedback.assessment.criteria[d]}`).join('\n')}\n${input.comment}\n\nNo response or additional work is requested.\nOptional delivery receipt: /feedback_received ${deliveryId}`;
+      const content = `Feedback on question ${feedback.question_id}, answer ${feedback.answer_id} (version 1)\n${input.dimensions.map((d) => `${d}: ${feedback.assessment.criteria[d]}`).join('\n')}\n${input.comment}\n\nNo response or additional work is requested.`;
       const approval = await this.privacy.approveEnvelope(
         content,
         input.comment,

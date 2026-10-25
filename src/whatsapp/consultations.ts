@@ -192,7 +192,7 @@ export class WhatsAppConsultationService {
         await client.query('INSERT INTO whatsapp_feedback_receipts(event_id,delivery_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[event.id,feedback.id]);
         await client.query("UPDATE feedback_deliveries SET state='delivered',delivered_at=COALESCE(delivered_at,$2) WHERE id=$1",[feedback.id,event.received_at]);
       }
-      await queueControlNotice(client,event,'Feedback requests no answer or additional work. Use Reply on that feedback and send RECEIVED to acknowledge it.');
+      // Accept historical acknowledgements silently; feedback never asks for a reply.
       return true;
     }
     await client.query('UPDATE channel_inbox_events SET reply_outbox_id=$2 WHERE id=$1',[event.id,row.outbox_id]);

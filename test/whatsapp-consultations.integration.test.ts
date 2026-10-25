@@ -10,7 +10,7 @@ import { CallService } from '../src/services/call-service.js';
 import { PrivacyService, digest } from '../src/interactions/privacy.js';
 import { InteractionService } from '../src/interactions/service.js';
 import { bindBaileysAccount } from '../src/whatsapp/baileys/identity.js';
-import { normalizeBaileysMessages } from '../src/whatsapp/baileys/events.js';
+import { normalizeBaileysMessages, normalizeBaileysStatuses } from '../src/whatsapp/baileys/events.js';
 import { WhatsAppInbox } from '../src/whatsapp/inbox.js';
 import { WhatsAppInvitationService } from '../src/whatsapp/invitations.js';
 import { WhatsAppParticipationService, WHATSAPP_CONSENT_VERSION } from '../src/whatsapp/participation.js';
@@ -20,7 +20,7 @@ import { PaymentService } from '../src/payments/service.js';
 import { WhatsAppControlNotices } from '../src/whatsapp/control-notices.js';
 import { readFile } from 'node:fs/promises';
 import { EventEmitter } from 'node:events';
-import type { WASocket } from '@whiskeysockets/baileys';
+import { proto, type WASocket } from '@whiskeysockets/baileys';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -199,12 +199,34 @@ describe('WhatsApp M4 consultations',()=>{
     const shared=await interactions.share(investigationId,feedback.feedbackId,request,token);
     expect(transport.send).toHaveBeenCalledTimes(before);expect(shared.state).toBe('pending');
     const output=(await pool.query<{id:string}>(`SELECT o.id FROM channel_outbox o JOIN whatsapp_consultation_outputs w ON w.source_key=o.source_key WHERE w.feedback_id=$1`,[shared.deliveryId])).rows[0]!;
+    const content=(await pool.query<{content:string}>('SELECT content FROM channel_outbox WHERE id=$1',[output.id])).rows[0]!.content;
+    expect(content).toContain('No response or additional work is requested.');
+    expect(content).not.toMatch(/feedback_received|\bRECEIVED\b|delivery receipt/i);
     transport.send.mockRejectedValueOnce(new ChannelSendError('delivery_unknown'));await outbox.dispatchOne(output.id);
     const stanza=(await pool.query<{external_message_id:string}>('SELECT external_message_id FROM channel_outbox WHERE id=$1',[output.id])).rows[0]!.external_message_id;
     await send('RECEIVED',stanza,'772@lid');expect((await pool.query('SELECT 1 FROM whatsapp_feedback_receipts')).rowCount).toBe(0);
     await send('RECEIVED',stanza);expect((await pool.query('SELECT 1 FROM whatsapp_feedback_receipts')).rowCount).toBe(1);
     expect(await interactions.share(investigationId,feedback.feedbackId,request,token)).toMatchObject({state:'delivered'});
     expect(transport.send).toHaveBeenCalledTimes(before+1);
+  });
+  it('records transport delivery without requiring a specialist reply and sends no acknowledgement guidance',async()=>{
+    await accept();const call=await create();await send('A useful answer',await currentQuestion());
+    const answer=(await calls.getCall(call.callId,token)).messages[0]!;
+    const interactions=new InteractionService(pool,privacy,messenger,()=>workflow);
+    const feedback=await interactions.feedback(investigationId,{requestId:randomUUID(),answerId:answer.id,answerVersion:1,origin:'agent',
+      criteria:{relevance:'met',completeness:'met',clarity:'met',usefulness:'not_assessed'},comment:'The method is clear.'},token);
+    const shared=await interactions.share(investigationId,feedback.feedbackId,{requestId:randomUUID(),consent:true,dimensions:['clarity'],comment:'The explanation is clear.'},token);
+    const output=(await pool.query<{id:string}>('SELECT o.id FROM channel_outbox o JOIN whatsapp_consultation_outputs w ON w.source_key=o.source_key WHERE w.feedback_id=$1',[shared.deliveryId])).rows[0]!;
+    await outbox.dispatchOne(output.id);
+    const stanza=(await pool.query<{external_message_id:string}>('SELECT external_message_id FROM channel_outbox WHERE id=$1',[output.id])).rows[0]!.external_message_id;
+    await inbox.persist(normalizeBaileysStatuses(account,account.accountJid,[{key:{id:stanza,fromMe:true,remoteJid:user},update:{status:proto.WebMessageInfo.Status.DELIVERY_ACK}}]));
+    for(let i=0;i<20&&await inbox.processOne();i++) { /* Drain the synthetic status event. */ }
+    expect((await pool.query('SELECT state FROM feedback_deliveries WHERE id=$1',[shared.deliveryId])).rows[0]).toEqual({state:'delivered'});
+    expect((await pool.query('SELECT 1 FROM whatsapp_feedback_receipts')).rowCount).toBe(0);
+    const notices=(await pool.query('SELECT count(*)::int n FROM whatsapp_control_notices')).rows[0] as {n:number};
+    await send('Thank you',stanza);
+    expect((await pool.query('SELECT count(*)::int n FROM whatsapp_control_notices')).rows[0]).toEqual(notices);
+    expect((await calls.getCall(call.callId,token)).messages).toEqual([]);
   });
   it('rejects altered Reply authors, preserves original receive time, and cancels pending questions on STOP',async()=>{
     expect((await calls.getConsultationContext()).experts[0]).toMatchObject({available:true,invitationRequired:true});

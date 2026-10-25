@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { DatabaseClient, DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
 import type { ChannelOutbox, OutboxTerms } from '../channels/outbox.js';
+import { privacyDestination } from '../channels/privacy.js';
 import { AppError, ConflictError, InputError, NotFoundError, ServiceUnavailableError } from '../domain/errors.js';
 import { authorizeInvestigation } from '../interactions/access.js';
 import { digest, questionEnvelope, renderQuestion, type PrivacyService } from '../interactions/privacy.js';
@@ -208,7 +209,9 @@ export class WhatsAppInvitationService {
   private async questionBinding(client: DatabaseClient, id: string, investigationId: string, version: number, identityId: string, question: string, expiresAt: Date, billing = 'free') {
     const identity = (await client.query<{ channel: string; business_account_id: string; external_user_id: string }>(
       'SELECT channel,business_account_id,external_user_id FROM expert_channel_identities WHERE id=$1', [identityId])).rows[0];
-    return JSON.stringify({ invitationId: id, investigationId, version, identityId, destination: identity, expiresAt: expiresAt.toISOString(), purpose: billing === 'paid' ? 'paid-consultation-question':'unpaid-consultation-question', content: questionEnvelope(question) });
+    if (!identity) throw new ConflictError('WHATSAPP_INVITATION_INVALID', 'The invitation destination is unavailable');
+    const destinationBinding = privacyDestination({channel:'whatsapp',businessAccountId:identity.business_account_id,externalUserId:identity.external_user_id});
+    return JSON.stringify({ invitationId: id, investigationId, version, identityId, destinationBinding, expiresAt: expiresAt.toISOString(), purpose: billing === 'paid' ? 'paid-consultation-question':'unpaid-consultation-question', content: questionEnvelope(question) });
   }
   private async owned(client: DatabaseClient, investigationId: string, id: string) {
     const row = (await client.query<Invitation>('SELECT * FROM whatsapp_invitations WHERE id=$1 AND investigation_id=$2', [id, investigationId])).rows[0];

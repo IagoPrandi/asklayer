@@ -56,7 +56,7 @@ const messenger: ExpertMessenger = {
   async sendNotice(user, text) {
     if (definiteNoticeFailure) throw new ServiceUnavailableError('EXPERT_TELEGRAM_UNAVAILABLE', 'Synthetic definitive rejection');
     if (receiptDuringNotice) {
-      const deliveryId = /\/feedback_received ([a-f0-9-]{36})/.exec(text)![1]!;
+      const deliveryId = (await pool.query<{id:string}>('SELECT id FROM feedback_deliveries WHERE content=$1',[text])).rows[0]!.id;
       await app.inject({ method: 'POST', url: '/telegram/webhook',
         headers: { 'x-telegram-bot-api-secret-token': 'synthetic-interaction-secret' },
         payload: { update_id: updateId++, message: { message_id: updateId + 10000,
