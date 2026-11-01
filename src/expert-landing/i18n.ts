@@ -1,5 +1,8 @@
+import { institutionalPortuguese } from './institutional-copy.js';
+
 /** Portuguese copy is keyed by the original English text so both versions stay aligned. */
 export const portuguese = {
+  ...institutionalPortuguese,
   'Privacy Notice | AskHuman': 'Aviso de Privacidade | AskHuman',
   'How AskHuman handles expert pre-registration data, reviews applications and respects your privacy choices.': 'Como o AskHuman trata os dados do pré-cadastro de especialistas, avalia candidaturas e respeita suas escolhas de privacidade.',
   'Back to AskHuman': 'Voltar ao AskHuman',
@@ -50,7 +53,7 @@ export const portuguese = {
   'You may also raise a concern with the relevant data protection authority. In Brazil, learn more from the ': 'Você também pode apresentar uma reclamação à autoridade de proteção de dados competente. No Brasil, saiba mais na ',
   'National Data Protection Agency (ANPD)': 'Agência Nacional de Proteção de Dados (ANPD)',
   'We will update this page when our practices change. If a change requires renewed consent or additional information, we will address that before using your data for the new purpose. You are welcome to contact us whenever something is unclear.': 'Atualizaremos esta página quando nossas práticas mudarem. Se uma alteração exigir novo consentimento ou informações adicionais, trataremos disso antes de usar seus dados para a nova finalidade. Entre em contato sempre que algo não estiver claro.',
-  'We store your language choice in a first-party preference cookie for up to one year. It is not used for advertising or tracking.': 'Guardamos sua escolha de idioma em um cookie próprio de preferência por até um ano. Ele não é usado para publicidade nem rastreamento.',
+  'We store your language choice across the AskHuman website in a first-party preference cookie for up to one year. It is not used for advertising or tracking.': 'Guardamos sua escolha de idioma em todo o site AskHuman em um cookie próprio de preferência por até um ano. Ele não é usado para publicidade nem rastreamento.',
   'Language': 'Idioma',
   'Apply language': 'Aplicar idioma',
   'AskHuman for Experts | Pre-register': 'AskHuman para especialistas | Pré-cadastro',
@@ -177,6 +180,13 @@ export const portuguese = {
 export type Language = 'en' | 'pt-BR';
 export type Message = keyof typeof portuguese;
 export const languageCookie = 'askhuman_language';
+
+/** Remove the old path-scoped preference before saving the site-wide choice. */
+export function languageCookies(language: Language, secure: boolean): [string, string] {
+  const suffix = `; SameSite=Lax${secure ? '; Secure' : ''}`;
+  return [`${languageCookie}=; Path=/experts; Max-Age=0${suffix}`,
+    `${languageCookie}=${language}; Path=/; Max-Age=31536000${suffix}`];
+}
 
 export function translate(message: Message, language: Language): string {
   return language === 'pt-BR' ? portuguese[message] : message;

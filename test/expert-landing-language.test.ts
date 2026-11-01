@@ -31,7 +31,7 @@ describe('expert landing language preference', () => {
     const query = vi.spyOn(pool, 'query').mockResolvedValue(undefined);
     const app = buildLandingApp(pool, config);
     try {
-      for (const url of ['/experts?utm_source=linkedin', '/experts/privacy']) {
+      for (const url of ['/', '/experts?utm_source=linkedin', '/experts/privacy']) {
         const detected = await app.inject({ url, headers: { 'accept-language': 'pt-PT,en;q=0.8' } });
         expect(detected.statusCode).toBe(200);
         expect(detected.headers['content-language']).toBe('pt-BR');
@@ -40,7 +40,10 @@ describe('expert landing language preference', () => {
         expect(detected.body).toContain('id="language"');
         const manual = await app.inject({ url: `${url}${url.includes('?') ? '&' : '?'}lang=en`, headers: { 'accept-language': 'pt-BR' } });
         expect(manual.headers['content-language']).toBe('en');
-        expect(manual.headers['set-cookie']).toContain('askhuman_language=en; Path=/experts; Max-Age=31536000; SameSite=Lax; Secure');
+        expect(manual.headers['set-cookie']).toEqual([
+          'askhuman_language=; Path=/experts; Max-Age=0; SameSite=Lax; Secure',
+          'askhuman_language=en; Path=/; Max-Age=31536000; SameSite=Lax; Secure',
+        ]);
         const remembered = await app.inject({ url, headers: { cookie: 'askhuman_language=en', 'accept-language': 'pt-BR' } });
         expect(remembered.headers['content-language']).toBe('en');
       }

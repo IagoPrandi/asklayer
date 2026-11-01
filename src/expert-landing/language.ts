@@ -1,4 +1,4 @@
-import { formatCopy, languageCookie, portuguese, preferredLanguage, supportedLanguage, type Language, type Message } from './i18n.js';
+import { formatCopy, languageCookie, languageCookies, portuguese, preferredLanguage, supportedLanguage, type Language, type Message } from './i18n.js';
 
 export const currentLanguage = (): Language => document.documentElement.lang === 'pt-BR' ? 'pt-BR' : 'en';
 
@@ -23,7 +23,7 @@ export function setValidationMessage(element: HTMLElement, message: string): voi
 }
 
 function remember(language: Language): void {
-  document.cookie = `${languageCookie}=${language}; Path=/experts; Max-Age=31536000; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+  for (const cookie of languageCookies(language, location.protocol === 'https:')) document.cookie = cookie;
 }
 
 export function applyLanguage(language: Language): void {
@@ -40,6 +40,11 @@ export function applyLanguage(language: Language): void {
   }
   const picker = document.querySelector<HTMLSelectElement>('#language');
   if (picker) picker.value = language;
+  document.querySelectorAll<HTMLAnchorElement>('a[data-language-link]').forEach(link => {
+    const url = new URL(link.href);
+    url.searchParams.set('lang', language);
+    link.href = url.href;
+  });
   document.dispatchEvent(new Event('askhuman:languagechange'));
 }
 
