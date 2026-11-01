@@ -9,7 +9,7 @@ if (!databaseUrl || !new URL(databaseUrl).pathname.endsWith('_test'))
 const pool = createPool(databaseUrl);
 const app = buildLandingApp(pool, {
   origin: 'http://localhost:3001', privacyUrl: 'http://localhost:3001/experts/privacy', privacyVersion: 'qa-only',
-  supportEmail: 'use.askhuman@gmail.com', retentionDays: 1, reviewOwner: 'qa-only',
+  supportEmail: 'support@askhuman.com', retentionDays: 1, reviewOwner: 'qa-only',
   rateSecret: 'local-qa-only-not-a-production-secret',
 });
 const shutdown = async (): Promise<void> => { await app.close(); await pool.end(); };

@@ -1,9 +1,9 @@
 # PRD geral de implementação — AskHuman
 
-**Última revisão:** 2026-10-25 (America/Sao_Paulo).
-**Versão:** 0.23 · **Status da execução:** Parcial — núcleo de interação implementado; M4 revisado e aceito; MTEST validado; M7/M8 reais e correção de feedback sem pedido de confirmação verificados e aceitos em 2026-10-24 no recorte registrado. Mini App Telegram arquivado.
+**Última revisão:** 2026-11-01 (America/Sao_Paulo).
+**Versão:** 0.28 · **Status da execução:** Parcial — landing institucional PRD-09 implementada/verificada localmente e publicada em branch própria; revisões locais removem três trechos, atualizam o suporte compartilhado com PRD-06 para `support@askhuman.com` e reduzem a página com ilustrações e MCP como canal do usuário, com aceite pendente; núcleo de interação implementado; M4 revisado e aceito; MTEST validado; M7/M8 reais e correção de feedback sem pedido de confirmação verificados e aceitos em 2026-10-24 no recorte registrado. Mini App Telegram arquivado.
 
-**Escopo:** os oito PRDs específicos existentes (sete ativos e um arquivado) em `docs/PRDs`, suas entregas e pendências. Este documento é o índice consolidado; não é uma nova implementação de produto.
+**Escopo:** os nove PRDs específicos existentes (oito ativos e um arquivado) em `docs/PRDs`, suas entregas e pendências. Este documento é o índice consolidado; não é uma nova implementação de produto.
 
 ## Objetivo e uso
 
@@ -44,9 +44,10 @@ Somente confirmação explícita do usuário permite marcar milestones. Esta con
 | PRD-03 — [Privacidade e cobrança](PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md) | Dar ao especialista controle de identidade e de resposta paga/gratuita. | Alias, projeção redigida, janela paga de identidade, checkout, preferências globais/por chamada e rodadas mistas. | **Implementado** — M1–M6. | M1–M6 marcados; conclusão aceita registrada em 2026-10-06. Não representa habilitação de mainnet. |
 | PRD-04 — [Mini App Telegram](PRD-MVP-Mini-app-Telegram.md) | Recorte descontinuado de cadastro, ganhos, histórico e configurações em interface do especialista. | M1: contrato, catálogo, tokens, assets e protótipo de 14 telas, preservados como histórico. | **Arquivado** — descontinuado pelo usuário em 2026-10-24; runtime M2–M5 não implementado. | M1 aceito preservado; M2–M5 retirados do escopo ativo, sem aceite. Sem sucessor de interface definido. |
 | PRD-05 — [Avaliação de respostas](PRD-MVP-Avaliacao-de-Respostas.md) | Validar aderência, medir qualidade/originalidade e simular bônus antes da entrega. | Especificação; nenhum componente deste pipeline registrado como implementado. | **Não iniciado**. | Proposta aprovada em conversa; M1–M7 abertos. Bônus real M7 bloqueado pelos pré-requisitos do PRD. |
-| PRD-06 — [Landing de pré-cadastro](PRD-Landing-Pre-Cadastro-Especialistas.md) | Capturar inscrições privadas para avaliação antes da admissão de especialistas. | Landing EN/PT, formulário, captura idempotente, consentimento, revisão, retenção, métricas e hosting Vercel/Neon. | **Implementado**, com publicação registrada; aceite formal e limites de verificação pendentes. | M1–M5 continuam desmarcados. Guia operacional registra publicação posterior ao cabeçalho antigo do PRD. |
+| PRD-06 — [Landing de pré-cadastro](PRD-Landing-Pre-Cadastro-Especialistas.md) | Capturar inscrições privadas para avaliação antes da admissão de especialistas. | Landing EN/PT, formulário, captura idempotente, consentimento, revisão, retenção, métricas e hosting Vercel/Neon; contato revisado localmente para `support@askhuman.com`. | **Implementado**, com publicação anterior registrada; revisão de contato local e aceite pendente. | M1–M5 continuam desmarcados. Novo contato requer aceite complementar e publicação própria. |
 | PRD-07 — [Interação especialista–agente](PRD-Melhoria-Interacao-Especialista-Agente.md) | Melhorar perguntas, privacidade, seleção profissional, investigações e feedback; concluir a mecânica de interação no canal real. | M1-M4, MTEST and original M7/M8 accepted; M10 adds invitation-first sessions, confirmed drafts, exclusivity and 50%/80% reminders in local implementation. | **Parcial** for revised M10; original assisted textual flow acceptance preserved. | M10 local regression verified; revised real-channel/financial validation and explicit acceptance pending. |
 | PRD-08 — [Integração WhatsApp](PRD-MVP-Integracao-WhatsApp.md) | Permitir participação sem Telegram, preservando privacidade, autoria e finanças. | Sessão e transporte Baileys, identidades, cadastro/consentimento/convites, consultas gratuitas/pagas locais e controles operacionais. M10 adds locally verified invitation/confirmation sessions, full session exclusivity and threshold reminders. | **Parcial** — M0/M2 e recortes M3/M4 concluídos; vínculo aplicável M1, piloto M5 e transporte pago M6 pendentes. | M3/M4 aceitos no recorte registrado; implementação M6 e preparação M5 aceitas. Faltam vínculo real M1 aplicável, ciclo pago real M6 e piloto M5. Revised M10 live validation/acceptance pending. |
+| PRD-09 — [Landing institucional](PRD-Landing-Institucional.md) | Apresentar a visão integral, no presente, a quem usa IA e conecta seu agente via MCP, na raiz. | Página EN/PT em `/` com versão reduzida aprovada: conversa animada em três cenas, diagrama de três passos, áreas e confiança com ícones, especialistas, FAQ de quatro perguntas; sem seção de desenvolvedores; idioma compartilhado, novo contato local e página inicial de termos em `/terms`. | **Implementado** — 19 testes, TypeScript, lint, build de assets e QA Chromium locais; build completo/smoke anteriores preservados como históricos. | M1/M2 desmarcados, aguardando aceite da revisão. Preview local disponível; produção não autorizada. Claims operacionais exigem revisão antes de publicar. |
 
 ## PRD-01 — Telegram
 
@@ -94,7 +95,17 @@ Somente confirmação explícita do usuário permite marcar milestones. Esta con
 
 ## PRD-06 — Landing de pré-cadastro
 
+**FAQ (2026-11-01):** removido o rótulo introdutório da seção de perguntas; a institucional também deixa de exibir o número 05. Títulos e perguntas preservados. Verificação local: WORKLOG, “Remove FAQ eyebrow labels”; aceite e publicação pendentes.
+
+**Links das marcas (2026-11-01):** logos de cabeçalho e rodapé levam à página principal no idioma selecionado. Verificação local registrada no WORKLOG, “Brand links to homepage”; aceite e publicação pendentes.
+
+**Navegação do aviso de privacidade (2026-11-01):** os quatro links de marca e retorno levam à página principal com o idioma selecionado, em implementação e verificação locais. Evidência: WORKLOG, “Privacy notice home links”. Aceite explícito e publicação pendentes; sem alterar os milestones existentes.
+
 **Implementado:** landing e aviso de privacidade em inglês/português, captura privada `pending_review`, consentimento, validação, idempotência, controles de abuso, revisão operacional, limpeza de retenção e métricas agregadas. Hosting Vercel/Neon, papéis restritos e armazenamento privado de relatórios têm implementação e publicação registradas no guia operacional.
+
+**Extensão M2, 2026-10-31:** o PRD-09 acrescenta preferência de idioma compartilhada no site, com remoção do cookie legado `/experts`, atualização do aviso e regressão de idioma/preservação do formulário verificada localmente. O contrato de captura e o aceite histórico permanecem preservados; esse ajuste aguarda aceite complementar. Sem nova prova de persistência nem publicação. Evidência: nota de escopo no M2 do PRD-06 e WORKLOG, “Institutional landing implementation”.
+
+**Contato atual do PRD-06:** `support@askhuman.com`, solicitado em 2026-10-31 e aplicado à configuração local compartilhada, exemplos e launchers. Objetivo/captura preservados; verificação EN/PT, estado do preview e limites no WORKLOG, “Remove indicated landing copy and update support contact”. Revisão de M5 implementada localmente, sem aceite complementar ou mudança de produção; os contatos dos recibos antigos são históricos.
 
 **Publicação registrada:** o guia informa release público em 2026-10-18, posterior ao status inicial do PRD que ainda descreve requisitos de publicação como pendentes. Esse cabeçalho é histórico e não deve ocultar a publicação documentada. Esta revisão não consultou a disponibilidade atual do serviço.
 
@@ -145,6 +156,42 @@ The paragraphs below retain the original assisted-flow and publication evidence.
 **Limite novo de verificação:** a execução incidental de 2026-10-24 no fechamento de feedback PRD-07 teve uma falha no cenário de liquidação/liberação paga WhatsApp M6, com os demais 52 testes aprovados. O PRD-08 registra a evidência e a necessidade de investigação/revalidação, preservando o aceite histórico e os critérios reais pendentes. Não há correção financeira nem nova aprovação de regressão ampla. WORKLOG, “Review M4 feedback closure”.
 
 **Current local evidence (2026-10-25):** revised M10 session/payment and WhatsApp consultation suites pass with synthetic boundaries. The new 114-pass and 39-pass receipts overlap in the session suite and are not summed; execution detail is in WORKLOG. This supersedes an absence of current isolated verification, while preserving the historical failure and its unproven cause. Revised real M6, pilot and M10 user acceptance remain pending; no new production or financial transaction is implied.
+
+## PRD-09 — Landing institucional
+
+**Publicação em branch (2026-11-01):** revisões de landing e termos publicadas em origin/feat/institutional-landing no commit 6f783fd4e0a8d8a7795d96917c78820191256fc5, SHA remoto conferido; inclui os ajustes compartilhados do PRD-06. Evidência: WORKLOG, “Landing updates branch publication receipt”. Aceite, revisão para produção e deploy permanecem pendentes.
+
+**Canais na apresentação de especialistas (2026-11-01):** frase institucional revisada para mencionar WhatsApp e Telegram; verificação local no WORKLOG, “Expert participation channel copy”. Disponibilidade operacional, aceite e publicação pendentes.
+
+**Título do FAQ (2026-11-01):** a institucional passa a usar “Respostas às suas dúvidas.” em português. Verificação local: WORKLOG, “Institutional FAQ title”; aceite e publicação pendentes.
+
+**Títulos de seção (2026-11-01):** removidos os números dos rótulos institucionais; os três passos do diagrama permanecem numerados. Evidência local: WORKLOG, “Remove section heading numbers”. Aceite e publicação pendentes.
+
+**FAQ (2026-11-01):** removido o rótulo introdutório da seção de perguntas; a institucional também deixa de exibir o número 05. Títulos e perguntas preservados. Verificação local: WORKLOG, “Remove FAQ eyebrow labels”; aceite e publicação pendentes.
+
+**Links das marcas (2026-11-01):** logos de cabeçalho e rodapé levam à página principal no idioma selecionado. Verificação local registrada no WORKLOG, “Brand links to homepage”; aceite e publicação pendentes.
+
+**Contato no rodapé (2026-11-01):** o endereço de suporte configurado fica visível e clicável na página institucional. Implementação e verificação locais; aceite e publicação pendentes. Evidência: WORKLOG, “Visible support email in institutional footer”.
+
+**Termos de uso (2026-11-01):** página inicial EN/PT em /terms ligada ao rodapé e ao aviso de privacidade, implementada e verificada localmente. Objetivo: orientar o uso do site e serviços. Evidência: WORKLOG, “Terms of use page”. Revisão jurídica, condições comerciais e aceite explícito pendentes; produção não publicada. M1/M2 permanecem desmarcados.
+
+**Objetivo:** entregar a página geral em `/` com o documento editorial fornecido e revisado, EN/PT e identidade dos experts, no presente, sem referências ao MVP ou a funcionalidades futuras e sem conteúdo editorial acrescentado. O MCP é o canal pelo qual o agente do usuário consulta especialistas. Especialistas continuam direcionados a `/experts`.
+
+**Implementado:** página EN/PT na raiz, as 12 partes editoriais, assets renascentistas existentes, FAQ, links para especialistas e preferência de idioma compartilhada com migração do cookie legado. Por correção explícita do usuário, removidos guia/comandos adicionais e copy próprio dos metadados; título/descrição reutilizam o hero e o rodapé preserva a assinatura em inglês e os rótulos da fonte. “Conecte seu agente” aponta à seção original de desenvolvedores; “Integre AskHuman” aponta à documentação MCP existente. Evidência e impacto nos critérios: nota de escopo M1 do PRD-09 e WORKLOG, “Restore supplied institutional copy”. O PRD-06 mantém seu contrato de captura; esta página não implementa capacidades operacionais dos demais PRDs.
+
+**Status técnico:** implementado e verificado localmente em 2026-10-31: TypeScript, lint afetado, build completo, 19 testes em três arquivos, smoke compilado de páginas/assets/segurança com zero consultas ao banco e QA Chromium EN/PT em cinco larguras mais zoom de 200%. Docker indisponível; usada a exceção de host da skill. O QA do formulário simula apenas analytics/evento agregado e não envia inscrição nem prova persistência. **Aceite:** plano aprovado para implementação em 2026-10-31; entrega não aceita, M1/M2 desmarcados. **Publicação:** preview local `http://127.0.0.1:3101/`, sem deploy remoto.
+
+**Verificação da correção de copy:** TypeScript, lint afetado, os 19 testes, build de assets e QA Chromium foram repetidos após a remoção dos acréscimos. A comparação bidirecional PT confirma ausência de texto editorial extra e presença de todo o copy fornecido, incluindo FAQ e rodapé. Build completo e smoke compilado acima permanecem evidências históricas da implementação inicial. Preview reiniciado com os novos imports; aceite continua pendente.
+
+**Escopo atual do PRD-09:** removidas em EN/PT as notas do hero/cadastro e o rótulo numerado do encerramento indicados pelo usuário; título/CTAs preservados, documento editorial sincronizado e suporte compartilhado atualizado para `support@askhuman.com`. Objetivo permanece a apresentação institucional; implementação local, verificação e preview registrados no WORKLOG, “Remove indicated landing copy and update support contact”. M1/M2 e aceite complementar permanecem pendentes; a publicação de fonte abaixo antecede esta revisão e não a inclui. Sem deploy remoto nesta tarefa.
+
+**Versão reduzida (2026-10-31):** aprovada pelo usuário; substitui as 12 partes por hero com conversa ilustrada (depois animada em três cenas com textos do usuário, janela de chat com rolagem, sem botão de pausa por decisão do usuário, sem efeitos de movimento para movimento reduzido e estática sem JavaScript; nova rota `institutional.js`), “Como funciona” em diagrama (conectar via MCP, perguntar, receber), áreas e confiança com ícones SVG, especialistas com São Jerônimo, FAQ de quatro perguntas e encerramento curto. Removidos manifesto, benefícios, seção/rodapé de desenvolvedores e link do README. Copy PT de ~1.100 para ~510 palavras; altura de 7.255 para 4.541 px (1440) e de 9.794 para 5.926 px (390). Implementação e verificação local: TypeScript, lint, `build:experts`, 19 testes e QA Chromium EN/PT com comparação bidirecional contra a fonte revisada; preview 3101 reiniciado. Aceite complementar pendente. Revisões publicadas em `origin/feat/institutional-landing`, commit `954d6a0e8c43a3f5a6174010c3110b5efb05ea0c`, com SHA remoto conferido em 2026-11-01; sem PR, merge ou deploy. Evidência: nota M1 do PRD-09 e WORKLOG, “Reduced institutional landing with illustrations”.
+
+**Publicação de fonte verificada:** por solicitação explícita do usuário, entrega publicada em `origin/feat/institutional-landing`, commit `e61977e6dd6d86090e5536c5b8570882be9404ab`; SHA remoto conferido idêntico em 2026-10-31. A branch parte da main local em `5d2e916` e não modifica `origin/main`. Os 12 hashes de runtime/testes/QA conferem com os recibos anteriores; não houve nova execução de testes nem comando de deploy nesta publicação. O usuário autorizou especificamente a inclusão do novo PRD-09 ignorado, preservando as alterações locais anteriores de instruções e `.gitignore`. M1/M2 continuam sem aceite. Evidência: WORKLOG, “Institutional landing branch publication receipt”.
+
+**Pendências:** aceite explícito de M1/M2 e da versão reduzida. A revisão das afirmações sobre conexão MCP pública, admissão/avaliação de especialistas, respostas, privacidade e pagamentos reais é pré-requisito de futura publicação, sujeita a autorização própria. Evidência local: `output/playwright/institutional-landing/verification.json` e capturas inspecionadas; nenhuma capacidade dos outros PRDs é declarada concluída por esta landing.
+
+**Evidência:** [PRD-09](PRD-Landing-Institucional.md), [fonte editorial](../../AskHuman-Landing-Page-Institucional.md), [landing](../../src/expert-landing) e WORKLOG, “Institutional landing implementation”.
 
 ## Manutenção obrigatória
 

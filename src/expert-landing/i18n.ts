@@ -1,5 +1,27 @@
+import { institutionalPortuguese } from './institutional-copy.js';
+
 /** Portuguese copy is keyed by the original English text so both versions stay aligned. */
 export const portuguese = {
+  ...institutionalPortuguese,
+  "Terms of Use | AskHuman": "Termos de Uso | AskHuman",
+  "Understand the guidelines for using the AskHuman website and services.": "Conheça as orientações para usar o site e os serviços do AskHuman.",
+  "Terms of Use": "Termos de Uso",
+  "Using AskHuman": "Como usar o AskHuman",
+  "These terms explain the basic guidelines for using AskHuman and contacting our team.": "Estes termos explicam as orientações básicas para usar o AskHuman e entrar em contato com nossa equipe.",
+  "About AskHuman": "Sobre o AskHuman",
+  "AskHuman connects questions from AI agents with human expertise. The website also lets specialists express interest in joining the network. Features and availability may vary.": "O AskHuman conecta perguntas de agentes de IA ao conhecimento humano. O site também permite que especialistas manifestem interesse em participar da rede. Os recursos e a disponibilidade podem variar.",
+  "Using the service responsibly": "Uso responsável do serviço",
+  "Use AskHuman lawfully and respect the rights and privacy of others. Do not submit information you are not authorized to share, impersonate someone, interfere with the service or attempt unauthorized access.": "Use o AskHuman de forma legal e respeite os direitos e a privacidade de outras pessoas. Não envie informações que você não tenha autorização para compartilhar, não se passe por outra pessoa, não interfira no serviço nem tente acessá-lo sem autorização.",
+  "Expert participation": "Participação de especialistas",
+  "Pre-registration is an expression of interest and does not guarantee admission. Additional participation, identity verification, consultation and payment conditions will be explained when applicable.": "O pré-cadastro é uma manifestação de interesse e não garante a admissão. Condições adicionais de participação, verificação de identidade, consulta e pagamento serão apresentadas quando aplicáveis.",
+  "Answers and decisions": "Respostas e decisões",
+  "Expert perspectives are provided for the context of a question and may be incomplete or contain errors. Assess their suitability for your situation. They do not replace professional care when it is needed.": "As perspectivas dos especialistas são fornecidas para o contexto de uma pergunta e podem estar incompletas ou conter erros. Avalie se elas são adequadas à sua situação. Elas não substituem atendimento profissional quando necessário.",
+  "Content and privacy": "Conteúdo e privacidade",
+  "Respect the rights of the people who created the content you share or receive. Your personal data is handled as described in our Privacy Notice.": "Respeite os direitos de quem criou o conteúdo que você compartilha ou recebe. Seus dados pessoais são tratados conforme nosso Aviso de Privacidade.",
+  "Changes and contact": "Alterações e contato",
+  "We may update these terms as the service evolves. When applicable, we will provide notice of changes as required by law. Questions can be sent to:": "Podemos atualizar estes termos conforme o serviço evolui. Quando aplicável, informaremos as alterações conforme exigido por lei. Dúvidas podem ser enviadas para:",
+  "Questions about these terms?": "Dúvidas sobre estes termos?",
+  "Contact our team.": "Entre em contato com nossa equipe.",
   'Privacy Notice | AskHuman': 'Aviso de Privacidade | AskHuman',
   'How AskHuman handles expert pre-registration data, reviews applications and respects your privacy choices.': 'Como o AskHuman trata os dados do pré-cadastro de especialistas, avalia candidaturas e respeita suas escolhas de privacidade.',
   'Back to AskHuman': 'Voltar ao AskHuman',
@@ -50,7 +72,7 @@ export const portuguese = {
   'You may also raise a concern with the relevant data protection authority. In Brazil, learn more from the ': 'Você também pode apresentar uma reclamação à autoridade de proteção de dados competente. No Brasil, saiba mais na ',
   'National Data Protection Agency (ANPD)': 'Agência Nacional de Proteção de Dados (ANPD)',
   'We will update this page when our practices change. If a change requires renewed consent or additional information, we will address that before using your data for the new purpose. You are welcome to contact us whenever something is unclear.': 'Atualizaremos esta página quando nossas práticas mudarem. Se uma alteração exigir novo consentimento ou informações adicionais, trataremos disso antes de usar seus dados para a nova finalidade. Entre em contato sempre que algo não estiver claro.',
-  'We store your language choice in a first-party preference cookie for up to one year. It is not used for advertising or tracking.': 'Guardamos sua escolha de idioma em um cookie próprio de preferência por até um ano. Ele não é usado para publicidade nem rastreamento.',
+  'We store your language choice across the AskHuman website in a first-party preference cookie for up to one year. It is not used for advertising or tracking.': 'Guardamos sua escolha de idioma em todo o site AskHuman em um cookie próprio de preferência por até um ano. Ele não é usado para publicidade nem rastreamento.',
   'Language': 'Idioma',
   'Apply language': 'Aplicar idioma',
   'AskHuman for Experts | Pre-register': 'AskHuman para especialistas | Pré-cadastro',
@@ -121,7 +143,6 @@ export const portuguese = {
   ' and to be contacted about my AskHuman pre-registration.': ' e em receber contato sobre meu pré-cadastro no AskHuman.',
   'Free pre-registration. No commitment to accept consultations.': 'Pré-cadastro gratuito. Sem compromisso de aceitar consultas.',
   'Enable JavaScript to submit your pre-registration securely.': 'Ative o JavaScript para enviar seu pré-cadastro com segurança.',
-  'A few things to know': 'O que você precisa saber',
   'Your questions, answered.': 'Respostas às suas dúvidas.',
   'Your knowledge deserves a wider reach.': 'Seu conhecimento merece ir mais longe.',
   'Accounting': 'Contabilidade', 'Law': 'Direito', 'Medicine': 'Medicina',
@@ -177,6 +198,13 @@ export const portuguese = {
 export type Language = 'en' | 'pt-BR';
 export type Message = keyof typeof portuguese;
 export const languageCookie = 'askhuman_language';
+
+/** Remove the old path-scoped preference before saving the site-wide choice. */
+export function languageCookies(language: Language, secure: boolean): [string, string] {
+  const suffix = `; SameSite=Lax${secure ? '; Secure' : ''}`;
+  return [`${languageCookie}=; Path=/experts; Max-Age=0${suffix}`,
+    `${languageCookie}=${language}; Path=/; Max-Age=31536000${suffix}`];
+}
 
 export function translate(message: Message, language: Language): string {
   return language === 'pt-BR' ? portuguese[message] : message;

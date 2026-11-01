@@ -42,7 +42,6 @@ export function configureHostedLanding(app: FastifyInstance, environment: NodeJS
     }
   });
   app.addHook('onClose', () => pool.end());
-  app.get('/', async (_request, reply) => reply.redirect('/experts'));
   registerLandingRoutes(app, pool, config, pathToFileURL(resolve('dist/expert-landing/assets') + sep));
   app.get('/internal/maintenance', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');

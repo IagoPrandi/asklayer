@@ -70,9 +70,9 @@ npm run dev
 
 Use real Telegram user IDs for the seed by setting `SEED_EXPERT_1_TELEGRAM_ID`, `SEED_EXPERT_2_TELEGRAM_ID`, and `SEED_EXPERT_3_TELEGRAM_ID`. Defaults are non-production placeholders.
 
-## Expert pre-registration landing
+## Institutional and expert landings
 
-The English/Portuguese landing lives at `/experts` on a separate public server (default port 3001), with its Privacy Notice at `/experts/privacy`. Both pages detect browser language and offer a header selector that remembers the choice. It captures private applications without creating active expert accounts or announcing a launch date. See [setup, publication evidence, review and retention](docs/expert-landing.md). Use `npm run preview:experts` with an isolated `LANDING_TEST_DATABASE_URL` for local review; use `npm run start:experts` only after supplying the required production policy/contact and restricted database configuration. The live-test tunnel remains unchanged.
+The separate public server (default port 3001) serves the institutional landing at `/`, expert pre-registration at `/experts`, and its Privacy Notice at `/experts/privacy`. All three pages support English/Portuguese with browser detection and a shared language preference. The institutional page introduces the platform, presenting the MCP connection as the user's first step; it does not expose an MCP server or collect applications. The expert page captures private applications without creating active expert accounts or announcing a launch date. See [setup, publication evidence, review and retention](docs/expert-landing.md). Use `npm run preview:experts` with an isolated `LANDING_TEST_DATABASE_URL` for local review; use `npm run start:experts` only after supplying the required production policy/contact and restricted database configuration. The live-test tunnel remains unchanged. These source changes do not represent a new production release.
 
 ## API
 

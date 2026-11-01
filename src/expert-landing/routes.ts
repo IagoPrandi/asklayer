@@ -5,10 +5,12 @@ import { AppError } from '../domain/errors.js';
 import type { DatabasePool } from '../db/pool.js';
 import { PRIVACY_PATH, type LandingConfig } from './config.js';
 import { landingPage } from './page.js';
+import { institutionalPage } from './institutional.js';
 import { privacyPage } from './privacy.js';
+import { termsPage } from './terms.js';
 import { campaignSources, registrationSchema } from './schema.js';
 import { LandingService } from './service.js';
-import { languageCookie, requestLanguage, supportedLanguage } from './i18n.js';
+import { languageCookies, requestLanguage, supportedLanguage } from './i18n.js';
 
 export function registerLandingRoutes(app: FastifyInstance, pool: DatabasePool, config: LandingConfig, assets?: URL): void {
   const service = new LandingService(pool, config);
@@ -20,12 +22,12 @@ export function registerLandingRoutes(app: FastifyInstance, pool: DatabasePool, 
         .header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
         .header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
       if (config.origin.startsWith('https:')) reply.header('Strict-Transport-Security', 'max-age=31536000');
-      if (request.method === 'GET' && ['/experts', PRIVACY_PATH].includes(request.routeOptions.url ?? '')) {
+      if (request.method === 'GET' && ['/', '/experts', PRIVACY_PATH, '/terms'].includes(request.routeOptions.url ?? '')) {
         const query = request.query as Record<string, unknown>;
         const language = requestLanguage(query, request.headers.cookie, request.headers['accept-language']);
         reply.header('Content-Language', language).header('Vary', 'Accept-Language, Cookie');
         if (typeof query.lang === 'string' && supportedLanguage(query.lang))
-          reply.header('Set-Cookie', `${languageCookie}=${language}; Path=/experts; Max-Age=31536000; SameSite=Lax${config.origin.startsWith('https:') ? '; Secure' : ''}`);
+          reply.header('Set-Cookie', languageCookies(language, config.origin.startsWith('https:')));
       }
       if (request.method === 'POST') {
         if (request.headers.origin !== config.origin || (request.headers['sec-fetch-site'] && request.headers['sec-fetch-site'] !== 'same-origin'))
@@ -46,14 +48,16 @@ export function registerLandingRoutes(app: FastifyInstance, pool: DatabasePool, 
       request.log.error({ code: 'EXPERT_LANDING_REQUEST_FAILED' }, 'Expert landing request failed');
       return reply.code(503).send({ error: { code: 'SAVE_UNAVAILABLE', message: 'We couldn’t save your pre-registration. Please try again.' } });
     });
+    scoped.get('/', async (request, reply) => reply.type('text/html; charset=utf-8').send(institutionalPage(config, requestLanguage(request.query as Record<string, unknown>, request.headers.cookie, request.headers['accept-language']))));
     scoped.get('/experts', async (request, reply) => {
       const param = (request.query as Record<string, unknown>).utm_source;
       const source = campaignSources.find(value => value === param) ?? 'direct';
       await service.metric('landing_view', source);
       return reply.type('text/html; charset=utf-8').send(landingPage(config, requestLanguage(request.query as Record<string, unknown>, request.headers.cookie, request.headers['accept-language'])));
     });
+    scoped.get('/terms', async (request, reply) => reply.type('text/html; charset=utf-8').send(termsPage(config, requestLanguage(request.query as Record<string, unknown>, request.headers.cookie, request.headers['accept-language']))));
     scoped.get(PRIVACY_PATH, async (request, reply) => reply.type('text/html; charset=utf-8').send(privacyPage(config, requestLanguage(request.query as Record<string, unknown>, request.headers.cookie, request.headers['accept-language']))));
-    for (const [file, type] of [['landing.js', 'application/javascript'], ['language.js', 'application/javascript'], ['landing.css', 'text/css'], ['askhuman-monogram.svg', 'image/svg+xml'], ['askhuman-wordmark.svg', 'image/svg+xml'], ['askhuman-logo.svg', 'image/svg+xml']] as const) {
+    for (const [file, type] of [['landing.js', 'application/javascript'], ['language.js', 'application/javascript'], ['institutional.js', 'application/javascript'], ['landing.css', 'text/css'], ['institutional.css', 'text/css'], ['askhuman-monogram.svg', 'image/svg+xml'], ['askhuman-wordmark.svg', 'image/svg+xml'], ['askhuman-logo.svg', 'image/svg+xml']] as const) {
       scoped.get(`/experts/assets/${file}`, async (_request, reply) => reply.type(`${type}; charset=utf-8`).send(await readFile(new URL(file, assetRoot))));
     }
     for (const file of ['athens-hero-backdrop-640.webp', 'athens-hero-backdrop-1280.webp', 'athens-hero-backdrop-2560.webp', 'athens-band-trimmed-640.webp', 'athens-band-trimmed-1280.webp', 'athens-band-trimmed-2560.webp', 'athens-band-trimmed-3840.webp', 'jerome-study-room-800.webp', 'jerome-study-room-1600.webp', 'jerome-study-corrected-400.webp', 'jerome-study-corrected-800.webp', 'jerome-study-corrected-1200.webp', ]) {
