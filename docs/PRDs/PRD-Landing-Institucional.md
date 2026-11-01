@@ -74,6 +74,8 @@ Foram abertos AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, o PRD geral, o PRD-06, o
 
 **Revisão de escopo M1 — canais de resposta, 2026-11-01:** a pedido do usuário, a frase sobre responder remotamente e no próprio ritmo passa a “Responda do Whatsapp ou Telegram sem sair da sua rotina”, com tradução inglesa correspondente. Motivo: explicitar os canais. Evidência: WORKLOG, “Expert participation channel copy”. Impacto: verificar idiomas e disponibilidade operacional antes da publicação; aceite complementar pendente e milestones desmarcados.
 
+**Publicação das revisões, 2026-11-01:** termos, navegação, copy, apresentação e ajustes de conversa publicados na branch origin/feat/institutional-landing no commit 6f783fd4e0a8d8a7795d96917c78820191256fc5; SHA remoto conferido. Evidência: WORKLOG, “Landing updates branch publication receipt”. Aceite complementar e revisão jurídica e operacional para produção permanecem pendentes; nenhum milestone marcado e nenhum deploy realizado.
+
 ### M2 — Verificação e preview local
 
 - [ ] TypeScript, lint afetado, build completo e testes de rota/idioma/privacidade aprovados.

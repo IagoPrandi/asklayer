@@ -289,6 +289,8 @@ Testes de implementação devem cobrir fluxo real página → endpoint → banco
 
   **Ajuste de escopo M2 — logos, 2026-11-01:** antes as marcas da página de especialistas apontavam para /experts; a pedido do usuário, cabeçalho e rodapé passam a apontar para a página principal no idioma selecionado. Motivo: navegação consistente em todo o site. Evidência: WORKLOG, “Brand links to homepage”. Impacto: verificar links e idiomas; aceite complementar pendente, sem alterar checkboxes anteriores.
 
+  **Publicação das revisões, 2026-11-01:** ajustes de navegação e FAQ incluídos no commit 6f783fd4e0a8d8a7795d96917c78820191256fc5 publicado em origin/feat/institutional-landing, SHA remoto conferido. Evidência: WORKLOG, “Landing updates branch publication receipt”. Aceite complementar pendente; sem deploy ou alteração de checkboxes.
+
   **Ajuste de escopo M2 — FAQ, 2026-11-01:** a pedido do usuário, o rótulo “O que você precisa saber” e sua versão em inglês foram removidos; o título e as perguntas permanecem. Motivo: simplificar a apresentação. Evidência: WORKLOG, “Remove FAQ eyebrow labels”. Impacto: verificar ambas as línguas; aceite complementar pendente, sem alterar checkboxes.
 
   **Ajuste de escopo M2, 2026-11-01:** planejado: links de marca e retorno do aviso de privacidade levavam à landing de especialistas. Realizado a pedido do usuário: os quatro links passam à página principal, preservando o idioma escolhido. Motivo: retorno coerente com a navegação institucional. Evidência: WORKLOG, “Privacy notice home links”. Impacto: verificar os quatro links e a preservação de idioma; aceite complementar pendente, sem alterar checkboxes anteriores.

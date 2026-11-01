@@ -1,5 +1,10 @@
 # Worklog
 
+## 2026-11-01 — Landing updates branch publication receipt
+
+Published the reviewed landing changes to origin/feat/institutional-landing in commit 6f783fd4e0a8d8a7795d96917c78820191256fc5; git ls-remote confirmed the same SHA. Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, both landing PRDs, the general implementation PRD, docs/expert-landing.md, package.json and the askhuman-post-change and askhuman-prd-governance skills; inspected .claude/skills. Root PRD.md is absent. This receipt updates the PRD publication records without marking milestones. Previous local tests and browser verification are recorded in the corresponding entries. No production deployment, merge or transaction was performed. Unrelated instruction and ignore edits remain local.
+
+
 ## 2026-11-01 — Publish landing updates on existing branch
 
 The user requested a push to the current branch. Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, the general implementation PRD, PRD-Landing-Institucional.md, PRD-Landing-Pre-Cadastro-Especialistas.md, docs/expert-landing.md, package.json and the askhuman-post-change and askhuman-prd-governance skills; inspected .claude/skills. Root PRD.md is absent. Fetched origin and confirmed feat/institutional-landing matched its upstream before committing.

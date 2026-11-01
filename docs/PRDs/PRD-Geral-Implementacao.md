@@ -159,6 +159,8 @@ The paragraphs below retain the original assisted-flow and publication evidence.
 
 ## PRD-09 — Landing institucional
 
+**Publicação em branch (2026-11-01):** revisões de landing e termos publicadas em origin/feat/institutional-landing no commit 6f783fd4e0a8d8a7795d96917c78820191256fc5, SHA remoto conferido; inclui os ajustes compartilhados do PRD-06. Evidência: WORKLOG, “Landing updates branch publication receipt”. Aceite, revisão para produção e deploy permanecem pendentes.
+
 **Canais na apresentação de especialistas (2026-11-01):** frase institucional revisada para mencionar WhatsApp e Telegram; verificação local no WORKLOG, “Expert participation channel copy”. Disponibilidade operacional, aceite e publicação pendentes.
 
 **Título do FAQ (2026-11-01):** a institucional passa a usar “Respostas às suas dúvidas.” em português. Verificação local: WORKLOG, “Institutional FAQ title”; aceite e publicação pendentes.
