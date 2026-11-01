@@ -23,7 +23,7 @@ const submit = (payload: unknown = valid, key: string = randomUUID(), origin = c
 });
 
 beforeAll(async () => { pool = createPool(databaseUrl); await runMigrations(pool); app = buildLandingApp(pool, config); });
-beforeEach(async () => { await pool.query('TRUNCATE expert_pre_registrations,expert_pre_registration_requests,expert_pre_registration_reviews,expert_landing_rate_limits,expert_landing_metrics CASCADE'); });
+beforeEach(async () => { await pool.query('TRUNCATE expert_pre_registrations,expert_pre_registration_requests,expert_pre_registration_reviews,expert_landing_rate_limits,expert_landing_metrics,mcp_waitlist CASCADE'); });
 afterAll(async () => { await app?.close(); await pool?.end(); });
 
 describe('expert landing capture', () => {
@@ -46,7 +46,8 @@ describe('expert landing capture', () => {
       GRANT INSERT ON expert_pre_registrations TO landing_public_test;
       GRANT SELECT(id,email,status), UPDATE(id) ON expert_pre_registrations TO landing_public_test;
       GRANT SELECT,INSERT ON expert_pre_registration_requests TO landing_public_test;
-      GRANT SELECT,INSERT,UPDATE ON expert_landing_metrics,expert_landing_rate_limits TO landing_public_test;`);
+      GRANT SELECT,INSERT,UPDATE ON expert_landing_metrics,expert_landing_rate_limits TO landing_public_test;
+      GRANT INSERT ON mcp_waitlist TO landing_public_test;`);
     const restrictedUrl = new URL(databaseUrl);
     restrictedUrl.searchParams.set('options', '-c role=landing_public_test');
     const restricted = createPool(restrictedUrl.toString());
@@ -59,6 +60,10 @@ describe('expert landing capture', () => {
       await expect(restricted.query('SELECT full_name FROM expert_pre_registrations')).rejects.toThrow('permission denied');
       await expect(restricted.query("UPDATE expert_pre_registrations SET status='approved'")).rejects.toThrow('permission denied');
       await expect(restricted.query('SELECT * FROM experts')).rejects.toThrow('permission denied');
+      const join = () => publicApp.inject({ method:'POST',url:'/public/mcp-waitlist',headers:{origin:config.origin},payload:{ email:'agent@example.org',language:'en',consent:true } });
+      expect((await join()).statusCode).toBe(200);
+      expect((await join()).statusCode).toBe(200);
+      await expect(restricted.query('SELECT email FROM mcp_waitlist')).rejects.toThrow('permission denied');
     } finally { await publicApp.close(); await restricted.end(); }
   });
   it('serves English content, real policy link, no launch announcement, assets and isolated public routes', async () => {
@@ -158,6 +163,19 @@ describe('expert landing capture', () => {
     expect(await prunePreRegistrations(pool)).toBe(1);
     for (const table of ['expert_pre_registrations','expert_pre_registration_reviews','expert_pre_registration_requests'])
       expect((await pool.query(`SELECT count(*) FROM ${table}`)).rows).toEqual([{ count:'0' }]);
+  });
+
+  it('keeps the first MCP waitlist consent and retention, records no metrics and prunes expired entries', async () => {
+    const join = (email: string, language = 'en') => app.inject({ method:'POST',url:'/public/mcp-waitlist',headers:{origin:config.origin},payload:{ email,language,consent:true,website:'' } });
+    expect((await join(' Agent@Example.org ','pt-BR')).statusCode).toBe(200);
+    const first = (await pool.query('SELECT email,language,consent_version,expires_at FROM mcp_waitlist')).rows;
+    expect((await join('agent@example.org')).statusCode).toBe(200);
+    expect((await pool.query('SELECT email,language,consent_version,expires_at FROM mcp_waitlist')).rows).toEqual(first);
+    expect(first[0]).toMatchObject({ email:'agent@example.org', language:'pt-BR', consent_version:'test-v1' });
+    expect((await pool.query('SELECT count(*) FROM expert_landing_metrics')).rows).toEqual([{ count:'0' }]);
+    await pool.query("UPDATE mcp_waitlist SET expires_at=now()-interval '1 day'");
+    await prunePreRegistrations(pool);
+    expect((await pool.query('SELECT count(*) FROM mcp_waitlist')).rows).toEqual([{ count:'0' }]);
   });
 
   it('does not enable publication with missing policy or unreviewed claims', () => {

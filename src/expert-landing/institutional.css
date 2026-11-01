@@ -70,6 +70,22 @@
 .institutional .flow .number { margin: 0; }
 .institutional .flow h3 { margin: 4px 0 10px; }
 .institutional .flow p:last-child { margin-bottom: 0; }
+.institutional .flow-link { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; font-weight: 600; }
+
+/* MCP waitlist: an engraved card under the diagram; the shared form grid collapses to one column. */
+.institutional .mcp-waitlist { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 48px; align-items: center; margin-top: 56px; padding: 40px; border: 1px solid var(--line); border-radius: 8px; background: rgb(255 255 255 / .55); scroll-margin-top: 24px; }
+.institutional .mcp-waitlist-intro .eyebrow { margin-bottom: 12px; color: var(--link); }
+.institutional .mcp-waitlist-intro h3 { margin: 0 0 12px; font-size: 30px; }
+.institutional .mcp-waitlist-intro p:last-child { margin-bottom: 0; }
+.institutional .mcp-waitlist form { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.institutional .mcp-waitlist .field { grid-column: 1 / -1; display: block; }
+.institutional .mcp-waitlist-row { display: flex; gap: 12px; }
+.institutional .mcp-waitlist-row input { flex: 1; }
+.institutional .mcp-waitlist-row .button { flex: none; white-space: nowrap; }
+.institutional .mcp-waitlist .consent { font-size: 14px; }
+.institutional #mcp-waitlist-status:not(:empty) { margin-top: 16px; padding: 16px 20px; border: 1px solid var(--link); border-radius: 8px; background: var(--white); }
+.institutional #mcp-waitlist-status h4 { margin: 0 0 6px; font: 22px/1.3 var(--serif); }
+.institutional #mcp-waitlist-status p { margin: 0; }
 
 .institutional .areas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; padding: 0; margin: 40px 0 16px; list-style: none; }
 .institutional .areas > li { display: grid; justify-items: center; align-content: start; gap: 14px; padding: 28px 16px 24px; border: 1px solid var(--line); border-radius: 8px; background: rgb(255 255 255 / .55); text-align: center; }
@@ -118,6 +134,7 @@
   .institutional .flow > li { grid-template-columns: 56px minmax(0, 1fr); column-gap: 20px; }
   .institutional .flow > li:not(:last-child)::after { top: 64px; bottom: -22px; left: 28px; right: auto; border-top: 0; border-left: 1.5px dashed var(--link); }
   .institutional .flow > li:not(:last-child)::before { display: none; }
+  .institutional .mcp-waitlist { grid-template-columns: minmax(0, 1fr); gap: 24px; margin-top: 40px; padding: 28px; }
   .institutional .institutional-scholar-column { display: contents; }
   .institutional .institutional-scholar-column .jerome-scene { order: 1; }
   .institutional .institutional-closing h2 { font-size: 38px; }
@@ -137,6 +154,9 @@
   .institutional .areas > li:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .institutional .areas h3 { font-size: 18px; }
   .institutional .trust { grid-template-columns: 1fr; gap: 24px; }
+  .institutional .mcp-waitlist { padding: 24px 20px; }
+  .institutional .mcp-waitlist-intro h3 { font-size: 26px; }
+  .institutional .mcp-waitlist-row { flex-direction: column; }
   .institutional .institutional-section-action .button { width: 100%; }
   .institutional .institutional-closing { padding-block: 44px; }
   .institutional .institutional-closing h2 { font-size: 32px; }

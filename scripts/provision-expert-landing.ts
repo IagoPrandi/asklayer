@@ -60,13 +60,16 @@ try {
     GRANT UPDATE (id) ON expert_pre_registrations TO askhuman_landing;
     GRANT SELECT,INSERT ON expert_pre_registration_requests TO askhuman_landing;
     GRANT SELECT,INSERT,UPDATE ON expert_landing_rate_limits,expert_landing_metrics TO askhuman_landing;
+    GRANT INSERT ON mcp_waitlist TO askhuman_landing;
     GRANT SELECT,DELETE ON expert_pre_registrations TO askhuman_landing_operator;
     GRANT UPDATE (status,updated_at) ON expert_pre_registrations TO askhuman_landing_operator;
     GRANT SELECT,INSERT ON expert_pre_registration_reviews TO askhuman_landing_operator;
     GRANT SELECT ON expert_pre_registration_requests TO askhuman_landing_operator;
     GRANT SELECT,DELETE ON expert_landing_rate_limits,expert_landing_metrics TO askhuman_landing_operator;
+    GRANT SELECT,DELETE ON mcp_waitlist TO askhuman_landing_operator;
     GRANT SELECT (expires_at),DELETE ON expert_pre_registrations TO askhuman_landing_maintenance;
     GRANT SELECT,DELETE ON expert_landing_rate_limits,expert_landing_metrics TO askhuman_landing_maintenance;
+    GRANT SELECT (expires_at),DELETE ON mcp_waitlist TO askhuman_landing_maintenance;
   `);
   const runtime = createPool(credentials.EXPERT_LANDING_DATABASE_URL!);
   try { await assertLandingDatabaseRole(runtime); } finally { await runtime.end(); }
