@@ -1,6 +1,6 @@
 # PRD-09 — Landing institucional do AskHuman
 
-**Data:** 2026-10-31 (America/Sao_Paulo). **Status técnico:** implementado e verificado localmente; aceite pendente. **Publicação:** preview local disponível; produção não autorizada nem alterada.
+**Data:** 2026-10-31 (America/Sao_Paulo). **Status técnico:** implementado e verificado localmente; aceite pendente. **Publicação:** fonte publicada em `origin/feat/institutional-landing`, commit `e61977e6dd6d86090e5536c5b8570882be9404ab`, com SHA remoto conferido; preview local disponível, produção não autorizada.
 
 ## Objetivo e contrato
 
@@ -28,7 +28,7 @@ Foram abertos AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, o PRD geral, o PRD-06, o
 - [ ] Servidores local/hospedado compartilham a rota; assets e traduções estão no build; a institucional não chama banco nem eventos do formulário.
 - [ ] Preferência de idioma funciona entre as páginas sem cookies duplicados; `/experts` e seu formulário preservam o contrato existente.
 
-**Implementação:** entregue localmente. **Verificação:** testes de rota/idioma/privacidade e smoke do build compilado aprovados; zero consultas ao banco na institucional. **Aceite explícito:** pendente. **Publicação:** somente preview local, sem deploy remoto.
+**Implementação:** entregue localmente. **Verificação:** testes de rota/idioma/privacidade e smoke do build compilado aprovados; zero consultas ao banco na institucional. **Aceite explícito:** pendente. **Publicação:** fonte publicada na branch indicada acima e preview local disponível; sem comando de deploy remoto nesta tarefa.
 
 **Correção de escopo M1, 2026-10-31:** planejado/entregue inicialmente com guia MCP local, metadados redigidos e rodapé adaptado; realizado após instrução explícita do usuário como reprodução do copy fornecido, com tradução EN e apenas os rótulos auxiliares de acessibilidade. Removidos guia, comandos, traduções e estilos exclusivos desse acréscimo; metadados reutilizam o hero, o rodapé preserva a assinatura original em inglês e os rótulos originais. Motivo: “siga o copy ... não crie conteúdo”. O CTA principal aponta à seção de desenvolvedores já existente no copy, e o CTA de integração aponta à documentação existente. Evidência: WORKLOG, “Restore supplied institutional copy”; comparação dos textos PT com o documento no QA do navegador. Impacto: substitui o critério anterior de guia local por fidelidade editorial; M1/M2 continuam sem aceite e desmarcados.
 
@@ -38,7 +38,7 @@ Foram abertos AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, o PRD geral, o PRD-06, o
 - [ ] EN/PT inspecionados em 320/390/768/1024/1440 px e zoom de 200%, incluindo teclado, FAQ, navegação, links, imagens e preservação de campos do formulário sem envio real.
 - [ ] Preview local atualizado, inventário dos PRDs consistente e revisão final de alterações concluída.
 
-**Verificação:** concluída localmente no recorte abaixo. **Aceite explícito:** pendente. Sem autorização de produção ou publicação Git nesta entrega.
+**Verificação:** concluída localmente no recorte abaixo. **Aceite explícito:** pendente. A publicação Git foi solicitada separadamente pelo usuário e verificada em 2026-10-31; produção continua sem autorização. Evidência: WORKLOG, “Institutional landing branch publication receipt”. Nenhum checkbox foi marcado por essa publicação.
 
 ## Evidências e pendências
 

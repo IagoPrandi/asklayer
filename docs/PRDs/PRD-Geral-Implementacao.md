@@ -1,7 +1,7 @@
 # PRD geral de implementação — AskHuman
 
 **Última revisão:** 2026-10-31 (America/Sao_Paulo).
-**Versão:** 0.25 · **Status da execução:** Parcial — landing institucional PRD-09 implementada/verificada localmente, com copy corrigido conforme fonte e aceite pendente; núcleo de interação implementado; M4 revisado e aceito; MTEST validado; M7/M8 reais e correção de feedback sem pedido de confirmação verificados e aceitos em 2026-10-24 no recorte registrado. Mini App Telegram arquivado.
+**Versão:** 0.26 · **Status da execução:** Parcial — landing institucional PRD-09 implementada/verificada localmente e publicada em branch própria, com copy corrigido conforme fonte e aceite pendente; núcleo de interação implementado; M4 revisado e aceito; MTEST validado; M7/M8 reais e correção de feedback sem pedido de confirmação verificados e aceitos em 2026-10-24 no recorte registrado. Mini App Telegram arquivado.
 
 **Escopo:** os nove PRDs específicos existentes (oito ativos e um arquivado) em `docs/PRDs`, suas entregas e pendências. Este documento é o índice consolidado; não é uma nova implementação de produto.
 
@@ -158,6 +158,8 @@ The paragraphs below retain the original assisted-flow and publication evidence.
 **Status técnico:** implementado e verificado localmente em 2026-10-31: TypeScript, lint afetado, build completo, 19 testes em três arquivos, smoke compilado de páginas/assets/segurança com zero consultas ao banco e QA Chromium EN/PT em cinco larguras mais zoom de 200%. Docker indisponível; usada a exceção de host da skill. O QA do formulário simula apenas analytics/evento agregado e não envia inscrição nem prova persistência. **Aceite:** plano aprovado para implementação em 2026-10-31; entrega não aceita, M1/M2 desmarcados. **Publicação:** preview local `http://127.0.0.1:3101/`, sem deploy remoto.
 
 **Verificação da correção de copy:** TypeScript, lint afetado, os 19 testes, build de assets e QA Chromium foram repetidos após a remoção dos acréscimos. A comparação bidirecional PT confirma ausência de texto editorial extra e presença de todo o copy fornecido, incluindo FAQ e rodapé. Build completo e smoke compilado acima permanecem evidências históricas da implementação inicial. Preview reiniciado com os novos imports; aceite continua pendente.
+
+**Publicação de fonte verificada:** por solicitação explícita do usuário, entrega publicada em `origin/feat/institutional-landing`, commit `e61977e6dd6d86090e5536c5b8570882be9404ab`; SHA remoto conferido idêntico em 2026-10-31. A branch parte da main local em `5d2e916` e não modifica `origin/main`. Os 12 hashes de runtime/testes/QA conferem com os recibos anteriores; não houve nova execução de testes nem comando de deploy nesta publicação. O usuário autorizou especificamente a inclusão do novo PRD-09 ignorado, preservando as alterações locais anteriores de instruções e `.gitignore`. M1/M2 continuam sem aceite. Evidência: WORKLOG, “Institutional landing branch publication receipt”.
 
 **Pendências:** aceite explícito de M1/M2. A revisão das afirmações sobre admissão/avaliação de especialistas, respostas, privacidade e pagamentos reais é pré-requisito de futura publicação, sujeita a autorização própria. Evidência local: `output/playwright/institutional-landing/verification.json` e capturas inspecionadas; nenhuma capacidade dos outros PRDs é declarada concluída por esta landing.
 
