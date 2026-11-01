@@ -1,6 +1,6 @@
 # PRD-09 — Landing institucional do AskHuman
 
-**Data:** 2026-10-31 (America/Sao_Paulo). **Status técnico:** implementado e verificado localmente; revisão reduzida de 2026-10-31 implementada e verificada localmente; aceite pendente. **Publicação:** fonte publicada em `origin/feat/institutional-landing`, commit `e61977e6dd6d86090e5536c5b8570882be9404ab`, com SHA remoto conferido; preview local disponível, produção não autorizada.
+**Data:** 2026-10-31 (America/Sao_Paulo). **Status técnico:** implementado e verificado localmente; revisão reduzida de 2026-10-31 implementada e verificada localmente; aceite pendente. **Publicação:** fonte publicada em `origin/feat/institutional-landing`, commit inicial `e61977e6dd6d86090e5536c5b8570882be9404ab` e revisões até 2026-11-01 no commit `954d6a0e8c43a3f5a6174010c3110b5efb05ea0c`, ambos com SHA remoto conferido; preview local disponível, produção não autorizada.
 
 ## Objetivo e contrato
 
@@ -55,6 +55,8 @@ Foram abertos AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, o PRD geral, o PRD-06, o
 **Revisão de escopo M1 — fonte da resposta, 2026-11-01:** por solicitação do usuário, a resposta do especialista passa de 11 para 12 px. Evidência: QA Chromium; WORKLOG, “Expert answer font at 12 px”. Aceite complementar pendente; nenhum checkbox marcado.
 
 **Revisão de escopo M1 — benefícios dos especialistas, 2026-11-01:** por solicitação do usuário, a ordem passa a “Construa reputação e visibilidade”, “Seja remunerado pelo que sabe” e “Participe com liberdade”; o título “Construa reputação” passa a “Construa reputação e visibilidade” (EN: “Build your reputation and visibility”). Fonte editorial sincronizada. Evidência: QA Chromium com comparação bidirecional do copy; WORKLOG, “Expert benefits order and reputation title”. Aceite complementar pendente; nenhum checkbox marcado.
+
+**Publicação das revisões, 2026-11-01:** por solicitação explícita do usuário, as revisões de 2026-10-31 e 2026-11-01 (versão reduzida, conversa animada e ajustes posteriores, remoção dos três trechos e novo contato) foram publicadas em `origin/feat/institutional-landing` no commit `954d6a0e8c43a3f5a6174010c3110b5efb05ea0c`; SHA remoto conferido idêntico. Edições locais de AGENTS.md, .claude/CLAUDE.md e .gitignore permanecem fora da publicação. Sem PR, merge em main ou deploy. Evidência: WORKLOG, “Institutional landing revisions branch publication”. M1/M2 continuam sem aceite.
 
 ### M2 — Verificação e preview local
 
