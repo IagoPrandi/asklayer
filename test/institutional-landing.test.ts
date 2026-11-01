@@ -42,13 +42,14 @@ describe('institutional landing', () => {
     for (const anchor of anchors) expect(ids).toContain(anchor);
     expect(page).toContain(`href="/experts?lang=${language}"`);
     expect(page).toContain(`href="/experts/privacy?lang=${language}"`);
+    expect(page).toContain(`href="/terms?lang=${language}"`);
     expect(page).toContain('data-language-link');
     expect(page).not.toMatch(/id="developers"|README\.md/);
     expect(page).not.toContain('institutional-guide');
     expect(page).not.toContain('npm ci');
     expect(page.match(/<h1\b/g)).toHaveLength(1);
     expect(page.match(/<details>/g)).toHaveLength(4);
-    expect(page).not.toMatch(/href="#"|href="\/terms|localhost:3000\/mcp/);
+    expect(page).not.toMatch(/href="#"|localhost:3000\/mcp/);
   });
 
   it('escapes dynamic contact data', () => {
