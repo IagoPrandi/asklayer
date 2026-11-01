@@ -23,6 +23,7 @@ export async function recordReview(pool: DatabasePool, input: unknown): Promise<
 export async function prunePreRegistrations(pool: DatabasePool): Promise<number> {
   return withTransaction(pool, async client => {
     const result = await client.query('DELETE FROM expert_pre_registrations WHERE expires_at<=now()');
+    await client.query('DELETE FROM mcp_waitlist WHERE expires_at<=now()');
     await client.query('DELETE FROM expert_landing_rate_limits WHERE expires_at<=now()');
     await client.query("DELETE FROM expert_landing_metrics WHERE day<CURRENT_DATE - 365");
     return result.rowCount ?? 0;

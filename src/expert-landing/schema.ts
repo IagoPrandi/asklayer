@@ -8,9 +8,12 @@ export const experienceRanges = ['under_5', '5_10', '11_20', 'over_20', 'under_3
 export const campaignSources = ['direct', 'linkedin', 'telegram', 'community', 'referral'] as const;
 export const events = ['landing_view', 'waitlist_cta_click', 'waitlist_form_start',
   'waitlist_submit_attempt', 'waitlist_submit_success', 'waitlist_submit_error'] as const;
+const email = z.string().trim().max(254, 'Use no more than 254 characters.').pipe(z.email('Enter a valid email address.')).transform(value => value.toLowerCase());
+const consent = z.literal(true, { error: 'Please agree to the Privacy Notice to continue.' });
+const website = z.string().max(0, 'Unable to accept this submission.').default('');
 export const registrationSchema = z.strictObject({
   fullName: z.string().trim().min(2, 'Enter your full name.').max(120, 'Use no more than 120 characters.'),
-  email: z.string().trim().max(254, 'Use no more than 254 characters.').pipe(z.email('Enter a valid email address.')).transform(value => value.toLowerCase()),
+  email,
   phone: z.string().trim().max(40, 'Use no more than 40 characters.').default('').refine(value =>
     !value || (/^\+?[0-9() .-]+$/.test(value) && value.replace(/\D/g, '').length >= 7 &&
       value.replace(/\D/g, '').length <= 15), 'Enter a valid phone number, including your country code.'),
@@ -25,9 +28,9 @@ export const registrationSchema = z.strictObject({
         !url.username && !url.password && !url.port && !url.search && !url.hash && /^\/in\/[^/\s]+\/?$/.test(url.pathname);
     } catch { return false; }
   }, 'Enter a valid LinkedIn profile URL.'),
-  consent: z.literal(true, { error: 'Please agree to the Privacy Notice to continue.' }),
+  consent,
   source: z.enum(campaignSources).default('direct'),
-  website: z.string().max(0, 'Unable to accept this submission.').default(''),
+  website,
 }).superRefine((value, ctx) => {
   if (value.specialty === 'other' && value.otherSpecialty.length < 2)
     ctx.addIssue({ code: 'custom', path: ['otherSpecialty'], message: 'Enter your area of expertise.' });
@@ -35,3 +38,6 @@ export const registrationSchema = z.strictObject({
     ctx.addIssue({ code: 'custom', path: ['otherSpecialty'], message: 'Use this field only for Other.' });
 });
 export type Registration = z.infer<typeof registrationSchema>;
+/** The language lets the access notice use the visitor's chosen language. */
+export const mcpWaitlistSchema = z.strictObject({ email, language: z.enum(['en', 'pt-BR']), consent, website });
+export type McpWaitlistEntry = z.infer<typeof mcpWaitlistSchema>;

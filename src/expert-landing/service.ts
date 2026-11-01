@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { withTransaction, type DatabasePool, type DatabaseClient } from '../db/pool.js';
 import { ConflictError } from '../domain/errors.js';
 import { COPY_VERSION, type LandingConfig } from './config.js';
-import type { Registration, events } from './schema.js';
+import type { McpWaitlistEntry, Registration, events } from './schema.js';
 
 export class LandingService {
   constructor(private readonly pool: DatabasePool, private readonly config: LandingConfig) {}
@@ -55,5 +55,13 @@ export class LandingService {
       }
       await client.query('INSERT INTO expert_pre_registration_requests(idempotency_key,payload_hash,registration_id) VALUES($1,$2,$3)', [key,hash,id]);
     });
+  }
+
+  /** Repeats keep the original consent and retention, and do not reveal whether an email was already listed.
+   * No conflict target: inferring one needs SELECT on email, which the write-only public role lacks. */
+  async joinMcpWaitlist(value: McpWaitlistEntry): Promise<void> {
+    await this.pool.query(`INSERT INTO mcp_waitlist(email,language,consent_version,expires_at)
+      VALUES($1,$2,$3,now()+($4 * interval '1 day')) ON CONFLICT DO NOTHING`,
+    [value.email, value.language, this.config.privacyVersion, this.config.retentionDays]);
   }
 }

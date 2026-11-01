@@ -52,6 +52,42 @@ describe('institutional landing', () => {
     expect(page).not.toMatch(/href="#"|localhost:3000\/mcp/);
   });
 
+  it.each(['en', 'pt-BR'] as const)('offers the MCP waitlist from step 1 with consent to the localized notice (%s)', language => {
+    const page = institutionalPage(config, language);
+    expect(page).toContain('<script src="/experts/assets/mcp-waitlist.js" defer></script>');
+    expect(page).toMatch(/id="connect"[^]*href="#mcp-waitlist"[^]*id="mcp-waitlist"/);
+    expect(page).toContain('id="mcp-waitlist-form" novalidate');
+    expect(page).toContain(`href="/experts/privacy?lang=${language}" target="_blank"`);
+    expect(page).toContain(language === 'pt-BR' ? 'Entrar na lista de espera' : 'Join the waitlist');
+  });
+
+  it('adds MCP waitlist entries write-only, without metrics or revealing existing emails', async () => {
+    const pool = createPool('postgres://unused:unused@127.0.0.1:1/unused_test');
+    // Every call reads as an unexhausted rate bucket; the waitlist insert ignores its result.
+    const query = vi.spyOn(pool, 'query').mockResolvedValue({ rows: [{ attempts: 1, retry: 60 }] } as never);
+    const app = buildLandingApp(pool, config);
+    const send = (payload: unknown, origin = config.origin) => app.inject({ method: 'POST', url: '/public/mcp-waitlist', headers: { origin }, payload: payload as object });
+    try {
+      const valid = { email: ' Agent+Owner@Example.org ', language: 'pt-BR', consent: true, website: '' };
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await send(valid);
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ saved: true });
+      }
+      const inserts = query.mock.calls.filter(([sql]) => String(sql).includes('mcp_waitlist'));
+      expect(inserts).toHaveLength(2);
+      expect(String(inserts[0]![0])).toMatch(/ON CONFLICT DO NOTHING$/);
+      expect(String(inserts[0]![0])).not.toContain('RETURNING');
+      expect(inserts[0]![1]).toEqual(['agent+owner@example.org', 'pt-BR', 'test-v1', 90]);
+      const invalid = await send({ ...valid, email: 'not-an-email', consent: false });
+      expect(invalid.statusCode).toBe(400);
+      expect(invalid.json<{ error: { fields: Record<string, string> } }>().error.fields).toEqual({ email: 'Enter a valid email address.', consent: 'Please agree to the Privacy Notice to continue.' });
+      expect((await send({ ...valid, phone: '+55' })).statusCode).toBe(400);
+      expect((await send(valid, 'https://attacker.example')).statusCode).toBe(403);
+      expect(query.mock.calls.some(([sql]) => String(sql).includes('expert_landing_metrics'))).toBe(false);
+    } finally { await app.close(); query.mockRestore(); await pool.end(); }
+  });
+
   it('escapes dynamic contact data', () => {
     const page = institutionalPage({ ...config, supportEmail: 'a" onclick="alert(1)' });
     expect(page).not.toContain('onclick="');

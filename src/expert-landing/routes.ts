@@ -8,7 +8,7 @@ import { landingPage } from './page.js';
 import { institutionalPage } from './institutional.js';
 import { privacyPage } from './privacy.js';
 import { termsPage } from './terms.js';
-import { campaignSources, registrationSchema } from './schema.js';
+import { campaignSources, mcpWaitlistSchema, registrationSchema } from './schema.js';
 import { LandingService } from './service.js';
 import { languageCookies, requestLanguage, supportedLanguage } from './i18n.js';
 
@@ -34,9 +34,11 @@ export function registerLandingRoutes(app: FastifyInstance, pool: DatabasePool, 
           return reply.code(403).send({ error: { code: 'ORIGIN_FORBIDDEN', message: 'Submit from the AskHuman landing page.' } });
         if (Object.keys(request.query as object).length)
           return reply.code(400).send({ error: { code: 'VALIDATION_ERROR', message: 'Query parameters are not accepted.' } });
-        const retry = await service.rate(request.ip, request.routeOptions.url === '/public/expert-pre-registrations' ? 'submit' : 'event');
+        const route = request.routeOptions.url;
+        const retry = await service.rate(request.ip, route === '/public/expert-pre-registrations' || route === '/public/mcp-waitlist' ? 'submit' : 'event');
         if (retry) {
-          await service.metric('waitlist_submit_error', 'direct', 'rate_limit');
+          // Expert pre-registration metrics must not count institutional MCP waitlist traffic.
+          if (route !== '/public/mcp-waitlist') await service.metric('waitlist_submit_error', 'direct', 'rate_limit');
           return reply.header('Retry-After', retry).code(429).send({ error: { code: 'RATE_LIMITED', message: 'Too many attempts. Please wait and try again.' } });
         }
       }
@@ -57,7 +59,7 @@ export function registerLandingRoutes(app: FastifyInstance, pool: DatabasePool, 
     });
     scoped.get('/terms', async (request, reply) => reply.type('text/html; charset=utf-8').send(termsPage(config, requestLanguage(request.query as Record<string, unknown>, request.headers.cookie, request.headers['accept-language']))));
     scoped.get(PRIVACY_PATH, async (request, reply) => reply.type('text/html; charset=utf-8').send(privacyPage(config, requestLanguage(request.query as Record<string, unknown>, request.headers.cookie, request.headers['accept-language']))));
-    for (const [file, type] of [['landing.js', 'application/javascript'], ['language.js', 'application/javascript'], ['institutional.js', 'application/javascript'], ['landing.css', 'text/css'], ['institutional.css', 'text/css'], ['askhuman-monogram.svg', 'image/svg+xml'], ['askhuman-wordmark.svg', 'image/svg+xml'], ['askhuman-logo.svg', 'image/svg+xml']] as const) {
+    for (const [file, type] of [['landing.js', 'application/javascript'], ['language.js', 'application/javascript'], ['institutional.js', 'application/javascript'], ['mcp-waitlist.js', 'application/javascript'],['landing.css', 'text/css'], ['institutional.css', 'text/css'], ['askhuman-monogram.svg', 'image/svg+xml'], ['askhuman-wordmark.svg', 'image/svg+xml'], ['askhuman-logo.svg', 'image/svg+xml']] as const) {
       scoped.get(`/experts/assets/${file}`, async (_request, reply) => reply.type(`${type}; charset=utf-8`).send(await readFile(new URL(file, assetRoot))));
     }
     for (const file of ['athens-hero-backdrop-640.webp', 'athens-hero-backdrop-1280.webp', 'athens-hero-backdrop-2560.webp', 'athens-band-trimmed-640.webp', 'athens-band-trimmed-1280.webp', 'athens-band-trimmed-2560.webp', 'athens-band-trimmed-3840.webp', 'jerome-study-room-800.webp', 'jerome-study-room-1600.webp', 'jerome-study-corrected-400.webp', 'jerome-study-corrected-800.webp', 'jerome-study-corrected-1200.webp', ]) {
@@ -85,6 +87,16 @@ export function registerLandingRoutes(app: FastifyInstance, pool: DatabasePool, 
         await service.metric('waitlist_submit_error', source, error instanceof AppError ? 'validation' : 'persistence');
         throw error;
       }
+      return reply.send({ saved: true });
+    });
+    scoped.post('/public/mcp-waitlist', { bodyLimit: 1024 }, async (request, reply) => {
+      const parsed = mcpWaitlistSchema.safeParse(request.body);
+      if (!parsed.success) {
+        const fields: Record<string, string> = {};
+        for (const issue of parsed.error.issues) fields[String(issue.path[0])] ??= issue.message;
+        return reply.code(400).send({ error: { code: 'VALIDATION_ERROR', message: 'The request payload is invalid.', fields } });
+      }
+      await service.joinMcpWaitlist(parsed.data);
       return reply.send({ saved: true });
     });
     done();
