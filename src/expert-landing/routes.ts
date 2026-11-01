@@ -7,6 +7,7 @@ import { PRIVACY_PATH, type LandingConfig } from './config.js';
 import { landingPage } from './page.js';
 import { institutionalPage } from './institutional.js';
 import { privacyPage } from './privacy.js';
+import { termsPage } from './terms.js';
 import { campaignSources, registrationSchema } from './schema.js';
 import { LandingService } from './service.js';
 import { languageCookies, requestLanguage, supportedLanguage } from './i18n.js';
@@ -21,7 +22,7 @@ export function registerLandingRoutes(app: FastifyInstance, pool: DatabasePool, 
         .header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
         .header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
       if (config.origin.startsWith('https:')) reply.header('Strict-Transport-Security', 'max-age=31536000');
-      if (request.method === 'GET' && ['/', '/experts', PRIVACY_PATH].includes(request.routeOptions.url ?? '')) {
+      if (request.method === 'GET' && ['/', '/experts', PRIVACY_PATH, '/terms'].includes(request.routeOptions.url ?? '')) {
         const query = request.query as Record<string, unknown>;
         const language = requestLanguage(query, request.headers.cookie, request.headers['accept-language']);
         reply.header('Content-Language', language).header('Vary', 'Accept-Language, Cookie');
@@ -54,6 +55,7 @@ export function registerLandingRoutes(app: FastifyInstance, pool: DatabasePool, 
       await service.metric('landing_view', source);
       return reply.type('text/html; charset=utf-8').send(landingPage(config, requestLanguage(request.query as Record<string, unknown>, request.headers.cookie, request.headers['accept-language'])));
     });
+    scoped.get('/terms', async (request, reply) => reply.type('text/html; charset=utf-8').send(termsPage(config, requestLanguage(request.query as Record<string, unknown>, request.headers.cookie, request.headers['accept-language']))));
     scoped.get(PRIVACY_PATH, async (request, reply) => reply.type('text/html; charset=utf-8').send(privacyPage(config, requestLanguage(request.query as Record<string, unknown>, request.headers.cookie, request.headers['accept-language']))));
     for (const [file, type] of [['landing.js', 'application/javascript'], ['language.js', 'application/javascript'], ['institutional.js', 'application/javascript'], ['landing.css', 'text/css'], ['institutional.css', 'text/css'], ['askhuman-monogram.svg', 'image/svg+xml'], ['askhuman-wordmark.svg', 'image/svg+xml'], ['askhuman-logo.svg', 'image/svg+xml']] as const) {
       scoped.get(`/experts/assets/${file}`, async (_request, reply) => reply.type(`${type}; charset=utf-8`).send(await readFile(new URL(file, assetRoot))));

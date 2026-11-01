@@ -31,7 +31,7 @@ describe('expert landing language preference', () => {
     const query = vi.spyOn(pool, 'query').mockResolvedValue(undefined);
     const app = buildLandingApp(pool, config);
     try {
-      for (const url of ['/', '/experts?utm_source=linkedin', '/experts/privacy']) {
+      for (const url of ['/', '/experts?utm_source=linkedin', '/experts/privacy', '/terms']) {
         const detected = await app.inject({ url, headers: { 'accept-language': 'pt-PT,en;q=0.8' } });
         expect(detected.statusCode).toBe(200);
         expect(detected.headers['content-language']).toBe('pt-BR');
@@ -48,6 +48,19 @@ describe('expert landing language preference', () => {
         expect(remembered.headers['content-language']).toBe('en');
       }
     } finally { await app.close(); query.mockRestore(); await pool.end(); }
+  });
+
+  it('links the institutional footer to localized terms and preserves the privacy link', async () => {
+    const pool = createPool('postgres://unused:unused@127.0.0.1:1/unused_test');
+    const app = buildLandingApp(pool, config);
+    try {
+      const home = await app.inject({ url: '/?lang=pt-BR' });
+      expect(home.body).toContain('href="/terms?lang=pt-BR"');
+      const terms = await app.inject({ url: '/terms?lang=pt-BR' });
+      expect(terms.body).toContain('Termos de Uso');
+      expect(terms.body).toContain('href="/experts/privacy?lang=pt-BR"');
+      expect(terms.body).toContain('mailto:support@example.org');
+    } finally { await app.close(); await pool.end(); }
   });
 
   it('keeps configured retention, notice version and support contact in the translated notice', () => {

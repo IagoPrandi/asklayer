@@ -14,7 +14,7 @@ function play(figure: HTMLElement): void {
   let index = 0;
 
   // Durations in milliseconds; each message's data-typing sets its typing indicator and data-reading scales its reading time.
-  const timing = { betweenScenes: 180, endHold: 600, perCharacterTyped: 17.5, beforeSend: 315, afterSend: 560, readingPerCharacter: 17.5, minimumReading: 560 };
+  const timing = { betweenScenes: 180, endHold: 600, perCharacterTyped: 17.5, beforeSend: 157.5, afterSend: 280, readingPerCharacter: 17.5, minimumReading: 560 };
 
   // Time is measured on the real clock and only advances while the conversation is on screen; a language change restarts the scene.
   // Resolves with the visible time actually elapsed, which can exceed the request by up to one tick.

@@ -58,6 +58,22 @@ Foram abertos AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, o PRD geral, o PRD-06, o
 
 **Publicação das revisões, 2026-11-01:** por solicitação explícita do usuário, as revisões de 2026-10-31 e 2026-11-01 (versão reduzida, conversa animada e ajustes posteriores, remoção dos três trechos e novo contato) foram publicadas em `origin/feat/institutional-landing` no commit `954d6a0e8c43a3f5a6174010c3110b5efb05ea0c`; SHA remoto conferido idêntico. Edições locais de AGENTS.md, .claude/CLAUDE.md e .gitignore permanecem fora da publicação. Sem PR, merge em main ou deploy. Evidência: WORKLOG, “Institutional landing revisions branch publication”. M1/M2 continuam sem aceite.
 
+**Revisão de escopo M1 — termos de uso, 2026-11-01:** planejado: rótulo de termos no rodapé sem destino. Realizado a pedido do usuário: página inicial EN/PT em /terms, com orientações de uso responsável, participação, respostas, privacidade e contato, vinculada ao rodapé e ao aviso de privacidade. Motivo: disponibilizar uma página de termos. Evidência e limites: WORKLOG, “Terms of use page”; conteúdo e condições comerciais dependem de revisão jurídica antes de publicação. Impacto: novo escopo requer verificação e aceite explícito; M1/M2 permanecem desmarcados e não houve deploy.
+
+**Revisão de escopo M1 — intervalos entre etapas, 2026-11-01:** por solicitação do usuário, os intervalos entre as etapas de cada conversa foram reduzidos 50%, exceto a troca de cena: antes do envio 0,315 para 0,16 s; após o envio 0,56 para 0,28 s; leitura da consulta do agente com fator 0,5; leitura da resposta do especialista com fator 0,3 para 0,15. Permanecem o fechamento até a próxima cena, o intervalo antes da digitação e as animações de digitação. Medição no navegador: cena 1 de 13,2 para 11,2 s. Evidência: WORKLOG, “Halved in-scene gaps of the hero conversation”. Aceite complementar pendente; nenhum checkbox marcado.
+
+**Revisão de escopo M1 — contato no rodapé, 2026-11-01:** planejado: rótulo “Contato” com link para o suporte. Realizado a pedido do usuário: exibir o endereço de suporte configurado como texto do link, mantendo o destino de e-mail. Motivo: tornar o endereço visível. Evidência: WORKLOG, “Visible support email in institutional footer”. Impacto: verificar texto e destino em ambos os idiomas; aceite complementar pendente e milestones desmarcados.
+
+**Revisão de escopo M1 — logos, 2026-11-01:** a pedido do usuário, as marcas nas páginas institucional e de termos continuam levando à raiz e passam a preservar explicitamente o idioma selecionado, inclusive após troca; as demais páginas seguem o mesmo comportamento. Evidência: WORKLOG, “Brand links to homepage”. Impacto: verificar as marcas em todas as páginas; aceite complementar pendente e milestones desmarcados.
+
+**Revisão de escopo M1 — FAQ, 2026-11-01:** a pedido do usuário, removidos o número 05 e o rótulo “Algumas coisas que vale saber”, também em inglês; título principal e perguntas permanecem. Motivo: simplificar a apresentação. Evidência: WORKLOG, “Remove FAQ eyebrow labels”. Impacto: verificar a seção nos dois idiomas; aceite complementar pendente e milestones desmarcados.
+
+**Revisão de escopo M1 — números nos títulos, 2026-11-01:** antes os rótulos das seções exibiam 01 a 04, após remoção anterior do 05. A pedido do usuário, os números foram removidos dos títulos, mantendo as frases e a numeração dos três passos do diagrama. Motivo: uniformizar os títulos. Evidência: WORKLOG, “Remove section heading numbers”. Impacto: verificar visualização e idiomas; aceite complementar pendente e milestones desmarcados.
+
+**Revisão de escopo M1 — título do FAQ, 2026-11-01:** a pedido do usuário, “Suas perguntas, respondidas.” passa a “Respostas às suas dúvidas.”, alinhando o título à página de especialistas; a versão inglesa mantém o significado. Evidência: WORKLOG, “Institutional FAQ title”. Impacto: verificar idiomas e aceite complementar; milestones desmarcados.
+
+**Revisão de escopo M1 — canais de resposta, 2026-11-01:** a pedido do usuário, a frase sobre responder remotamente e no próprio ritmo passa a “Responda do Whatsapp ou Telegram sem sair da sua rotina”, com tradução inglesa correspondente. Motivo: explicitar os canais. Evidência: WORKLOG, “Expert participation channel copy”. Impacto: verificar idiomas e disponibilidade operacional antes da publicação; aceite complementar pendente e milestones desmarcados.
+
 ### M2 — Verificação e preview local
 
 - [ ] TypeScript, lint afetado, build completo e testes de rota/idioma/privacidade aprovados.

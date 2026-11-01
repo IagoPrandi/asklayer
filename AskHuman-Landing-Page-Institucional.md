@@ -164,7 +164,7 @@ Valor e condições são definidos antes de cada consulta.
 
 ### Participe com liberdade
 
-Responda remotamente, no seu ritmo, pelos canais que você já usa.
+Responda do Whatsapp ou Telegram sem sair da sua rotina
 
 **CTA:** Faça parte da rede de especialistas
 
@@ -172,9 +172,8 @@ Responda remotamente, no seu ritmo, pelos canais que você já usa.
 
 ## 07. Perguntas frequentes
 
-*Algumas coisas que vale saber*
 
-## Suas perguntas, respondidas.
+## Respostas às suas dúvidas.
 
 ### Quais aplicativos de IA posso conectar?
 
@@ -210,7 +209,7 @@ As respostas são contribuições humanas, atribuídas e rastreáveis, e passam 
 
 *Connecting human expertise and artificial intelligence.*
 
-Como funciona · Para especialistas · Privacidade · Termos de uso · Contato
+Como funciona · Para especialistas · Privacidade · Termos de uso · support@askhuman.com
 
 ---
 

@@ -27,7 +27,7 @@ export function institutionalPage(config: LandingConfig, language: Language = 'e
   const text = (message: Message): string => copyText(message, language);
   const expertLink = (label: Message, button = false): string => `<a data-language-link href="/experts?lang=${language}"${button ? ' class="button institutional-secondary"' : ''}>${text(label)}<span aria-hidden="true">↗</span></a>`;
   const connect = (): string => `<a class="button" href="#connect">${text('Connect your agent')}<span aria-hidden="true">↗</span></a>`;
-  const heading = (number: string, eyebrow: Message, title: Message): string => `<div class="section-heading"><p class="eyebrow"><span class="section-index" aria-hidden="true">${number}</span>${text(eyebrow)}</p><h2>${text(title)}</h2></div>`;
+  const heading = (eyebrow: Message, title: Message): string => `<div class="section-heading"><p class="eyebrow">${text(eyebrow)}</p><h2>${text(title)}</h2></div>`;
   const items = (entries: readonly (readonly [Icon, Message, Message])[]): string => entries.map(([icon, title, body]) => `<article>${medallion(icon)}<div><h3>${text(title)}</h3><p>${text(body)}</p></div></article>`).join('');
   const brand = `<img class="brand-monogram" src="/experts/assets/askhuman-monogram.svg" alt="" width="27" height="27"><img src="/experts/assets/askhuman-wordmark.svg" alt="AskHuman" width="182" height="30">`;
   const dots = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
@@ -62,7 +62,7 @@ export function institutionalPage(config: LandingConfig, language: Language = 'e
   const expertBenefits: Entry[] = [
     ['Build your reputation and visibility', 'Free answers also demonstrate your expertise and create new professional connections.'],
     ['Earn from what you know', 'The amount and terms are set before each consultation.'],
-    ['Participate on your terms', 'Answer remotely, at your own pace, through the channels you already use.'],
+    ['Participate on your terms', 'Answer via WhatsApp or Telegram without disrupting your routine.'],
   ];
   const questions: Entry[] = [
     ['Which AI apps can I connect?', 'Any MCP-compatible agent or app.'],
@@ -75,7 +75,7 @@ export function institutionalPage(config: LandingConfig, language: Language = 'e
   <meta name="description" ${copyAttribute('content', 'Artificial intelligence has access to a wealth of information. With AskHuman, it also has access to people who truly understand the subject.', language)}>
   <link rel="stylesheet" href="/experts/assets/landing.css"><link rel="stylesheet" href="/experts/assets/institutional.css"><script src="/experts/assets/language.js" defer></script><script src="/experts/assets/institutional.js" defer></script></head>
   <body class="institutional"><a class="skip" href="#main">${text('Skip to content')}</a>
-  <header class="container institutional-header"><a class="brand" href="/" ${copyAttribute('aria-label', 'AskHuman home', language)}>${brand}</a>
+  <header class="container institutional-header"><a class="brand" data-language-link href="/?lang=${language}" ${copyAttribute('aria-label', 'AskHuman home', language)}>${brand}</a>
     <nav ${copyAttribute('aria-label', 'Main navigation', language)}><a href="#how-it-works">${text('How it works')}</a><a href="#applications">${text('Who it is for')}</a><a href="#for-experts">${text('For experts')}</a><a href="#faq">${text('Frequently asked questions')}</a></nav>
     <div class="header-actions">${connect()}${languagePicker(language)}</div>
   </header>
@@ -87,25 +87,25 @@ export function institutionalPage(config: LandingConfig, language: Language = 'e
       <div class="conversation-bar"><img src="/experts/assets/askhuman-monogram.svg" alt="" width="20" height="20"><span>AskHuman</span></div>
       <div class="scenes" role="region" tabindex="0" ${copyAttribute('aria-label', 'Example conversation', language)}>${scenes.map(([question, field, expert, answer, closing, contact], index) => `<div class="scene${index === 0 ? ' is-active' : ''}">
         <div class="turn turn-user" data-step><p class="speaker">${text('You')}</p><p data-question>${text(question)}</p></div>
-        <div class="turn-agent"><div class="agent-head" data-step data-typing="630">${dots}<p class="speaker">${text('Your agent')}</p><p class="consulting"><span class="pulse" aria-hidden="true"></span>${text(field)}</p></div>
-          <blockquote class="expert-answer" data-step data-typing="1260" data-reading="0.3">${dots}<p class="speaker">${text(expert)}</p><p>${text(answer)}</p></blockquote>
+        <div class="turn-agent"><div class="agent-head" data-step data-typing="630" data-reading="0.5">${dots}<p class="speaker">${text('Your agent')}</p><p class="consulting"><span class="pulse" aria-hidden="true"></span>${text(field)}</p></div>
+          <blockquote class="expert-answer" data-step data-typing="1260" data-reading="0.15">${dots}<p class="speaker">${text(expert)}</p><p>${text(answer)}</p></blockquote>
           <p class="agent-closing" data-step data-typing="630" data-reading="0.8">${dots}${text(closing)}${contact ? ` <span class="contact-chip">${text(contact)}</span>` : ''}</p></div></div>`).join('')}</div>
       <div class="composer" aria-hidden="true"><span class="composer-text"></span><span class="composer-send">↑</span></div>
     </figure>
     <div class="hero-actions institutional-actions">${connect()}${expertLink('Join as an expert')}</div></div></div>
   </section>
-  <section class="beige" id="how-it-works"><div class="container">${heading('01', 'As simple as asking a question', 'Your AI asks. An expert answers. You go further.')}<ol class="flow">
+  <section class="beige" id="how-it-works"><div class="container">${heading('As simple as asking a question', 'Your AI asks. An expert answers. You go further.')}<ol class="flow">
     ${steps.map(([icon, title, body], index) => `<li${index === 0 ? ' id="connect" tabindex="-1"' : ''}>${medallion(icon)}<div><p class="number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</p><h3>${text(title)}</h3><p>${text(body)}</p></div></li>`).join('')}</ol></div></section>
-  <section class="container" id="applications">${heading('02', 'Knowledge for different challenges', 'Every field has someone who knows more.')}<ul class="areas">${areas.map(([icon, name]) => `<li>${medallion(icon)}<h3>${text(name)}</h3></li>`).join('')}</ul>
+  <section class="container" id="applications">${heading('Knowledge for different challenges', 'Every field has someone who knows more.')}<ul class="areas">${areas.map(([icon, name]) => `<li>${medallion(icon)}<h3>${text(name)}</h3></li>`).join('')}</ul>
     <p class="micro">${text('Expert perspectives do not replace professional care when it is needed.')}</p></section>
-  <section class="beige" id="trust"><div class="container section-grid">${heading('03', 'Knowledge with responsibility', 'Trust matters as much as the answer.')}<div class="trust">${items(trust)}</div></div></section>
-  <section class="institutional-experts" id="for-experts"><div class="container section-grid"><div class="institutional-scholar-column">${heading('04', 'Human knowledge has value', 'You spent years learning. Now your knowledge finds those who need it.')}
+  <section class="beige" id="trust"><div class="container section-grid">${heading('Knowledge with responsibility', 'Trust matters as much as the answer.')}<div class="trust">${items(trust)}</div></div></section>
+  <section class="institutional-experts" id="for-experts"><div class="container section-grid"><div class="institutional-scholar-column">${heading('Human knowledge has value', 'You spent years learning. Now your knowledge finds those who need it.')}
     <div class="jerome-scene" aria-hidden="true"><img class="painting jerome-room" src="/experts/assets/jerome-study-room-800.webp" srcset="/experts/assets/jerome-study-room-800.webp 800w, /experts/assets/jerome-study-room-1600.webp 1600w" sizes="(max-width: 940px) 520px, 850px" alt="" width="1600" height="2092" loading="lazy" decoding="async"><img class="painting jerome-painting" src="/experts/assets/jerome-study-corrected-800.webp" srcset="/experts/assets/jerome-study-corrected-400.webp 400w, /experts/assets/jerome-study-corrected-800.webp 800w, /experts/assets/jerome-study-corrected-1200.webp 1200w" sizes="(max-width: 940px) 220px, 360px" alt="" width="1214" height="1295" loading="lazy" decoding="async"></div></div>
     <div class="institutional-prose"><p class="intro">${text('AskHuman connects your professional or academic experience to specific questions asked by AI agents. You choose which ones to answer.')}</p>
     <div class="protection">${expertBenefits.map(([title, body]) => `<article><h3>${text(title)}</h3><p>${text(body)}</p></article>`).join('')}</div>
     <div class="institutional-section-action">${expertLink('Join the expert network', true)}</div></div></div></section>
-  <section class="beige" id="faq"><div class="container section-grid">${heading('05', 'A few questions worth asking', 'Your questions, answered here.')}<div class="faq-list">${questions.map(([question, answer]) => `<details><summary>${text(question)}<span class="faq-toggle" aria-hidden="true"></span></summary><p>${text(answer)}</p></details>`).join('')}</div></div></section>
+  <section class="beige" id="faq"><div class="container section-grid"><div class="section-heading"><h2>${text('Your questions, answered here.')}</h2></div><div class="faq-list">${questions.map(([question, answer]) => `<details><summary>${text(question)}<span class="faq-toggle" aria-hidden="true"></span></summary><p>${text(answer)}</p></details>`).join('')}</div></div></section>
   <section class="container institutional-closing"><h2>${text('AI knows a lot. Together, we know more.')}</h2><div class="institutional-actions">${connect()}${expertLink('Become an expert')}</div></section></main>
-  <footer class="container institutional-footer"><div class="institutional-footer-brand"><a class="brand brand-lockup" href="/" ${copyAttribute('aria-label', 'AskHuman home', language)}><img src="/experts/assets/askhuman-logo.svg" alt="AskHuman" width="230" height="120" loading="lazy"></a><p class="micro" lang="en">Connecting human expertise and artificial intelligence.</p></div><nav ${copyAttribute('aria-label', 'Footer navigation', language)}><a href="#how-it-works">${text('How it works')}</a>${expertLink('For experts')}<a data-language-link href="/experts/privacy?lang=${language}">${text('Privacy')}</a><span class="institutional-footer-label">${text('Terms of use')}</span><a href="mailto:${escapeCopy(config.supportEmail)}">${text('Contact')}</a></nav></footer>
+  <footer class="container institutional-footer"><div class="institutional-footer-brand"><a class="brand brand-lockup" data-language-link href="/?lang=${language}" ${copyAttribute('aria-label', 'AskHuman home', language)}><img src="/experts/assets/askhuman-logo.svg" alt="AskHuman" width="230" height="120" loading="lazy"></a><p class="micro" lang="en">Connecting human expertise and artificial intelligence.</p></div><nav ${copyAttribute('aria-label', 'Footer navigation', language)}><a href="#how-it-works">${text('How it works')}</a>${expertLink('For experts')}<a data-language-link href="/experts/privacy?lang=${language}">${text('Privacy')}</a><a data-language-link href="/terms?lang=${language}">${text('Terms of use')}</a><a href="mailto:${escapeCopy(config.supportEmail)}">${escapeCopy(config.supportEmail)}</a></nav></footer>
   </body></html>`;
 }

@@ -10,7 +10,6 @@
 .institutional .hero-side { padding-top: 8px; }
 .institutional .hero-copy .intro { margin-bottom: 0; }
 .institutional .hero-side .hero-actions { margin-top: 28px; }
-.institutional .section-index { display: inline-block; margin-right: 14px; color: var(--link); }
 .institutional .section-heading h2 { max-width: 24ch; }
 .institutional .section-grid .section-heading h2 { max-width: 17ch; }
 .institutional section[id], .institutional #connect { scroll-margin-top: 24px; }

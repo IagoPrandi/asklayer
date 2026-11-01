@@ -1,5 +1,84 @@
 # Worklog
 
+## 2026-11-01 — Publish landing updates on existing branch
+
+The user requested a push to the current branch. Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, the general implementation PRD, PRD-Landing-Institucional.md, PRD-Landing-Pre-Cadastro-Especialistas.md, docs/expert-landing.md, package.json and the askhuman-post-change and askhuman-prd-governance skills; inspected .claude/skills. Root PRD.md is absent. Fetched origin and confirmed feat/institutional-landing matched its upstream before committing.
+
+Prepared the terms page, footer and logo navigation, FAQ copy and section presentation, expert channel copy, recorded conversation timing revision, their documentation and focused language/privacy tests. Preserved unrelated local AGENTS.md, .claude/CLAUDE.md and .gitignore edits. The latest task's passing TypeScript, scoped lint, asset build, 15 language/privacy tests and EN/PT browser checks are recorded above; no source change was made in this publication step. Terms and service claims retain their recorded review limitations. PRD inventory and staged whitespace were checked; no milestone was marked. Git publication does not imply a production deployment.
+
+
+## 2026-11-01 — Expert participation channel copy
+
+Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, the general implementation PRD, PRD-Landing-Institucional.md, PRD-Landing-Pre-Cadastro-Especialistas.md, docs/expert-landing.md, package.json and the askhuman-post-change and askhuman-prd-governance skills; inspected .claude/skills. Root PRD.md is absent. Preserved existing changes.
+
+Replaced the institutional expert participation sentence with the user's exact Portuguese wording about Whatsapp and Telegram and updated its English translation. Updated the editorial source, PRD-09 M1 and general register. Operational availability must be reviewed before publication; explicit acceptance remains pending and no milestones were marked.
+
+TypeScript, scoped ESLint, build:experts and 15 language/privacy tests passed. Edge QA verified the copy and language switching at 320 and 1440 px without horizontal overflow. Rebuilt assets and restarted the verified visual-only preview at http://127.0.0.1:3101/?lang=pt-BR; existing tabs were not reloaded. The fixture does not persist registrations. PRD inventory and whitespace checks passed. Production was not changed.
+
+
+## 2026-11-01 — Institutional FAQ title
+
+Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, the general implementation PRD, PRD-Landing-Institucional.md, PRD-Landing-Pre-Cadastro-Especialistas.md, docs/expert-landing.md, package.json and the askhuman-post-change and askhuman-prd-governance skills; inspected .claude/skills. Root PRD.md is absent. Preserved existing changes.
+
+Changed the institutional FAQ heading from “Suas perguntas, respondidas.” to “Respostas às suas dúvidas.” as requested, matching the expert page. The English heading retains the same meaning. Updated the editorial source, PRD-09 M1 and general register; explicit acceptance remains pending and no milestones were marked.
+
+TypeScript, scoped ESLint, build:experts and 15 language/privacy tests passed. Edge QA verified the heading and language switching at 320 and 1440 px without horizontal overflow. Rebuilt assets and restarted the verified visual-only preview at http://127.0.0.1:3101/?lang=pt-BR; existing tabs were not reloaded. The fixture does not persist registrations. PRD inventory and whitespace checks passed. Production was not changed.
+
+
+## 2026-11-01 — Remove section heading numbers
+
+Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, the general implementation PRD, PRD-Landing-Institucional.md, PRD-Landing-Pre-Cadastro-Especialistas.md, docs/expert-landing.md, package.json and the askhuman-post-change and askhuman-prd-governance skills; inspected .claude/skills. Root PRD.md is absent. Preserved existing changes.
+
+Removed 01–04 from the institutional section headings, following the prior removal of 05, and removed the unused style. The heading text and the numbered three-step diagram remain. Updated PRD-09 M1 and the general register. Explicit acceptance remains pending; no milestones were marked.
+
+TypeScript, scoped ESLint, build:experts and 15 language/privacy tests passed. Edge QA verified section labels, the three numbered steps, FAQ and no horizontal overflow in EN/PT at widths 320, 390 and 1440. Assets were rebuilt and the verified visual-only preview restarted at http://127.0.0.1:3101/?lang=pt-BR; existing tabs were not reloaded. The fixture does not persist registrations. PRD inventory and whitespace checks passed. Production was not changed.
+
+
+## 2026-11-01 — Remove FAQ eyebrow labels
+
+Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, the general implementation PRD, PRD-Landing-Institucional.md, PRD-Landing-Pre-Cadastro-Especialistas.md, docs/expert-landing.md, package.json and the askhuman-post-change and askhuman-prd-governance skills; inspected .claude/skills. Root PRD.md is absent. Preserved existing changes.
+
+Removed the expert FAQ eyebrow and the institutional FAQ eyebrow and number 05 in both languages, preserving the main headings and questions. Updated the institutional editorial source, PRD-06, PRD-09 and general register. Explicit acceptance remains pending; no milestones were marked.
+
+TypeScript, scoped ESLint, build:experts and 15 language/privacy tests passed. Edge QA checked both FAQ sections in EN/PT at 320 and 1440 px: labels absent, headings present, questions open and no horizontal overflow. Rebuilt assets and restarted the verified visual-only preview at http://127.0.0.1:3101/?lang=pt-BR and /experts?lang=pt-BR; existing tabs were not reloaded. The fixture does not persist registrations. PRD inventory and whitespace checks passed. No production deployment occurred.
+
+
+## 2026-11-01 — Brand links to homepage
+
+Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, the general implementation PRD, PRD-Landing-Institucional.md, PRD-Landing-Pre-Cadastro-Especialistas.md, docs/expert-landing.md, package.json and the askhuman-post-change and askhuman-prd-governance skills; inspected .claude/skills. Root PRD.md is absent. Preserved existing edits.
+
+Changed the expert landing header and footer logos to link to the institutional homepage. All eight header and footer logos on the institutional, expert, privacy and terms pages now preserve the selected language explicitly, including after switching languages. Updated PRD-06, PRD-09, the general register and the guide; explicit acceptance remains pending, without marking milestones.
+
+TypeScript, scoped ESLint, build:experts and 15 language/privacy tests passed. Edge QA clicked all eight logos in both languages, checked language switching for each page and checked navigation without JavaScript. Rebuilt assets and restarted the verified local visual-only preview at http://127.0.0.1:3101/?lang=pt-BR; existing tabs were not reloaded. The fixture does not persist registrations. PRD inventory and whitespace checks passed. No production deployment occurred.
+
+
+## 2026-11-01 — Visible support email in institutional footer
+
+Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, the general implementation PRD, PRD-Landing-Institucional.md, PRD-Landing-Pre-Cadastro-Especialistas.md, docs/expert-landing.md, package.json and the askhuman-post-change and askhuman-prd-governance skills; inspected .claude/skills. Root PRD.md is absent. Preserved existing edits.
+
+At the user's request, replaced the Contact footer label with the configured support address; the link already targeted that address. Updated the supplied institutional copy, PRD-09 M1, general register and landing guide. Explicit acceptance remains pending; no milestone was marked.
+
+TypeScript, scoped ESLint, build:experts and 15 language/privacy tests passed. Edge browser QA verified the displayed support@askhuman.com, its mailto destination and no horizontal overflow in EN/PT at widths 320, 390 and 1440 px. The verified local visual preview was restarted at http://127.0.0.1:3101/?lang=pt-BR; an existing browser tab was not reloaded. This fixture does not persist registrations. PRD inventory and whitespace checks passed. Production was not changed.
+
+
+## 2026-11-01 — Privacy notice home links
+
+Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, the general implementation PRD, PRD-Landing-Pre-Cadastro-Especialistas.md, docs/expert-landing.md, package.json and the askhuman-post-change and askhuman-prd-governance skills; inspected .claude/skills. Root PRD.md is absent. Preserved unrelated work.
+
+Changed the four privacy-page brand and return links from /experts to the institutional homepage, preserving the selected language, including after the language picker changes. Updated PRD-06 M2, the general register and the guide; explicit acceptance and publication remain pending and no milestone was marked.
+
+Verification: TypeScript, scoped ESLint, build:experts and 15 language/privacy tests passed. Edge browser QA clicked each of the four links in EN and PT and checked the destinations and language picker. Rebuilt assets and restarted the verified local visual-only preview at http://127.0.0.1:3101/experts/privacy?lang=pt-BR; existing tabs were not reloaded. The fixture does not persist registrations. No production deployment occurred. PRD inventory and whitespace checks passed.
+
+
+## 2026-11-01 — Terms of use page
+
+Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, the general implementation PRD, PRD-Landing-Institucional.md, PRD-Landing-Pre-Cadastro-Especialistas.md, docs/expert-landing.md, the design reference tokens/README and the askhuman-design, askhuman-post-change and askhuman-prd-governance skills; inspected .claude/skills. Root PRD.md is absent. Preserved existing unrelated edits.
+
+Created an EN/PT terms page at /terms, linked it from the institutional footer and connected its privacy notice and configured support email. The initial text describes responsible use, expert pre-registration and answers without inventing payment terms. Legal review, commercial conditions and explicit user acceptance remain pending. Consulted Brazil's Consumer Protection Code on clear information: https://presidencia.gov.br/ccivil_03/leis/l8078compilado.htm. Updated PRD-09 scope, the general register and landing guide; no milestone was marked.
+
+Verification: TypeScript, scoped ESLint, build:experts and 15 language/privacy tests passed. Browser checks in Edge covered footer navigation, language switching, privacy link and horizontal overflow at 320, 390 and 1440 px; visually inspected the 390 px screenshot. Rebuilt assets after correcting an intermediate encoding issue and repeated browser QA. The isolated visual preview at http://127.0.0.1:3101/terms?lang=pt-BR was restarted after confirming its process and serves no registration persistence. No browser tab was reloaded. Production was not changed. PRD inventory and final whitespace checks were run.
+
+
 ## 2026-10-20 - Publish the WhatsApp foundation on a new branch
 
 The user explicitly requested publication on a new branch. Attempted PRD.md first (absent); reopened AGENTS.md, .claude/CLAUDE.md, the affected WhatsApp PRD, WORKLOG.md, docs/whatsapp-channels.md and package.json, inspected .claude/skills and reread the local askhuman-post-change instructions. Required Markdown reads are confirmed. Fetched origin and verified the existing feat/expert-agent-interaction checkout matches its published d41b98f base. Created the separate feat/whatsapp-channel-foundation branch from that base, preserving its required interaction/feedback dependencies and leaving main unchanged.
@@ -4354,3 +4433,9 @@ Verification: full `npx tsc --noEmit`, ESLint for src/expert-landing, `npm run b
 ## 2026-11-01 — Institutional landing revisions branch publication
 
 At the user's explicit request (“faça o push na branch”), committed the pending institutional landing work as 954d6a0e8c43a3f5a6174010c3110b5efb05ea0c (Reduce institutional landing and animate hero conversation) on feat/institutional-landing and pushed it to origin at https://github.com/IagoPrandi/asklayer.git. `git ls-remote` returned the identical full SHA; no force push was used. The commit includes the reduced landing, the animated hero conversation and its later adjustments, the three removed snippets, the support contact change (PRD-06 M5 revision, environment example, provisioner and preview script), tests, the QA script and governance records. Pre-existing local edits to AGENTS.md, .claude/CLAUDE.md and .gitignore were excluded, as in the previous publication; the diffs of the included scripts and environment example were inspected and contain no secrets. The last full validation before the commit (TypeScript, ESLint, build:experts, 19 tests and Chromium QA) is recorded in the preceding entries. No PR, merge into main, production deployment, database or remote environment change. PRD-09 and the general register record this receipt; M1/M2 remain unaccepted and unchecked. This receipt is committed and pushed separately.
+
+## 2026-11-01 — Halved in-scene gaps of the hero conversation
+
+The user asked to reduce the time between each new step by 50%, except the time to change scenes. Interpreted as the idle waits between consecutive messages inside a scene, excluding typing animations and the scene change (closing reading, final hold and the gap before typing). Implementation: before send 0.315 to 0.1575 s; after send 0.56 to 0.28 s; agent consultation reading factor 0.5 (new); expert answer reading factor 0.3 to 0.15. PRD-09 has a dated M1 scope revision; no checkbox ticked.
+
+Verification: full `npx tsc --noEmit`, ESLint for src/expert-landing, `npm run build:experts` and the complete Chromium QA passed. Browser measurement of scene 1: sent at 2.61 s (+0.16), agent typing at 2.89 s (+0.28), expert typing at 3.99 s (+0.45 after the consultation), closing typing at 6.42 s (+1.16 after the answer), scene 2 at 11.20 s (previously 13.21 s). Vitest ran 20 tests with 2 failures in test/institutional-landing.test.ts, both caused by concurrent, separately recorded Terms of use work in this checkout (the footer now links `/terms`, which that test still forbids); that work, including terms.ts, routes, i18n, privacy and its tests, was not modified here and remains for its own task to reconcile. The 3101 listener was verified as `output/language-preview.ts` (PID 29776, started outside this task), stopped and restarted as hidden PID 47300. Preview: http://127.0.0.1:3101/?lang=pt-BR. No commit, Git publication, database or production change.
