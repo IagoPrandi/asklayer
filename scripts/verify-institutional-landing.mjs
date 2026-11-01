@@ -122,6 +122,7 @@ try {
   assert.equal(cookies[0].value, 'pt-BR');
   assert.equal(await page.locator('.hero-actions a[data-language-link]').getAttribute('href'), `${origin}/experts?lang=pt-BR`);
   await page.locator('.hero-actions a[data-language-link]').click();
+  await page.waitForLoadState('load');
   assert.equal(await page.locator('html').getAttribute('lang'), 'pt-BR');
   await page.locator('#registration button[type=submit]').click();
   assert.equal(await page.locator('#fullName').getAttribute('aria-invalid'), 'true');

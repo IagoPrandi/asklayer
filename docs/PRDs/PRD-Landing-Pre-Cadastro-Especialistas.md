@@ -1,6 +1,6 @@
 # PRD — Landing page de pré-cadastro de especialistas
 
-**Produto:** AskHuman · **Data:** 2026-10-13 · **Status:** landing e captura implementadas e verificadas localmente; confirmação dos milestones e requisitos de publicação pendentes.
+**Produto:** AskHuman · **Data:** 2026-10-13 · **Status atual (2026-11-01):** landing e captura implementadas; navegação, idiomas e novo contato publicados e verificados em produção. Confirmação dos milestones e comprovações operacionais permanecem pendentes; esta release não repete persistência real.
 
 **Diretriz de calendário:** não apresentar data, anúncio ou pergunta sobre lançamento na landing, nos metadados ou na confirmação de cadastro, conforme solicitação de 2026-10-15.
 
@@ -300,6 +300,8 @@ Testes de implementação devem cobrir fluxo real página → endpoint → banco
 - [ ] **M3 — Implementar captura privada:** migração, endpoint, validação, idempotência, consentimento, estados de avaliação e controles de acesso/abuso.
 - [ ] **M4 — Verificar ponta a ponta:** persistência real, falhas explícitas, métricas, teclado, mobile, orçamento de assets e ausência de efeitos no cadastro ativo.
 - [ ] **M5 — Preparar publicação:** comprovar claims, disponibilizar política/contato, definir retenção e verificar ingresso público isolado.
+
+  **Publicação autorizada M2/M5, 2026-11-01:** revisões de navegação, FAQ, cookie compartilhado e contato publicadas junto ao PRD-09, fonte integrada à main `6597712bf06e2cf3215580339b0f4970f5315973`, deployment `dpl_9n2qv3F9hbeBD568yXiFjueCvrZB`, domínio público [www.useaskhuman.com](https://www.useaskhuman.com). Preview isolado, produção preparada e domínio público passaram 22 GETs cada; suporte `support@askhuman.com`, versão de consentimento e retenção de 365 dias conferidos. Somente a variável de suporte mudou em Preview/Production; sem migrations, envio de inscrições, execução de manutenção ou nova prova de persistência. Motivo: pedido explícito de publicação e merge; evidência e limites no WORKLOG, “Institutional production publication and main release”. Aceite dos milestones, revisão jurídica/comercial e comprovações dos claims continuam independentes e pendentes; nenhum checkbox marcado. Registros anteriores abaixo permanecem históricos.
 
   **Revisão de escopo M5, 2026-10-31:** planejado anteriormente com contato `use.askhuman@gmail.com`; realizado localmente com `support@askhuman.com`, solicitado pelo usuário para substituir o endereço exibido. Atualizados texto/link de contato e aviso por configuração compartilhada, exemplos, provisionador e launchers locais. Arquivos locais de ambiente também foram sincronizados apenas nessa variável, sem alteração remota. Evidência e checks: WORKLOG, “Remove indicated landing copy and update support contact”. Impacto: verificar o novo endereço visível e `mailto` em EN/PT; não muda retenção, consentimento ou captura. Aceite complementar e publicação permanecem pendentes; nenhum checkbox foi marcado. Os registros datados de aprovação do contato antigo abaixo permanecem históricos.
 
