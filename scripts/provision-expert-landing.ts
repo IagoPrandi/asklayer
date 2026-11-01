@@ -76,7 +76,7 @@ try {
     EXPERT_LANDING_ORIGIN: origin.origin,
     EXPERT_LANDING_PRIVACY_URL: `${origin.origin}/experts/privacy`,
     EXPERT_LANDING_PRIVACY_VERSION: 'experts-2026-10-15-365-days',
-    EXPERT_LANDING_SUPPORT_EMAIL: 'use.askhuman@gmail.com',
+    EXPERT_LANDING_SUPPORT_EMAIL: 'support@askhuman.com',
     EXPERT_LANDING_RETENTION_DAYS: '365',
     EXPERT_LANDING_REVIEW_OWNER: 'askhuman',
     EXPERT_LANDING_CLAIMS_REVIEWED: 'true',

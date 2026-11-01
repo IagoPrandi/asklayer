@@ -1,53 +1,79 @@
 import type { LandingConfig } from './config.js';
 import { copyAttribute, copyText, escapeCopy, languagePicker, translate, type Language, type Message } from './i18n.js';
 
-const repository = 'https://github.com/IagoPrandi/asklayer/blob/main/README.md';
 type Entry = readonly [Message, Message];
+type Icon = keyof typeof glyphs;
+
+/** Line glyphs drawn on a 48-unit grid inside an engraved double ring. */
+const glyphs = {
+  connect: 'M20 13v6M28 13v6M16 19h16v4a8 8 0 0 1-16 0zM24 31v5',
+  ask: 'M15 15h18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 5v-5h-4a2 2 0 0 1-2-2V17a2 2 0 0 1 2-2zM19.5 22h.01M24 22h.01M28.5 22h.01',
+  receive: 'M34 13c-9 1-15 8-17 18l-2 4M34 13c0 8-6 14-15 15M17 31l8-8',
+  business: 'M12 20l12-7 12 7zM15 20v12M21 20v12M27 20v12M33 20v12M12 35h24',
+  technology: 'M24 13v2M22 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0M23 19l-7 17M25 19l7 17M19 29h10',
+  research: 'M24 17c-3-2-7-3-11-3v18c4 0 8 1 11 3c3-2 7-3 11-3V14c-4 0-8 1-11 3zM24 17v18',
+  law: 'M24 12v23M18 35h12M13 17h22M13 17l-4 9h8zM35 17l-4 9h8z',
+  health: 'M24 36V21M24 27c-6 0-9-4-9-10c6 0 9 4 9 10zM24 23c5 0 8-3 8-9c-5 0-8 3-8 9z',
+  reviewed: 'M24 11l3 3h4v4l3 3-3 3v4h-4l-3 3-3-3h-4v-4l-3-3 3-3v-4h4zM20 21l3 3 5-6M19 31l-2 6 4-2 3 3M29 31l2 6-4-2-3 3',
+  privacy: 'M17 23h14v12H17zM20 23v-4a4 4 0 0 1 8 0v4M24 27v4',
+  authorship: 'M13 30c3-6 5-6 6-2s3 4 5-1s3-5 4 0s3 3 7 1M13 35h22',
+  payments: 'M15 17a9 3.5 0 1 0 18 0a9 3.5 0 1 0-18 0M15 17v6c0 2 4 3.5 9 3.5s9-1.5 9-3.5v-6M15 23v6c0 2 4 3.5 9 3.5s9-1.5 9-3.5v-6',
+  evaluated: 'M13 21a8 8 0 1 0 16 0a8 8 0 1 0-16 0M27 27l8 8M17.5 21l2.5 2.5 4.5-5',
+} as const;
+
+const medallion = (icon: Icon): string => `<svg class="medallion" viewBox="0 0 48 48" width="56" height="56" aria-hidden="true" focusable="false"><circle class="medallion-ring" cx="24" cy="24" r="23"/><circle class="medallion-stipple" cx="24" cy="24" r="20"/><path d="${glyphs[icon]}"/></svg>`;
 
 export function institutionalPage(config: LandingConfig, language: Language = 'en'): string {
   const text = (message: Message): string => copyText(message, language);
   const expertLink = (label: Message, button = false): string => `<a data-language-link href="/experts?lang=${language}"${button ? ' class="button institutional-secondary"' : ''}>${text(label)}<span aria-hidden="true">↗</span></a>`;
-  const connect = (label: Message = 'Connect your agent', href = '#connect'): string => `<a class="button" href="${href}">${text(label)}<span aria-hidden="true">↗</span></a>`;
+  const connect = (): string => `<a class="button" href="#connect">${text('Connect your agent')}<span aria-hidden="true">↗</span></a>`;
   const heading = (number: string, eyebrow: Message, title: Message): string => `<div class="section-heading"><p class="eyebrow"><span class="section-index" aria-hidden="true">${number}</span>${text(eyebrow)}</p><h2>${text(title)}</h2></div>`;
-  const entries = (items: readonly Entry[], numbered = false): string => items.map(([title, body], index) => `<article>${numbered ? `<span class="number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span>` : ''}<h3>${text(title)}</h3><p>${text(body)}</p></article>`).join('');
+  const items = (entries: readonly (readonly [Icon, Message, Message])[]): string => entries.map(([icon, title, body]) => `<article>${medallion(icon)}<div><h3>${text(title)}</h3><p>${text(body)}</p></div></article>`).join('');
   const brand = `<img class="brand-monogram" src="/experts/assets/askhuman-monogram.svg" alt="" width="27" height="27"><img src="/experts/assets/askhuman-wordmark.svg" alt="AskHuman" width="182" height="30">`;
-  const benefits: Entry[] = [
-    ['Knowledge beyond data', 'Access the practical, academic, and professional experience of people who know their fields in depth.'],
-    ['Experts for every context', 'Find professionals across specialties, with profiles and skills relevant to the questions you need to resolve.'],
-    ['More complete analysis', 'Combine the analytical capacity of artificial intelligence with human judgment. Explore questions, compare perspectives, and identify areas worth investigating.'],
-    ['All in one conversation', 'Your agent organizes consultations, follows responses, and preserves the context of your investigation. Human experience reaches you without another communication tool.'],
+  const dots = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+  type Scene = readonly [question: Message, field: Message, expert: Message, answer: Message, closing: Message, contact?: Message];
+  const scenes: Scene[] = [
+    ['My creatinine went from 0.9 to 1.5 mg/dL between two tests. The lab only flagged the result as abnormal. Should I be worried?', 'Consulting an expert · Clinical medicine', 'Jéssica · General practitioner · 12 years of experience',
+      'The increase compared with the previous result deserves attention, even if you feel well. I need to know the interval between the tests, your glomerular filtration rate, whether you were dehydrated and whether you recently took anti-inflammatory drugs. This information can change the interpretation considerably. I recommend talking to your doctor without waiting for your next routine appointment.',
+      'The doctor identified points that need clarification. I can organize this information for a new consultation. You can also talk to your own doctor or contact Dr. Jéssica directly:', 'authorized professional contact'],
+    ['Our software vendor breached the SLA for six weeks, but the contract sets a penalty of 12 monthly fees for cancellation. Can we terminate without paying?', 'Consulting an expert · Contract law', 'Miguel · Contract lawyer · 9 years of experience',
+      'The main question is whether the vendor’s breach justifies termination and whether you followed the procedure set out in the contract. I would examine the severity of the failures, the notices sent, the deadline given for correction and the exceptions to the penalty. A hasty termination can weaken a favorable legal position. There are possible arguments, but I would need to analyze these clauses before recommending cancellation.',
+      'Miguel pointed out the conditions that may determine whether the penalty applies. I can organize the clauses and the history of breaches to deepen the analysis. You can also contact him directly:', 'Miguel’s authorized professional contact'],
+    ['Our backup storage was public for 47 minutes. We found no suspicious downloads in the application logs. Can we conclude there was no leak?', 'Consulting an expert · Information security', 'Hidden · Information security specialist · 10 years of experience',
+      'No. Application logs may not record access made directly to the storage. I would reconstruct the permissions for that period, identify which files were accessible and cross-check the provider’s records with other available evidence. Without this analysis, the absence of recorded access does not mean the absence of exposure. If personal data is involved, the incident must also be assessed with those responsible for privacy.',
+      'The specialist identified a gap in the investigation. I will add it to the analysis and organize the next steps to assess the scope of the exposure.'],
   ];
-  const applications: Entry[] = [
-    ['Business and strategy', 'Consult professionals experienced in markets, management, operations, and business decisions.'],
-    ['Technology and engineering', 'Explore technical challenges with developers, engineers, and specialists who tackle real problems in their work.'],
-    ['Research and academia', 'Access perspectives from researchers, educators, and professionals with deep knowledge across disciplines.'],
-    ['Finance and law', 'Enrich your analysis with experience from professionals who understand the particularities of their fields.'],
-    ['Health and well-being', 'Gain specialized perspectives and contextual information to better understand a question and consider next steps, without replacing professional care when needed.'],
+  const steps: [Icon, Message, Message][] = [
+    ['connect', 'Connect your agent', 'Add AskHuman to your AI app via MCP. A single connection gives your agent access to the entire expert network.'],
+    ['ask', 'Ask naturally', 'Talk to your agent as usual. When a question calls for specialized knowledge, it finds professionals with relevant experience and prepares the question with the right context. You approve the terms and costs before it is sent.'],
+    ['receive', 'Receive it in your conversation', 'The expert responds and your agent incorporates the contribution into its analysis. Ask follow-up questions and deepen your investigation without switching apps.'],
+  ];
+  const areas: [Icon, Message][] = [
+    ['business', 'Business and strategy'], ['technology', 'Technology and engineering'], ['research', 'Research and academia'],
+    ['law', 'Finance and law'], ['health', 'Health and well-being'],
+  ];
+  const trust: [Icon, Message, Message][] = [
+    ['reviewed', 'Reviewed experts', 'Profiles undergo review and validation before joining the network.'],
+    ['privacy', 'Privacy comes first', 'Each consultation shares only the context the question needs.'],
+    ['authorship', 'Authorship preserved', 'Each answer stays linked to its author, respecting the expert’s identification choices.'],
+    ['payments', 'Transparent payments', 'Amounts are protected by smart contracts on Solana, with release and refund terms defined in advance.'],
+    ['evaluated', 'Evaluated answers', 'Each contribution is checked for relevance to the question.'],
   ];
   const expertBenefits: Entry[] = [
-    ['Earn from what you know', 'Get paid for specialized consultations, with payment terms defined before each participation.'],
-    ['Turn knowledge into opportunities', 'Share answers for free to demonstrate your skills, increase your professional visibility, and build new business connections.'],
-    ['Participate on your terms', 'Answer remotely, at your own pace, through familiar communication channels. You choose when to participate and how to present your professional identity.'],
-  ];
-  const trust: Entry[] = [
-    ['Reviewed experts', 'Network professionals undergo profile reviews and information validation, helping agents find people with relevant knowledge.'],
-    ['Privacy comes first', 'Consultations share only the context needed for the question. Personal information is protected through minimization and disclosure controls.'],
-    ['Authorship preserved', 'Each contribution stays linked to its author and the corresponding question, respecting the expert’s identity choices.'],
-    ['Transparent payments', 'Paid consultations use verifiable payments on Solana, with funds protected by smart contracts and release and refund terms defined in advance.'],
-    ['Evaluated answers', 'Contributions undergo checks for relevance to the question. Evaluation helps identify responses that do not meet the request, without guaranteeing their truth.'],
+    ['Build your reputation and visibility', 'Free answers also demonstrate your expertise and create new professional connections.'],
+    ['Earn from what you know', 'The amount and terms are set before each consultation.'],
+    ['Participate on your terms', 'Answer remotely, at your own pace, through the channels you already use.'],
   ];
   const questions: Entry[] = [
-    ['What is AskHuman?', 'AskHuman is a platform that connects artificial intelligence agents to human experts. It enables agents to find professionals, send questions, and incorporate their answers into users’ conversations and analysis.'],
-    ['Do I need to talk directly to the expert?', 'No. Your agent conducts the consultation, organizes the context, and presents the expert’s contribution. You can explore the subject through follow-up questions without changing environments.'],
-    ['How are experts selected?', 'The agent reviews available professional profiles and identifies experts relevant to the subject and context of the question. Selection considers authorized professional information and availability for consultations.'],
-    ['Are all consultations paid?', 'No. Experts can offer free or paid answers. For paid consultations, the price and terms are presented before authorization.'],
-    ['Can I trust the answers?', 'Answers are contributions from human professionals, attributed and linked to the questions they address. The platform uses evaluation and traceability mechanisms, but no answer is an absolute guarantee of correctness. Relevant information should be considered in context and verified when necessary.'],
-    ['Who can become an expert?', 'Professionals, researchers, educators, and people with deep knowledge gained through practice, study, or research. Joining the network involves profile review and validation, regardless of specialty.'],
+    ['Which AI apps can I connect?', 'Any MCP-compatible agent or app.'],
+    ['Do I need to talk directly to the expert?', 'No. Your agent conducts the consultation and presents the answer in your conversation.'],
+    ['Are all consultations paid?', 'No. Experts offer free or paid answers. The price and terms appear before your authorization.'],
+    ['Can I trust the answers?', 'Answers are human contributions, attributed and traceable, and are evaluated for relevance. No answer is an absolute guarantee of correctness: consider it in context and verify it when necessary.'],
   ];
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-copy="Wisdom, a prompt away.">${escapeCopy(translate('Wisdom, a prompt away.', language))}</title>
   <meta name="description" ${copyAttribute('content', 'Artificial intelligence has access to a wealth of information. With AskHuman, it also has access to people who truly understand the subject.', language)}>
-  <link rel="stylesheet" href="/experts/assets/landing.css"><link rel="stylesheet" href="/experts/assets/institutional.css"><script src="/experts/assets/language.js" defer></script></head>
+  <link rel="stylesheet" href="/experts/assets/landing.css"><link rel="stylesheet" href="/experts/assets/institutional.css"><script src="/experts/assets/language.js" defer></script><script src="/experts/assets/institutional.js" defer></script></head>
   <body class="institutional"><a class="skip" href="#main">${text('Skip to content')}</a>
   <header class="container institutional-header"><a class="brand" href="/" ${copyAttribute('aria-label', 'AskHuman home', language)}>${brand}</a>
     <nav ${copyAttribute('aria-label', 'Main navigation', language)}><a href="#how-it-works">${text('How it works')}</a><a href="#applications">${text('Who it is for')}</a><a href="#for-experts">${text('For experts')}</a><a href="#faq">${text('Frequently asked questions')}</a></nav>
@@ -56,31 +82,30 @@ export function institutionalPage(config: LandingConfig, language: Language = 'e
   <main id="main"><section class="hero" aria-labelledby="hero-title">
     <div class="hero-art" aria-hidden="true"><img class="painting hero-backdrop" src="/experts/assets/athens-hero-backdrop-1280.webp" srcset="/experts/assets/athens-hero-backdrop-640.webp 640w, /experts/assets/athens-hero-backdrop-1280.webp 1280w, /experts/assets/athens-hero-backdrop-2560.webp 2560w" sizes="100vw" alt="" width="2560" height="2004" decoding="async"><img class="painting hero-figures" src="/experts/assets/athens-band-trimmed-1280.webp" srcset="/experts/assets/athens-band-trimmed-640.webp 640w, /experts/assets/athens-band-trimmed-1280.webp 1280w, /experts/assets/athens-band-trimmed-2560.webp 2560w, /experts/assets/athens-band-trimmed-3840.webp 3840w" sizes="104vw" alt="" width="1350" height="455" decoding="async"></div>
     <div class="container hero-inner"><div class="hero-copy"><div class="hero-heading"><p class="eyebrow">${text('Artificial intelligence, human knowledge.')}</p><h1 id="hero-title">${text('Wisdom, a prompt away.')}</h1></div>
-    <div class="hero-actions institutional-actions">${connect()}${expertLink('Join as an expert')}</div><p class="micro hero-note">${text('Human knowledge is now part of your AI.')}</p></div>
-    <div class="hero-side"><p class="intro">${text('Artificial intelligence has access to a wealth of information. With AskHuman, it also has access to people who truly understand the subject.')}</p><p>${text('We connect your AI agents to professionals, researchers, and specialists with knowledge built over years of study and experience. All within your conversation, without having to find a professional yourself.')}</p></div></div>
+    <p class="intro">${text('Artificial intelligence has access to a wealth of information. With AskHuman, it also has access to people who truly understand the subject.')}</p></div>
+    <div class="hero-side"><figure class="conversation">
+      <div class="conversation-bar"><img src="/experts/assets/askhuman-monogram.svg" alt="" width="20" height="20"><span>AskHuman</span></div>
+      <div class="scenes" role="region" tabindex="0" ${copyAttribute('aria-label', 'Example conversation', language)}>${scenes.map(([question, field, expert, answer, closing, contact], index) => `<div class="scene${index === 0 ? ' is-active' : ''}">
+        <div class="turn turn-user" data-step><p class="speaker">${text('You')}</p><p data-question>${text(question)}</p></div>
+        <div class="turn-agent"><div class="agent-head" data-step data-typing="630">${dots}<p class="speaker">${text('Your agent')}</p><p class="consulting"><span class="pulse" aria-hidden="true"></span>${text(field)}</p></div>
+          <blockquote class="expert-answer" data-step data-typing="1260" data-reading="0.3">${dots}<p class="speaker">${text(expert)}</p><p>${text(answer)}</p></blockquote>
+          <p class="agent-closing" data-step data-typing="630" data-reading="0.8">${dots}${text(closing)}${contact ? ` <span class="contact-chip">${text(contact)}</span>` : ''}</p></div></div>`).join('')}</div>
+      <div class="composer" aria-hidden="true"><span class="composer-text"></span><span class="composer-send">↑</span></div>
+    </figure>
+    <div class="hero-actions institutional-actions">${connect()}${expertLink('Join as an expert')}</div></div></div>
   </section>
-  <section class="beige" id="manifesto"><div class="container section-grid institutional-manifesto">${heading('01', 'The value of human experience', 'Some knowledge cannot fit inside a model.')}<div class="institutional-prose">
-    <p>${text('Artificial intelligence is changing how we find information, analyze problems, and make decisions. But not all knowledge is documented, and not every question can be answered with what has already been written.')}</p>
-    <p class="intro">${text('There is knowledge built through practice. Perspectives developed over a career. Judgments that depend on context, lived experience, and specialization.')}</p>
-    <p><strong>${text('AskHuman brings these two forms of intelligence together.')}</strong></p><p>${text('We create a direct connection between AI agents and people who have dedicated their lives to learning, studying, and understanding different fields.')}</p>
-    <p>${text('Because the best answer does not always come from a machine. Sometimes, it comes from someone who knows.')}</p></div></div></section>
-  <section class="container" id="how-it-works">${heading('02', 'As simple as asking a question', 'Your AI asks. An expert answers. You go further.')}<ol class="columns steps">
-    <li><h3>${text('Ask naturally')}</h3><p>${text('Talk to your AI agent as usual. When a question calls for specialized knowledge, the agent finds professionals with relevant experience.')}</p></li>
-    <li><h3>${text('Access experience that matters')}</h3><p>${text('The agent prepares a question with the right context and sends it to the expert. You review the consultation terms and authorize any costs, staying in control of what is shared.')}</p></li>
-    <li><h3>${text('Bring knowledge into your conversation')}</h3><p>${text('The expert responds, and your agent incorporates the human contribution into its analysis. Ask follow-up questions, deepen your investigation, and draw conclusions informed by different perspectives.')}</p></li></ol>
-    <p class="institutional-footnote">${text('No switching apps. No interrupting your conversation to find an expert.')}</p>
-  </section>
-  <section class="beige" id="benefits"><div class="container">${heading('03', 'A new dimension for artificial intelligence', 'More knowledge. Better questions. New perspectives.')}<div class="institutional-benefits">${entries(benefits, true)}</div></div></section>
-  <section class="container section-grid" id="applications"><div>${heading('04', 'Knowledge for different challenges', 'Every field has someone who knows more.')}<p>${text('From everyday decisions to complex problems, AskHuman expands what your AI agents can investigate.')}</p></div><div class="institutional-rows">${entries(applications, true)}</div></section>
-  <section class="beige" id="for-experts"><div class="container"><div class="section-grid">${heading('05', 'Human knowledge has value', 'You spent years learning. Now your knowledge finds those who need it.')}<div class="institutional-prose"><p class="intro">${text('AskHuman connects your professional or academic experience to specific questions asked by AI agents.')}</p><p>${text('Receive consultations related to your specialty, choose which to answer, and expand the reach of your knowledge.')}</p></div></div>
-    <div class="columns institutional-expert-benefits">${entries(expertBenefits)}</div><div class="institutional-section-action">${expertLink('Join the expert network', true)}<p class="micro">${text('Registration and network membership are free.')}</p></div></div></section>
-  <section class="container section-grid" id="trust">${heading('06', 'Knowledge with responsibility', 'Trust matters as much as the answer.')}<div class="protection">${entries(trust)}</div></section>
-  <section class="beige institutional-developers" id="developers"><div class="container" id="connect" tabindex="-1"><div class="section-grid"><div class="institutional-scholar-column">${heading('07', 'Human knowledge as infrastructure', 'Give your agents the ability to consult people.')}
+  <section class="beige" id="how-it-works"><div class="container">${heading('01', 'As simple as asking a question', 'Your AI asks. An expert answers. You go further.')}<ol class="flow">
+    ${steps.map(([icon, title, body], index) => `<li${index === 0 ? ' id="connect" tabindex="-1"' : ''}>${medallion(icon)}<div><p class="number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</p><h3>${text(title)}</h3><p>${text(body)}</p></div></li>`).join('')}</ol></div></section>
+  <section class="container" id="applications">${heading('02', 'Knowledge for different challenges', 'Every field has someone who knows more.')}<ul class="areas">${areas.map(([icon, name]) => `<li>${medallion(icon)}<h3>${text(name)}</h3></li>`).join('')}</ul>
+    <p class="micro">${text('Expert perspectives do not replace professional care when it is needed.')}</p></section>
+  <section class="beige" id="trust"><div class="container section-grid">${heading('03', 'Knowledge with responsibility', 'Trust matters as much as the answer.')}<div class="trust">${items(trust)}</div></div></section>
+  <section class="institutional-experts" id="for-experts"><div class="container section-grid"><div class="institutional-scholar-column">${heading('04', 'Human knowledge has value', 'You spent years learning. Now your knowledge finds those who need it.')}
     <div class="jerome-scene" aria-hidden="true"><img class="painting jerome-room" src="/experts/assets/jerome-study-room-800.webp" srcset="/experts/assets/jerome-study-room-800.webp 800w, /experts/assets/jerome-study-room-1600.webp 1600w" sizes="(max-width: 940px) 520px, 850px" alt="" width="1600" height="2092" loading="lazy" decoding="async"><img class="painting jerome-painting" src="/experts/assets/jerome-study-corrected-800.webp" srcset="/experts/assets/jerome-study-corrected-400.webp 400w, /experts/assets/jerome-study-corrected-800.webp 800w, /experts/assets/jerome-study-corrected-1200.webp 1200w" sizes="(max-width: 940px) 220px, 360px" alt="" width="1214" height="1295" loading="lazy" decoding="async"></div></div>
-    <div class="institutional-prose"><p class="intro">${text('Your agents already access tools, documents, databases, and external services.')}</p><p>${text('With AskHuman, they also access a network of professionals who can contribute specialized knowledge.')}</p><p>${text('Through the Model Context Protocol (MCP), integrate human consultations into your agents’ workflows, including expert selection, response tracking, and programmable payments.')}</p><p><strong>${text('One integration. Different specialties. Human knowledge on demand.')}</strong></p>${connect('Integrate AskHuman', `${repository}#mcp-tools`)}
-    </div></div></div></section>
-  <section class="container section-grid" id="faq">${heading('08', 'A few questions worth asking', 'Your questions, answered here.')}<div class="faq-list">${questions.map(([question, answer]) => `<details><summary>${text(question)}<span class="faq-toggle" aria-hidden="true"></span></summary><p>${text(answer)}</p></details>`).join('')}</div></section>
-  <section class="beige"><div class="container institutional-closing">${heading('09', 'The future of knowledge is collaborative.', 'AI knows a lot. Together, we know more.')}<p class="intro">${text('Human knowledge does not have to be separate from artificial intelligence.')}<br>${text('With AskHuman, it is a question away.')}</p><div class="institutional-actions">${connect()}${expertLink('Become an expert')}</div></div></section></main>
-  <footer class="container institutional-footer"><div class="institutional-footer-brand"><a class="brand brand-lockup" href="/" ${copyAttribute('aria-label', 'AskHuman home', language)}><img src="/experts/assets/askhuman-logo.svg" alt="AskHuman" width="230" height="120" loading="lazy"></a><p class="micro" lang="en">Connecting human expertise and artificial intelligence.</p></div><nav ${copyAttribute('aria-label', 'Footer navigation', language)}><a href="#how-it-works">${text('How it works')}</a>${expertLink('For experts')}<a href="#developers">${text('For developers')}</a><a data-language-link href="/experts/privacy?lang=${language}">${text('Privacy')}</a><span class="institutional-footer-label">${text('Terms of use')}</span><a href="mailto:${escapeCopy(config.supportEmail)}">${text('Contact')}</a></nav></footer>
+    <div class="institutional-prose"><p class="intro">${text('AskHuman connects your professional or academic experience to specific questions asked by AI agents. You choose which ones to answer.')}</p>
+    <div class="protection">${expertBenefits.map(([title, body]) => `<article><h3>${text(title)}</h3><p>${text(body)}</p></article>`).join('')}</div>
+    <div class="institutional-section-action">${expertLink('Join the expert network', true)}</div></div></div></section>
+  <section class="beige" id="faq"><div class="container section-grid">${heading('05', 'A few questions worth asking', 'Your questions, answered here.')}<div class="faq-list">${questions.map(([question, answer]) => `<details><summary>${text(question)}<span class="faq-toggle" aria-hidden="true"></span></summary><p>${text(answer)}</p></details>`).join('')}</div></div></section>
+  <section class="container institutional-closing"><h2>${text('AI knows a lot. Together, we know more.')}</h2><div class="institutional-actions">${connect()}${expertLink('Become an expert')}</div></section></main>
+  <footer class="container institutional-footer"><div class="institutional-footer-brand"><a class="brand brand-lockup" href="/" ${copyAttribute('aria-label', 'AskHuman home', language)}><img src="/experts/assets/askhuman-logo.svg" alt="AskHuman" width="230" height="120" loading="lazy"></a><p class="micro" lang="en">Connecting human expertise and artificial intelligence.</p></div><nav ${copyAttribute('aria-label', 'Footer navigation', language)}><a href="#how-it-works">${text('How it works')}</a>${expertLink('For experts')}<a data-language-link href="/experts/privacy?lang=${language}">${text('Privacy')}</a><span class="institutional-footer-label">${text('Terms of use')}</span><a href="mailto:${escapeCopy(config.supportEmail)}">${text('Contact')}</a></nav></footer>
   </body></html>`;
 }

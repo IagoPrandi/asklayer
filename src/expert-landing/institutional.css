@@ -7,37 +7,93 @@
 .institutional .institutional-actions > a:not(.button) { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; }
 .institutional .hero > .hero-inner { grid-template-columns: 1.05fr 1fr; padding-block: 64px 48px; gap: 72px; }
 .institutional .hero h1 { max-width: 13ch; font-size: clamp(48px, 5.1vw, 72px); margin-bottom: 32px; }
-.institutional .hero-side { padding-top: 36px; }
-.institutional .hero-side > p:last-child { margin-bottom: 0; }
-.institutional .hero-note { margin-top: 18px; }
+.institutional .hero-side { padding-top: 8px; }
+.institutional .hero-copy .intro { margin-bottom: 0; }
+.institutional .hero-side .hero-actions { margin-top: 28px; }
 .institutional .section-index { display: inline-block; margin-right: 14px; color: var(--link); }
 .institutional .section-heading h2 { max-width: 24ch; }
 .institutional .section-grid .section-heading h2 { max-width: 17ch; }
 .institutional section[id], .institutional #connect { scroll-margin-top: 24px; }
 .institutional .institutional-prose > :last-child { margin-bottom: 0; }
-.institutional .institutional-manifesto .intro { margin-block: 28px; }
-.institutional .institutional-footnote { max-width: none; padding-top: 24px; margin: 32px 0 0; border-top: 1px solid var(--line); font: 21px/1.5 var(--serif); }
-.institutional .institutional-benefits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 64px; margin-top: 40px; }
-.institutional .institutional-benefits article { border-top: 1px solid var(--line); padding-block: 24px; }
-.institutional .institutional-benefits h3 { max-width: 28ch; margin-top: 12px; }
-.institutional .institutional-benefits p { margin-bottom: 0; }
-.institutional .institutional-rows article { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 20px; padding-block: 24px; border-top: 1px solid var(--line); }
-.institutional .institutional-rows .number { padding-top: 6px; }
-.institutional .institutional-rows h3 { margin: 0 0 12px; }
-.institutional .institutional-rows p { grid-column: 2; margin-bottom: 0; }
-.institutional .institutional-expert-benefits { margin-top: 40px; }
-.institutional .institutional-expert-benefits article { border-top: 1px solid var(--line); padding-top: 8px; }
+
+/* Engraved medallions: a solid ring, a stippled inner ring and a single-weight line glyph. */
+.institutional .medallion { flex: none; display: block; width: 56px; height: 56px; color: var(--link); }
+.institutional .medallion path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.institutional .medallion-ring { fill: var(--paper); stroke: var(--line); stroke-width: 1; }
+.institutional .medallion-stipple { fill: none; stroke: var(--brown); stroke-opacity: .35; stroke-width: .8; stroke-dasharray: .6 2.2; stroke-linecap: round; }
+
+/* Illustrative conversations: a scripted loop of sent and received messages, static under reduced motion. */
+.institutional .conversation { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; height: 460px; max-width: 520px; margin: 0; border: 1px solid var(--line); border-radius: 8px; background: rgb(255 255 255 / .78); box-shadow: 0 18px 40px -28px rgb(78 52 46 / .45); overflow: hidden; }
+.institutional .conversation p { max-width: none; margin: 0; font-size: 14.4px; line-height: 1.5; }
+.institutional .conversation .speaker { margin-bottom: 4px; font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; opacity: .75; }
+.institutional .conversation-bar { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 20px; border-bottom: 1px solid var(--line); color: var(--link); font-size: 14px; font-weight: 650; }
+/* A fixed-height card: new messages scroll into view, the static scene scrolls freely and a wrapping question takes space from the empty window. */
+.institutional .scenes { min-height: 0; padding: 18px 20px 20px; overflow-y: auto; overscroll-behavior: contain; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18px); mask-image: linear-gradient(to bottom, transparent, #000 18px); }
+.institutional .is-animated .scenes { overflow-y: hidden; }
+.institutional .scene { display: grid; align-content: start; gap: 14px; }
+.institutional .scene:not(.is-active) { display: none; }
+.institutional .is-animated .scene.is-active { animation: message-in .4s ease-out both; }
+.institutional .turn-user { justify-self: end; max-width: 85%; padding: 10px 14px; border-radius: 12px 12px 2px 12px; background: var(--beige); }
+.institutional .turn-agent { display: grid; gap: 12px; }
+.institutional .conversation .consulting { display: flex; align-items: center; gap: 10px; color: var(--link); font-size: 12.5px; }
+.institutional .pulse { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px rgb(64 133 79 / .18); }
+.institutional .expert-answer { margin: 0; padding: 12px 16px; border-left: 3px solid var(--green); border-radius: 0 6px 6px 0; background: var(--paper); }
+.institutional .expert-answer p:last-child { font: italic 12px/1.5 var(--serif); }
+.institutional [data-state=hidden] { display: none; }
+.institutional [data-state=shown] { animation: message-in .35s ease-out both; }
+.institutional [data-state=typing] > :not(.dots) { display: none; }
+.institutional .dots { display: none; gap: 5px; padding-block: 6px; }
+.institutional [data-state=typing] > .dots { display: flex; }
+.institutional .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--brown); opacity: .3; animation: typing-dot 1s infinite; }
+.institutional .dots i:nth-child(2) { animation-delay: .15s; }
+.institutional .dots i:nth-child(3) { animation-delay: .3s; }
+.institutional .contact-chip { display: inline-block; margin-top: 4px; padding: 1px 10px; border: 1px solid var(--link); border-radius: 999px; background: var(--paper); color: var(--link); font-size: 12.5px; font-weight: 600; }
+.institutional .composer { display: none; align-items: flex-end; gap: 8px; min-height: 52px; margin: 0 12px 12px; padding: 8px 8px 8px 16px; border: 1px solid var(--line); border-radius: 24px; background: var(--white); font-size: 14.4px; }
+.institutional .is-animated .composer { display: flex; }
+/* The typed question wraps across lines, with the caret following its last character. */
+.institutional .composer-text { flex: 1; min-width: 0; padding-block: 6px; line-height: 1.5; overflow-wrap: anywhere; }
+.institutional .composer-text::after { content: ''; display: inline-block; width: 1px; height: 1.2em; margin-left: 1px; background: var(--brown); vertical-align: text-bottom; animation: caret 1s steps(1) infinite; }
+.institutional .composer-send { display: inline-flex; justify-content: center; align-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--green); color: #000; font-weight: 700; }
+/* Reduced motion keeps the conversation sequence but removes sliding, fading and bouncing. */
+@media (prefers-reduced-motion: reduce) {
+  .institutional [data-state=shown], .institutional .is-animated .scene.is-active, .institutional .dots i { animation: none; }
+  .institutional .dots i { opacity: .6; }
+}
+@keyframes message-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes typing-dot { 50% { opacity: .85; transform: translateY(-2px); } }
+@keyframes caret { 50% { opacity: 0; } }
+
+/* How it works: three medallions joined by a dashed path. */
+.institutional .flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; padding: 0; margin: 40px 0 0; list-style: none; }
+.institutional .flow > li { position: relative; display: grid; align-content: start; gap: 16px; }
+.institutional .flow > li:not(:last-child)::after { content: ''; position: absolute; top: 28px; left: 72px; right: -24px; border-top: 1.5px dashed var(--link); opacity: .45; }
+.institutional .flow > li:not(:last-child)::before { content: ''; position: absolute; top: 24px; right: -22px; width: 8px; height: 8px; border-top: 1.5px solid var(--link); border-right: 1.5px solid var(--link); transform: rotate(45deg); opacity: .6; }
+.institutional .flow .number { margin: 0; }
+.institutional .flow h3 { margin: 4px 0 10px; }
+.institutional .flow p:last-child { margin-bottom: 0; }
+
+.institutional .areas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; padding: 0; margin: 40px 0 16px; list-style: none; }
+.institutional .areas > li { display: grid; justify-items: center; align-content: start; gap: 14px; padding: 28px 16px 24px; border: 1px solid var(--line); border-radius: 8px; background: rgb(255 255 255 / .55); text-align: center; }
+.institutional .areas h3 { margin: 0; font-size: 20px; }
+.institutional #applications > .micro { max-width: none; }
+
+.institutional .trust { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px; }
+.institutional .trust article { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 18px; align-items: start; }
+.institutional .trust h3 { margin: 4px 0 8px; font-size: 22px; }
+.institutional .trust p { margin: 0; }
+
+.institutional .institutional-experts { overflow: clip; isolation: isolate; }
+.institutional .institutional-scholar-column { display: flex; flex-direction: column; gap: 48px; min-width: 0; }
+.institutional .institutional-scholar-column .jerome-scene { z-index: -1; }
+.institutional .institutional-prose .protection { margin-bottom: 0; }
 .institutional .institutional-section-action { margin-top: 28px; }
 .institutional .institutional-secondary { background: transparent; color: var(--brown); }
 .institutional .institutional-secondary:hover { background: var(--paper); }
-.institutional .institutional-developers { overflow: clip; isolation: isolate; }
-.institutional .institutional-scholar-column { display: flex; flex-direction: column; gap: 48px; min-width: 0; }
-.institutional .institutional-scholar-column .jerome-scene { z-index: -1; }
+
 .institutional .institutional-closing { text-align: center; padding-block: 72px; }
-.institutional .institutional-closing h2 { max-width: 24ch; margin-inline: auto; font-size: 44px; }
-.institutional .institutional-closing .intro { max-width: 60ch; margin-inline: auto; font-size: 22px; }
+.institutional .institutional-closing h2 { max-width: 24ch; margin-inline: auto; margin-bottom: 32px; font-size: 44px; }
 .institutional .institutional-closing .institutional-actions { justify-content: center; }
-.institutional .institutional-footer { align-items: flex-start; gap: 40px; }
+.institutional .institutional-footer { align-items: flex-start; gap: 40px; border-top: 1px solid var(--line); }
 .institutional .institutional-footer-brand { display: block; max-width: 34ch; }
 .institutional .institutional-footer-brand p { margin-top: 0; }
 .institutional .institutional-footer nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
@@ -47,17 +103,22 @@
   .institutional .institutional-header > nav { order: 2; width: 100%; justify-content: center; display: flex; flex-wrap: wrap; gap: 4px 28px; }
   .institutional .institutional-header > nav > a { display: inline-flex; }
 }
+@media (max-width: 68.75em) {
+  .institutional .areas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 58.75em) {
   .institutional .hero > .hero-inner { display: flex; flex-direction: column; gap: 0; padding-block: 44px 32px; }
   .institutional .hero-copy, .institutional .hero-side { display: contents; }
   .institutional .hero-heading { order: 0; }
-  .institutional .hero .intro { order: 1; }
-  .institutional .hero-side > p:last-child { order: 2; margin-bottom: 24px; }
-  .institutional .hero-actions { order: 3; }
-  .institutional .hero-note { order: 4; }
+  .institutional .hero .intro { order: 1; margin-bottom: 24px; }
+  .institutional .hero-side .hero-actions { order: 2; margin-top: 0; }
+  .institutional .conversation { order: 3; margin-top: 32px; }
   .institutional .hero h1 { font-size: 52px; max-width: 19ch; margin-bottom: 24px; }
   .institutional .section-grid .section-heading h2 { max-width: 25ch; }
-  .institutional .institutional-benefits { column-gap: 32px; }
+  .institutional .flow { grid-template-columns: 1fr; gap: 28px; }
+  .institutional .flow > li { grid-template-columns: 56px minmax(0, 1fr); column-gap: 20px; }
+  .institutional .flow > li:not(:last-child)::after { top: 64px; bottom: -22px; left: 28px; right: auto; border-top: 0; border-left: 1.5px dashed var(--link); }
+  .institutional .flow > li:not(:last-child)::before { display: none; }
   .institutional .institutional-scholar-column { display: contents; }
   .institutional .institutional-scholar-column .jerome-scene { order: 1; }
   .institutional .institutional-closing h2 { font-size: 38px; }
@@ -70,14 +131,16 @@
   .institutional .hero h1 { font-size: 42px; max-width: 14ch; margin-bottom: 20px; }
   .institutional .hero-actions { gap: 8px; }
   .institutional .hero-actions > a:not(.button) { width: 100%; justify-content: center; }
-  .institutional .institutional-benefits { grid-template-columns: 1fr; margin-top: 28px; }
-  .institutional .institutional-benefits article { padding-block: 20px; }
-  .institutional .institutional-rows article { column-gap: 8px; }
-  .institutional .institutional-footnote { font-size: 19px; }
+  .institutional .conversation { height: 500px; }
+  .institutional .scenes { padding: 16px; }
+  .institutional .areas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 28px; }
+  .institutional .areas > li { padding: 20px 10px; }
+  .institutional .areas > li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .institutional .areas h3 { font-size: 18px; }
+  .institutional .trust { grid-template-columns: 1fr; gap: 24px; }
   .institutional .institutional-section-action .button { width: 100%; }
   .institutional .institutional-closing { padding-block: 44px; }
   .institutional .institutional-closing h2 { font-size: 32px; }
-  .institutional .institutional-closing .intro { font-size: 20px; }
   .institutional .institutional-closing .button { width: 100%; }
   .institutional .institutional-footer { gap: 24px; }
   .institutional .institutional-footer nav { column-gap: 20px; }

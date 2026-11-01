@@ -45,7 +45,7 @@ try {
       await page.locator('header .button').click();
       assert.equal(new URL(page.url()).hash, '#connect');
       assert.equal(await page.locator('#connect').evaluate(element => element === document.activeElement), true);
-      await page.locator('#developers').scrollIntoViewIfNeeded();
+      await page.locator('#for-experts').scrollIntoViewIfNeeded();
       await page.locator('.jerome-painting').scrollIntoViewIfNeeded();
       await page.waitForFunction(() => [...document.querySelectorAll('img')].every(image => image.complete && image.naturalWidth > 0));
       assert.equal(await page.locator('img:not([alt])').count(), 0);
@@ -69,11 +69,46 @@ try {
   // Preserve authored casing and include answers inside the native closed accordions.
   const visibleCopy = (await page.locator('body').textContent()).replace(/\s+/g, ' ');
   for (const line of originalCopy.split('\n').map(value => value.trim())) {
-    if (!line || line === '---' || /^## \d+\./.test(line)) continue;
+    // Lines quoted with > describe illustrations and are not displayed.
+    if (!line || line === '---' || line.startsWith('>') || /^## \d+\./.test(line)) continue;
     const authored = line.replace(/^#+\s*/, '').replace(/\*/g, '')
       .replace(/^(?:Navegação|CTA(?: principal| secundário)?):\s*/, '').replace(/^\d+\s+—\s+/, '');
     for (const chunk of authored.split(' · ')) assert(visibleCopy.includes(chunk.replace(/\s+/g, ' ')), `Supplied copy missing from page: ${chunk}`);
   }
+  // Reduced motion still plays the conversation, without movement effects.
+  await page.waitForFunction(() => document.querySelector('.composer-text').textContent.length > 8);
+  await page.locator('.scene.is-active .turn-user[data-state=shown]').waitFor({ timeout: 10000 });
+  assert.equal(await page.locator('.scene.is-active .turn-user').evaluate(element => getComputedStyle(element).animationName), 'none');
+  // With motion, messages are typed, sent and received in order; language changes restart the scene.
+  const motion = await browser.newContext({ reducedMotion: 'no-preference', locale: 'pt-BR', viewport: { width: 1440, height: 900 } });
+  const animated = await motion.newPage();
+  animated.on('pageerror', error => errors.push(error.message));
+  await animated.goto(`${origin}/?lang=pt-BR`);
+  const scene = animated.locator('.scene').first();
+  await animated.waitForFunction(() => document.querySelector('.composer-text').textContent.length > 8);
+  assert.equal(await scene.locator('.turn-user').getAttribute('data-state'), 'hidden');
+  const cardBeforeWrap = await animated.locator('.conversation').boundingBox();
+  // A long question being typed wraps inside the composer, stays inside the card and does not change the card height.
+  await animated.waitForFunction(() => document.querySelector('.composer-text').textContent.length > 90);
+  const card = await animated.locator('.conversation').boundingBox();
+  assert.equal(card.height, cardBeforeWrap.height, 'The conversation card changed height while typing');
+  const lineHeight = await animated.locator('.composer-text').evaluate(element => parseFloat(getComputedStyle(element).lineHeight));
+  assert((await animated.locator('.composer-text').boundingBox()).height > lineHeight * 1.5, 'The typed question did not wrap');
+  for (const control of ['.composer', '.composer-send']) {
+    const box = await animated.locator(control).boundingBox();
+    assert(box.x + box.width <= card.x + card.width, `${control} overflows the conversation card`);
+  }
+  await scene.locator('.turn-user[data-state=shown]').waitFor({ timeout: 10000 });
+  await scene.locator('.expert-answer[data-state=typing]').waitFor({ timeout: 6000 });
+  await animated.screenshot({ path: `${destination}/hero-animated-pt-1440.png` });
+  await scene.locator('.agent-closing[data-state=shown]').waitFor({ timeout: 25000 });
+  assert.equal(await scene.locator('.contact-chip').isVisible(), true);
+  // A new scene starts empty, so wait for its activation rather than visible content.
+  await animated.locator('.scene.is-active').nth(0).and(animated.locator('.scene').nth(1)).waitFor({ state: 'attached', timeout: 15000 });
+  await animated.locator('#language').selectOption('en');
+  await animated.waitForFunction(() => document.querySelector('.composer-text').textContent.startsWith('Our software'));
+  assert.equal(await animated.locator('.scene.is-active .turn-user').getAttribute('data-state'), 'hidden');
+  await motion.close();
   // Migrate a pre-existing expert-only cookie using the client-side selector.
   await context.clearCookies();
   await context.addCookies([{ name: 'askhuman_language', value: 'pt-BR', domain: new URL(origin).hostname, path: '/experts' }]);
@@ -110,6 +145,8 @@ try {
   await native.locator('#language').selectOption('pt-BR');
   await native.locator('.language-picker button').click();
   assert.equal(await native.locator('h1').innerText(), 'A sabedoria a um prompt de distância.');
+  // Without scripts, the first conversation is complete and static.
+  assert.equal(await native.locator('.scene.is-active .agent-closing').isVisible(), true);
   await noScript.close();
   assert.deepEqual(errors, []);
   assert.deepEqual(failures, []);

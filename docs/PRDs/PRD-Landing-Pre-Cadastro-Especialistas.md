@@ -293,6 +293,8 @@ Testes de implementação devem cobrir fluxo real página → endpoint → banco
 - [ ] **M4 — Verificar ponta a ponta:** persistência real, falhas explícitas, métricas, teclado, mobile, orçamento de assets e ausência de efeitos no cadastro ativo.
 - [ ] **M5 — Preparar publicação:** comprovar claims, disponibilizar política/contato, definir retenção e verificar ingresso público isolado.
 
+  **Revisão de escopo M5, 2026-10-31:** planejado anteriormente com contato `use.askhuman@gmail.com`; realizado localmente com `support@askhuman.com`, solicitado pelo usuário para substituir o endereço exibido. Atualizados texto/link de contato e aviso por configuração compartilhada, exemplos, provisionador e launchers locais. Arquivos locais de ambiente também foram sincronizados apenas nessa variável, sem alteração remota. Evidência e checks: WORKLOG, “Remove indicated landing copy and update support contact”. Impacto: verificar o novo endereço visível e `mailto` em EN/PT; não muda retenção, consentimento ou captura. Aceite complementar e publicação permanecem pendentes; nenhum checkbox foi marcado. Os registros datados de aprovação do contato antigo abaixo permanecem históricos.
+
 Nenhum checkbox será marcado sem confirmação explícita do usuário. A conclusão deste PRD não significa aprovação do M1, implementação ou autorização de publicação.
 
 ## 11. Pendências para a implementação/publicação

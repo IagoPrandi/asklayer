@@ -43,11 +43,11 @@ describe('institutional landing', () => {
     expect(page).toContain(`href="/experts?lang=${language}"`);
     expect(page).toContain(`href="/experts/privacy?lang=${language}"`);
     expect(page).toContain('data-language-link');
-    expect(page).toContain('README.md#mcp-tools');
+    expect(page).not.toMatch(/id="developers"|README\.md/);
     expect(page).not.toContain('institutional-guide');
     expect(page).not.toContain('npm ci');
     expect(page.match(/<h1\b/g)).toHaveLength(1);
-    expect(page.match(/<details>/g)).toHaveLength(6);
+    expect(page.match(/<details>/g)).toHaveLength(4);
     expect(page).not.toMatch(/href="#"|href="\/terms|localhost:3000\/mcp/);
   });
 
