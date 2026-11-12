@@ -5,19 +5,19 @@
 | Campo | Valor |
 | --- | --- |
 | Produto | AskHuman |
-| Versão | 0.1 |
-| Data | 06/11/2026 (America/Sao_Paulo) |
+| Versão | 0.4 |
+| Data | 12/11/2026 (America/Sao_Paulo) |
 | Responsável pelo aceite | Usuário, como responsável pelo produto |
 | PRD mãe | [PRD-19 — Lançamento da interação gratuita](PRD-Lancamento-Interacao-Gratuita.md), M1/R6 e M2/R1–R2; instruções de conexão de R7 |
 | Registro geral | [PRD geral de implementação](../PRD-Geral-Implementacao.md), entrada PRD-20 |
 | Região AWS do projeto | `us-east-2` (Ohio) |
 | Experiência AWS | Nova experiência AWS, com projeto; orientação média |
 | Branch | Checkout atual; sem criação de branch, commit ou publicação nesta especificação |
-| Status | Rascunho; integração administrativa configurada/verificada, infraestrutura híbrida e acesso público não implementados |
+| Status | M1 administrativo concluído e aceito em 12/11/2026; M2 autorizado para implementação; infraestrutura híbrida e acesso público ainda pendentes |
 
-**Status técnico:** parcial: integração administrativa AWS configurada/verificada e base herdada de runtime Docker/Baileys e persistência local já registrada no M1 do PRD-19. A divisão Neon/AWS, ingresso público, identidade individual e autorização completa ainda precisam de implementação e verificação. Instalar o Toolkit não publica o produto.
+**Status técnico:** parcial no PRD completo; M1 administrativo implementado e revalidado em 12/11/2026 após renovação do login. Base de runtime Docker/Baileys e persistência local herdada do M1 do PRD-19. A divisão Neon/AWS, ingresso público, identidade individual e autorização completa ainda precisam de implementação e verificação. Instalar o Toolkit não publica o produto.
 
-**Aceite:** nenhum milestone deste PRD ou do PRD-19 foi aceito nesta tarefa. Todas as caixas permanecem desmarcadas. O pedido autoriza criar esta especificação e configurar o Agent Toolkit for AWS no Codex; não é autorização para provisionar ou publicar os serviços descritos.
+**Aceite:** M1 deste PRD aceito em 12/11/2026: após a verificação administrativa, o usuário determinou “ao concluir m1, marcar como concluído e fazer o push, siga para m2”. M1.1–M1.5, seus três critérios e M1 aprovado marcados. M2 está autorizado para implementação, sem aceite antecipado. M3–M5 e milestones do PRD-19 não foram aceitos; produção e recursos AWS de produto continuam sujeitos às próprias dependências.
 
 ## 1. Objetivo
 
@@ -159,23 +159,29 @@ Entrega e evidência entram em itálico junto ao item. Todas as caixas ficam des
 
 **Submilestones**
 
-- [ ] **M1.1** — Verificar Windows/rede, instalar uv e atualizar AWS CLI compatível, preservando instalações/configurações anteriores. *Nesta tarefa: uv 0.13.7 e AWS CLI 2.39.6 instalados por usuário; assinatura AWS do MSI verificada. Toolkit e protocolo verificados; aceite pendente.*
-- [ ] **M1.2** — Configurar `askhuman`/`us-east-2`, completar login humano e verificar acesso por STS. *Perfil/região, login e verificação STS concluídos. Identificadores privados não publicados; aceite pendente.*
-- [ ] **M1.3** — Instalar o Toolkit para Codex e vincular `AWS_MCP_PROXY_PROFILES=askhuman`, sem alterar outros MCPs. *Wizard concluído pelo usuário; 24 skills instaladas e perfil/UTF-8/PATH acrescentados ao MCP gerado. Outros oito MCPs preservados; protocolo conectado com oito ferramentas disponíveis.*
-- [ ] **M1.4** — Aplicar regras da nova experiência em bloco idempotente, com orientação média e regiões corretas. *Bloco aplicado no AGENTS.md, preservando o conteúdo anterior; us-east-2 para projeto e us-east-1 somente para serviço Toolkit.*
-- [ ] **M1.5** — Verificar catálogo, conexão MCP e operação somente de leitura; documentar renovação e reinício do Codex. *Catálogo remoto com 121 skills verificado após corrigir encoding do console para UTF-8; [guia operacional](../../aws-codex.md) entregue. Cliente MCP real conectou, descobriu oito ferramentas, buscou/carregou a skill oficial de autenticação e listou regiões, incluindo us-east-2. Reinício do Codex necessário para carregar a integração nesta interface; aceite pendente.*
+- [x] **M1.1** — Verificar Windows/rede, instalar uv e atualizar AWS CLI compatível, preservando instalações/configurações anteriores. *Nesta tarefa: uv 0.13.7 e AWS CLI 2.39.6 instalados por usuário; assinatura AWS do MSI verificada. Toolkit e protocolo verificados; aceite pendente.*
+- [x] **M1.2** — Configurar `askhuman`/`us-east-2`, completar login humano e verificar acesso por STS. *Perfil/região, login e verificação STS concluídos. Identificadores privados não publicados; aceite pendente.*
+- [x] **M1.3** — Instalar o Toolkit para Codex e vincular `AWS_MCP_PROXY_PROFILES=askhuman`, sem alterar outros MCPs. *Wizard concluído pelo usuário; 24 skills instaladas e perfil/UTF-8/PATH acrescentados ao MCP gerado. Outros oito MCPs preservados; protocolo conectado com oito ferramentas disponíveis.*
+- [x] **M1.4** — Aplicar regras da nova experiência em bloco idempotente, com orientação média e regiões corretas. *Bloco aplicado no AGENTS.md, preservando o conteúdo anterior; us-east-2 para projeto e us-east-1 somente para serviço Toolkit.*
+- [x] **M1.5** — Verificar catálogo, conexão MCP e operação somente de leitura; documentar renovação e reinício do Codex. *Catálogo remoto com 121 skills verificado após corrigir encoding do console para UTF-8; [guia operacional](../../aws-codex.md) entregue. Cliente MCP real conectou, descobriu oito ferramentas, buscou/carregou a skill oficial de autenticação e listou regiões, incluindo us-east-2. Reinício do Codex necessário para carregar a integração nesta interface; aceite pendente.*
 
 **Critérios de aprovação**
 
-- [ ] CLI e MCP usam o perfil nomeado sem copiar chaves estáticas para o projeto.
-- [ ] A operação de leitura funciona; regiões de projeto/Toolkit e configurações anteriores são preservadas.
-- [ ] Instalar ferramentas não cria infraestrutura, concede aceite de produto ou muda o plano financeiro.
+- [x] CLI e MCP usam o perfil nomeado sem copiar chaves estáticas para o projeto.
+- [x] A operação de leitura funciona; regiões de projeto/Toolkit e configurações anteriores são preservadas.
+- [x] Instalar ferramentas não cria infraestrutura, concede aceite de produto ou muda o plano financeiro.
 
 **Artefatos/evidências:** versões, recibo sanitizado de STS/catálogo/MCP, configuração não secreta e bloco do `AGENTS.md`; WORKLOG.
 
-- [ ] **M1 aprovado** — evidências verificadas e aceite explícito do usuário.
+- [x] **M1 aprovado** — evidências verificadas e aceite explícito do usuário.
 
-**Status/aceite:** configuração administrativa entregue e verificada por CLI e cliente MCP real, aguardando aceite explícito; reiniciar o Codex para ativação nesta interface. Nenhum serviço de produto foi provisionado. **Recorte — 06/11/2026:** implementação de infraestrutura era a meta futura; nesta tarefa o pedido autoriza documento e integração administrativa. Essa distinção preserva a autorização de release e o orçamento; evidência: WORKLOG, “Create hybrid launch PRD and configure AWS Agent Toolkit”.
+**Status/aceite em 06/11/2026:** configuração administrativa entregue e verificada por CLI e cliente MCP real, aguardando aceite explícito; reiniciar o Codex para ativação nesta interface. Nenhum serviço de produto foi provisionado. **Recorte — 06/11/2026:** implementação de infraestrutura era a meta futura; nesta tarefa o pedido autoriza documento e integração administrativa. Essa distinção preserva a autorização de release e o orçamento; evidência: WORKLOG, “Create hybrid launch PRD and configure AWS Agent Toolkit”.
+
+**Revalidação M1 — 11/11/2026:** Windows/AMD64, HTTPS do instalador (200), uv 0.13.7, AWS CLI local 2.39.6, perfil `askhuman`/`us-east-2`, login temporário sem chaves estáticas no perfil, comando/args/ambiente MCP e bloco único de regras foram conferidos. A configuração privada do Codex não foi alterada; existem 25 diretórios de skills AWS no inventário local, sem reinstalação (as 24 skills são o recibo histórico do wizard). STS retornou `Your session has expired`; a inicialização do cliente MCP real falhou com `LoginRefreshRequired` e `The refresh token has expired`, antes de executar a busca de skill. Os oito tools/121 skills e a operação remota bem-sucedida acima continuam evidência de 06/11, não desta execução. Iniciado `aws login --region us-east-2 --profile askhuman`, aguardando autenticação humana; faltam repetir STS, catálogo e busca/retrieval de skill/operação somente de leitura, além de carregar o MCP em nova sessão do Codex e obter aceite explícito. O [guia operacional](../../aws-codex.md) agora orienta esse diagnóstico sem reinstalação nem mudança de permissões/região. Escopo/critério preservados; nenhuma caixa marcada. Evidência: WORKLOG, “Revalidate PRD-20 M1 administrative AWS integration”.
+
+**Verificação M1 — 12/11/2026:** a pedido do usuário, o login foi repetido após a tentativa anterior expirar e concluído no navegador. STS passou sob `askhuman` em `us-east-2`; catálogo autenticado retornou 122 skills com contagem agregada em JSON. Cliente MCP real inicializou com oito ferramentas; `aws___search_documentation` (`agent_skills`), `aws___retrieve_skill` (ID retornado `signing-in-to-aws`) e `aws___list_regions` passaram com `isError=false`, incluindo `us-east-2`. A indisponibilidade autenticada de 11/11 foi resolvida. Configuração privada do Codex permaneceu idêntica por SHA-256; nenhuma reinstalação, alteração de permissões/plano ou recurso de produto foi necessária. O guia corrigiu a contagem do catálogo: saída `text` aplica a consulta por página; `json` retorna o total agregado. **M1 implementado e verificado no recorte administrativo; aceite explícito pendente**, todas as caixas preservadas. Reiniciar o Codex/carregar nova sessão continua necessário para disponibilizar as ferramentas nesta interface; o teste acima é de protocolo real por cliente SDK, não prova de carregamento nesta sessão. Evidência: WORKLOG, “Repeat M1 AWS browser authentication”; recibos sanitizados em `output/aws-toolkit-setup/*20261112.json`, privados/ignorados. Sem provisionamento/publicação de produto; M2–M5 permanecem pendentes.
+
+**Aceite M1 — 12/11/2026:** usuário confirmou a conclusão e solicitou marcação/push e continuidade em M2 após os resultados acima. M1.1–M1.5, critérios e M1 aprovado aceitos no recorte administrativo CLI/SDK; necessidade de carregar as ferramentas em nova sessão permanece orientação operacional, sem confusão com MCP público. O aceite não provisiona produto nem aceita M1/M2 da mãe. Evidência: WORKLOG, “Accept and publish PRD-20 M1; start M2”.
 
 ### M2 — Base Neon e separação entre API e worker
 

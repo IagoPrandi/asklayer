@@ -45,28 +45,60 @@ Credentials are documented as valid for twelve hours, renewable for up to ninety
 days without re-authenticating in the browser. Verify access when it is needed;
 the presence of a named profile alone is not proof of a valid session.
 
+If STS reports `Your session has expired` or the MCP proxy reports
+`LoginRefreshRequired` / `The refresh token has expired`, repeat the named-profile
+browser login above before retrying the same checks. A generic MCP initialization
+error such as `-32602: Invalid request parameters` can accompany this credential
+failure; inspect the proxy diagnostic before changing its arguments or reinstalling
+the Toolkit. Keep sign-in URLs and login output private. An expired login is not
+evidence that the configured Region, Toolkit installation or service permissions
+need to change.
+
+After browser sign-in completes, verify STS, the catalog and the real MCP protocol
+again. Restart Codex to load a server absent from the current session's tool list;
+`codex mcp list` alone proves configuration discovery, not a working connection.
+Until those checks pass, report authenticated access as unavailable and keep the
+previous successful receipt explicitly historical.
+
 For a catalog check without printing descriptions:
 
 ```powershell
 $env:PYTHONUTF8 = '1'
 $env:PYTHONIOENCODING = 'utf-8'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-& $awsToolkitCli agent-toolkit list-available-skills --region us-east-1 --profile askhuman --query 'length(skills)' --output text
+& $awsToolkitCli agent-toolkit list-available-skills --region us-east-1 --profile askhuman --query 'length(skills)' --output json
 codex mcp list
 ```
+
+Use JSON output for the aggregate catalog count. With text output, the AWS CLI
+applies the query to each page and prints several page lengths instead of one
+total. On 2026-11-12 the authenticated JSON query returned 122 skills.
 
 The initial full JSON catalog query failed because the Windows output encoding
 could not encode an arrow in a description. Setting UTF-8 resolved that same
 verification step; TLS/signature verification were kept enabled. Do not modify
 the catalog or treat a failed request as a successful installation check.
 
-Restart Codex after setup so it loads the new MCP and skills. A real MCP protocol
+Restart Codex after setup so it loads the new MCP and skills. On 2026-11-06 a real MCP protocol
 check connected successfully, discovered eight tools, searched/retrieved the
 official sign-in skill and listed Regions including us-east-2. The catalog
 returned 121 available skills. These read-only checks are separate from product
 deployment or regional resource permissions. See WORKLOG,
 “Create hybrid launch PRD and configure AWS Agent Toolkit”, for observed results
 and remaining activation requirements.
+
+Revalidated on 2026-11-12 after repeating browser login: STS succeeded for
+`askhuman` in `us-east-2`; the catalog returned 122 skills; the real configured
+stdio MCP exposed eight tools. Skill search (`agent_skills`), retrieval of the
+returned `signing-in-to-aws` ID and `aws___list_regions` all returned
+`isError=false`; the Regions reply included `us-east-2`. The private Codex config
+remained byte-for-byte unchanged. This resolves the expired-login failure from
+2026-11-11. These SDK protocol checks do not demonstrate that the current chat
+has loaded AWS tools: restart Codex/open a new session for that activation.
+M1 administrative verification is complete and was explicitly accepted on
+2026-11-12 when the user requested marking M1 complete, pushing and proceeding
+to M2. See WORKLOG, “Repeat M1 AWS browser authentication” and
+“Accept and publish PRD-20 M1; start M2”.
 
 ## Another AWS project later
 
