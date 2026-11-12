@@ -44,6 +44,7 @@ def check(root):
         return [f"Missing general register: {REGISTER.as_posix()}"], 0
 
     files = set(root.glob("PRD*.md")) | set((root / "docs").rglob("PRD*.md"))
+    files |= {p for p in (root / "docs").rglob("*.md") if re.match(r"^\d+-PRD.*\.md$", p.name)}
     files = {p.resolve() for p in files if p.is_file() and p.resolve() != register.resolve()}
     contents = {}
     for path in sorted(files | {register.resolve()}):

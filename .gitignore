@@ -12,6 +12,7 @@ output/
 auth_info_baileys/
 .baileys/
 docs/demo
+docs/PRDs
 
 # Solana keypairs and local transaction evidence must stay outside source control.
 *.keypair.json

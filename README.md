@@ -44,6 +44,12 @@ Ctrl+C stops only the launcher's own API, proxy and tunnel; PostgreSQL and any r
 
 ## Run with Docker
 
+For the dedicated free WhatsApp launch runtime (PRD-19 M1), use
+[the free runtime procedure](docs/free-runtime.md) and `docker-compose.free.yml`.
+It supports a direct Neon PostgreSQL connection or an isolated local PostgreSQL
+profile, has no demo seed and keeps payments disabled. Hosted verification is
+pending; public MCP/access remains a separate milestone.
+
 1. Copy `.env.example` to `.env` and replace the local-only database password in both the password and connection URL values.
    If port 5432 is already in use, change `POSTGRES_PORT` and both connection URLs to the same free host port.
 2. Start the database and API:

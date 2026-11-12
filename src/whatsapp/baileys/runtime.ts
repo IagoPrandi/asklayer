@@ -91,6 +91,9 @@ export class BaileysRuntime {
       this.emit('BAILEYS_RUNTIME_STOPPED');
     })();
   }
+  healthy(): boolean {
+    return this.session.status().connection === 'connected' && this.worker.healthy();
+  }
 }
 
 /** Uses an already paired M0 session; main runtime never displays QR or sends diagnostic messages. */
@@ -155,7 +158,7 @@ export async function startBaileysRuntime(pool: DatabasePool, config: BaileysCon
       return Promise.resolve({ saveCreds, socket: activeSocket });
     }, privacy, emit, verification?.authorize, verification?.inbox, product,config.paidEnabled ? payments:undefined);
     await runtime.start();
-    return { stop, session: runtime.session, outbox: runtime.outbox, account: binding, ...(runtime.consultations ? {consultations:runtime.consultations}:{}),
+    return { stop, healthy: () => runtime!.healthy(), session: runtime.session, outbox: runtime.outbox, account: binding, ...(runtime.consultations ? {consultations:runtime.consultations}:{}),
       // Internal operator verification only; never exposed through HTTP/MCP.
       disconnect: async () => {
         if (!activeSocket?.ws.isOpen) throw new Error('BAILEYS_RECONNECT_CHECK_NOT_READY');

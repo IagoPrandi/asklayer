@@ -48,7 +48,7 @@ python <skill-directory>/scripts/check_prds.py --root .
 git diff --check
 ```
 
-`check_prds.py` checks strict UTF-8, the current five-column overview, unique IDs/paths, one detailed section per entry, PRD file coverage and inline local link destinations in the general register. It discovers `PRD*.md` at the checkout root and recursively under `docs`, excluding the general register itself. It includes archived PRDs retained in those locations; it does not assume a fixed inventory count. Review any PRDs discovered elsewhere manually. A failed check exits nonzero without edits or guessed repairs.
+`check_prds.py` checks strict UTF-8, the current five-column overview, unique IDs/paths, one detailed section per entry, PRD file coverage and inline local link destinations in the general register. It discovers `PRD*.md` at the checkout root and recursively under `docs`, plus numbered `NN-PRD*.md` files under `docs`, excluding the general register itself. It includes archived PRDs retained in those locations; it does not assume a fixed inventory count. Review any PRDs discovered elsewhere manually. A failed check exits nonzero without edits or guessed repairs.
 
 The checker does not assess whether prose is truthful, validate anchors/remote URLs, inspect private execution artifacts, or prove acceptance. Manually review these and affected specific-PRD links, dependency precedence, current versus historical claims, source/verification scope and checkbox transitions. Do not rewrite historical milestones just to make summaries agree.
 

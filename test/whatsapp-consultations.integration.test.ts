@@ -118,12 +118,13 @@ describe('WhatsApp M4 consultations',()=>{
     const runtime=new module.BaileysRuntime(pool,account,()=>Promise.resolve({socket:socket as unknown as WASocket,saveCreds:()=>Promise.resolve()}),privacy,()=>{},undefined,undefined,true);
     const start=vi.spyOn(module,'startBaileysRuntime').mockImplementation(async()=>{
       await runtime.start();ev.emit('connection.update',{connection:'open'});
-      return {stop:()=>runtime.stop(),session:runtime.session,outbox:runtime.outbox,account,consultations:runtime.consultations!,disconnect:()=>Promise.resolve()};
+      return {stop:()=>runtime.stop(),healthy:()=>runtime.healthy(),session:runtime.session,outbox:runtime.outbox,account,consultations:runtime.consultations!,disconnect:()=>Promise.resolve()};
     });
-    const app=buildApp({pool,privacy,whatsapp:{provider:'baileys',authDir:'synthetic-private-session'}});
+    const app=buildApp({pool,privacy,runtimeReadiness:true,whatsapp:{provider:'baileys',authDir:'synthetic-private-session'}});
     const client=new Client({name:'synthetic-whatsapp-m4',version:'1'});
     try {
       const origin=await app.listen({host:'127.0.0.1',port:0});
+      await vi.waitFor(async()=>expect((await app.inject({method:'GET',url:'/ready'})).statusCode).toBe(200),{timeout:5000});
       await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',origin),{requestInit:{headers:{authorization:`Bearer ${token}`}}}) as Transport);
       const invited=await client.callTool({name:'invite_expert',arguments:{investigationId,requestId:randomUUID(),expertId,investigationVersion:1,question:structured}});
       expect(invited.isError).not.toBe(true);

@@ -108,7 +108,7 @@ describe('WhatsApp M3 authenticated registration and participation', () => {
     const runtime = new BaileysRuntime(pool,account,()=>Promise.resolve({socket:socket as unknown as WASocket,saveCreds:()=>Promise.resolve()}),privacy,emit,undefined,undefined,true);
     const start = vi.spyOn(runtimeModule,'startBaileysRuntime').mockImplementation(async (_pool,_config,_privacy,_emit,_diagnostic,product) => {
       expect(product).toBe(true); await runtime.start(); ev.emit('connection.update',{connection:'open'});
-      return {stop:()=>runtime.stop(),session:runtime.session,outbox:runtime.outbox,account,disconnect:()=>Promise.resolve()};
+      return {stop:()=>runtime.stop(),healthy:()=>runtime.healthy(),session:runtime.session,outbox:runtime.outbox,account,disconnect:()=>Promise.resolve()};
     });
     const app=buildApp({pool,privacy,whatsapp:{provider:'baileys',authDir:'synthetic-unused-private-directory'}});
     try {

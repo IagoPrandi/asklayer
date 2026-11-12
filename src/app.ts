@@ -1,7 +1,7 @@
 import type { PaymentService } from './payments/service.js';
 import { ServiceUnavailableError } from './domain/errors.js';
 import { paymentErrorMessage } from './solana/errors.js';
-import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import Fastify, { LogController, type FastifyError, type FastifyInstance } from 'fastify';
 import type { DatabasePool } from './db/pool.js';
 import { AppError } from './domain/errors.js';
 import { registerRoutes } from './http/routes.js';
@@ -45,6 +45,8 @@ interface BuildAppOptions {
   processWhatsAppInbox?: boolean;
   /** Test clock for identity reads; production uses the database clock. */
   clock?: IdentityClock;
+  /** Hosted runtime diagnostics omit request URLs, headers and private payloads. */
+  runtimeReadiness?: boolean;
 }
 
 export function buildApp({
@@ -56,11 +58,13 @@ export function buildApp({
   payments,
   identityWindows,
   clock,
+  runtimeReadiness = false,
   privacy = configuredPrivacyService(),
 }: BuildAppOptions): FastifyInstance {
   const app = Fastify({
     logger,
     bodyLimit: 16 * 1024,
+    ...(runtimeReadiness ? { logController: new LogController({ disableRequestLogging: true }) } : {}),
   });
   let baileys: Awaited<ReturnType<typeof startBaileysRuntime>> | undefined;
   const invitations = new WhatsAppInvitationService(pool, privacy, () => baileys,!!payments && !!whatsapp && 'provider' in whatsapp && !!whatsapp.paidEnabled);
@@ -72,7 +76,8 @@ export function buildApp({
       baileys = await startBaileysRuntime(pool, whatsapp, privacy, code => {
         const count = (transportCounts.get(code) ?? 0) + 1;
         transportCounts.set(code, count);
-        app.log.info({ code, count }, 'WhatsApp transport event');
+        if (/FAILED|LOST|REVOKED|ERROR/.test(code)) app.log.error({ code, count }, 'WhatsApp transport failure');
+        else app.log.info({ code, count }, 'WhatsApp transport event');
       }, undefined, true,payments);
     });
     app.addHook('onClose', async () => { await baileys?.stop(); });
@@ -99,16 +104,31 @@ export function buildApp({
   );
   let sessionTimer: ReturnType<typeof setInterval> | undefined;
   let sessionTick: Promise<void> | undefined;
+  let sessionLastSuccess = 0;
+  let sessionFailed = false;
+  let closing = false;
   app.addHook('onReady',async()=>{
     await pool.query('SELECT question_id FROM consultation_response_windows LIMIT 0');
     sessionTimer=setInterval(()=>{
       if (sessionTick) return;
-      sessionTick=callService.processSessionTimers().catch(()=>{app.log.error({code:'SESSION_TIMER_FAILED'},'Session timers could not be processed');})
+      sessionTick=callService.processSessionTimers().then(()=>{sessionLastSuccess=Date.now();sessionFailed=false;})
+        .catch(()=>{sessionFailed=true;app.log.error({code:'SESSION_TIMER_FAILED'},'Session timers could not be processed');})
         .finally(()=>{sessionTick=undefined;});
     },1000);
     sessionTimer.unref();
   });
-  app.addHook('onClose',async()=>{if(sessionTimer)clearInterval(sessionTimer);await sessionTick;});
+  app.addHook('preClose',async()=>{closing=true;if(sessionTimer)clearInterval(sessionTimer);await sessionTick;});
+  if (runtimeReadiness) app.get('/ready', async (_request, reply) => {
+    let database = false;
+    try { await pool.query('SELECT 1'); database = true; } catch { /* fixed diagnostic below */ }
+    const checks = {
+      database,
+      sessions: !closing && !sessionFailed && sessionLastSuccess > 0 && Date.now()-sessionLastSuccess < 300_000,
+      channel: !!baileys?.healthy(),
+    };
+    const ready = Object.values(checks).every(Boolean);
+    return reply.code(ready ? 200 : 503).send({status: ready ? 'ready' : 'unavailable', checks});
+  });
   payments?.setPrivacyService(privacy);
   payments?.setWhatsApp(()=>baileys?.consultations);
   registerRoutes(app, callService, payments);

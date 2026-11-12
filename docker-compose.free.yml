@@ -1,0 +1,80 @@
+# Dedicated interaction runtime. Never combine with docker-compose.payments.yml.
+name: askhuman-free
+x-free-environment: &free-environment
+  HOST: 0.0.0.0
+  PORT: 3000
+  LOG_LEVEL: info
+  PAYMENTS_ENABLED: "false"
+  WHATSAPP_PAID_ENABLED: "false"
+  WHATSAPP_ENABLED: "true"
+  WHATSAPP_PROVIDER: baileys
+  WHATSAPP_BAILEYS_AUTH_DIR: /var/lib/askhuman/whatsapp
+
+services:
+  migrate:
+    image: askhuman-free:${FREE_IMAGE_TAG:?Set FREE_IMAGE_TAG to the source revision}
+    build:
+      context: .
+      target: free-runtime
+    entrypoint: ["node", "dist/runtime/free-migrate.js"]
+    environment:
+      <<: *free-environment
+      DATABASE_URL: ${FREE_MIGRATION_DATABASE_URL:?Set a direct isolated migration connection}
+    restart: "no"
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  api:
+    image: askhuman-free:${FREE_IMAGE_TAG:?Set FREE_IMAGE_TAG to the source revision}
+    build:
+      context: .
+      target: free-runtime
+    environment:
+      <<: *free-environment
+      DATABASE_URL: ${FREE_DATABASE_URL:?Set a direct isolated runtime connection}
+      # M4 owns remote native-review coordination. Empty means dispatch is blocked.
+      PRIVACY_INSPECTOR_URL: ${FREE_PRIVACY_INSPECTOR_URL:-}
+      PRIVACY_INSPECTOR_TIMEOUT_MS: "120000"
+    volumes:
+      - type: bind
+        source: ${FREE_WHATSAPP_AUTH_PATH:?Set an existing private paired session directory}
+        target: /var/lib/askhuman/whatsapp
+        bind: { create_host_path: false }
+    ports:
+      - "127.0.0.1:${FREE_API_PORT:-3002}:3000"
+    init: true
+    stop_grace_period: 180s
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ready',{signal:AbortSignal.timeout(8000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      start_period: 60s
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Optional local PostgreSQL. Neon is the recommended hosted database.
+  postgres:
+    profiles: ["local-db"]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: askhuman
+      POSTGRES_DB: askhuman_free_test
+      # An empty value makes PostgreSQL refuse startup; no trust authentication.
+      POSTGRES_PASSWORD: ${FREE_POSTGRES_PASSWORD:-}
+    volumes:
+      - free_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U askhuman -d askhuman_free_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  free_postgres:

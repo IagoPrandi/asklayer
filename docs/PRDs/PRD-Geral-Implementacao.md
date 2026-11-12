@@ -1,9 +1,9 @@
 # PRD geral de implementação — AskHuman
 
-**Última revisão:** 2026-11-01 (America/Sao_Paulo).
-**Versão:** 0.31 · **Status da execução:** Parcial — landing institucional PRD-09 integrada à main e publicada/verificada em produção por solicitação expressa em 2026-11-01, incluindo termos, navegação, conversa animada, suporte compartilhado com PRD-06 em `support@askhuman.com` e lista de espera do MCP (merge `125974c`, origem pública corrigida para www.useaskhuman.com); aceite dos milestones e comprovações jurídicas/operacionais pendentes. Núcleo de interação implementado; M4 revisado e aceito; MTEST validado; M7/M8 reais e correção de feedback sem pedido de confirmação verificados e aceitos em 2026-10-24 no recorte registrado. Mini App Telegram arquivado.
+**Última revisão:** 2026-11-06 (America/Sao_Paulo).
+**Versão:** 0.42 · **Status da execução:** Parcial — lançamento da interação gratuita consolidado no PRD-19, com runtime M1 Docker/PostgreSQL/WhatsApp preparado e verificado localmente, hospedagem e integração pública/verificação externa pendentes; pagamentos permanecem em etapa posterior e sua evolução pausada. Landing institucional PRD-09 integrada à main e publicada/verificada em produção por solicitação expressa em 2026-11-01, incluindo termos, navegação, conversa animada, suporte compartilhado com PRD-06 em `support@askhuman.com` e lista de espera do MCP (merge `125974c`, origem pública corrigida para www.useaskhuman.com); aceite dos milestones e comprovações jurídicas/operacionais pendentes. Núcleo de interação implementado; M4 revisado e aceito; MTEST validado; M7/M8 reais e correção de feedback sem pedido de confirmação verificados e aceitos em 2026-10-24 no recorte registrado. Mini App Telegram arquivado.
 
-**Escopo:** os nove PRDs específicos existentes (oito ativos e um arquivado) em `docs/PRDs`, suas entregas e pendências. Este documento é o índice consolidado; não é uma nova implementação de produto.
+**Escopo:** vinte PRDs: nove anteriores, o pacote de pagamentos invisíveis (macro e etapas E0–E7), o PRD-19 de lançamento da interação gratuita e o PRD-20 de infraestrutura Neon/AWS e acesso público derivado de M1/M2, suas entregas e pendências.
 
 ## Objetivo e uso
 
@@ -48,6 +48,18 @@ Somente confirmação explícita do usuário permite marcar milestones. Esta con
 | PRD-07 — [Interação especialista–agente](PRD-Melhoria-Interacao-Especialista-Agente.md) | Melhorar perguntas, privacidade, seleção profissional, investigações e feedback; concluir a mecânica de interação no canal real. | M1-M4, MTEST and original M7/M8 accepted; M10 adds invitation-first sessions, confirmed drafts, exclusivity and 50%/80% reminders in local implementation. | **Parcial** for revised M10; original assisted textual flow acceptance preserved. | M10 local regression verified; revised real-channel/financial validation and explicit acceptance pending. |
 | PRD-08 — [Integração WhatsApp](PRD-MVP-Integracao-WhatsApp.md) | Permitir participação sem Telegram, preservando privacidade, autoria e finanças. | Sessão e transporte Baileys, identidades, cadastro/consentimento/convites, consultas gratuitas/pagas locais e controles operacionais. M10 adds locally verified invitation/confirmation sessions, full session exclusivity and threshold reminders. | **Parcial** — M0/M2 e recortes M3/M4 concluídos; vínculo aplicável M1, piloto M5 e transporte pago M6 pendentes. | M3/M4 aceitos no recorte registrado; implementação M6 e preparação M5 aceitas. Faltam vínculo real M1 aplicável, ciclo pago real M6 e piloto M5. Revised M10 live validation/acceptance pending. |
 | PRD-09 — [Landing institucional](PRD-Landing-Institucional.md) | Apresentar a visão integral, no presente, a quem usa IA e conecta seu agente via MCP, na raiz. | Página EN/PT em `/`, conversa animada em três cenas, diagrama, áreas, confiança, especialistas, FAQ, idioma compartilhado, suporte e termos `/terms`; integrada à main e publicada em www.useaskhuman.com. Lista de espera do MCP (e-mail e consentimento, migration 027) publicada em 2026-11-01. | **Implementado** — build completo, TypeScript, ESLint, 20 testes e 22 verificações HTTP em cada ambiente de release; QA Chromium registrado no WORKLOG. | M1/M2 desmarcados, aguardando aceite. Produção expressamente autorizada e verificada em 2026-11-01; revisão jurídica/comercial, claims operacionais e alertas de dependências permanecem pendentes. Lista de espera publicada e verificada (integração com Postgres, gravação real em preview, checks em produção); aceite pendente. |
+
+| PRD-10 — [Macro: invisible payments](AskHuman-PRDs-Pagamentos-Invisiveis-v2/00-PRD-MACRO-Pagamentos-Invisiveis.md) | Financial architecture and Web3 abstraction. | Historical E0/M1 and documentary M2 on financial branch. | **Parcial; pausado**. | Historical acceptance preserved; remaining E0 and E1–E7 pending. |
+| PRD-11 — [E0: financial foundation](AskHuman-PRDs-Pagamentos-Invisiveis-v2/01-PRD-E0-Fundacao-e-Contratos.md) | Contracts, trust and provider assessment. | M1 and documentary M2.2–M2.4 on financial branch. | **Parcial; pausado**. | Accepted historically; M2.1, wallet/sponsor proofs and M3–M4 pending. |
+| PRD-12 — [E1: identity and wallets](AskHuman-PRDs-Pagamentos-Invisiveis-v2/02-PRD-E1-Identidade-e-Carteiras.md) | User identity and wallets. | Specification. | **Não iniciado**. | Implementation, verification and acceptance pending. |
+| PRD-13 — [E2: invisible fees](AskHuman-PRDs-Pagamentos-Invisiveis-v2/03-PRD-E2-Taxas-Invisiveis.md) | Fee sponsorship. | Specification. | **Não iniciado**. | Implementation, verification and acceptance pending. |
+| PRD-14 — [E3: fiat on/off ramp](AskHuman-PRDs-Pagamentos-Invisiveis-v2/04-PRD-E3-Fiat-On-Off-Ramp.md) | Fiat payments and provider validation. | Specification and historical partial preflight. | **Não iniciado**. | Validation, implementation and acceptance pending. |
+| PRD-15 — [E4: per-consultation approval](AskHuman-PRDs-Pagamentos-Invisiveis-v2/05-PRD-E4-Aprovacao-Por-Consulta.md) | Explicit transaction approval. | Specification. | **Não iniciado**. | Implementation, verification and acceptance pending. |
+| PRD-16 — [E5: delegated authorization](AskHuman-PRDs-Pagamentos-Invisiveis-v2/06-PRD-E5-Autorizacao-Delegada.md) | Agent autonomy within authorized limits. | Specification. | **Não iniciado**. | Implementation, verification and acceptance pending. |
+| PRD-17 — [E6: on-chain vault](AskHuman-PRDs-Pagamentos-Invisiveis-v2/07-PRD-E6-Vault-Orcamento-Onchain.md) | Pre-funded budget with on-chain limits. | Specification. | **Não iniciado**. | Implementation, verification and acceptance pending. |
+| PRD-18 — [E7: pilot and production](AskHuman-PRDs-Pagamentos-Invisiveis-v2/08-PRD-E7-Piloto-Producao.md) | Security and operational release gates. | Specification. | **Não iniciado**. | Security, operational and acceptance gates pending. |
+| PRD-19 — [Lançamento da interação gratuita](Lancamento/PRD-Lancamento-Interacao-Gratuita.md) | Permitir interação usuário–agente–especialista por pessoas externas, sem dependência do ambiente do desenvolvedor. | M1 preparado localmente; M1/M2 detalhados no PRD-20, com Neon por padrão e AWS/Ohio para Baileys persistente. | **Parcial** — preparação local; hospedagem e integração pública/verificação externa pendentes. | M1/M2: executar e verificar PRD-20; M3–M6 permanecem pendentes. Nenhum novo aceite; pagamentos posteriores. |
+| PRD-20 — [Infraestrutura Neon/AWS e acesso público](Lancamento/PRD-Infraestrutura-Neon-AWS-M1-M2.md) | Detalhar M1/M2 do PRD-19: Neon nas capacidades compatíveis, AWS em us-east-2 para Baileys/workers persistentes, com acesso público individual e isolado. | Especificação de cinco milestones com rastreabilidade aos dez submilestones da mãe; Toolkit administrativo configurado/verificado: 24 skills e oito ferramentas MCP; serviços do produto não implementados. | **Parcial** — administração AWS verificada e base local herdada; desenho híbrido não implementado. | Reinício do Codex para ativação; implementação, provisionamento/release autorizados, cliente/identidade, isolamento e operação externa; todos os milestones sem aceite. |
 
 ## PRD-01 — Telegram
 
@@ -202,6 +214,69 @@ The paragraphs below retain the original assisted-flow and publication evidence.
 **Pendências:** aceite explícito de M1/M2 e da versão reduzida. A revisão das afirmações sobre conexão MCP pública, admissão/avaliação de especialistas, respostas, privacidade e pagamentos reais é pré-requisito de futura publicação, sujeita a autorização própria. Evidência local: `output/playwright/institutional-landing/verification.json` e capturas inspecionadas; nenhuma capacidade dos outros PRDs é declarada concluída por esta landing.
 
 **Evidência:** [PRD-09](PRD-Landing-Institucional.md), [fonte editorial](../../AskHuman-Landing-Page-Institucional.md), [landing](../../src/expert-landing) e WORKLOG, “Institutional landing implementation”.
+
+
+## PRD-10 — Macro: invisible payments
+
+**Objective:** Financial architecture, Web3 abstraction and roadmap; [package index](AskHuman-PRDs-Pagamentos-Invisiveis-v2/README.md). Privy, BlindPay and Kora are candidates, not approved integrations.
+
+**Status and evidence:** Financial implementation was paused by user decision on 2026-10-24. E0/M1 and documentary M2.2–M2.4 were implemented, verified and accepted historically on branch `e0/fundacao-e-contratos`, commit `7b486324a2122579c44aecb39ecd3220cafbf960`; these contracts and evidence were not integrated into the current tree. Branch publication is not production publication. M2 overall, M3–M4 and E1–E7 remain pending; no new acceptance. See WORKLOG, "Pause payment implementation and assess agent-specialist interaction".
+
+## PRD-11 — E0: financial foundation
+
+**Objective:** Contracts, trust and provider assessment. **Status:** Parcial; pausado; m1 and documentary m2.2?m2.4 on financial branch. **Pending and acceptance:** Accepted historically; M2.1, wallet/sponsor proofs and M3–M4 pending. Accepted deliverables and evidence are historical on the financial branch, not code present in this tree; no new acceptance or complete provider validation. See criteria and dependencies in the [specific PRD](AskHuman-PRDs-Pagamentos-Invisiveis-v2/01-PRD-E0-Fundacao-e-Contratos.md).
+
+## PRD-12 — E1: identity and wallets
+
+**Objective:** User identity and wallets. **Status:** Não iniciado; specification. **Pending and acceptance:** Implementation, verification and acceptance pending. See criteria and dependencies in the [specific PRD](AskHuman-PRDs-Pagamentos-Invisiveis-v2/02-PRD-E1-Identidade-e-Carteiras.md).
+
+## PRD-13 — E2: invisible fees
+
+**Objective:** Fee sponsorship. **Status:** Não iniciado; specification. **Pending and acceptance:** Implementation, verification and acceptance pending. See criteria and dependencies in the [specific PRD](AskHuman-PRDs-Pagamentos-Invisiveis-v2/03-PRD-E2-Taxas-Invisiveis.md).
+
+## PRD-14 — E3: fiat on/off ramp
+
+**Objective:** Fiat payments and provider validation. **Status:** Não iniciado; specification and historical partial preflight. **Pending and acceptance:** Validation, implementation and acceptance pending. See criteria and dependencies in the [specific PRD](AskHuman-PRDs-Pagamentos-Invisiveis-v2/04-PRD-E3-Fiat-On-Off-Ramp.md).
+
+## PRD-15 — E4: per-consultation approval
+
+**Objective:** Explicit transaction approval. **Status:** Não iniciado; specification. **Pending and acceptance:** Implementation, verification and acceptance pending. See criteria and dependencies in the [specific PRD](AskHuman-PRDs-Pagamentos-Invisiveis-v2/05-PRD-E4-Aprovacao-Por-Consulta.md).
+
+## PRD-16 — E5: delegated authorization
+
+**Objective:** Agent autonomy within authorized limits. **Status:** Não iniciado; specification. **Pending and acceptance:** Implementation, verification and acceptance pending. See criteria and dependencies in the [specific PRD](AskHuman-PRDs-Pagamentos-Invisiveis-v2/06-PRD-E5-Autorizacao-Delegada.md).
+
+## PRD-17 — E6: on-chain vault
+
+**Objective:** Pre-funded budget with on-chain limits. **Status:** Não iniciado; specification. **Pending and acceptance:** Implementation, verification and acceptance pending. See criteria and dependencies in the [specific PRD](AskHuman-PRDs-Pagamentos-Invisiveis-v2/07-PRD-E6-Vault-Orcamento-Onchain.md).
+
+## PRD-18 — E7: pilot and production
+
+**Objective:** Security and operational release gates. **Status:** Não iniciado; specification. **Pending and acceptance:** Security, operational and acceptance gates pending. See criteria and dependencies in the [specific PRD](AskHuman-PRDs-Pagamentos-Invisiveis-v2/08-PRD-E7-Piloto-Producao.md).
+
+## PRD-19 — Lançamento da interação gratuita
+
+**Objetivo:** disponibilizar o ciclo gratuito usuário–agente–especialista para pessoas externas, com MCP público, especialista aprovado e resposta validada, sem intervenção do desenvolvedor no banco, nos processos ou no roteamento.
+
+**Escopo implementado e status técnico:** preparação M1 local em Docker, PostgreSQL e Baileys, com pagamentos desativados, migrador separado sem seed, mount privado, readiness/logs e testes históricos de retomada com transporte sintético. O [PRD-20](Lancamento/PRD-Infraestrutura-Neon-AWS-M1-M2.md) agora detalha M1/M2: Neon nas capacidades compatíveis e AWS em `us-east-2` para Baileys/workers que exigem processo persistente. O usuário definiu essa direção e solicitou configurar o Toolkit no Codex. A alternativa OCI e o atendimento sobre CPF/CNPJ permanecem evidências históricas no WORKLOG; não bloqueiam a nova direção. Não há runtime público híbrido provisionado ou verificado.
+
+**Pendências:** concluir o recorte M1/M2 conforme PRD-20, incluindo sessão real, dimensionamento/custos, publicação autorizada, credenciais individuais, isolamento, reinício, backup/restore e prova de operação sem computador do desenvolvedor. M3 admissão; M4 revisor nativo externo; M5 validade conforme PRD-05; M6 jornada externa continuam pendentes. Baileys permanece obrigatório. Toolkit administrativo não é MCP do produto; código de gates não comprova operação. Pagamentos permanecem posteriores e pausados.
+
+**Verificação, publicação e aceite:** os 106 testes, builds e imagem registrados anteriormente são evidência histórica local, não nova execução nem prova do desenho híbrido. Esta tarefa entrega documentação e configuração administrativa, com resultado exato no WORKLOG. Nenhum aceite novo; M1–M6 continuam desmarcados. PRD-19 v0.10 preserva contratos dependentes e registra a mudança planejada versus realizada dentro de M1/M2.
+
+**Evidência:** [PRD-19](Lancamento/PRD-Lancamento-Interacao-Gratuita.md), [PRD-20](Lancamento/PRD-Infraestrutura-Neon-AWS-M1-M2.md), [runtime](../../src/runtime/free-server.ts), [runbook](../free-runtime.md) e WORKLOG, “Create hybrid launch PRD and configure AWS Agent Toolkit”.
+
+## PRD-20 — Infraestrutura Neon/AWS e acesso público
+
+**Objetivo:** executar o detalhamento M1/R6 e M2/R1–R2 do lançamento com Neon por padrão e AWS onde o runtime atual exige processo persistente, mantendo Baileys, orçamento sem desembolso e pagamentos desativados.
+
+**Escopo implementado e status técnico:** especificação v0.1 com distribuição de componentes, contrato API/filas/worker, credenciais/ownership, custos e cinco milestones, mapeando todos os dez submilestones da mãe. Base Docker e evidência local são herdadas; integração híbrida e ingresso público não estão implementados. Preparação administrativa: uv 0.13.7, AWS CLI 2.39.6, perfil `askhuman`, região `us-east-2`, login e STS verificados; Toolkit instalado, catálogo com 121 skills e protocolo MCP com oito ferramentas verificados; busca/retrieval de skill e listagem de regiões somente de leitura passaram. Outros oito MCPs foram preservados; recibo no WORKLOG. O serviço Toolkit em `us-east-1` é exceção administrativa, sem recurso de produto fora de Ohio.
+
+**Pendências:** reiniciar o Codex para carregar a integração na interface e obter aceite do recorte administrativo; implementar separação API/worker, serviços Neon, runtime AWS, cliente/acesso individual, autorização de todas as superfícies e teste externo/recuperação. Provisionamento e publicação dependem de release e orçamento confirmados; instalar Toolkit não concede autorização de gasto. Gates M3/M4/M5 da mãe continuam aplicáveis e bloqueiam consultas reais quando ausentes.
+
+**Verificação, publicação e aceite:** revisão documental e preflight/admin conforme WORKLOG, sem novo ensaio do produto, provisionamento ou publicação. Todos os milestones e aceite permanecem pendentes; autenticação AWS não equivale a aceite de M1/M2 do produto. Orientação média e nova experiência confirmadas pelo usuário.
+
+**Evidência:** [PRD-20](Lancamento/PRD-Infraestrutura-Neon-AWS-M1-M2.md), [PRD-19](Lancamento/PRD-Lancamento-Interacao-Gratuita.md), [setup oficial](https://raw.githubusercontent.com/aws/agent-toolkit-for-aws/refs/heads/main/setup-instructions/setup.md), [MCP do Codex](https://developers.openai.com/codex/mcp) e WORKLOG, “Create hybrid launch PRD and configure AWS Agent Toolkit”.
 
 ## Manutenção obrigatória
 
