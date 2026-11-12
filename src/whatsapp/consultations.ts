@@ -1,6 +1,6 @@
 import { ExpertSessionService, startResponseWindow } from '../consultations/expert-session.js';
 import { withTransaction, type DatabaseClient, type DatabasePool } from '../db/pool.js';
-import { channelTextEnvelope, type ChannelOutbox, type OutboxTerms } from '../channels/outbox.js';
+import { channelTextEnvelope, type ChannelOutboxQueue, type OutboxTerms } from '../channels/outbox.js';
 import { AppError, ConflictError, ServiceUnavailableError } from '../domain/errors.js';
 import { digest, freeQuestionEnvelope, paidQuestionEnvelope, type PrivacyService } from '../interactions/privacy.js';
 import type { PaymentService, RoundRow } from '../payments/service.js';
@@ -30,7 +30,7 @@ export async function queueConsultationNotice(client: DatabaseClient,callId: str
 /** Shared domain boundary for API requests and the authenticated session worker. */
 export class WhatsAppConsultationService {
   constructor(private readonly pool: DatabasePool, readonly account: BaileysAccount, readonly invitations: WhatsAppInvitationService,
-    private readonly outbox: () => ChannelOutbox, private readonly privacy: PrivacyService, private readonly payments?: PaymentService) {}
+    private readonly outbox: () => ChannelOutboxQueue, private readonly privacy: PrivacyService, private readonly payments?: PaymentService) {}
 
   private get sessions() { return new ExpertSessionService(this.pool,undefined,this.payments); }
   async tick() { await this.sessions.tick(this.account.namespace); }
@@ -168,13 +168,16 @@ export class WhatsAppConsultationService {
       FROM whatsapp_consultation_outputs w JOIN channel_outbox o ON o.source_key=w.source_key
       WHERE w.source_key=$1 AND d.id=w.feedback_id`,[source]);
     const paid = (await client.query('SELECT 1 FROM whatsapp_consultation_outputs WHERE source_key=$1 AND escrow_id IS NOT NULL',[source])).rowCount;
-    const updated = await client.query(`UPDATE call_escrows e SET dispatched_at=COALESCE(e.dispatched_at,o.claimed_at),
-      response_deadline_at=o.claimed_at+($2::double precision*interval '1 millisecond'),updated_at=clock_timestamp()
-      FROM whatsapp_consultation_outputs w JOIN channel_outbox o ON o.source_key=w.source_key
-      WHERE w.source_key=$1 AND e.id=w.escrow_id AND e.status='funded' AND e.dispatch_attempt=w.attempt AND e.response_deadline_at IS NULL
-      AND o.claimed_at+($2::double precision*interval '1 millisecond')<=e.deadline_at`,
-    [source,this.payments?.config.responseTimeoutMs ?? 0]);
-    if (paid && !updated.rowCount) throw new ConflictError('WHATSAPP_PAID_DISPATCH_INVALID','The original response window is no longer available');
+    if (paid) {
+      if (!this.payments) throw new ConflictError('WHATSAPP_PAID_DISPATCH_INVALID','Paid dispatch requires the configured payment capability');
+      const updated = await client.query(`UPDATE call_escrows e SET dispatched_at=COALESCE(e.dispatched_at,o.claimed_at),
+        response_deadline_at=o.claimed_at+($2::double precision*interval '1 millisecond'),updated_at=clock_timestamp()
+        FROM whatsapp_consultation_outputs w JOIN channel_outbox o ON o.source_key=w.source_key
+        WHERE w.source_key=$1 AND e.id=w.escrow_id AND e.status='funded' AND e.dispatch_attempt=w.attempt AND e.response_deadline_at IS NULL
+        AND o.claimed_at+($2::double precision*interval '1 millisecond')<=e.deadline_at`,
+      [source,this.payments.config.responseTimeoutMs]);
+      if (!updated.rowCount) throw new ConflictError('WHATSAPP_PAID_DISPATCH_INVALID','The original response window is no longer available');
+    }
     const question=(await client.query<{message_id:string}>('SELECT message_id FROM whatsapp_consultation_outputs WHERE source_key=$1 AND message_id IS NOT NULL',[source])).rows[0];
     if (question) await startResponseWindow(client,question.message_id,this.payments?.config.responseTimeoutMs);
   }

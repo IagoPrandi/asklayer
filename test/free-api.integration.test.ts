@@ -1,0 +1,215 @@
+import { randomUUID } from 'node:crypto';
+import pg from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createPool, withTransaction, type DatabasePool } from '../src/db/pool.js';
+import { runMigrations } from '../src/db/migrate.js';
+import { FREE_API_ROLE, FREE_WORKER_ROLE, installFreeDatabaseRoles } from '../src/db/free-roles.js';
+import { ChannelOutbox } from '../src/channels/outbox.js';
+import { ChannelSendError, type ChannelSend } from '../src/channels/transport.js';
+import { createFreeApiDomain } from '../src/runtime/free-api.js';
+import { createFreeFunction } from '../src/runtime/free-function.js';
+import { createMcpFetchHandler } from '../src/mcp/fetch.js';
+import { bindBaileysAccount } from '../src/whatsapp/baileys/identity.js';
+import { WhatsAppInvitationService } from '../src/whatsapp/invitations.js';
+import { WhatsAppConsultationService } from '../src/whatsapp/consultations.js';
+import { WHATSAPP_CONSENT_VERSION } from '../src/whatsapp/participation.js';
+import { digest } from '../src/interactions/privacy.js';
+import { syntheticPrivacy } from './helpers/privacy.js';
+
+const url = process.env.TEST_DATABASE_URL;
+if (!url || !new URL(url).pathname.endsWith('_test') ||
+  (!['localhost', '127.0.0.1'].includes(new URL(url).hostname) &&
+   new URL(url).hostname !== process.env.M2_NEON_TEST_HOST))
+  throw new Error('Explicit isolated M2 TEST_DATABASE_URL ending in _test required');
+const account = { namespace: `baileys:${randomUUID()}`, accountJid: '15550000001@s.whatsapp.net' };
+const token = 'synthetic_m2_owner_token_01234567890123456789012';
+let owner: DatabasePool, apiPool: DatabasePool, workerPool: DatabasePool;
+let investigationId: string, expertId: string;
+let functionDatabaseUrl: string;
+const sends: ChannelSend[] = [];
+beforeAll(async () => {
+  owner = createPool(url);
+  await runMigrations(owner);
+  await installFreeDatabaseRoles(owner);
+  if (process.env.M2_API_TEST_DATABASE_URL) functionDatabaseUrl = process.env.M2_API_TEST_DATABASE_URL;
+  else {
+    await owner.query(`ALTER ROLE ${FREE_API_ROLE} LOGIN PASSWORD 'synthetic_m2_api_password'`);
+    const connection = new URL(url);
+    connection.username = FREE_API_ROLE; connection.password = 'synthetic_m2_api_password';
+    functionDatabaseUrl = connection.toString();
+  }
+  // The API authenticates as the restricted role, including on local PostgreSQL.
+  for (const connection of [process.env.M2_API_TEST_DATABASE_URL, process.env.M2_WORKER_TEST_DATABASE_URL]) {
+    if (connection && (new URL(connection).hostname.replace('-pooler.', '.') !== new URL(url).hostname ||
+      new URL(connection).pathname !== new URL(url).pathname)) throw new Error('M2 role database mismatch');
+  }
+  apiPool = new pg.Pool({ connectionString: functionDatabaseUrl });
+  workerPool = new pg.Pool(process.env.M2_WORKER_TEST_DATABASE_URL ? { connectionString: process.env.M2_WORKER_TEST_DATABASE_URL }
+    : { connectionString: url, options: `-c role=${FREE_WORKER_ROLE}` });
+}, 60_000);
+afterAll(async () => { await Promise.all([apiPool?.end(), workerPool?.end(), owner?.end()]); });
+beforeEach(async () => {
+  await owner.query('TRUNCATE experts, investigations, baileys_accounts, channel_inbox_events CASCADE');
+  sends.length = 0;
+  await withTransaction(owner, client => bindBaileysAccount(client, account, account.accountJid));
+  expertId = (await owner.query<{ id: string }>(`INSERT INTO experts(name,specialty,charges,preferred_channel)
+    VALUES('Synthetic M2 Specialist','Research',false,'whatsapp') RETURNING id`)).rows[0]!.id;
+  const identity = (await owner.query<{ id: string }>(`INSERT INTO expert_channel_identities
+    (expert_id,channel,business_account_id,external_user_id,invitation_consent_at,consent_version)
+    VALUES($1,'whatsapp',$2,'15550000002@s.whatsapp.net',clock_timestamp(),$3) RETURNING id`,
+  [expertId, account.namespace, WHATSAPP_CONSENT_VERSION])).rows[0]!.id;
+  const event = (await owner.query<{ id: string }>(`INSERT INTO channel_inbox_events
+    (business_account_id,event_key,kind,external_message_id,external_user_id,state,processed_at)
+    VALUES($1,'consent','text','consent','15550000002@s.whatsapp.net','processed',clock_timestamp()) RETURNING id`,
+  [account.namespace])).rows[0]!.id;
+  await owner.query(`INSERT INTO whatsapp_participation_events(identity_id,input_event_id,kind,policy)
+    VALUES($1,$2,'opt_in',$3)`, [identity, event, WHATSAPP_CONSENT_VERSION]);
+  investigationId = (await owner.query<{ id: string }>(`INSERT INTO investigations
+    (owner_hash,request_id,input_hash,objective,dossier,state,max_rounds,wait_until)
+    VALUES($1,$2,'synthetic','Compare approaches','{}','active',10,clock_timestamp()+interval '1 hour') RETURNING id`,
+  [digest(token), randomUUID()])).rows[0]!.id;
+}, 60_000);
+const invitation = () => ({ investigationId, expertId, requestId: randomUUID(), investigationVersion: 1,
+  question: 'Which approach should we compare?' });
+async function api() { return (await createFreeApiDomain(apiPool, account, syntheticPrivacy)).api(token); }
+function worker(uncertain = false) {
+  const invitations: WhatsAppInvitationService = new WhatsAppInvitationService(workerPool, syntheticPrivacy, () => ({ outbox, account }));
+  const consultations: WhatsAppConsultationService = new WhatsAppConsultationService(workerPool, account, invitations, () => outbox, syntheticPrivacy);
+  const outbox: ChannelOutbox = new ChannelOutbox(workerPool, {
+    prepareMessageId: () => `AHB${randomUUID().replaceAll('-', '')}`,
+    send: input => {
+      sends.push(input);
+      if (uncertain) return Promise.reject(new ChannelSendError('delivery_unknown'));
+      return Promise.resolve({ state: 'accepted', externalMessageId: input.externalMessageId! });
+    },
+  }, syntheticPrivacy, (client, key, terms) => key.startsWith('whatsapp-invitation:')
+    ? invitations.authorize(client, key, terms) : consultations.authorize(client, key, terms), account,
+  (client, key) => consultations.claimed(client, key), (client, key) => consultations.lockOutput(client, key));
+  return outbox;
+}
+describe('M2 API / persistent worker boundary (synthetic transport and privacy)', () => {
+  it('composes the Neon Function with a real restricted API connection and closes its pool', async () => {
+    const handler = await createFreeFunction({ env: { FREE_API_DATABASE_URL: functionDatabaseUrl,
+      PAYMENTS_ENABLED: 'false', WHATSAPP_PAID_ENABLED: 'false',
+      WHATSAPP_ACCOUNT_NAMESPACE: account.namespace, WHATSAPP_ACCOUNT_JID: account.accountJid },
+    privacy: syntheticPrivacy, authorize: () => true, ownerToken: () => token, allowedOrigins: [] });
+    try {
+      const response = await handler.fetch(new Request('https://fixture.invalid/mcp', {
+        method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
+          name: 'get_consultation_context', arguments: {},
+        } }),
+      }));
+      expect(response.status).toBe(200);
+      expect((await response.json() as { result: { isError?: boolean } }).result.isError).not.toBe(true);
+      expect(sends).toHaveLength(0);
+    } finally { await handler.close(); }
+  });
+  it('enqueues once under concurrent requests and a new API instance, then only the worker sends', async () => {
+    const domain = await createFreeApiDomain(apiPool, account, syntheticPrivacy);
+    expect('dispatchOne' in domain.queue).toBe(false);
+    const input = invitation(), first = domain.api(token);
+    await Promise.all([first.interaction!('invite_expert', input), first.interaction!('invite_expert', input)]);
+    await (await api()).interaction!('invite_expert', input);
+    expect((await owner.query('SELECT 1 FROM channel_outbox')).rowCount).toBe(1);
+    expect(sends).toHaveLength(0);
+    expect((await worker().dispatchNext())).toBe(true);
+    expect(await worker().dispatchNext()).toBe(false);
+    expect(sends).toHaveLength(1);
+    expect(sends[0]!.destination.businessAccountId).toBe(account.namespace);
+  });
+  it('preserves call attribution, idempotency and deadlines across API instances', async () => {
+    const input = invitation();
+    await (await api()).interaction!('invite_expert', input);
+    await worker().dispatchNext();
+    // Explicit synthetic acceptance fixture; this is not a real WhatsApp ACCEPT receipt.
+    await owner.query(`UPDATE whatsapp_invitations SET state='accepted',accepted_at=clock_timestamp(),
+      accepted_event_id=(SELECT id FROM channel_inbox_events WHERE event_key='consent' LIMIT 1)`);
+    const options = { investigationId, expertId, requestId: randomUUID() };
+    const call = await (await api()).askExpert(input.question, 'Research', options);
+    expect(call.deliveryStatus).toBe('pending');
+    expect((await owner.query('SELECT 1 FROM consultation_response_windows')).rowCount).toBe(0);
+    await worker().dispatchNext();
+    const windows = (await owner.query('SELECT * FROM consultation_response_windows')).rows;
+    expect(windows).toHaveLength(1);
+    const repeated = await (await api()).askExpert(input.question, 'Research', options);
+    expect(repeated.callId).toBe(call.callId);
+    expect(repeated.deliveryStatus).toBe('pending');
+    expect((await owner.query('SELECT * FROM consultation_response_windows')).rows).toEqual(windows);
+    expect((await owner.query('SELECT 1 FROM calls')).rowCount).toBe(1);
+    expect((await owner.query("SELECT 1 FROM messages WHERE author='user'")).rowCount).toBe(1);
+    expect(sends).toHaveLength(2);
+    await (await api()).stopResponses(call.callId);
+    expect((await owner.query<{ status: string }>('SELECT status FROM calls')).rows[0]!.status).toBe('closed');
+    expect((await owner.query('SELECT * FROM consultation_response_windows')).rows).toEqual(windows);
+  });
+  it('never retries an uncertain worker send, including recovery with another dispatcher', async () => {
+    await (await api()).interaction!('invite_expert', invitation());
+    await worker(true).dispatchNext();
+    await worker().recoverInterrupted();
+    expect(await worker().dispatchNext()).toBe(false);
+    expect(sends).toHaveLength(1);
+    expect((await owner.query<{ state: string }>('SELECT state FROM channel_outbox')).rows[0]!.state).toBe('delivery_unknown');
+  });
+  it('denies dispatch claims, DDL, identity rebinding and finance writes with the API role', async () => {
+    await (await api()).interaction!('invite_expert', invitation());
+    for (const sql of ["UPDATE channel_outbox SET state='sending'", 'UPDATE channel_outbox SET claim_token=gen_random_uuid()',
+      'CREATE TABLE forbidden_m2(id int)', 'CREATE TEMP TABLE forbidden_temp(id int)', 'DELETE FROM baileys_accounts', 'DELETE FROM call_escrows'])
+      await expect(apiPool.query(sql)).rejects.toMatchObject({ code: '42501' });
+    await expect(apiPool.query('SET ROLE askhuman_interaction_worker')).rejects.toMatchObject({ code: '42501' });
+    await expect(workerPool.query('CREATE TABLE forbidden_worker(id int)')).rejects.toMatchObject({ code: '42501' });
+    await owner.query(`INSERT INTO whatsapp_control_notices(input_event_id,business_account_id,external_user_id,content,content_digest)
+      SELECT id,business_account_id,external_user_id,'Synthetic draft notice','synthetic' FROM channel_inbox_events WHERE event_key='consent'`);
+    await expect(apiPool.query("UPDATE whatsapp_control_notices SET state='sending'")).rejects.toMatchObject({ code: '42501' });
+    await expect(apiPool.query("UPDATE whatsapp_control_notices SET content='Changed draft'")).rejects.toMatchObject({ code: '42501' });
+    await apiPool.query("UPDATE whatsapp_control_notices SET state='cancelled',content=NULL");
+    await expect(apiPool.query("UPDATE whatsapp_control_notices SET state='pending'")).rejects.toMatchObject({ code: '42501' });
+    expect((await owner.query<{ state: string }>('SELECT state FROM channel_outbox')).rows[0]!.state).toBe('pending');
+  });
+  it('allows an owned cancellation without letting the API revive work', async () => {
+    const result = await (await api()).interaction!('invite_expert', invitation());
+    await (await api()).interaction!('cancel_expert_invitation', { investigationId, invitationId: result.invitationId });
+    expect(await worker().dispatchNext()).toBe(false);
+    await expect(apiPool.query("UPDATE channel_outbox SET state='pending'")).rejects.toMatchObject({ code: '42501' });
+  });
+  it('rolls back without review and refuses another owner or an unpinned account', async () => {
+    const unavailable = await createFreeApiDomain(apiPool, account);
+    await expect(unavailable.api(token).interaction!('invite_expert', invitation())).rejects.toBeDefined();
+    await expect((await createFreeApiDomain(apiPool, account, syntheticPrivacy)).api('another_synthetic_owner_012345678901234567890123')
+      .interaction!('invite_expert', invitation())).rejects.toMatchObject({ code: 'INVESTIGATION_NOT_FOUND' });
+    await expect(createFreeApiDomain(apiPool, { ...account, accountJid: '15550000009@s.whatsapp.net' }))
+      .rejects.toThrow('FREE_API_ACCOUNT_BINDING_REQUIRED');
+    await expect((await api()).askExpert('Which approach?', 'Research', { investigationId, requestId: randomUUID() }))
+      .rejects.toMatchObject({ code: 'EXPERT_SELECTION_REQUIRED' });
+    expect((await owner.query('SELECT 1 FROM calls')).rowCount).toBe(0);
+    expect((await owner.query('SELECT 1 FROM channel_outbox')).rowCount).toBe(0);
+    expect((await owner.query('SELECT 1 FROM whatsapp_invitations')).rowCount).toBe(0);
+  });
+  it('runs real Fetch MCP initialization, discovery and a domain tool without starting a worker', async () => {
+    const domain = await createFreeApiDomain(apiPool, account, syntheticPrivacy);
+    const handle = createMcpFetchHandler({ api: () => domain.api(token),
+      authorize: request => request.headers.get('authorization') === `Bearer ${token}`, allowedOrigins: ['https://fixture.invalid'] });
+    const rpc = (body: unknown, headers: Record<string, string> = {}) => new Request('https://fixture.invalid/mcp', {
+      method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream',
+        authorization: `Bearer ${token}`, ...headers }, body: JSON.stringify(body),
+    });
+    const initialized = await handle(rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {
+      protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'm2-fixture', version: '1' },
+    } }));
+    expect(initialized.status).toBe(200);
+    expect((await initialized.json() as { result: { serverInfo: { name: string } } }).result.serverInfo.name).toBe('askhuman');
+    const listed = await handle(rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' }));
+    expect((await listed.json() as { result: { tools: { name: string }[] } }).result.tools.map((tool: { name: string }) => tool.name)).toContain('invite_expert');
+    const response = await handle(rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: {
+      name: 'get_consultation_context', arguments: {},
+    } }));
+    const result = (await response.json() as { result: { isError?: boolean } }).result;
+    expect(result.isError).not.toBe(true);
+    expect(JSON.stringify(result)).toContain('paymentsEnabled');
+    expect(sends).toHaveLength(0);
+    expect((await handle(rpc({}, { authorization: '' }))).status).toBe(401);
+    expect((await handle(rpc({}, { origin: 'https://untrusted.invalid' }))).status).toBe(403);
+    expect((await handle(new Request('https://fixture.invalid/calls'))).status).toBe(404);
+    expect((await handle(rpc({ oversized: 'x'.repeat(17000) }))).status).toBe(413);
+  });
+});

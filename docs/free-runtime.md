@@ -13,6 +13,14 @@ PRD-19 M2–M5. A healthy runtime does not attest those gates.
 
 ## Topology and database choice
 
+**Current direction — 2026-11-12:** [PRD-20](PRDs/Lancamento/PRD-Infraestrutura-Neon-AWS-M1-M2.md)
+supersedes the OCI hosting proposal below: Neon holds compatible API/data work;
+AWS Ohio is the planned persistent worker host. M2 now has a private API/queue
+composition and an isolated Neon development database with separate service roles.
+See [the interaction runbook](neon-interaction.md). The original Docker runtime
+and its direct-connection/session contract remain applicable; no AWS worker or
+public Function is deployed. OCI signup/support statements below are historical.
+
 Use a Linux VM running Docker Engine + Compose. The user requested OCI Compute
 as the host on 2026-11-05; personal-account registration and provisioning are pending.
 Keep the existing Neon service for PostgreSQL rather than moving the database to

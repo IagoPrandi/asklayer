@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { DatabaseClient, DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
-import type { ChannelOutbox, OutboxTerms } from '../channels/outbox.js';
+import type { ChannelOutboxQueue, OutboxTerms } from '../channels/outbox.js';
 import { privacyDestination } from '../channels/privacy.js';
 import { AppError, ConflictError, InputError, NotFoundError, ServiceUnavailableError } from '../domain/errors.js';
 import { authorizeInvestigation } from '../interactions/access.js';
@@ -30,7 +30,7 @@ const source = (id: string) => `whatsapp-invitation:${id}`;
 /** Invitations reserve availability, never create calls, question messages or escrow. */
 export class WhatsAppInvitationService {
   constructor(private readonly pool: DatabasePool, private readonly privacy: PrivacyService,
-    private readonly transport?: () => { outbox: ChannelOutbox; account: BaileysAccount } | undefined, private readonly paidEnabled = false) {}
+    private readonly transport?: () => { outbox: ChannelOutboxQueue; account: BaileysAccount } | undefined, private readonly paidEnabled = false) {}
   async create(investigationId: string, raw: unknown, token?: string) {
     const parsed = parseInput(invitationInputSchema, raw);
     const input = {...parsed,question:renderQuestion(parsed.question)};

@@ -5,8 +5,8 @@
 | Campo | Valor |
 | --- | --- |
 | Produto | AskHuman |
-| Versão | 0.10 |
-| Data | 06/11/2026 (America/Sao_Paulo) |
+| Versão | 0.12 |
+| Data | 12/11/2026 (America/Sao_Paulo) |
 | Responsável pelo aceite | Usuário, como responsável pelo produto |
 | PRD mãe | [Registro geral de implementação](../PRD-Geral-Implementacao.md), entrada PRD-19 |
 | Status | M1 preparado localmente para Docker/PostgreSQL/WhatsApp; hospedagem e verificação externa pendentes; M1–M6 sem aceite |
@@ -108,6 +108,10 @@ Todos os itens permanecem desmarcados até entrega, verificação e confirmaçã
 
 ### M1 — Operação persistente da interação gratuita
 
+**Aceite do recorte derivado — 12/11/2026:** M2 privado do PRD-20 foi aceito pelo usuário com “feche m2 e faça o commit”. Esse aceite não conclui hospedagem/canal real nem marca este M1 da mãe. Evidência: WORKLOG, “Accept and commit PRD-20 M2”.
+
+**Progresso derivado — 12/11/2026:** PRD-20 M1 administrativo aceito/publicado e M2 de preparação privada implementado: banco Neon de desenvolvimento isolado, roles distintas, migrations 028/029 adicionais e produtor API desacoplado de sockets/dispatch. Planejado: persistência/runtime e domínio comuns; realizado neste recorte: base privada/filas e verificação local/Neon, sem worker AWS ou Function implantados. Motivo das migrations: impedir claims/envio/revivência pela role API e permitir cancelamento restrito ao encerrar; critérios de hospedagem/canal real/aceite deste M1 preservados e pendentes. Evidência: WORKLOG, “Implement PRD-20 M2 private Neon API/worker separation”, e [runbook](../../neon-interaction.md).
+
 **Objetivo:** executar backend, banco e canal fora do computador do desenvolvedor, preservando consultas e prazos. **Requisito:** R6.
 
 **Diretriz atual — 06/11/2026:** previsto anteriormente: provisionamento OCI, ainda não realizado. Plano atual solicitado: Neon para dados/MCP/API compatíveis e AWS em `us-east-2` para Baileys/workers persistentes, detalhado no [PRD-20](PRD-Infraestrutura-Neon-AWS-M1-M2.md). Motivo: nova orientação expressa do usuário após a avaliação de hospedagem. Realizado nesta tarefa: especificação e configuração administrativa do Toolkit; nenhuma infraestrutura de produto criada. A estimativa AWS anterior era para Norte da Virgínia e precisa de recálculo em Ohio; zero desembolso e confirmação de créditos/validade permanecem exigidos antes de release. Histórico OCI, base local e aceites antigos são preservados. Critérios externos, publicação e aceite M1 continuam pendentes. WORKLOG, “Create hybrid launch PRD and configure AWS Agent Toolkit”.
@@ -150,6 +154,10 @@ Todos os itens permanecem desmarcados até entrega, verificação e confirmaçã
 **Resultado do atendimento — 05/11/2026:** Rina informou que o cadastro Individual/CPF para o trial no Brasil deixou de estar disponível, que o cliente precisa de CNPJ e que a mudança vale desde 04/11, sem indicar um link público de política. Forneceu referência do chat, preservada no recibo local ignorado, e informou que não envia transcrição por e-mail. A pergunta foi entregue e respondida; não houve liberação de cadastro pessoal ou criação de conta/VM. O resultado corrobora a hipótese de mudança recente como declaração de suporte, sem provar horário exato de rollout nem alterar os aceites técnicos anteriores. Prosseguir com pessoa jurídica/CNPJ ou outro provedor exige uma escolha adicional do usuário; orçamento permanece zero. Evidência: WORKLOG, “Send OCI signup inquiry and reach live support” e recibo sanitizado `output/oci-signup/support-summary.json`.
 
 ### M2 — MCP público e acesso isolado por usuário
+
+**Aceite do recorte derivado — 12/11/2026:** preparação privada PRD-20 M2 aceita; o MCP público, identidade individual, abuso e implantação continuam pendentes neste M2 da mãe. Nenhuma caixa da mãe marcada. Evidência: WORKLOG, “Accept and commit PRD-20 M2”.
+
+**Progresso derivado — 12/11/2026:** PRD-20 M2 entrega transporte Fetch e composição privada para Functions, com initialize/discovery/tool e PostgreSQL real verificados. A preparação mantém a exposição pública para PRD-20 M4, pois identidade individual, revogação e abuso não foram implementados neste recorte. Contrato público e critérios deste M2 preservados; nenhuma Function implantada, aceite ou milestone da mãe marcado. Evidência: WORKLOG, “Implement PRD-20 M2 private Neon API/worker separation”.
 
 **Objetivo:** permitir conexão externa e proteger todos os recursos de cada proprietário. **Requisitos:** R1 e R2.
 

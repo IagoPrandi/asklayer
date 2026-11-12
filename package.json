@@ -21,6 +21,7 @@
     "start:free": "node dist/runtime/free-server.js",
     "start:mcp": "node --env-file-if-exists=.env dist/mcp/stdio.js",
     "db:migrate": "tsx src/db/migrate.ts",
+    "db:prepare:free": "tsx scripts/prepare-free-database.ts",
     "db:seed": "tsx src/db/seed.ts",
     "solana:bootstrap": "tsx --env-file-if-exists=.env scripts/solana/bootstrap.ts",
     "solana:transfer": "tsx --env-file-if-exists=.env scripts/solana/direct-transfer.ts",

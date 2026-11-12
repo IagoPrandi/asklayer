@@ -1,0 +1,132 @@
+# Private interaction API and Neon database — PRD-20 M2
+
+M2 prepares the interaction database and the Fetch MCP transport. It does not
+publish the public AskHuman service. [PRD-20](PRDs/Lancamento/PRD-Infraestrutura-Neon-AWS-M1-M2.md)
+M3 owns hosted Baileys; M4 owns public identity and ingress. Parent launch gates
+for admission, native privacy review and answer validity still apply.
+
+## Environments and budget
+
+| Item | Verified configuration on 2026-11-12 |
+| --- | --- |
+| Organization plan | Neon Free; no upgrade or billing change |
+| Interaction project | `askhuman-interaction` / `crimson-brook-35611316` |
+| Region | `aws-us-east-2` (Ohio) |
+| Reserved publication branch | `main`; `askhuman_interaction` remains empty/unmigrated |
+| Development branch | `interaction-dev` / `br-spring-shape-bdymwa4p` |
+| Development database | `askhuman_interaction_dev`; migrations 001–029, no seed or product records |
+| Compute | 0.25 CU fixed; provider default suspension, no continuous worker |
+| Landing | Existing project/configuration, database and `neon.ts` preserved |
+
+The [current Free limits](https://neon.com/blog/neon-free-plan-1-gb-per-project)
+include 100 projects, 100 CU-hours per project/month, 1 GB/project,
+10 branches and six hours of restore history. The observed project
+storage limit is 1 GiB; these are quotas, not measured service capacity.
+At 0.25 CU, continuous database polling would use about 180 CU-hours in 30 days
+for one always-active compute. The existing worker polls continuously; M3 must
+resolve that budget before release. AWS credits do not cover Neon consumption.
+
+Use explicit `--project-id` and `--branch` arguments for this project. The checkout's
+existing `.neon` context and `neon.ts` belong to the landing. Do not run an implicit
+env pull or apply its storage configuration to the interaction project.
+
+## Producer and worker
+
+```mermaid
+flowchart LR
+  client[Private verification client] --> fetch[Fetch MCP adapter]
+  fetch --> api[Restricted API and domain services]
+  api --> queue[(PostgreSQL transactional outbox)]
+  queue --> worker[Persistent worker and real transport]
+  worker --> whatsapp[WhatsApp]
+```
+
+`ChannelOutboxQueue` owns transactional authorization, privacy binding, destination
+lookup and idempotent enqueue. It has no transport, send method, claim generator
+or background loop. `ChannelOutbox` extends that producer with the existing
+worker dispatch/recovery logic. API and worker use the same domain authorization;
+the worker repeats it before claiming/sending. Claims and original deadlines are
+committed before network I/O; an uncertain send is never revived automatically.
+
+`createFreeApiDomain` checks migration 029 and the server-supplied account pin in
+the database. It never creates/replaces that pin, reads session credentials,
+starts Baileys, migrates/seeds, starts a model or runs a scheduler. New work
+requires the explicit WhatsApp specialist and accepted invitation. Telegram and
+paid work are unavailable in this composition. The API queues session notices;
+only the persistent worker flushes them.
+
+## Connection and privilege contract
+
+| Role / variable | Purpose |
+| --- | --- |
+| `askhuman_migrator` / `FREE_MIGRATION_DATABASE_URL` | Explicit owner operation, direct TLS connection; never installed in a Function |
+| `askhuman_interaction_api` / `FREE_API_DATABASE_URL` | Pooled TLS connection allowed; authorized domain writes and queue insertion/cancellation; no DDL, financial writes, account rebinding or dispatch claims |
+| `askhuman_interaction_worker` / `FREE_WORKER_DATABASE_URL` | Direct TLS connection for the existing session advisory lease and processing; no DDL or financial writes |
+
+Worker startup continues to read `DATABASE_URL`: privately map
+`FREE_WORKER_DATABASE_URL` to that variable when preparing the M3 worker. Do not
+use the API's pooled URL for the lease. Prefer `sslmode=verify-full`.
+
+M3 must compose the Baileys lifecycle directly for that restricted worker role.
+The historical `free-server.ts`/Docker `free-runtime` entrypoint still builds the
+full legacy app, including Telegram maintenance and HTTP routes; it is not a
+verified launcher for the new restricted role. Do not broaden grants to make
+that monolith run. M2 verifies the separated producer/dispatcher and real role
+connections; the hosted worker launcher, lease/restart and live channel remain M3.
+
+Migration 028 adds the API outbox transition guard. Migration 029 applies the
+same pending-to-cancelled restriction to draft control notices. Column grants
+prevent API writes to dispatch IDs/claims; cancellation cannot revive or send
+work. Free dispatch/closing does not require financial mutation privileges.
+Public ownership and credential lifecycle are still M4 work; these database
+roles are backend service identities, not end-user credentials.
+
+For a **new isolated** database ending in `_dev` or `_test`, supply a private owner
+connection in `FREE_MIGRATION_DATABASE_URL`, then run:
+
+```powershell
+npm run db:prepare:free
+```
+
+The script rejects pooled migration URLs and publication/landing database names,
+applies the normal migrator without seed, installs role grants, and generates
+independent login secrets in `output/interaction-m2.env` (exclusive creation;
+optional `FREE_DATABASE_ENV_FILE` must remain under ignored `output/`). It refuses
+existing roles/files rather than rotating credentials silently. Keep the file
+private and out of images. Later migrations and grant reconciliation use the
+owner and `installFreeDatabaseRoles` explicitly in one transaction; do not rerun
+initial credential issuance to update grants. Schema/role setup runs while the
+environment is offline, never per isolate/request.
+
+## Functions preparation and exposure
+
+`createFreeFunction` returns `{ fetch, close }`, using a reusable restricted pool
+and `createMcpFetchHandler`. The handler implements the Neon Fetch contract with
+the SDK's stateless Web Standard transport, preserving tools/schemas, explicit
+authentication callback, exact origins, POST-only `/mcp`, a 16 KiB body limit and
+fixed error messages. Other paths return 404. No Function or route is declared
+in the landing's `neon.ts`; no endpoint has been deployed.
+
+Before public wiring in M4, supply the real authorization/owner mapping and
+required abuse limits. There is no default authorization or shared product
+credential. Verification injects synthetic privacy verdicts and authenticated
+fixtures explicitly; they are test code and never enter the runtime default.
+Without a configured reviewer, domain dispatch fails explicitly.
+
+## Verification and remaining work
+
+The tests in `test/free-api.integration.test.ts` use a disposable `_test` database.
+They migrate/truncate it and must never target development/publication data.
+Remote execution additionally requires the exact `M2_NEON_TEST_HOST`, matching
+role connection hosts/databases and explicit role URLs. Fixtures cover Fetch
+initialize/discovery/tool execution, actual restricted login/pooling, ownership,
+concurrent enqueue/replay, worker-only send, uncertain delivery, original
+deadlines, cancellation and refusal of DDL/claims/rebinding/financial mutation.
+Socket transport, consent acceptance and privacy verdicts are synthetic.
+
+WORKLOG, “Implement PRD-20 M2 private Neon API/worker separation”, records final
+checks, failures corrected and cleanup. These checks prove the private API/queue
+contract and real Neon PostgreSQL behavior, not a deployed Function, hosted AWS
+worker, real WhatsApp exchange or public M4 identity. The user accepted this
+private M2 scope on 2026-11-12 with “feche m2 e faça o commit”; see WORKLOG,
+“Accept and commit PRD-20 M2”. M3–M5 remain pending.

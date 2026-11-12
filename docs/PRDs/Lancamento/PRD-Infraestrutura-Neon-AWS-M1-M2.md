@@ -5,19 +5,19 @@
 | Campo | Valor |
 | --- | --- |
 | Produto | AskHuman |
-| Versão | 0.4 |
+| Versão | 0.6 |
 | Data | 12/11/2026 (America/Sao_Paulo) |
 | Responsável pelo aceite | Usuário, como responsável pelo produto |
 | PRD mãe | [PRD-19 — Lançamento da interação gratuita](PRD-Lancamento-Interacao-Gratuita.md), M1/R6 e M2/R1–R2; instruções de conexão de R7 |
 | Registro geral | [PRD geral de implementação](../PRD-Geral-Implementacao.md), entrada PRD-20 |
 | Região AWS do projeto | `us-east-2` (Ohio) |
 | Experiência AWS | Nova experiência AWS, com projeto; orientação média |
-| Branch | Checkout atual; sem criação de branch, commit ou publicação nesta especificação |
-| Status | M1 administrativo concluído e aceito em 12/11/2026; M2 autorizado para implementação; infraestrutura híbrida e acesso público ainda pendentes |
+| Branch | `feat/free-runtime-launch`; M1 publicado em `4129c1f`; implementação M2 local |
+| Status | M1 concluído/aceito/publicado; M2 concluído e aceito no recorte privado; worker hospedado e ingresso público pendentes |
 
-**Status técnico:** parcial no PRD completo; M1 administrativo implementado e revalidado em 12/11/2026 após renovação do login. Base de runtime Docker/Baileys e persistência local herdada do M1 do PRD-19. A divisão Neon/AWS, ingresso público, identidade individual e autorização completa ainda precisam de implementação e verificação. Instalar o Toolkit não publica o produto.
+**Status técnico:** parcial no PRD completo; M1 administrativo aceito/publicado e M2 implementado no recorte de preparação privada, com banco Neon isolado, roles, produtor sem transporte e contrato Fetch MCP verificados em 12/11/2026. Runtime Docker/Baileys herdado do PRD-19. Function pública, worker AWS hospedado, identidade individual e autorização completa ainda pertencem a M3–M5. Nenhuma Function foi implantada nesta entrega.
 
-**Aceite:** M1 deste PRD aceito em 12/11/2026: após a verificação administrativa, o usuário determinou “ao concluir m1, marcar como concluído e fazer o push, siga para m2”. M1.1–M1.5, seus três critérios e M1 aprovado marcados. M2 está autorizado para implementação, sem aceite antecipado. M3–M5 e milestones do PRD-19 não foram aceitos; produção e recursos AWS de produto continuam sujeitos às próprias dependências.
+**Aceite:** M1 deste PRD aceito em 12/11/2026: após a verificação administrativa, o usuário determinou “ao concluir m1, marcar como concluído e fazer o push, siga para m2”. M2 aceito em 12/11/2026 pelo pedido “feche m2 e faça o commit”, após a apresentação dos resultados e limites. M1/M2 têm seus submilestones, critérios e aprovação marcados no recorte entregue. M3–M5 e milestones do PRD-19 não foram aceitos; produção e recursos AWS de produto continuam sujeitos às próprias dependências.
 
 ## 1. Objetivo
 
@@ -46,7 +46,7 @@ As leituras de documentação são novas evidências de viabilidade. Os 106 test
 
 **Dentro:** configuração administrativa Codex/AWS; distribuição Neon/AWS; isolamento dos ambientes; dados/migrações; sessão Baileys persistente; operação/reinício; MCP HTTPS; credenciais individuais; autorização de todas as superfícies expostas; limites de abuso; instruções de conexão e verificação externa do recorte.
 
-**Fora:** implementação de M3 (admissão), M4 (revisor contextual externo), M5 (validade) e M6 (jornada completa) do PRD-19; troca para Meta Cloud API ou Telegram; compra de domínio; migração da landing Vercel; pagamentos/carteiras; novo painel; uso de modelos pelo backend; criação de recursos cloud nesta tarefa documental.
+**Fora:** implementação de M3 (admissão), M4 (revisor contextual externo), M5 (validade) e M6 (jornada completa) do PRD-19; troca para Meta Cloud API ou Telegram; compra de domínio; migração da landing Vercel; pagamentos/carteiras; novo painel; uso de modelos pelo backend; provisionamento AWS/publicação de produto fora da etapa especificamente autorizada. A limitação documental original de 06/11 foi superada pelo pedido de implementar M1/M2; o recorte realizado é registrado nos milestones correspondentes.
 
 Essas exclusões não removem gates existentes. A publicação de consultas externas continua bloqueada enquanto admissão, revisão e validade obrigatórias estiverem indisponíveis. Uma demonstração de infraestrutura com fixtures não aceita os critérios reais do lançamento.
 
@@ -189,23 +189,27 @@ Entrega e evidência entram em itálico junto ao item. Todas as caixas ficam des
 
 **Submilestones**
 
-- [ ] **M2.1** — Confirmar projeto/região/cotas Neon e separar desenvolvimento/publicação, roles e migrações sem seed.
-- [ ] **M2.2** — Separar serviços de domínio/enfileiramento da construção de sockets e loops contínuos do aplicativo atual.
-- [ ] **M2.3** — Preservar conta/namespace, propriedade, claims, idempotência, atribuição e prazos no PostgreSQL.
-- [ ] **M2.4** — Adaptar MCP/API para Functions, sem expor o backend completo durante a preparação.
-- [ ] **M2.5** — Verificar falhas, concorrência e contrato API/worker em ambiente isolado, com fixtures identificadas.
+- [x] **M2.1** — Confirmar projeto/região/cotas Neon e separar desenvolvimento/publicação, roles e migrações sem seed. *Entregue: projeto Free dedicado `askhuman-interaction`, Ohio; `interaction-dev`/`askhuman_interaction_dev` com 29 migrations e zero registros de produto; `main` reservada com banco vazio; migrador/API/worker separados, API com pooling e worker direto. Sem alteração da landing ou seed.*
+- [x] **M2.2** — Separar serviços de domínio/enfileiramento da construção de sockets e loops contínuos do aplicativo atual. *Entregue: `ChannelOutboxQueue`, composição `createFreeApiDomain` e adaptador de domínio MCP compartilhado; sem socket/lease/loops no produtor; envio/claims mantidos em `ChannelOutbox` no worker real.*
+- [x] **M2.3** — Preservar conta/namespace, propriedade, claims, idempotência, atribuição e prazos no PostgreSQL. *Verificado: pin obrigatório sem substituição pela API, duas instâncias/replays concorrentes geram um comando, worker único envia, envio incerto não revive e deadline não reinicia; proprietário diferente é recusado. Fixtures de aceite e privacidade são sintéticas.*
+- [x] **M2.4** — Adaptar MCP/API para Functions, sem expor o backend completo durante a preparação. *Entregue: `createFreeFunction` e transporte Web Standard Fetch do SDK, com initialize/list/tool real e pool restrito. Autorização/origem exigidas, limite de 16 KiB, somente POST `/mcp`, demais rotas recusadas. Não declarado no `neon.ts` da landing nem implantado; identidade/abuso públicos continuam M4.*
+- [x] **M2.5** — Verificar falhas, concorrência e contrato API/worker em ambiente isolado, com fixtures identificadas. *Verificado: regressão inicial de 129 testes; após os ajustes finais, 68 testes locais afetados e oito testes na Neon, com login API real/pooling e worker direto. Números têm sobreposição e não são somados. Banco/test branch isolados; nenhum canal real ou modelo iniciado.*
 
 **Critérios de aprovação**
 
-- [ ] API Functions não inicia Baileys/modelos nem executa migrations/seed por isolate.
-- [ ] Conexões com e sem pooling são usadas de acordo com o lease/transação exigidos.
-- [ ] Falha de comunicação não perde comandos nem produz envio duplicado ou sucesso aparente.
+- [x] API Functions não inicia Baileys/modelos nem executa migrations/seed por isolate.
+- [x] Conexões com e sem pooling são usadas de acordo com o lease/transação exigidos.
+- [x] Falha de comunicação não perde comandos nem produz envio duplicado ou sucesso aparente.
 
 **Artefatos/evidências:** configuração Neon sanitizada, contratos/migrações, testes de separação e diagrama efetivamente implementado.
 
-- [ ] **M2 aprovado** — critérios verificados e aceite explícito do usuário.
+- [x] **M2 aprovado** — critérios verificados e aceite explícito do usuário.
 
-**Status/aceite:** implementação híbrida e aceite pendentes; base local anterior não encerra este milestone.
+**Status/aceite:** M2 concluído e explicitamente aceito em 12/11/2026 no recorte de preparação privada, pelo pedido “feche m2 e faça o commit”. M2.1–M2.5, seus três critérios e M2 aprovado marcados (nove caixas). A Function não foi hospedada; testes executam seu contrato Fetch com dados reais na Neon, não comprovam runtime Functions implantado. Worker AWS, MCP público e jornada real continuam M3–M5 e gates da mãe. Aceite e commit local não representam push ou deploy. Evidência: WORKLOG, “Accept and commit PRD-20 M2”.
+
+**Escopo realizado — 12/11/2026:** planejado revisar 001–027 e separar produtor/worker; realizado 001–029, com 028 protegendo transições da outbox pela role API e 029 protegendo cancelamento de avisos de rascunho. As roles mínimas revelaram dependências indevidas de bloqueio/escrita financeira em despacho/encerramento gratuito; essas consultas agora só exigem mutação/bloqueio financeiro quando há capacidade/rodada paga. Sem ampliar privilégios para contornar erros. Autorizações, schemas MCP e dispatcher persistente preservados; nenhum aceite histórico alterado. Critérios mantidos e extensões verificadas pelos testes de permissões/cancelamento. Evidência: [runbook](../../neon-interaction.md) e WORKLOG, “Implement PRD-20 M2 private Neon API/worker separation”.
+
+**Publicação anterior de M1:** `origin/feat/free-runtime-launch`, fonte `4129c1ff88fed03ee0ec7ec7f070f2a4d9f525ad`, SHA remoto idêntico conferido. A implementação M2 desta entrega permanece local; não se presume nova publicação ou deploy.
 
 ### M3 — Runtime Baileys persistente na AWS
 

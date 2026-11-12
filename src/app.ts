@@ -1,5 +1,4 @@
 import type { PaymentService } from './payments/service.js';
-import { ServiceUnavailableError } from './domain/errors.js';
 import { paymentErrorMessage } from './solana/errors.js';
 import Fastify, { LogController, type FastifyError, type FastifyInstance } from 'fastify';
 import type { DatabasePool } from './db/pool.js';
@@ -7,6 +6,7 @@ import { AppError } from './domain/errors.js';
 import { registerRoutes } from './http/routes.js';
 import type { IdentityClock } from './preferences/public-expert.js';
 import { registerMcpHttpRoute } from './mcp/http.js';
+import { createDomainApi } from './mcp/domain-api.js';
 import { CallService } from './services/call-service.js';
 import {
   DisabledTelegramMessenger,
@@ -157,40 +157,8 @@ export function buildApp({
     identityWindows.setPublicUrl(request.body.origin);
     return { ok: true };
   });
-  registerMcpHttpRoute(app, request => ({
-    getConsultationContext: filters => callService.getConsultationContext(undefined,filters),
-    startSession: () => Promise.reject(new ServiceUnavailableError('PAYMENT_SIGNER_UNAVAILABLE', 'Paid sessions require the buyer signer through MCP stdio')),
-    getSession: sessionId => {
-      if (!payments) throw new ServiceUnavailableError('PAYMENTS_DISABLED', 'Financial sessions require payments to be enabled');
-      return payments.consultations.get(sessionId);
-    },
-    endSession: sessionId => {
-      if (!payments) throw new ServiceUnavailableError('PAYMENTS_DISABLED', 'Financial sessions require payments to be enabled');
-      return payments.endSession(sessionId);
-    },
-    askExpert: (question, topic, options) => callService.createCall({ question, topic, ...options, ...authOptions(request.headers.authorization) }, false),
-    sendFollowup: (callId, message, options) => callService.addUserMessage(callId, message, undefined, {...options,...authOptions(request.headers.authorization)}, false),
-    getAnswer: (callId) => callService.getCall(callId,bearer(request.headers.authorization)),
-    stopResponses: (callId) => callService.stopResponses(callId,bearer(request.headers.authorization)),
-    interaction: (operation,input) => {
-      const token = bearer(request.headers.authorization);
-      const id = typeof input.investigationId === 'string' ? input.investigationId : '';
-      const body = {...input}; delete body.investigationId;
-      switch(operation) {
-        case 'invite_expert': return invitations.create(id,body,token);
-        case 'get_expert_invitation': return invitations.get(id,typeof input.invitationId === 'string' ? input.invitationId : '',token);
-        case 'cancel_expert_invitation': return invitations.cancel(id,typeof input.invitationId === 'string' ? input.invitationId : '',token);
-        case 'create_investigation': return interactions.create(input,token);
-        case 'get_investigation': return interactions.get(id,token);
-        case 'update_investigation': return interactions.update(id,body,token);
-        case 'get_investigation_history': return interactions.history(id,token,input.cursor as string | undefined,input.limit as number | undefined);
-        case 'get_answer_feedback': return interactions.listFeedback(id,token,input.cursor as string | undefined,input.limit as number | undefined);
-        case 'record_answer_feedback': return interactions.feedback(id,body,token);
-        case 'share_answer_feedback': { const feedbackId=body.feedbackId;delete body.feedbackId;return interactions.share(id,typeof feedbackId==='string' ? feedbackId : '',body,token); }
-        default: throw new ServiceUnavailableError('INTERACTION_UNSUPPORTED','Unsupported interaction operation');
-      }
-    },
-  }));
+  registerMcpHttpRoute(app, request => createDomainApi({ callService, interactions, invitations, payments },
+    bearer(request.headers.authorization)));
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
     if (error.validation) {
@@ -230,4 +198,3 @@ export function buildApp({
 
   return app;
 }
-function authOptions(header?: string) { const token = bearer(header); return token ? { accessToken:token } : {}; }

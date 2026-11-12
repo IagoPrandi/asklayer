@@ -1,0 +1,1 @@
+DROP TRIGGER free_api_control_guard ON whatsapp_control_notices;

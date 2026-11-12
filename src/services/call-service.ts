@@ -111,9 +111,13 @@ export class CallService {
     private readonly clock?: IdentityClock,
     private readonly privacy?: PrivacyService,
     private readonly whatsapp?: () => WhatsAppConsultationService | undefined,
+    private readonly noticeDelivery: 'inline' | 'worker' = 'inline',
   ) {
     this.notices = new TelegramNoticeService(pool, messenger);
     this.sessions = new ExpertSessionService(pool,messenger,payments);
+  }
+  private async flushNotices() {
+    if (this.noticeDelivery === 'inline') await this.notices.flush();
   }
   private get privacyService() { return this.privacy ?? this.payments?.privacyService ?? new PrivacyService(); }
 
@@ -210,7 +214,7 @@ export class CallService {
       return { callId: call.id, status: call.status, billing: 'free', expert: await readPublicExpert(client, expert.id, call.id, this.clock) };
     });
     if (result.billing === 'free') result.deliveryStatus = await this.dispatchFreeQuestion(result.callId);
-    await this.notices.flush();
+    await this.flushNotices();
     result.expertSession=await this.expertSession(this.pool,result.callId);
     return result;
   }
@@ -317,7 +321,7 @@ export class CallService {
       const payment = await this.currentPayment(client, callId);
       return { callId, status, billing: payment ? 'paid' as const : 'free' as const, expert: await readPublicExpert(client, call.expert_id, callId, this.clock), ...(payment ? { payment } : {}) };
     });
-    await this.notices.flush();
+    await this.flushNotices();
     return result;
   }
 
@@ -454,6 +458,8 @@ export class CallService {
   }
 
   private async dispatchFreeQuestion(callId: string, messageId?: string): Promise<'pending' | 'delivered' | 'delivery_unknown'> {
+    if (this.noticeDelivery === 'worker' && !await this.whatsapp?.()?.isCall(this.pool,callId))
+      throw new ServiceUnavailableError('EXPERT_CHANNEL_UNAVAILABLE', 'The queued API supports the configured WhatsApp account only');
     if (this.whatsapp?.() && await this.whatsapp()!.isCall(this.pool,callId)) return this.whatsapp()!.delivery(callId,messageId);
     // Privacy reinspection precedes a durable claim and the actual external send.
     const item = (await this.pool.query<{ message_id:string;state:'pending'|'delivered'|'delivery_unknown';content:string;expert_id:string;call_status:string;content_digest:string|null }>(`SELECT d.message_id,d.state,m.content,c.expert_id,c.status call_status,
@@ -524,7 +530,7 @@ export class CallService {
       dispatch=result.dispatch;
       return result.handled;
     });
-    if (handled) await this.notices.flush();
+    if (handled) await this.flushNotices();
     if (dispatch) {
       const round=(await this.pool.query<RoundRow>('SELECT * FROM call_escrows WHERE call_id=$1 ORDER BY round DESC LIMIT 1',[dispatch])).rows[0];
       if (round) await this.payments?.advance(dispatch,round.id);
@@ -658,7 +664,7 @@ export class CallService {
       });
       return valid ? 'wallet_updated' : 'wallet_invalid';
     });
-    await this.notices.flush();
+    await this.flushNotices();
     return outcome;
   }
 
@@ -687,7 +693,7 @@ export class CallService {
         userId: input.telegramUserId, content: STANDALONE_MESSAGE_GUIDANCE });
       return 'guidance_sent';
     });
-    await this.notices.flush();
+    await this.flushNotices();
     return outcome;
   }
 
@@ -719,6 +725,8 @@ export class CallService {
     );
     const expert = result.rows[0];
     if (!expert) throw new NotFoundError('EXPERT_NOT_FOUND', 'Expert not found');
+    if (this.noticeDelivery === 'worker' && expert.preferred_channel !== 'whatsapp')
+      throw new ServiceUnavailableError('EXPERT_CHANNEL_UNAVAILABLE', 'The queued API supports the configured WhatsApp account only');
     if (!expert.channel_ready || (!callId && expert.preferred_channel !== 'telegram' && !(expert.preferred_channel === 'whatsapp' && this.whatsapp?.())))
       throw new ServiceUnavailableError('EXPERT_CHANNEL_UNAVAILABLE', 'The selected expert channel is not available for consultations yet');
     if (callId && this.whatsapp?.() && await this.whatsapp()!.isCall(client,callId)) {
@@ -732,6 +740,8 @@ export class CallService {
     client: DatabaseClient,
     topic: string,
   ): Promise<ExpertRow> {
+    if (this.noticeDelivery === 'worker')
+      throw new InputError('EXPERT_SELECTION_REQUIRED', 'Select the WhatsApp specialist with an accepted invitation');
     const result = await client.query<ExpertRow>(
       `
         SELECT e.id, e.wallet_address, e.charges,e.preferred_channel,true channel_ready

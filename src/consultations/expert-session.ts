@@ -126,7 +126,7 @@ export class ExpertSessionService {
 
   async close(client: DatabaseClient, callId: string, content: string) {
     if ((await client.query<{status:string}>('SELECT status FROM calls WHERE id=$1',[callId])).rows[0]?.status === 'closed') return;
-    const round = (await client.query<RoundRow>(`SELECT * FROM call_escrows WHERE call_id=$1 ORDER BY round DESC LIMIT 1 FOR UPDATE`,[callId])).rows[0];
+    const round = (await client.query<RoundRow>(`SELECT * FROM call_escrows WHERE call_id=$1 ORDER BY round DESC LIMIT 1${this.payments ? ' FOR UPDATE' : ''}`,[callId])).rows[0];
     if (round && ['awaiting_deposit','funded'].includes(round.status)) {
       if (!this.payments) throw new Error('PAYMENTS_REQUIRED_TO_END_SESSION');
       await this.payments.stopResponses(client,round,false);
