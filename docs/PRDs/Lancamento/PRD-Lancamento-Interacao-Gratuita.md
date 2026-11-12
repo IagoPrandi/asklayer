@@ -1,5 +1,7 @@
 # PRD-19 — Lançamento da interação gratuita
 
+**Publicação na branch (11/11/2026):** especificação e preparação local publicadas em `origin/feat/free-runtime-launch`, fonte `e06761560e6c15c2c78ab07e5ee91ccb10a42f0d`, com SHA remoto conferido. Nova verificação local: TypeScript, lint, build completo, Compose e 69 testes passaram; sockets e revisão contextual sintéticos. Hospedagem e validação externa permanecem pendentes, assim como todos os aceites. Sem merge na main ou deploy de produção. Recibo: WORKLOG, “Publish pending changes on a new branch”.
+
 | Campo | Valor |
 | --- | --- |
 | Produto | AskHuman |

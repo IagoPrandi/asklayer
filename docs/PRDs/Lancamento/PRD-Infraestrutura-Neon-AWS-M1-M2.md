@@ -1,5 +1,7 @@
 # PRD-20 — Infraestrutura Neon/AWS e acesso público do lançamento
 
+**Publicação documental na branch (11/11/2026):** especificação publicada em `origin/feat/free-runtime-launch`, fonte `e06761560e6c15c2c78ab07e5ee91ccb10a42f0d`, com SHA remoto conferido. Os checks e 69 testes do runtime herdado passaram localmente; isso não verifica nem implementa a integração híbrida, ingresso público ou operação externa. Sem novo aceite, provisionamento, merge na main ou deploy de produção. Recibo: WORKLOG, “Publish pending changes on a new branch”.
+
 | Campo | Valor |
 | --- | --- |
 | Produto | AskHuman |
