@@ -5,17 +5,17 @@
 | Campo | Valor |
 | --- | --- |
 | Produto | AskHuman |
-| Versão | 0.12 |
-| Data | 12/11/2026 (America/Sao_Paulo) |
+| Versão | 0.18 |
+| Data | 15/11/2026 (America/Sao_Paulo) |
 | Responsável pelo aceite | Usuário, como responsável pelo produto |
 | PRD mãe | [Registro geral de implementação](../PRD-Geral-Implementacao.md), entrada PRD-19 |
-| Status | M1 preparado localmente para Docker/PostgreSQL/WhatsApp; hospedagem e verificação externa pendentes; M1–M6 sem aceite |
+| Status | PRD-20 M3 aceito no recorte implementado/ensaiado; recursos removidos, dívidas reais em M5.6–M5.8 do filho; operação externa e M1–M6 da mãe sem aceite |
 
 **Detalhamento de M1/M2:** [PRD-20 — Infraestrutura Neon/AWS e acesso público](PRD-Infraestrutura-Neon-AWS-M1-M2.md). Por determinação do usuário em 06/11/2026, Neon será usada nas capacidades compatíveis e AWS em `us-east-2` no que exige processo persistente, preservando Baileys. O Toolkit AWS no Codex é integração administrativa; não equivale a MCP público publicado ou aceite de M1/M2.
 
-**Status técnico:** Parcial — runtime gratuito dedicado e procedimento operacional preparados localmente; hospedagem, integração pública gratuita e verificação externa pendentes.
+**Status técnico:** Parcial — runtime gratuito e infraestrutura privada reproduzíveis; conexão AWS, abertura 09h, restart e backup de sessão verificados, com recursos de ensaio removidos por escolha do usuário. Integração pública e fluxo externo completo pendentes.
 
-**Entrega atual:** preparação do M1 solicitada pelo usuário para Docker, PostgreSQL e WhatsApp/Baileys. Configuração, código e testes locais não comprovam hospedagem nem operação com o computador do desenvolvedor desligado. Nenhum destino remoto foi provisionado; publicação, contato com participantes, consultas reais e aceite permanecem pendentes.
+**Entrega atual:** runtime gratuito e infraestrutura privada reproduzíveis, com mesma conta renovada, abertura 09h, restart/lease e backup de sessão reais verificados na AWS; ambiente de ensaio removido por escolha do usuário. Em 15/11, M3 do PRD-20 foi aceito nesse recorte, transferindo o saldo original para M5.6–M5.8 do filho. Isso não comprova jornada externa completa, eventos com computador do desenvolvedor desligado ou aceite desta mãe; não há worker ativo ou novo release autorizado.
 
 ## 1. Objetivo e definição de lançamento
 
@@ -107,6 +107,20 @@ Cada milestone contém uma entrega funcional, submilestones executáveis, crité
 Todos os itens permanecem desmarcados até entrega, verificação e confirmação explícita do usuário. Código herdado não implica aceite desta integração. Ao entregar um item, registrar resultado e evidência em itálico junto à linha, mantendo a caixa desmarcada enquanto aguarda aceite. Uma falha ou cenário não executado deve permanecer explícito no milestone e no WORKLOG.
 
 ### M1 — Operação persistente da interação gratuita
+
+**Aceite e dívida do filho — 15/11/2026:** usuário determinou marcar o concluído e fazer commit, deixando o saldo de M3 para M5. PRD-20 M3 encerrado/aceito no recorte implementado e ensaiado (oito caixas); M3.4 não foi declarado executado. Dívidas explícitas do filho: M5.6 fluxo M10 real; M5.7 carga/dimensão/consumo/cota; M5.8 recuperação coordenada, destinatário/deadlines e eventos sem computador do desenvolvedor. Permanecem obrigatórias para o fechamento integrado e não alteram gates/aceite de M1–M6 desta mãe. Sem infraestrutura ativa ou nova release. WORKLOG, “Accept M3 delivered scope and carry remaining obligations into M5”.
+
+**Validação e descarte derivados — 13/11/2026:** PRD-20 M3 conectou a mesma conta renovada na AWS após abertura automática às 09:00:04; readiness 200, pin idêntico e lease único. Restart real recuperou saúde sem QR; parada liberou pool/lease/lock. Nenhuma consulta/envio/escrow. Backup cifrado pós-ensaio preservou 822 JSON localmente; stack, EC2, volumes e dependências removidos conforme escolha do usuário, sem worker ativo. M10/carga/cota e operação externa da mãe permanecem pendentes; nenhuma caixa marcada. WORKLOG, “Validate M3 scheduled AWS session and remove test infrastructure”.
+
+**Renovação derivada — 13/11/2026:** usuário autorizou QR da mesma conta e remoção da EC2/volume após validação. Pareamento local connected, pin idêntico, nenhuma mensagem de teste; processo encerrado/lock removido antes de qualquer transferência. Autenticação AWS expirada impede continuidade até concluir login no navegador; nenhuma transferência ou exclusão nova foi executada. Validação hospedada e aceite continuam pendentes. WORKLOG, “Renew M3 same-account pairing and record teardown choice”.
+
+**Entrega derivada AWS — 12/11/2026:** PRD-20 M3 provisionou a stack privada EC2/EBS/SSM em Ohio e instalou imagem/configuração do worker 09h–21h. A sessão existente autorizada foi restaurada, mas recusada pelo WhatsApp como revogada; readiness 503 e serviço parado/desabilitado, sem pool/lease residual. Restore de armazenamento cifrado validou 826 arquivos/conteúdo/permissões, sem comprovar canal/M10 ou restore de banco. Motivo da limitação: credencial de canal inválida, sem fallback ou re-pareamento automático. Novo pareamento da mesma conta aguarda resposta. Gates da mãe, operação externa disponível e aceite M1 continuam pendentes; nenhuma caixa marcada. Evidência: PRD-20 M3, [runbook](../../aws-worker.md) e WORKLOG, “Deploy M3 private AWS worker and verify storage recovery”.
+
+**Preflight hospedado derivado — 12/11/2026:** continuidade M3 solicitada pelo usuário após o candidato 09h–21h. PRD-20 agora registra cfn-lint aprovado, segurança local delimitada, imagem empacotada/digest e inventário AWS inicial sem EC2/stack. Credencial expirou antes de confirmar o change set; implantação não executada e estado precisa ser descrito após renovar login. Seleção de sessão e uso faturável Neon ainda pendentes (API de consumo requer plano acima do Free; sem upgrade). M1 da mãe continua sem operação externa comprovada ou aceite. WORKLOG, “Advance M3 hosted preflight and package the reviewed release”.
+
+**Mudança de escopo operacional — 12/11/2026:** o usuário escolheu funcionamento diário das 09h às 21h em America/Sao_Paulo. PRD-20 M3 implementa supervisor com liberação noturna de pool/lease/socket, gate de API/domínio antes de SQL e limites de novas admissões (convites 20h30; perguntas/follow-ups 20h40). Previsto antes: operação contínua sem janela; atual: baseline Neon 90/93 CU-h em 30/31 dias, mais drenagem/suspensão e demais ativações. Motivo: orçamento zero. Independência do computador do desenvolvedor e recuperação serão verificadas nesse horário; prazos originais não param nem reiniciam à noite. Escolha do horário aprovada, sem aceite da implementação ou marcação deste milestone. M1/M2 e gates da mãe permanecem pendentes de operação hospedada; nenhum deploy/recurso novo. Evidência: M3 do [PRD-20](PRD-Infraestrutura-Neon-AWS-M1-M2.md), [runbook](../../aws-worker.md) e WORKLOG, “Implement daily 09:00–21:00 interaction operating window”.
+
+**Progresso derivado de M3 — 12/11/2026:** PRD-20 M3 entrega worker Baileys dedicado, role direta restrita, target Docker e candidato EC2/EBS/SSM em Ohio, com restart/perda real de lease verificados localmente e transporte sintético. Previsto: operação AWS independente; realizado: preparação local e inventário/plano/preços AWS por leitura. Sem provisionamento, transferência de sessão, release ou aceite novo; orçamento recorrente Neon (~180 CU-h/30 dias versus 100 Free) e capacidade/canal/restauração hospedados pendentes. Motivo e impacto preservados no M3 do PRD-20 e [runbook](../../aws-worker.md); critérios M1/R6 da mãe permanecem abertos. WORKLOG, “Prepare PRD-20 M3 dedicated AWS worker and release candidate”.
 
 **Aceite do recorte derivado — 12/11/2026:** M2 privado do PRD-20 foi aceito pelo usuário com “feche m2 e faça o commit”. Esse aceite não conclui hospedagem/canal real nem marca este M1 da mãe. Evidência: WORKLOG, “Accept and commit PRD-20 M2”.
 

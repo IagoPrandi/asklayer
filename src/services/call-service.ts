@@ -391,7 +391,7 @@ export class CallService {
       await this.inspectQuotedTransport(content,billing.mode);
       this.requirePaidAccess(billing, allowPaid);
       const paidRound = (await client.query<RoundRow>(
-        'SELECT * FROM call_escrows WHERE call_id=$1 ORDER BY round DESC LIMIT 1 FOR UPDATE', [callId],
+        `SELECT * FROM call_escrows WHERE call_id=$1 ORDER BY round DESC LIMIT 1${this.payments ? ' FOR UPDATE' : ''}`, [callId],
       )).rows[0];
       if (paidRound && !['settled', 'refunded', 'unfunded_expired'].includes(paidRound.status))
         throw new ConflictError('CALL_AWAITING_ANSWER', 'The previous payment round is still active');

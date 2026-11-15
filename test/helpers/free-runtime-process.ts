@@ -11,7 +11,10 @@ import { syntheticPrivacy } from './privacy.js';
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !['localhost','127.0.0.1'].includes(new URL(url).hostname) || !new URL(url).pathname.endsWith('_test'))
   throw new Error('ISOLATED_LOOPBACK_DATABASE_REQUIRED');
-const pool = createPool(url);
+const workerUrl = process.env.TEST_WORKER_DATABASE_URL;
+if (!workerUrl || new URL(workerUrl).host !== new URL(url).host || new URL(workerUrl).pathname !== new URL(url).pathname)
+  throw new Error('MATCHING_WORKER_TEST_DATABASE_REQUIRED');
+const pool = createPool(workerUrl);
 await assertFreeSchema(pool);
 const account = JSON.parse(process.env.TEST_BAILEYS_ACCOUNT!) as {namespace:string;accountJid:string};
 const ev = new EventEmitter();
@@ -23,7 +26,7 @@ const socket = {ev, user:{id:account.accountJid}, end:async () => {},
 const runtime = new BaileysRuntime(pool, account, () => Promise.resolve({socket:socket as unknown as WASocket,saveCreds:() => Promise.resolve()}),
   syntheticPrivacy, () => {}, undefined, undefined, true);
 const calls = new CallService(pool, {sendMessage:() => Promise.reject(new Error('NO_TELEGRAM')),sendNotice:() => Promise.reject(new Error('NO_TELEGRAM'))},
-  undefined, undefined, syntheticPrivacy, () => runtime.consultations);
+  undefined, undefined, syntheticPrivacy, () => runtime.consultations, 'worker');
 await runtime.start();
 ev.emit('connection.update', {connection:'open'});
 let queue = Promise.resolve();

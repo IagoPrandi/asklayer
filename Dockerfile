@@ -25,5 +25,9 @@ FROM base-runtime AS free-runtime
 ENTRYPOINT ["node", "dist/runtime/free-server.js"]
 CMD []
 
+FROM base-runtime AS free-worker
+ENTRYPOINT ["node", "dist/runtime/free-worker-server.js"]
+CMD []
+
 FROM base-runtime AS runtime
 CMD ["sh", "-c", "node dist/db/migrate.js && node dist/db/seed.js && node dist/server.js"]

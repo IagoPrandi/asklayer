@@ -5,19 +5,19 @@
 | Campo | Valor |
 | --- | --- |
 | Produto | AskHuman |
-| Versão | 0.6 |
-| Data | 12/11/2026 (America/Sao_Paulo) |
+| Versão | 0.12 |
+| Data | 15/11/2026 (America/Sao_Paulo) |
 | Responsável pelo aceite | Usuário, como responsável pelo produto |
 | PRD mãe | [PRD-19 — Lançamento da interação gratuita](PRD-Lancamento-Interacao-Gratuita.md), M1/R6 e M2/R1–R2; instruções de conexão de R7 |
 | Registro geral | [PRD geral de implementação](../PRD-Geral-Implementacao.md), entrada PRD-20 |
 | Região AWS do projeto | `us-east-2` (Ohio) |
 | Experiência AWS | Nova experiência AWS, com projeto; orientação média |
 | Branch | `feat/free-runtime-launch`; M1 publicado em `4129c1f`; implementação M2 local |
-| Status | M1 concluído/aceito/publicado; M2 concluído e aceito no recorte privado; worker hospedado e ingresso público pendentes |
+| Status | M1/M2 aceitos; M3 encerrado e aceito no recorte implementado/ensaiado; saldo original transferido como dívida aberta M5.6–M5.8; M4/M5 pendentes, sem worker ativo |
 
-**Status técnico:** parcial no PRD completo; M1 administrativo aceito/publicado e M2 implementado no recorte de preparação privada, com banco Neon isolado, roles, produtor sem transporte e contrato Fetch MCP verificados em 12/11/2026. Runtime Docker/Baileys herdado do PRD-19. Function pública, worker AWS hospedado, identidade individual e autorização completa ainda pertencem a M3–M5. Nenhuma Function foi implantada nesta entrega.
+**Status técnico:** parcial no PRD completo; M1/M2 e M3 aceitos nos respectivos recortes registrados. M3 provisionou EC2/EBS/SSM privada em Ohio e verificou a sessão renovada da mesma conta: antes das 09h, readiness 503 e zero sockets/leases worker; abertura automática às 09:00:04 com readiness 200 e lease único. Restart real recuperou readiness 200 sem QR, com pin idêntico. Sessão atualizada copiada de forma cifrada para pasta local privada e validada antes de remover a infraestrutura conforme escolha do usuário. Stack DELETE_COMPLETE, EC2 terminada, ambos os volumes, SG, role/profile, snapshots e chaves temporários ausentes; buckets/credenciais de transferência removidos/revogados. Não há worker hospedado ativo. Medições de 61,25/80,32 MiB são amostras pareadas ociosas, não carga. Restore de armazenamento anterior comparou 826 arquivos; backup atual tem 822 JSON. Canal/M10 com participantes, prazos reais/restore coordenado do banco, capacidade sob carga, cota Neon e gates da mãe continuam pendentes. Nenhuma Function pública; aceite de M3 em 15/11 limitado ao recorte implementado/ensaiado, com saldo original obrigatório em M5.6–M5.8.
 
-**Aceite:** M1 deste PRD aceito em 12/11/2026: após a verificação administrativa, o usuário determinou “ao concluir m1, marcar como concluído e fazer o push, siga para m2”. M2 aceito em 12/11/2026 pelo pedido “feche m2 e faça o commit”, após a apresentação dos resultados e limites. M1/M2 têm seus submilestones, critérios e aprovação marcados no recorte entregue. M3–M5 e milestones do PRD-19 não foram aceitos; produção e recursos AWS de produto continuam sujeitos às próprias dependências.
+**Aceite:** M1 deste PRD aceito em 12/11/2026: após a verificação administrativa, o usuário determinou “ao concluir m1, marcar como concluído e fazer o push, siga para m2”. M2 aceito em 12/11/2026 pelo pedido “feche m2 e faça o commit”, após a apresentação dos resultados e limites. M1/M2 têm seus submilestones, critérios e aprovação marcados no recorte entregue. Em 15/11/2026, após o relatório de pendências, o usuário determinou “marque o que foi concluído e faça o commit. deixe como dívida para m5 o que não foi implementado de m3”. M3 aceito e encerrado no recorte entregue: M3.1/M3.2/M3.3/M3.5 revisados, três critérios correspondentes e aprovação (oito caixas). M3.4 e o saldo original de M3.1/M3.5/critérios foram transferidos, sem marcação de execução, para M5.6–M5.8. M4/M5 e milestones do PRD-19 não foram aceitos; produção/reativação continuam sujeitos às próprias dependências.
 
 ## 1. Objetivo
 
@@ -211,31 +211,48 @@ Entrega e evidência entram em itálico junto ao item. Todas as caixas ficam des
 
 **Publicação anterior de M1:** `origin/feat/free-runtime-launch`, fonte `4129c1ff88fed03ee0ec7ec7f070f2a4d9f525ad`, SHA remoto idêntico conferido. A implementação M2 desta entrega permanece local; não se presume nova publicação ou deploy.
 
+**Correção derivada de M3 — 12/11/2026:** planejado para M2: fluxo gratuito sem privilégios financeiros. A composição completa do worker revelou mais duas consultas com `FOR UPDATE` incondicional em confirmação de resposta e follow-up, não cobertas pela fronteira isolada M2. Realizado: bloqueio financeiro somente com serviço de pagamentos; sem ampliar grants, mantendo bloqueios pagos. Motivo: erro real de permissão sob login restrito durante regressão M10. Verificação complementar local com socket/revisão sintéticos; nenhum aceite original de M2 removido ou estendido automaticamente ao runtime hospedado. Critérios de M3/aceite complementar permanecem abertos. WORKLOG, “Prepare PRD-20 M3 dedicated AWS worker and release candidate”.
+
 ### M3 — Runtime Baileys persistente na AWS
 
 **Objetivo:** executar o canal independentemente do computador do desenvolvedor. **Dependências:** M1/M2, orçamento real confirmado, aprovação específica da release e sessão/participantes autorizados.
 
 **Submilestones**
 
-- [ ] **M3.1** — Medir dimensão mínima e custo em `us-east-2`, confirmar plano/crédito/validade e preparar configuração reproduzível.
-- [ ] **M3.2** — Provisionar somente runtime e dependências justificadas, com acesso privado, identidade de serviço e volume protegido.
-- [ ] **M3.3** — Restaurar a sessão correta sob proprietário único e conectar o worker ao banco Neon por lease direto.
-- [ ] **M3.4** — Verificar M10, canal/destinatário, confirmação, lembretes, recusa/encerramento e expiração dentro dos gates autorizados.
-- [ ] **M3.5** — Exercitar restart/restore/lease perdido/lock residual e entrega incerta sem resetar prazo ou reenviar cegamente.
+- [x] **M3.1** — Preparar configuração reproduzível, dimensão/custo candidatos e verificar plano/crédito/validade. *AWS Free/ACTIVE/US$100 e Ohio verificados; candidato t3.micro/16 GiB/IPv4, base US$12,522/mês em créditos, template/imagem por digest. Supervisor 09h–21h e abertura real verificados; amostras pareadas ociosas 61,25/80,32 MiB, sem aprovação de carga. Medição mínima sob carga e uso/cota reais passam a M5.7. Recorte aceito em 15/11; sem upgrade ou operação recorrente autorizada.*
+- [x] **M3.2** — Provisionar somente runtime e dependências justificadas, com acesso privado, identidade de serviço e volume protegido. *Provisionamento/instalação privada e segurança EC2/EBS/SSM verificados em Ohio; zero ingress, IMDSv2, CPU Standard e volumes cifrados. Após ensaio, stack/recursos removidos por escolha explícita do usuário, incluindo volume retido após backup verificado. Aceito em 15/11 como entrega reproduzível e ensaio privado; nenhum worker ativo.*
+- [x] **M3.3** — Restaurar a sessão correta sob proprietário único e conectar o worker ao banco Neon por lease direto. *Mesma conta renovada por QR autorizado, pin idêntico, 822 JSON transferidos por AES-256-GCM privado. Role direta restrita, abertura 09:00:04/readiness 200 e lease único reais; restart sem QR. Parada liberou pool/lease/lock e estado atualizado foi recuperado localmente antes do descarte. Aceito em 15/11, sem segundo owner ou mensagem de teste.*
+- **M3.4 — Transferido para M5.6, não executado:** verificar M10, canal/destinatário, confirmação, lembretes, recusa/encerramento e expiração dentro dos gates autorizados. *Regressão local sintética preservada; nenhum fluxo com participantes inferido como verificado. Obrigação integral segue aberta em M5.6.*
+- [x] **M3.5** — Exercitar restart/restore de sessão e operação segura no recorte implementado. *Restart real AWS recuperou sessão/pin/readiness; parada final deixou zero conexões/leases/lock. Backup cifrado pós-ensaio recuperou 822 JSON/credenciais válidas localmente; snapshot anterior comparou 826 arquivos/conteúdo/permissões em volume somente de leitura. Perda de lease, lock residual e entrega incerta têm testes locais históricos. Aceito em 15/11 nesse alcance; recuperação coordenada de banco/M10, deadlines/destinatário e eventos externos passam a M5.8, sem afirmar sua execução.*
 
 **Critérios de aprovação**
 
-- [ ] Conexão/eventos são processados com a máquina do desenvolvedor desconectada, no recorte real autorizado.
-- [ ] Sessão, credenciais, destinatário e deadlines sobrevivem ao restart; não há segundo owner nem movimento financeiro.
-- [ ] Falhas e retomada são observáveis por metadados mínimos, com operação e reversão documentadas.
+- [x] Runtime dedicado hospedado respeita a abertura 09h e recusa fora da janela, com conta confirmada e lease único; prova de eventos com máquina do desenvolvedor desconectada permanece M5.8.
+- [x] Sessão, credenciais e pin sobrevivem ao restart e backup de sessão observado; parada libera proprietário/lease, sem movimento financeiro. Destinatário/deadlines e restore de banco permanecem M5.6/M5.8.
+- [x] Falhas e retomada do recorte ensaiado são observáveis por metadados mínimos, com operação e reversão documentadas.
 
 **Artefatos/evidências:** inventário e configuração sanitizados, origem/digest, custo, logs e recibos de restart/canal real sem conteúdo privado.
 
-- [ ] **M3 aprovado** — critérios verificados e aceite explícito do usuário.
+- [x] **M3 aprovado** — recorte implementado/ensaiado verificado e explicitamente aceito em 15/11/2026; dívidas M5.6–M5.8 abertas e obrigatórias antes do fechamento integrado.
 
-**Status/aceite:** não provisionado; nenhuma autorização de publicação ou gasto é inferida da instalação do Toolkit.
+**Status/aceite:** M3 encerrado e aceito em 15/11/2026 no recorte de implementação/ensaio entregue, por determinação explícita após o relatório de pendências. Oito caixas marcadas; M3.4 não foi marcado como executado. Todo saldo original permanece obrigatório, rastreado e aberto em M5.6–M5.8. Não há infraestrutura de worker ativa após descarte solicitado, nem aceite do lançamento/PRD-19 ou autorização de nova release.
+
+**Escopo realizado — 12/11/2026:** previsto executar Baileys persistente na AWS; realizado worker dedicado sem monólito/Telegram, Docker target, infraestrutura reproduzível e runbook de ativação/reversão, com validação local e consultas AWS somente de leitura. Corrigidas a parada/limpeza após perda de lease e duas dependências indevidas de bloqueio financeiro em confirmação/follow-up gratuitos, mantendo bloqueios pagos e sem novos grants. Motivo do recorte: a operação atual ativa Neon por ~180 CU-h/30 dias e não cabe nas 100 gratuitas; créditos AWS não cobrem Neon. Aumentar intervalo de polling não garante suspensão compatível com o lease. Critérios originais preservados; real load, release, orçamento recorrente, sessão correta, restore e prova sem computador do desenvolvedor seguem abertos. Um teste hospedado com duração limitada precisa de aprovação própria e não equivale a aceitar 24/7. Evidência: [runbook AWS](../../aws-worker.md), testes `free-worker`/`free-runtime`, template `infra/aws/free-worker.json` e WORKLOG, “Prepare PRD-20 M3 dedicated AWS worker and release candidate”. Nenhuma caixa de M3 ou aceite histórico alterado.
+
+**Mudança de escopo autorizada — 12/11/2026:** após avaliar o custo 24/7, o usuário determinou “então vamos fazer para ser entre 9h e 21h”. Previsto antes: runtime contínuo sem janela definida e orçamento incompatível com Neon Free. Atual: operação diária, inclusive fins de semana, das **09:00 às 21:00 em America/Sao_Paulo**; baseline 90/93 CU-h em 30/31 dias a 0,25 CU, acrescido de drenagem/suspensão e outras ativações. Implementado supervisor sem pool/socket à noite, encerramento com lease/lock liberados, nova aquisição às 09h, gate Fetch/domínio antes de SQL e inicialização preguiçosa da Function. Convites novos até 20h30; perguntas/follow-ups até 20h40, reservando aceite/resposta e margem sem alterar a janela de resposta de 15 minutos. Enfileiramento/claim repetem o gate; trabalho não enviado de janela anterior é cancelado, sem reenviar ou reiniciar prazo. Motivo: adequar o produto ao orçamento zero. Critérios de independência/canal/restore aplicam-se à janela escolhida; não há compromisso de resposta noturna. Requisições fora da janela recebem indisponibilidade explícita em inglês. O supervisor e EC2 permanecem ligados sem consultas PostgreSQL à noite, portanto o custo-base AWS permanece o mesmo. A escolha de horário está aprovada; verificação/aceite da entrega e M3 completo continuam separados e pendentes. Ainda verificar uso/cota restante reais, sessão e ambiente hospedados; sem publicação, mudança de plano ou recurso novo. Escopo anterior e aceites M1/M2 preservados. Evidência: [runbook](../../aws-worker.md), testes de horário/API/worker e WORKLOG, “Implement daily 09:00–21:00 interaction operating window”.
+
+**Continuidade da implantação — 12/11/2026:** o usuário solicitou prosseguir com M3 após a preparação e escolha do horário. Preflight autenticado confirmou AWS Free/ACTIVE, US$100, rede e AMI atual Ohio, ainda sem EC2/stack no inventário inicial. Template e snapshot do candidato agora distinguem commit-base de digest das mudanças locais; imagem revisada empacotada com hash. cfn-lint e oito verificações de segurança passaram. A credencial AWS expirou durante a tentativa de criar o change set; a criação não foi confirmada e nenhuma execução/provisionamento foi efetuada. Renovação do login aguarda confirmação específica exigida pela skill de autenticação; depois é obrigatório descrever o estado antes de repetir a criação. Seleção da sessão também aguarda resposta, com lock residual verificado apenas por metadados e sem alteração/transferência. Neon recusou a API de faturamento no Free (403; requer Launch); contadores de CPU/atividade não serão tratados como cota faturável restante. Sem upgrade, recurso adicional, consulta real, aceite ou marcação de M3. Evidência: [runbook](../../aws-worker.md) e WORKLOG, “Advance M3 hosted preflight and package the reviewed release”.
+
+**Implantação privada e limite encontrado — 12/11/2026:** após as respostas explícitas “Sim, renovar o login” e “Usar a sessão de desenvolvimento existente”, login concluído e estado anterior reconciliado sem stack/change set. Criado, validado e executado uma vez o change set revisado; stack `askhuman-m3-worker` em CREATE_COMPLETE. Imagem/configuração instaladas por transferência privada cifrada, com conta original preservada e preflight real da role/banco aprovados. WhatsApp recusou a sessão existente como revogada: readiness 503 antes da parada; serviço agora parado/desabilitado, sem pool/lease/lock residual. Previsto restaurar canal utilizável; realizado armazenamento e inicialização, sem canal saudável. Renovação por QR da mesma conta e decisão de retenção dos recursos aguardam usuário. Restore de snapshot cifrado em volume separado somente de leitura comparou 826 arquivos, conteúdo e permissões iguais; volume/snapshot de teste e bucket/credencial/chave temporários removidos. A medição de 68,93 MiB refere-se a sessão revogada ociosa, não capacidade pareada. Nenhum envio, Function pública, mudança de plano ou aceite. Critérios reais de canal/M10, capacidade, restore funcional e cota Neon seguem pendentes. Evidência: [runbook](../../aws-worker.md), recibos privados em `output/m3-hosted` e WORKLOG, “Deploy M3 private AWS worker and verify storage recovery”. Esta entrega sucede os recortes históricos de preparação acima; não altera os aceites anteriores.
+
+**Renovação e descarte autorizados — 13/11/2026:** usuário respondeu “Sim, renovar o pareamento da mesma conta” e “Remover após a validação”. Criada pasta privada nova fora do repositório, copiando somente o pin original; QR escaneado pelo usuário, estado connected sem erro, um reconnect observado e teste not_sent. Pin permaneceu byte a byte igual e credenciais pareadas salvas. Painel encerrado, sem listener/processo/lock residual; origem revogada preservada. Previsto renovar e transferir sob proprietário único; realizado pareamento local, com transferência/validação AWS ainda não executadas. MCP AWS indisponível e CLI confirmou sessão expirada; login previamente autorizado iniciado, aguardando navegador. EC2 e volume devem ser removidos ao encerrar a validação; autorização registrada, sem afirmar exclusão antes de observá-la. Critérios M3 e aceites permanecem abertos. Evidência: WORKLOG, “Renew M3 same-account pairing and record teardown choice”, e recibo privado `output/m3-hosted/pairing-renewal-receipt.json`.
+
+**Validação hospedada e descarte — 13/11/2026:** login concluído após resposta “feito”; MCP AWS voltou a funcionar. EC2 encontrada parada desde 12/11 às 22:42, iniciada para ensaio limitado, com serviço ainda desabilitado e parada de segurança em 45 minutos. Supervisor iniciado antes das 09h: readiness 503, zero TCP externo/lock e zero conexões/leases worker na Neon. Sem antecipar relógio/janela, abertura real às 09:00:04 retornou 200; restart também 200, pin idêntico e lease único. Primeiro probe de restart correu antes da criação do container e falhou; observação posterior verificou o mesmo restart concluído, sem repeti-lo cegamente. Amostras ociosas 61,25/80,32 MiB; nenhuma consulta/envio/escrow. Após parar, recuperar sessão cifrada localmente e desmontar volume por serial verificado, stack removida; volume Retain excluído separadamente após confirmar ownership e ausência de attachments. Estado final verificado: EC2 terminada e volumes/SG/role/profile/snapshots/chaves ausentes. Objetos/buckets e credenciais temporários removidos/revogados; fontes e banco Neon preservados. Previsto canal persistente; realizado ensaio privado bem-sucedido e descarte solicitado. Isso preserva código/evidência, mas não fornece serviço em operação nem verifica M10/carga/uso recorrente. Critérios originais e aceites preservados. Evidência: WORKLOG, “Validate M3 scheduled AWS session and remove test infrastructure”, e recibos privados em `output/m3-hosted`.
+
+**Replanejamento e aceite — 15/11/2026:** previsto originalmente fechar em M3 tanto a implementação/ensaio quanto fluxo M10 real, capacidade/cota e recuperação de prazos/eventos externos. Realizado: worker/supervisor/infra reproduzíveis, segurança privada, sessão renovada, abertura 09h, restart/lease/backup e descarte verificados. Por pedido explícito do usuário após conhecer as lacunas, M3 fecha nesse recorte e as obrigações originais não verificadas passam a M5: M3.4 → M5.6; dimensão mínima/carga/uso/cota de M3.1 → M5.7; saldo de M3.5 e dos dois primeiros critérios originais (destinatário, deadlines, recuperação coordenada e eventos sem computador do desenvolvedor) → M5.8. Motivo: aceitar o entregue e concentrar a dívida no milestone integrado. Não se presume implementação/verificação da dívida, nem autorização para participantes, modelos ou nova hospedagem. M5 não pode ser aprovado sem sua quitação e aceite próprio; gates da mãe permanecem. Escopo original e evidências históricas acima preservados. WORKLOG, “Accept M3 delivered scope and carry remaining obligations into M5”.
 
 ### M4 — MCP público e autorização por proprietário na Neon
+
 
 **Objetivo:** entregar ingresso externo individual e isolado. **Dependências:** M2; M3 para fluxo conectado ao canal; definição do primeiro cliente e mecanismo de acesso.
 
@@ -270,18 +287,22 @@ Entrega e evidência entram em itálico junto ao item. Todas as caixas ficam des
 - [ ] **M5.3** — Comprovar bloqueio de despacho/entrega quando revisão, admissão, validade ou autorização estiverem indisponíveis.
 - [ ] **M5.4** — Entregar conexão do cliente, runbooks, backup/restore, custos/cotas, alertas e plano antes do fim dos créditos.
 - [ ] **M5.5** — Atualizar PRD-19/registro/WORKLOG por critério observado, distinguindo testes sintéticos, canal real, publicação e aceite.
+- [ ] **M5.6 — Dívida de M3.4:** verificar M10 real com canal/destinatário corretos, confirmação, lembretes, recusa/encerramento e expiração. Exigir participantes autorizados e gates de admissão, revisão nativa e validade da mãe; testes sintéticos/readiness não quitam esta dívida.
+- [ ] **M5.7 — Dívida de M3.1:** medir capacidade/dimensão mínima sob carga e histórico/sync reais, consumo/cota restante Neon e orçamento recorrente da janela 09h–21h. Incluir drenagem/suspensão/outras ativações e limites AWS/créditos, sem upgrade silencioso. Amostras pareadas ociosas e estimativas não quitam esta dívida; articular com custos/alertas/plano de saída de M5.4.
+- [ ] **M5.8 — Dívida de M3.5 e critérios originais:** provar eventos com computador do desenvolvedor desconectado e recuperar banco/sessão de forma coordenada, preservando destinatário/atribuição/deadlines em concorrência, lease perdido, lock residual e entrega incerta, sem segundo owner, reset de prazo ou reenvio cego. Preservar a distinção entre restart de sessão já verificado, testes locais históricos e cenários reais ainda não executados.
 
 **Critérios de aprovação**
 
 - [ ] Evidências identificam fonte, ambiente, execução e limites; não confundem HTTP 200 ou login AWS com integração concluída.
 - [ ] Nenhum envio, resposta ou consulta é liberado para contornar gates ainda pendentes na mãe.
 - [ ] Custos e operação cabem no plano autorizado; falta de crédito não provoca migração/upgrade silencioso.
+- [ ] Dívidas M5.6–M5.8 originadas em M3 quitadas com evidência própria e aceite explícito; encerramento de M3 não é prova de execução dessas obrigações.
 
 **Artefatos/evidências:** matriz final de cenários, recibos reais/sintéticos separados, runbooks e reconciliação dos dez submilestones de M1/M2 da mãe.
 
 - [ ] **M5 aprovado** — critérios verificados e aceite explícito do usuário para o alcance entregue.
 
-**Status/aceite:** pendentes. A infraestrutura pode ter verificação parcial antes dos gates restantes; isso não aceita integralmente M1/M2 ou o lançamento.
+**Status/aceite:** pendentes. Além do escopo integrado original, M5 recebe em 15/11 a dívida explícita M5.6–M5.8, por escolha do usuário. Reativar o ambiente removido exige autorização/budget próprios; não se infere operação contínua. Nenhuma dívida quitada ou caixa de M5 marcada nesta tarefa. Seu aceite e o de M1/M2 da mãe/lançamento continuam separados do aceite limitado de M3.
 
 ### Resumo e sequência
 
@@ -289,7 +310,7 @@ Entrega e evidência entram em itálico junto ao item. Todas as caixas ficam des
 | --- | --- | --- |
 | M1 | Acesso humano ao projeto | Codex autenticado e Toolkit verificado |
 | M2 | Contratos/ambiente isolado | Neon e domínio separados do daemon |
-| M3 | M1/M2, orçamento e release | Worker Baileys AWS persistente |
+| M3 | M1/M2, orçamento e release | Implementação/ensaio privado do worker aceitos; saldo original em M5.6–M5.8 |
 | M4 | M2; M3 para canal | MCP público com identidade/isolamento |
 | M5 | Entregas anteriores e gates aplicáveis | Evidência integrada e retorno ao PRD-19 |
 

@@ -1,0 +1,25 @@
+[Unit]
+Description=AskHuman daily 09:00-21:00 Sao Paulo worker supervisor
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+RequiresMountsFor=/srv/askhuman
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+EnvironmentFile=/srv/askhuman/config/image.env
+ExecStartPre=/usr/bin/mountpoint -q /srv/askhuman
+ExecStartPre=/usr/bin/test -f /srv/askhuman/whatsapp/askhuman-account.json
+ExecStartPre=/usr/bin/test ! -e /srv/askhuman/whatsapp/askhuman-session.lock
+# Local Docker image ID is pinned in image.env. No registry login or mutable pull at boot.
+# The supervisor releases all database/channel resources nightly; keep the service enabled.
+ExecStart=/usr/bin/docker run --name askhuman-worker --rm --pull=never --init --read-only --cap-drop=ALL --security-opt=no-new-privileges --memory=640m --memory-swap=640m --cpus=1 --pids-limit=128 --tmpfs=/tmp:rw,noexec,nosuid,size=32m --log-driver=json-file --log-opt=max-size=10m --log-opt=max-file=3 --env-file=/srv/askhuman/config/worker.env --mount=type=bind,src=/srv/askhuman/whatsapp,dst=/var/lib/askhuman/whatsapp ${FREE_WORKER_IMAGE_ID}
+ExecStop=/usr/bin/docker stop --time=180 askhuman-worker
+TimeoutStopSec=200
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

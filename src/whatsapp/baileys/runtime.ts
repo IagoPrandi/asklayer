@@ -23,6 +23,10 @@ import { WhatsAppParticipationService } from '../participation.js';
 
 type SocketFactory = ConstructorParameters<typeof BaileysSession>[0];
 type Authorize = ConstructorParameters<typeof ChannelOutbox>[3];
+export interface BaileysOperatingPolicy {
+  open(): boolean;
+  authorize: (sourceKey: string, terms?: Parameters<Authorize>[2]) => void;
+}
 const workflowUnavailable: Authorize = () => Promise.reject(new Error('BAILEYS_DOMAIN_WORKFLOW_NOT_ENABLED'));
 
 /** Internal composition. HTTP/MCP cannot supply an account, socket or domain authorization. */
@@ -37,7 +41,8 @@ export class BaileysRuntime {
   private stopping: Promise<void> | undefined;
 
   constructor(pool: DatabasePool, binding: BaileysAccount, createSocket: SocketFactory, privacy: PrivacyService,
-    private readonly emit: (code: string) => void, authorize: Authorize = workflowUnavailable, extension?: WhatsAppInboxExtension, product = false, payments?: PaymentService) {
+    private readonly emit: (code: string) => void, authorize: Authorize = workflowUnavailable, extension?: WhatsAppInboxExtension, product = false, payments?: PaymentService,
+    private readonly operating?: BaileysOperatingPolicy) {
     validateAccount(binding);
     this.invitations = product ? new WhatsAppInvitationService(pool, privacy, () => ({ outbox: this.outbox, account: binding }),!!payments) : undefined;
     this.consultations = this.invitations ? new WhatsAppConsultationService(pool,binding,this.invitations,()=>this.outbox,privacy,payments) : undefined;
@@ -46,6 +51,7 @@ export class BaileysRuntime {
     this.session = new BaileysSession(createSocket,
       self => withTransaction(pool, client => bindBaileysAccount(client, binding, self)), {
         messages: async (self, event, authenticatedSelfLid) => {
+          if (operating && !operating.open()) return;
           try { await this.inbox.persist(normalizeBaileysMessages(binding, self, event, authenticatedSelfLid)); emit('BAILEYS_INBOX_PERSISTED'); }
           catch { emit('BAILEYS_INBOX_PERSIST_FAILED'); throw new Error('BAILEYS_INBOX_PERSIST_FAILED'); }
         },
@@ -55,17 +61,21 @@ export class BaileysRuntime {
         },
       });
     const transport = new BaileysTransport(binding, this.session);
-    this.outbox = new ChannelOutbox(pool, transport, privacy, this.invitations
+    const domainAuthorize: Authorize = this.invitations
       ? (client, key, terms) => key.startsWith('whatsapp-invitation:') ? this.invitations!.authorize(client, key, terms)
-        : this.consultations!.authorize(client,key,terms) : authorize, binding, this.consultations ? (client,key)=>this.consultations!.claimed(client,key):undefined,
+        : this.consultations!.authorize(client,key,terms) : authorize;
+    this.outbox = new ChannelOutbox(pool, transport, privacy, (client, key, terms) => {
+      operating?.authorize(key, terms);
+      return domainAuthorize(client, key, terms);
+    }, binding, this.consultations ? (client,key)=>this.consultations!.claimed(client,key):undefined,
       this.consultations ? (client,key)=>this.consultations!.lockOutput(client,key):undefined);
     const controls = product ? new WhatsAppControlNotices(pool, binding, transport) : undefined;
     this.worker = new WhatsAppWorker(this.inbox, code => emit(code ?? 'BAILEYS_WORKER_FAILED'), {
       outbox: this.outbox,
       ...(controls ? {
-        beforeProcessing:async()=>{await this.invitations!.sweep();},
+        beforeProcessing:async()=>{ operating?.authorize(''); await this.invitations!.sweep();},
         afterProcessing:async()=>{await this.consultations!.tick();},
-        beforeDispatch: async () => { await this.consultations!.flushNotices(); await controls.dispatchNext(); },
+        beforeDispatch: async () => { operating?.authorize(''); await this.consultations!.flushNotices(); await controls.dispatchNext(); },
       } : {}),
       connected: () => {
         const state = this.session.status();
@@ -92,13 +102,20 @@ export class BaileysRuntime {
     })();
   }
   healthy(): boolean {
-    return this.session.status().connection === 'connected' && this.worker.healthy();
+    return (!this.operating || this.operating.open()) && this.session.status().connection === 'connected' && this.worker.healthy();
+  }
+  async loseLease(): Promise<void> {
+    // Stop new claims immediately, then drain work already committed before closing the socket.
+    const draining = this.worker.stop();
+    await this.session.failPersistence('BAILEYS_DATABASE_LEASE_LOST');
+    await draining;
   }
 }
 
 /** Uses an already paired M0 session; main runtime never displays QR or sends diagnostic messages. */
 export async function startBaileysRuntime(pool: DatabasePool, config: BaileysConfig, privacy: PrivacyService,
-  emit: (code: string) => void, verification?: { authorize: Authorize; inbox: WhatsAppInboxExtension }, product = false, payments?: PaymentService) {
+  emit: (code: string) => void, verification?: { authorize: Authorize; inbox: WhatsAppInboxExtension }, product = false, payments?: PaymentService, expectedAccount?: BaileysAccount,
+  operating?: BaileysOperatingPolicy) {
   if (product && config.paidEnabled && !payments) throw new Error('BAILEYS_PAID_CONFIGURATION_REQUIRED');
   const authDir = await checkAuthDirectory(config.authDir, process.cwd());
   if (verification && !(await pool.query<{ name: string }>('SELECT current_database() AS name')).rows[0]?.name.endsWith('_test'))
@@ -113,23 +130,35 @@ export async function startBaileysRuntime(pool: DatabasePool, config: BaileysCon
   let restoreConsole: (() => void) | undefined;
   let closed = false;
   let leaseHeld = false;
-  const onLeaseError = () => { emit('BAILEYS_DATABASE_LEASE_LOST'); void runtime?.session.failPersistence('BAILEYS_DATABASE_LEASE_LOST'); };
+  let leaseLost = false;
+  const onLeaseError = () => {
+    leaseLost = true;
+    emit('BAILEYS_DATABASE_LEASE_LOST');
+    void runtime?.loseLease().catch(() => emit('BAILEYS_LEASE_SHUTDOWN_FAILED'));
+  };
   const stop = async () => {
     if (closed) return;
-    await runtime?.stop();
-    if (lease) {
-      if (leaseHeld) await lease.query('SELECT pg_advisory_unlock(hashtextextended($1,0))', [namespace]);
-      lease.off('error', onLeaseError);
-      lease.release();
+    closed = true;
+    try { await runtime?.stop(); }
+    finally {
+      try {
+        if (lease) {
+          try { if (leaseHeld && !leaseLost) await lease.query('SELECT pg_advisory_unlock(hashtextextended($1,0))', [namespace]); }
+          finally { lease.off('error', onLeaseError); lease.release(leaseLost); }
+        }
+      } finally {
+        try { await lock.close(); await unlink(lockPath); }
+        finally { restoreConsole?.(); }
+      }
     }
-    await lock.close(); await unlink(lockPath);
-    restoreConsole?.(); closed = true;
   };
   let namespace = '';
   try {
     await lock.writeFile(String(process.pid)); await lock.sync();
     const binding = JSON.parse(await readFile(resolve(authDir, 'askhuman-account.json'), 'utf8')) as BaileysAccount;
     validateAccount(binding); namespace = binding.namespace;
+    if (expectedAccount && (binding.namespace !== expectedAccount.namespace || binding.accountJid !== expectedAccount.accountJid))
+      throw new Error('BAILEYS_ACCOUNT_CHANGED');
     // Cross-process ownership also holds if somebody copies the private session directory.
     lease = await pool.connect();
     const acquired = await lease.query<{ acquired: boolean }>('SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS acquired', [namespace]);
@@ -150,13 +179,14 @@ export async function startBaileysRuntime(pool: DatabasePool, config: BaileysCon
       catch { await runtime?.session.failPersistence(); throw new Error('BAILEYS_AUTH_SAVE_FAILED'); }
     };
     runtime = new BaileysRuntime(pool, binding, () => {
+      if (leaseLost) throw new Error('BAILEYS_DATABASE_LEASE_LOST');
       activeSocket = makeWASocket({ auth: state,
       logger: pino({ level: 'warn', hooks: { logMethod(_args, _method, level) { diagnostic(String(level)); } } }),
       browser: Browsers.ubuntu('AskHuman development'),
       ...baileysSocketOptions,
       });
       return Promise.resolve({ saveCreds, socket: activeSocket });
-    }, privacy, emit, verification?.authorize, verification?.inbox, product,config.paidEnabled ? payments:undefined);
+    }, privacy, emit, verification?.authorize, verification?.inbox, product,config.paidEnabled ? payments:undefined, operating);
     await runtime.start();
     return { stop, healthy: () => runtime!.healthy(), session: runtime.session, outbox: runtime.outbox, account: binding, ...(runtime.consultations ? {consultations:runtime.consultations}:{}),
       // Internal operator verification only; never exposed through HTTP/MCP.

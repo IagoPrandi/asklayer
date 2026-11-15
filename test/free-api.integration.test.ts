@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPool, withTransaction, type DatabasePool } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { FREE_API_ROLE, FREE_WORKER_ROLE, installFreeDatabaseRoles } from '../src/db/free-roles.js';
@@ -23,6 +23,7 @@ if (!url || !new URL(url).pathname.endsWith('_test') ||
   throw new Error('Explicit isolated M2 TEST_DATABASE_URL ending in _test required');
 const account = { namespace: `baileys:${randomUUID()}`, accountJid: '15550000001@s.whatsapp.net' };
 const token = 'synthetic_m2_owner_token_01234567890123456789012';
+const operatingClock = () => new Date('2026-11-12T15:00:00Z');
 let owner: DatabasePool, apiPool: DatabasePool, workerPool: DatabasePool;
 let investigationId: string, expertId: string;
 let functionDatabaseUrl: string;
@@ -71,7 +72,7 @@ beforeEach(async () => {
 }, 60_000);
 const invitation = () => ({ investigationId, expertId, requestId: randomUUID(), investigationVersion: 1,
   question: 'Which approach should we compare?' });
-async function api() { return (await createFreeApiDomain(apiPool, account, syntheticPrivacy)).api(token); }
+async function api() { return (await createFreeApiDomain(apiPool, account, syntheticPrivacy, operatingClock)).api(token); }
 function worker(uncertain = false) {
   const invitations: WhatsAppInvitationService = new WhatsAppInvitationService(workerPool, syntheticPrivacy, () => ({ outbox, account }));
   const consultations: WhatsAppConsultationService = new WhatsAppConsultationService(workerPool, account, invitations, () => outbox, syntheticPrivacy);
@@ -88,11 +89,28 @@ function worker(uncertain = false) {
   return outbox;
 }
 describe('M2 API / persistent worker boundary (synthetic transport and privacy)', () => {
+  it('gates warm domain callers before SQL at closure and rejects late admissions', async () => {
+    let time = new Date('2026-11-12T23:31:00Z');
+    const domain = await createFreeApiDomain(apiPool, account, syntheticPrivacy, () => time);
+    const bound = domain.api(token);
+    const queries = vi.spyOn(apiPool, 'query');
+    try {
+      expect(() => bound.interaction!('invite_expert', invitation())).toThrow(/20:30/);
+      time = new Date('2026-11-12T23:41:00Z');
+      expect(() => bound.askExpert('Which method?', 'Research')).toThrow(/20:40/);
+      expect(() => bound.sendFollowup(randomUUID(), 'Which method?')).toThrow(/20:40/);
+      time = new Date('2026-11-13T00:00:00Z');
+      expect(() => bound.getConsultationContext()).toThrow(/09:00 to 21:00/);
+      expect(() => bound.interaction!('get_investigation', { investigationId })).toThrow(/09:00 to 21:00/);
+      await expect(createFreeApiDomain(apiPool, account, syntheticPrivacy, () => time)).rejects.toThrow(/09:00 to 21:00/);
+      expect(queries).not.toHaveBeenCalled();
+    } finally { queries.mockRestore(); }
+  });
   it('composes the Neon Function with a real restricted API connection and closes its pool', async () => {
     const handler = await createFreeFunction({ env: { FREE_API_DATABASE_URL: functionDatabaseUrl,
       PAYMENTS_ENABLED: 'false', WHATSAPP_PAID_ENABLED: 'false',
       WHATSAPP_ACCOUNT_NAMESPACE: account.namespace, WHATSAPP_ACCOUNT_JID: account.accountJid },
-    privacy: syntheticPrivacy, authorize: () => true, ownerToken: () => token, allowedOrigins: [] });
+    privacy: syntheticPrivacy, now: operatingClock, authorize: () => true, ownerToken: () => token, allowedOrigins: [] });
     try {
       const response = await handler.fetch(new Request('https://fixture.invalid/mcp', {
         method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
@@ -106,7 +124,7 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
     } finally { await handler.close(); }
   });
   it('enqueues once under concurrent requests and a new API instance, then only the worker sends', async () => {
-    const domain = await createFreeApiDomain(apiPool, account, syntheticPrivacy);
+    const domain = await createFreeApiDomain(apiPool, account, syntheticPrivacy, operatingClock);
     expect('dispatchOne' in domain.queue).toBe(false);
     const input = invitation(), first = domain.api(token);
     await Promise.all([first.interaction!('invite_expert', input), first.interaction!('invite_expert', input)]);
@@ -173,11 +191,11 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
     await expect(apiPool.query("UPDATE channel_outbox SET state='pending'")).rejects.toMatchObject({ code: '42501' });
   });
   it('rolls back without review and refuses another owner or an unpinned account', async () => {
-    const unavailable = await createFreeApiDomain(apiPool, account);
+    const unavailable = await createFreeApiDomain(apiPool, account, undefined, operatingClock);
     await expect(unavailable.api(token).interaction!('invite_expert', invitation())).rejects.toBeDefined();
-    await expect((await createFreeApiDomain(apiPool, account, syntheticPrivacy)).api('another_synthetic_owner_012345678901234567890123')
+    await expect((await createFreeApiDomain(apiPool, account, syntheticPrivacy, operatingClock)).api('another_synthetic_owner_012345678901234567890123')
       .interaction!('invite_expert', invitation())).rejects.toMatchObject({ code: 'INVESTIGATION_NOT_FOUND' });
-    await expect(createFreeApiDomain(apiPool, { ...account, accountJid: '15550000009@s.whatsapp.net' }))
+    await expect(createFreeApiDomain(apiPool, { ...account, accountJid: '15550000009@s.whatsapp.net' }, undefined, operatingClock))
       .rejects.toThrow('FREE_API_ACCOUNT_BINDING_REQUIRED');
     await expect((await api()).askExpert('Which approach?', 'Research', { investigationId, requestId: randomUUID() }))
       .rejects.toMatchObject({ code: 'EXPERT_SELECTION_REQUIRED' });
@@ -186,7 +204,7 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
     expect((await owner.query('SELECT 1 FROM whatsapp_invitations')).rowCount).toBe(0);
   });
   it('runs real Fetch MCP initialization, discovery and a domain tool without starting a worker', async () => {
-    const domain = await createFreeApiDomain(apiPool, account, syntheticPrivacy);
+    const domain = await createFreeApiDomain(apiPool, account, syntheticPrivacy, operatingClock);
     const handle = createMcpFetchHandler({ api: () => domain.api(token),
       authorize: request => request.headers.get('authorization') === `Bearer ${token}`, allowedOrigins: ['https://fixture.invalid'] });
     const rpc = (body: unknown, headers: Record<string, string> = {}) => new Request('https://fixture.invalid/mcp', {

@@ -22,9 +22,12 @@ The [current Free limits](https://neon.com/blog/neon-free-plan-1-gb-per-project)
 include 100 projects, 100 CU-hours per project/month, 1 GB/project,
 10 branches and six hours of restore history. The observed project
 storage limit is 1 GiB; these are quotas, not measured service capacity.
-At 0.25 CU, continuous database polling would use about 180 CU-hours in 30 days
-for one always-active compute. The existing worker polls continuously; M3 must
-resolve that budget before release. AWS credits do not cover Neon consumption.
+At 0.25 CU, 24/7 database polling would use about 180 CU-hours in 30 days.
+The user selected 09:00–21:00 America/Sao_Paulo on 2026-11-12; the M3 worker
+now releases its socket, lease and pool overnight, and the Function/domain gate
+refuses outside-hours SQL. Baseline use becomes 90/93 CU-hours in 30/31 days,
+plus shutdown/suspension tails and other project activity. Verify remaining
+quota and real use before release. AWS credits do not cover Neon consumption.
 
 Use explicit `--project-id` and `--branch` arguments for this project. The checkout's
 existing `.neon` context and `neon.ts` belong to the landing. Do not run an implicit
@@ -63,16 +66,25 @@ only the persistent worker flushes them.
 | `askhuman_interaction_api` / `FREE_API_DATABASE_URL` | Pooled TLS connection allowed; authorized domain writes and queue insertion/cancellation; no DDL, financial writes, account rebinding or dispatch claims |
 | `askhuman_interaction_worker` / `FREE_WORKER_DATABASE_URL` | Direct TLS connection for the existing session advisory lease and processing; no DDL or financial writes |
 
-Worker startup continues to read `DATABASE_URL`: privately map
-`FREE_WORKER_DATABASE_URL` to that variable when preparing the M3 worker. Do not
+The dedicated M3 worker reads `FREE_WORKER_DATABASE_URL` itself; its internal
+configuration maps that URL explicitly and refuses a conflicting `DATABASE_URL`. Do not
 use the API's pooled URL for the lease. Prefer `sslmode=verify-full`.
 
-M3 must compose the Baileys lifecycle directly for that restricted worker role.
+M3 now composes the Baileys lifecycle directly for that restricted worker role in
+`src/runtime/free-worker.ts` / the Docker `free-worker` target, with a four-client
+pool, role/account preflight and loopback-only status. See [AWS worker preparation
+and release gates](aws-worker.md). The private AWS worker passed same-account renewal, scheduled opening and restart
+validation on 2026-11-13, then its infrastructure was removed as requested. No
+worker remains hosted; the updated session is preserved privately on the local machine.
+The same account pin was configured without replacement; real startup used the
+restricted direct role. After shutdown, inspection found zero worker
+connections/leases and no calls/experts/escrows. Real participant/M10 flows,
+load and quota remain pending; a public Function is still not deployed.
 The historical `free-server.ts`/Docker `free-runtime` entrypoint still builds the
 full legacy app, including Telegram maintenance and HTTP routes; it is not a
 verified launcher for the new restricted role. Do not broaden grants to make
 that monolith run. M2 verifies the separated producer/dispatcher and real role
-connections; the hosted worker launcher, lease/restart and live channel remain M3.
+connections; hosted activation, restart/restore and the live channel remain M3.
 
 Migration 028 adds the API outbox transition guard. Migration 029 applies the
 same pending-to-cancelled restriction to draft control notices. Column grants
@@ -104,8 +116,16 @@ environment is offline, never per isolate/request.
 and `createMcpFetchHandler`. The handler implements the Neon Fetch contract with
 the SDK's stateless Web Standard transport, preserving tools/schemas, explicit
 authentication callback, exact origins, POST-only `/mcp`, a 16 KiB body limit and
-fixed error messages. Other paths return 404. No Function or route is declared
+fixed error messages. During operating hours, other paths return 404. No Function or route is declared
 in the landing's `neon.ts`; no endpoint has been deployed.
+
+Operating hours are fixed in code at 09:00–21:00 America/Sao_Paulo. Outside hours,
+Fetch returns a schedule-specific 503 before authentication/domain initialization
+or SQL, including on a warm isolate; the domain also checks every API entry.
+Domain initialization is lazy, so module startup and unauthorized requests do not
+wake Neon. Late invitations (after 20:30) and questions/follow-ups (after 20:40)
+are refused to preserve the response period. These are operational changes to
+the accepted M2 preparation, not acceptance of hosted M3/M4.
 
 Before public wiring in M4, supply the real authorization/owner mapping and
 required abuse limits. There is no default authorization or shared product

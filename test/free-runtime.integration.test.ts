@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createPool, withTransaction, type DatabasePool } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { assertFreeSchema } from '../src/runtime/free-config.js';
+import { FREE_WORKER_ROLE, installFreeDatabaseRoles } from '../src/db/free-roles.js';
 import { bindBaileysAccount } from '../src/whatsapp/baileys/identity.js';
 import { WHATSAPP_CONSENT_VERSION } from '../src/whatsapp/participation.js';
 import { WhatsAppInvitationService } from '../src/whatsapp/invitations.js';
@@ -20,9 +21,17 @@ const account={namespace:`baileys:${randomUUID()}`,accountJid:'15550000001@s.wha
 const user='15550000002@s.whatsapp.net', other='15550000003@s.whatsapp.net';
 const token='synthetic_launch_owner_token_01234567890123456789';
 let pool:DatabasePool, expertId:string, investigationId:string;
+let workerUrl:string;
 const children = new Set<ChildProcess>();
 const sends: {destination:string;content:string;messageId:string}[]=[];
-beforeAll(async()=>{pool=createPool(url);await runMigrations(pool);});
+beforeAll(async()=>{
+  pool=createPool(url);await runMigrations(pool);
+  await installFreeDatabaseRoles(pool);
+  await pool.query(`ALTER ROLE ${FREE_WORKER_ROLE} LOGIN PASSWORD 'synthetic_restart_worker_password'`);
+  const connection=new URL(url);
+  connection.username=FREE_WORKER_ROLE;connection.password='synthetic_restart_worker_password';
+  workerUrl=connection.toString();
+});
 beforeEach(async()=>{
   await pool.query('TRUNCATE experts,channel_inbox_events,baileys_accounts,investigations,budget_accounts,telegram_updates CASCADE');
   sends.length=0;
@@ -42,7 +51,7 @@ afterEach(async()=>{
 });
 afterAll(async()=>{await pool?.end();});
 async function start() {
-  const child=fork('test/helpers/free-runtime-process.ts',[],{execArgv:['--import','tsx'],env:{...process.env,TEST_BAILEYS_ACCOUNT:JSON.stringify(account)},silent:true});
+  const child=fork('test/helpers/free-runtime-process.ts',[],{execArgv:['--import','tsx'],env:{...process.env,TEST_WORKER_DATABASE_URL:workerUrl,TEST_BAILEYS_ACCOUNT:JSON.stringify(account)},silent:true});
   children.add(child);child.once('exit',()=>children.delete(child));
   const pending=new Map<number,{resolve:(result:unknown)=>void;reject:(error:Error)=>void}>();
   let sequence=0;

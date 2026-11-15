@@ -6,23 +6,40 @@ long-running container. PostgreSQL holds investigations, calls, answers, event
 deduplication, dispatch claims and deadlines. A private host directory holds the
 paired WhatsApp credentials and immutable account binding.
 
-Prepared locally on 2026-11-05; **no hosted environment has been provisioned**.
-M1 acceptance and real hosted-channel evidence remain pending. Public MCP/access,
-expert admission, remote native privacy review and response validity remain
-PRD-19 M2–M5. A healthy runtime does not attest those gates.
+This original monolithic runtime was prepared locally on 2026-11-05. PRD-20's
+dedicated worker was installed privately on AWS on 2026-11-12. On 2026-11-13,
+the same account was renewed, transferred and verified with automatic 09:00
+opening and real process restart. After preserving the updated session locally,
+EC2 and its volumes/dependencies were removed as requested. No hosted worker is
+active. Parent PRD-19 acceptance, public access, admission, native privacy review,
+response validity and a full participant/M10 journey remain pending.
 
 ## Topology and database choice
 
 **Current direction — 2026-11-12:** [PRD-20](PRDs/Lancamento/PRD-Infraestrutura-Neon-AWS-M1-M2.md)
 supersedes the OCI hosting proposal below: Neon holds compatible API/data work;
-AWS Ohio is the planned persistent worker host. M2 now has a private API/queue
+AWS Ohio is the selected host for the dedicated worker; its private validation infrastructure was removed. M2 has a private API/queue
 composition and an isolated Neon development database with separate service roles.
 See [the interaction runbook](neon-interaction.md). The original Docker runtime
-and its direct-connection/session contract remain applicable; no AWS worker or
-public Function is deployed. OCI signup/support statements below are historical.
+is retained as historical context; the dedicated worker uses its own
+restricted role and schedule. No public Function is deployed. OCI signup/support
+statements below are historical.
 
-Use a Linux VM running Docker Engine + Compose. The user requested OCI Compute
-as the host on 2026-11-05; personal-account registration and provisioning are pending.
+PRD-20 M3 provides a dedicated `free-worker` target for AWS EC2/EBS/SSM,
+separate from this historical `free-runtime` monolith. The restricted
+worker role must use that dedicated target, which omits legacy Telegram polling
+and HTTP/MCP routes. See [AWS worker operations and release gates](aws-worker.md).
+The private AWS worker passed connection/restart validation with renewed credentials,
+then was removed. A recurring operation, full participant flow and public Function
+remain pending. The dedicated target is scheduled daily from
+09:00 to 21:00 America/Sao_Paulo, as requested, releasing database/channel
+resources overnight. Its API counterpart rejects outside-hours work before SQL.
+Baseline Neon compute is 90/93 CU-hours in 30/31 days; real usage, shutdown tails
+and remaining quota still need verification. The historical monolith below
+does not implement this schedule and must not be substituted for that target.
+
+The original OCI proposal below used a Linux VM running Docker Engine + Compose.
+The user requested OCI Compute on 2026-11-05; that proposal was superseded by PRD-20.
 Keep the existing Neon service for PostgreSQL rather than moving the database to
 the VM. Select an isolated interaction database/branch, not the public landing
 database or the existing financial installation. No existing account preferences,

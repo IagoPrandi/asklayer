@@ -19,6 +19,7 @@
     "dev:mcp": "tsx watch --env-file-if-exists=.env src/mcp/stdio.ts",
     "start": "node dist/server.js",
     "start:free": "node dist/runtime/free-server.js",
+    "start:free-worker": "node dist/runtime/free-worker-server.js",
     "start:mcp": "node --env-file-if-exists=.env dist/mcp/stdio.js",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:prepare:free": "tsx scripts/prepare-free-database.ts",

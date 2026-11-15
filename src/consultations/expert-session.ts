@@ -92,7 +92,7 @@ export class ExpertSessionService {
       const valid = (await client.query('SELECT 1 FROM consultation_response_windows WHERE question_id=$1 AND deadline_at>=$2',
         [draft.question_id,input.receivedAt])).rowCount;
       if (!valid) { await input.notice('The response window has ended. Your answer has not been sent.'); return {handled:true}; }
-      const round = (await client.query<RoundRow>('SELECT * FROM call_escrows WHERE call_id=$1 AND question_message_id=$2 FOR UPDATE',[call.id,draft.question_id])).rows[0];
+      const round = (await client.query<RoundRow>(`SELECT * FROM call_escrows WHERE call_id=$1 AND question_message_id=$2${this.payments ? ' FOR UPDATE' : ''}`,[call.id,draft.question_id])).rows[0];
       if (round && (!this.payments || !await this.payments.acceptReply(client,round,draft.question_id,input.receivedAt))) {
         await input.notice('This question is no longer accepting answers. Your answer has not been sent.'); return {handled:true};
       }
