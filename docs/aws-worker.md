@@ -6,6 +6,41 @@ run Telegram maintenance, migrate, seed or expose MCP. PostgreSQL uses the direc
 `askhuman_interaction_worker` login. The server refuses another role, unfinished
 payments, missing migrations or a different account pin before connecting.
 
+## First free connection scope
+
+The prepared API and dedicated worker now share `free-connection-unreviewed-1`.
+The first launch reproduces the local free connection flow without contextual
+review, automated answer evaluation, formal additional credentials review or
+payments. Content-binding receipts are not review verdicts. Channel proof,
+participation consent, charging off, invitation/ACCEPT, draft/YES, ownership,
+attribution and deadlines remain required. A policy mismatch rejects dispatch.
+The legacy reviewed runtime remains separate.
+
+This source passed local regression (85 tests/11 suites plus an additional catalog
+case), and the user authorized external availability. API deployment 2 completed
+with 33 hosted SDK/HTTP checks and the original personal credential verified.
+
+After the user specifically approved AWS login renewal, Free/ACTIVE and USD 119.93
+credits were verified. The same six-resource stack was recreated in Ohio, with a
+new empty encrypted session volume, no ingress and native validation. The immutable
+worker connected using the existing same-account session without QR. Readiness 200,
+matching unreviewed policy and one advisory lease passed; idle memory was 87.82 MiB
+of 640 MiB. No participant, consultation, channel send or finance was created.
+
+The user then selected **Remove after validation**. The service was stopped and
+disabled; zero worker connections/leases and no lock were verified. The updated
+session was encrypted, transferred and restored under user-only Windows ACL at
+`~/.askhuman/whatsapp-baileys-external-validated-20261115`, with unchanged pin and
+valid saved pairing, without starting another owner. The volume was unmounted
+before stack/disk teardown. Final removal inventory is in the release receipt.
+Temporary transfer objects, bucket and credential were removed/revoked.
+
+**Current state:** API remains available, but no AWS worker is active after the
+requested teardown. WhatsApp registration and consultations require a new authorized
+activation. Real M10, capacity/quota and coordinated recovery debts remain open;
+readiness and this backup do not settle them. WORKLOG, “Publish the first free
+connection API and prepare external worker activation”.
+
 ## Verified preparation and release gates
 
 Private infrastructure was deployed on 2026-11-12 in Ohio. The initial restored
@@ -108,7 +143,7 @@ schedule and is not the valid launcher for this budget/role contract.
 New invitations close at **20:30** (10 minutes to accept, the existing 15-minute
 response period and five minutes of margin); questions/follow-ups close at
 **20:40** (15 minutes plus five minutes of margin). Enqueue and dispatch recheck
-these limits after privacy review. Unsent questions/invitations that exceed
+these limits after the configured content-policy check. Unsent questions/invitations that exceed
 the cutoff or belong to a previous local operating date are cancelled with a
 fixed reason, without creating a new response window or sending blindly on
 reopening. Existing sending/uncertain records keep their original reconciliation
@@ -207,9 +242,9 @@ to AWS; verify the pinned account and one owner before enabling the worker again
    `WHATSAPP_BAILEYS_AUTH_DIR=/var/lib/askhuman/whatsapp`,
    `WHATSAPP_ENABLED=true`, `WHATSAPP_PROVIDER=baileys`,
    `PAYMENTS_ENABLED=false`, `WHATSAPP_PAID_ENABLED=false`.
-   No API/migrator/Telegram/wallet credential. Leave contextual review unavailable
-   until the separate parent M4 topology is implemented; never inject a synthetic
-   reviewer into the deployed configuration.
+   No API/migrator/Telegram/wallet credential. The dedicated free worker uses the
+   explicit unreviewed first-launch policy; do not supply a synthetic reviewer or
+   `PRIVACY_INSPECTOR_URL`. Deploy the compatible API policy at the same release.
 5. Create root-owned 0600 `config/image.env` containing
    `FREE_WORKER_IMAGE_ID=sha256:<verified local image ID>`.
    Install [`askhuman-worker.service`](../infra/aws/askhuman-worker.service) in
@@ -280,7 +315,8 @@ configuration retains those locks. No financial grants were added.
 
 Session transfer and real hosted process restart passed on 2026-11-13. Real
 paired load/capacity, off-computer participant events, coordinated database/M10
-recovery and parent launch gates remain pending. See WORKLOG,
+recovery and required first-launch controls/journey remain pending; later review
+and automatic evaluation are outside the initial release. See WORKLOG,
 “Prepare PRD-20 M3 dedicated AWS worker and release candidate”.
 
 Local Linux/amd64 container measurement used the real domain/worker and direct

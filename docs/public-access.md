@@ -1,0 +1,259 @@
+# Individual public MCP access — PRD-20 M4
+
+The first free connection API is deployed and externally verified on
+`interaction-dev`, deployment 2 (`nodejs24`, completed), on 2026-11-15. This updates
+the existing Free Ohio Function and preserves the reserved `main` database and
+landing. The user explicitly requested external availability. The compatible
+worker was recreated after explicit AWS login renewal approval. It connected to the
+same WhatsApp account and passed readiness 200, policy and singleton lease checks.
+The user then chose to remove the instance and disk after validation. The updated
+session was backed up/restored privately, and the worker was stopped before teardown.
+The API remains available; WhatsApp registration/consultations require reactivation.
+
+33 hosted checks passed with two real SDK clients: current policy, financial-tool
+absence, context, investigation creation/idempotency/activation/read, ownership,
+credential rotation/revocation and HTTP controls. Exact synthetic fixtures were
+removed; the original personal owner/key remains. There are no registered experts,
+calls, messages or escrows. Deployment 1 and its 35/103 checks below are historical.
+
+The authenticated MCP endpoint is:
+`https://br-spring-shape-bdymwa4p-askhuman.compute.c-8.us-east-2.aws.neon.tech/mcp`.
+GET in a browser returns 405; connect with a supported MCP client.
+
+## Identity and delivery
+
+The initial client is Codex over stateless Streamable HTTP. Use one individual
+opaque bearer credential, not OAuth and not a shared product key. The format is
+`ah_` plus 32 random bytes encoded as base64url. Expiry is 30 days, using the
+database clock. Only its SHA-256 digest is stored. A separate random private
+domain capability maps every credential for the same owner to the existing
+investigation ownership contract; the public bearer is never used as that
+capability. Clients cannot choose owners or claim existing/legacy data.
+
+Migration 030 adds owners, credentials and request counters. The Function's API
+role can read identity records but cannot issue, rotate, revoke or rebind them.
+The worker has no identity-table access. `askhuman_identity_operator` has only
+identity administration privileges, without product-table/DDL access. Its direct
+connection in `FREE_IDENTITY_DATABASE_URL` stays outside the Function.
+
+Migration 030/grants/operator issuance were applied and verified only on
+`askhuman_interaction_dev`. After the scoped hosted fixtures were removed,
+one individual credential was issued for the user and delivered locally outside
+the checkout, with owner-only Windows ACLs. It was verified against the hosted
+status tool. No token is printed in this document, logs or command arguments.
+
+For a **new isolated** development/test database, `db:prepare:free` also creates
+the operator login and writes its connection to the exclusively created private
+environment file. For an **existing M2** environment, stop serving API traffic,
+set the explicit direct owner connection `FREE_MIGRATION_DATABASE_URL`, then run:
+
+```powershell
+npm run db:prepare:public -- --issue-operator
+```
+
+This command accepts only `askhuman_interaction_dev`/`askhuman_interaction_test`,
+requires migration 029, applies migrations without seed and reconciles service
+grants. The new operator login is delivered to ignored
+`output/interaction-m4-operator.env` (or `FREE_PUBLIC_OPERATOR_ENV_FILE` under
+`output/`); exclusive creation and a transaction-level lock refuse silent
+rotation/concurrent reissuance. Existing service passwords/account pins and
+product data are preserved. After issuance, `--reconcile` explicitly updates
+schema/grants without changing the operator password. Publication-database
+migration requires its own reviewed release; this tool refuses it.
+
+Load the operator connection privately, set an absolute `FREE_ACCESS_DELIVERY_FILE`
+outside the checkout, and operate without putting tokens in arguments/stdout:
+
+```powershell
+npm run access:public -- issue
+npm run access:public -- rotate <verified-owner-uuid>
+npm run access:public -- revoke <credential-uuid>
+```
+
+Issuance returns owner/credential IDs, token and expiry only in that exclusive
+private file. On Windows, inherited file permissions are removed and access is
+granted to the current user's SID before writing secrets; Unix uses mode 0600.
+Keep the directory private too. Deliver through an already authenticated private
+channel; this tool does not message anyone. Delete the delivery copy after secure
+storage. Never commit it, print it, or send an AWS/Neon service credential.
+
+Rotation atomically revokes previous credentials for the verified owner, keeping
+ownership and idempotency stable. Failed delivery rolls back issuance/revocation.
+Every new HTTP request checks revocation, expiry and owner disablement in SQL,
+without an authentication cache; an already admitted request can finish.
+Reconnect with the replacement token. No refresh endpoint or self-service
+recovery is exposed. For loss, the operator must independently verify the owner
+against a retained private issuance record before rotating. Without that proof,
+create a new owner; prior investigations cannot be claimed/recovered by ID.
+
+## Ingress and limits
+
+| Surface | Policy |
+| --- | --- |
+| HTTPS `POST /mcp` | Individual bearer, exact allowed Origin when present, JSON, bounded stream |
+| HTTP, query strings, other paths | Refused; no query-token authentication |
+| GET/DELETE/OPTIONS `/mcp` | 405; stateless native client only, no browser CORS flow |
+| REST equivalents/internal routes | Not mounted; `/calls`, `/investigations`, operations, session and health HTTP routes are absent |
+| Body | 16 KiB, including absent/forged Content-Length; five-second read deadline; encoded bodies refused |
+| Hours | 09:00–21:00 America/Sao_Paulo, checked before authentication/domain SQL on every request |
+| Errors | Fixed ingress messages; domain AppErrors only; database/unknown exceptions become a fixed public error |
+
+`FREE_PUBLIC_ALLOWED_ORIGINS` is a JSON array of at most ten exact HTTPS origins;
+`[]` admits native clients without Origin only. It never enables unauthenticated
+access. There is no wildcard, cookie authentication, client-supplied owner, or
+trust in `X-Forwarded-For`. The Fetch contract supplies no independently verified
+client IP, so this composition uses global/credential/owner/origin scopes rather
+than treating a caller-controlled header as an IP identity.
+
+| Fixed minute window (database clock) | Maximum HTTP requests |
+| --- | --- |
+| Global, before credential lookup | 600 |
+| Individual credential | 30 |
+| Stable owner, across credential rotations | 60 |
+| Allowed Origin, when present | 120 |
+
+Missing/malformed authentication and invalid route/method/origin/body are refused
+without SQL. Valid-shaped invalid credentials consume the bounded global scope;
+only verified identities generate credential/owner scopes. Atomic SQL upserts
+share counters across pools/instances/processes; eviction cannot reset them.
+Old buckets are deleted on traffic, without a polling daemon. Over-limit calls
+return 429 and Retry-After 60; expired/revoked access returns 401; infrastructure
+failure returns 503. Fixed windows allow bursts around a minute boundary. Limits
+are abuse controls, not a guarantee against provider usage/quota exhaustion.
+
+## First free connection policy — published API and prepared worker
+
+On 2026-11-15 the user defined the first launch as the existing local user/expert
+connection flow without payments, contextual review, automated answer evaluation
+or an additional formal credentials review. The explicit content policy is
+`free-connection-unreviewed-1`. Its content receipt records policy/digest and is
+not a privacy or quality verdict. The context warning explains that content is
+forwarded without review; the system makes no anonymity or truth guarantee.
+Structural input validation still rejects invalid control characters.
+
+| Tools | Authorization and behavior in deployment 2 |
+| --- | --- |
+| `get_service_status` | Individual access, hours, explicit content policy and disabled payments; channel readiness is not checked |
+| `get_consultation_context` | Registered free WhatsApp specialists with active channel/participation consent on the pinned account |
+| `create_investigation`, `update_investigation` | Create/activate the caller's investigation and maintain attributed state/report |
+| `invite_expert`, `get_expert_invitation`, `cancel_expert_invitation` | Owned investigation; consent, availability, exact invitation and ACCEPT remain required |
+| `ask_expert`, `send_followup` | Owned active investigation/call, free participation and session/queue/deadline checks; no model review |
+| `get_answer`, `get_investigation`, `get_investigation_history` | Owner-only reads; drafts stay private until the specialist confirms YES; no automatic evaluation |
+| `get_answer_feedback`, `record_answer_feedback`, `share_answer_feedback` | Existing owner/reference checks and explicit opt-in sharing remain; optional feedback is not answer validation |
+| `stop_responses` | Owner-only end of collection and release of the specialist |
+| Financial session tools | Not registered in this public MCP; direct financial API methods also refuse work |
+
+Calls without a verifiable investigation are excluded even when their UUID exists.
+Nested invitation/feedback IDs are checked again by the domain. Cross-owner reads
+cannot consume answers or modify history/feedback. Errors remain sanitized.
+The reviewed legacy profile retains its original contract separately.
+
+API and worker must use the same explicit policy; a mismatch refuses dispatch.
+The dedicated free worker needs no native reviewer or `PRIVACY_INSPECTOR_URL`.
+Registration/channel proof, participation consent, charging off, availability,
+invitation acceptance, confirmed answers, attribution, deadlines and ownership
+remain mandatory. Publishing this source alone cannot provide channel service:
+the removed worker needs its own authorized release, budget and real participants.
+
+## Neon release and Codex connection
+
+The landing's `.neon`, root `neon.ts`, environment and deployment are independent.
+The prepared policy is `infra/neon-interaction/neon.ts`; its absolute source path
+targets `src/runtime/public-function-entry.ts`. It uploads only the restricted API
+URL, fixed free settings, server account pin and origin array. Neon automatically
+injects Postgres variables; this policy explicitly overrides both `DATABASE_URL`
+and `DATABASE_URL_UNPOOLED` with the restricted API login/database. The runtime
+refuses mismatched injected logins/databases before creating its service. No worker/session,
+operator/migrator credential, AWS identity, synthetic gate or model is installed.
+The override behavior is documented in [Neon Function environment variables](https://neon.com/docs/compute/functions/environment-variables).
+
+The development release used the commands below with its private API environment,
+after reviewing a dry run containing a branch noop and one Function creation, no
+conflicts. Future releases require their own authorized scope. Check the Free
+plan, quota, migration/grants and required checks before publishing:
+
+```powershell
+neon config plan --project-id crimson-brook-35611316 --branch interaction-dev --config infra/neon-interaction/neon.ts --env <private-api-env-file>
+neon deploy --project-id crimson-brook-35611316 --branch interaction-dev --config infra/neon-interaction/neon.ts --env <private-api-env-file> --no-env-pull
+```
+
+Never target the reserved empty `main` or enable a paid plan implicitly. Confirm
+the actual Function URL and set Codex as documented in the
+[official MCP guide](https://developers.openai.com/codex/mcp):
+
+```toml
+[mcp_servers.askhuman_public]
+url = "https://br-spring-shape-bdymwa4p-askhuman.compute.c-8.us-east-2.aws.neon.tech/mcp"
+bearer_token_env_var = "ASKHUMAN_PUBLIC_ACCESS_TOKEN"
+```
+
+Supply that variable to the Codex process from private storage. The locally
+delivered credential is in `~/.askhuman/public-access/neon-interaction-dev-20261115.json`.
+For example, without displaying the token:
+
+```powershell
+$askhumanAccess = Get-Content -Raw "$env:USERPROFILE/.askhuman/public-access/neon-interaction-dev-20261115.json" | ConvertFrom-Json
+$env:ASKHUMAN_PUBLIC_ACCESS_TOKEN = $askhumanAccess.token
+```
+
+Launch Codex from that environment and add the server configuration above without
+replacing existing MCP entries. Do not run an OAuth login for this bearer contract.
+For subsequent releases verify initialization, discovery and
+`get_service_status`, then revocation/rotation/reconnection and cross-owner
+attempts with two isolated identities on the actual hosted URL. Verify the explicit
+first-launch policy and absence of financial tools. Verify the complete journey
+with authorized participants after the worker release; status alone proves no channel flow.
+
+Rollback: stop/remove the Function ingress before schema/credential operations;
+preserve identity records/counters and existing service role restrictions. Migration
+030 down refuses nonempty identity tables. Do not use rollback to resurrect
+revoked keys, remap legacy owners or restart the removed AWS worker.
+
+## Evidence and limits
+
+`test/public-access.integration.test.ts` migrates/truncates a disposable loopback
+`_test` database. It verifies real restricted logins, lifecycle/private CLI,
+ownership/consumption, concurrency/restarts, role boundaries, actual TLS MCP SDK
+clients and Codex CLI (initialize, discovery and status tool; no model turn).
+`test/public-function.test.ts` verifies pre-SQL admission, schedule, timeout,
+origin configuration and failure sanitization. Current public tests use the actual
+unreviewed policy; legacy reviewed tests use explicit synthetic inspectors.
+TLS CA/keys, client home and credential files are disposable.
+
+The earlier baseline local run passed 35 tests in six suites after adding the injected-login
+guard. Hosted verification passed 103 checks: two SDK identities plus the real
+Codex client, missing/invalid/expired/disabled/revoked access, rotation/reconnection,
+all cross-owner surfaces, no answer consumption, origin/method/body/internal-route
+refusal, default unavailable launch gates, and exactly 30 successes/five 429s in
+35 status requests with bounded parallelism. Hosted tests used only scoped
+synthetic database fixtures; they did not inject passing launch/privacy gates.
+Fixtures were removed and empty product tables verified before the user's
+credential was issued. No participant, channel send, model turn or financial
+record was created. These checks do not prove real consultation/journey behavior.
+
+The log backend rejected `minimum_severity`; an unfiltered query returned 196
+INFO records, no truncation and no error-severity record. The consumption-history
+API requires Scale, so exact remaining quota could not be measured; the verified
+plan remains Free, with no upgrade or continuously polling worker. This does not
+settle the M5 usage/capacity debt or guarantee availability under abuse.
+
+Current-source local verification passed 85 tests in 11 suites, including the full
+free invitation/ACCEPT/question/draft/YES/answer/follow-up/stop flow with synthetic
+transport and no financial rows. This is not hosted/channel verification.
+New authorized worker activation after the requested teardown, real journey, M5 debt and explicit
+acceptance remain open. See PRD-20 M4 and WORKLOG, “Align the first free connection
+launch with the user's intended scope”.
+
+## Specialist onboarding after worker activation
+
+Use the existing WhatsApp chat registration: `REGISTER`, answer each field prompt,
+and `CONFIRM` the profile review. Select `CHARGE OFF` and confirm the exact free
+participation choice; use `START` and confirm the current participation notice.
+`STOP` pauses invitations. During a session, `ACCEPT` accepts an invitation; write
+the answer normally and use `YES` to confirm sending or `NO` to edit. This is
+profile/consent confirmation by the specialist, not contextual content review.
+Use WhatsApp Reply on the exact current profile/free-choice/participation review
+to send `CONFIRM`; an unreferenced confirmation does not save it. The worker was
+removed after validation by user choice, so the chat will not process commands
+until a new authorized activation. The account contact and personal connection
+steps are in the private launch guide under `~/.askhuman/public-access/`.

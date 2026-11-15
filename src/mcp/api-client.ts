@@ -51,6 +51,7 @@ export type FollowupResult = z.infer<typeof followupSchema>;
 export type CallAnswerResult = z.infer<typeof callAnswerSchema>;
 
 export interface AskHumanApi {
+  getServiceStatus?(): Promise<Record<string, unknown>>;
   getConsultationContext(filters?:ExpertFilters): Promise<ConsultationContext>;
   startSession(input: Omit<StartSessionInput, 'buyerWallet'>): Promise<SessionDetail>;
   getSession(sessionId: string): Promise<SessionDetail>;

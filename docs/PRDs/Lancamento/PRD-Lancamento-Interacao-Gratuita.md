@@ -5,7 +5,7 @@
 | Campo | Valor |
 | --- | --- |
 | Produto | AskHuman |
-| Versão | 0.18 |
+| Versão | 0.22 |
 | Data | 15/11/2026 (America/Sao_Paulo) |
 | Responsável pelo aceite | Usuário, como responsável pelo produto |
 | PRD mãe | [Registro geral de implementação](../PRD-Geral-Implementacao.md), entrada PRD-19 |
@@ -13,38 +13,37 @@
 
 **Detalhamento de M1/M2:** [PRD-20 — Infraestrutura Neon/AWS e acesso público](PRD-Infraestrutura-Neon-AWS-M1-M2.md). Por determinação do usuário em 06/11/2026, Neon será usada nas capacidades compatíveis e AWS em `us-east-2` no que exige processo persistente, preservando Baileys. O Toolkit AWS no Codex é integração administrativa; não equivale a MCP público publicado ou aceite de M1/M2.
 
-**Status técnico:** Parcial — runtime gratuito e infraestrutura privada reproduzíveis; conexão AWS, abertura 09h, restart e backup de sessão verificados, com recursos de ensaio removidos por escolha do usuário. Integração pública e fluxo externo completo pendentes.
+**Status técnico:** Parcial. API gratuita publicada/verificada em interaction-dev, deployment 2 completed/Node 24: 33 checks hospedados e chave pessoal válida; baseline 35/103 histórico. Worker compatível foi recriado, conectou ao WhatsApp da mesma conta sem QR, passou readiness 200 e lease único. O usuário então escolheu “Remover após a validação”: sessão atualizada preservada por backup cifrado, worker encerrado e infraestrutura descartada. API continua acessível; atendimento WhatsApp indisponível após remoção. Não há especialista cadastrado, consulta real ou jornada M6 verificada; aceites e dívidas operacionais continuam pendentes. WORKLOG, “Publish and validate the free external runtime; remove AWS after user choice”.
 
-**Entrega atual:** runtime gratuito e infraestrutura privada reproduzíveis, com mesma conta renovada, abertura 09h, restart/lease e backup de sessão reais verificados na AWS; ambiente de ensaio removido por escolha do usuário. Em 15/11, M3 do PRD-20 foi aceito nesse recorte, transferindo o saldo original para M5.6–M5.8 do filho. Isso não comprova jornada externa completa, eventos com computador do desenvolvedor desligado ou aceite desta mãe; não há worker ativo ou novo release autorizado.
+**Entrega atual:** API gratuita e identidade públicas no deployment 2 da Neon, com 33 checks hospedados e chave pessoal confirmados. Worker compatível foi recriado/conectado na AWS e passou readiness/política/lease; o usuário escolheu descartá-lo após validação. Sessão atualizada preservada privadamente com pin/pareamento verificados. Há API externa, mas não atendimento WhatsApp ativo; operação contínua, participantes/M10/jornada completa e aceite da mãe continuam pendentes. O aceite histórico limitado de M3 do filho e dívidas M5.6–M5.8 são preservados.
+
+**Escopo vigente — primeiro lançamento:** conectar usuários e especialistas pelo fluxo gratuito já existente localmente. Por determinação do usuário em 15/11/2026, revisão contextual, avaliação automática das respostas e uma camada adicional de admissão formal ficam para etapas posteriores; pagamentos continuam fora. Cadastro/prova de canal, consentimento, preferência de cobrança desligada, disponibilidade, isolamento, convite/aceite, rascunho/confirmação pelo próprio especialista, prazos, histórico e encerramento permanecem. Não se fabrica parecer aprovado para dispensar uma camada: a política explícita é `free-connection-unreviewed-1`. M4/M5 deste PRD são posteriores e não bloqueiam M1/M2/M3/M6. Aceites anteriores não são ampliados. WORKLOG, “Align the first free connection launch with the user's intended scope”.
 
 ## 1. Objetivo e definição de lançamento
 
-Permitir que uma pessoa externa conecte seu agente ao AskHuman e complete uma interação gratuita com um especialista aprovado, sem intervenção do desenvolvedor no banco, nos processos ou no roteamento da consulta.
+Permitir que uma pessoa externa conecte seu agente ao AskHuman e converse gratuitamente com um especialista cadastrado e participante, sem intervenção do desenvolvedor no banco ou no roteamento da consulta.
 
-Lançamento significa disponibilizar a interação **usuário ↔ agente ↔ especialista**. Pagamentos são uma etapa posterior. Melhorias podem ser entregues ao longo do uso; não é necessário concluir toda a visão futura do produto para disponibilizar este fluxo.
-
-**Resultado observável:** o usuário obtém acesso, conecta um cliente MCP suportado, encontra um especialista elegível, envia uma pergunta aprovada pela revisão de privacidade, recebe uma resposta confirmada pelo especialista e aprovada pela camada de validade, faz um follow-up e encerra a consulta. Pode retomar a consulta após desconectar o cliente.
+**Resultado observável:** obter credencial, conectar o cliente MCP, encontrar especialista gratuito disponível, criar investigação, enviar convite/pergunta, receber a resposta confirmada pelo especialista, fazer follow-up, recuperar histórico após reconexão e encerrar a consulta. Não exigir carteira, saldo, pagamento, revisor contextual ou avaliador de respostas. A confirmação YES é consentimento de envio do próprio autor; não certifica qualidade ou verdade factual.
 
 ## 2. Escopo e limites
 
-Inclui MCP público, acesso individual e isolamento, cadastro e validação de especialistas, ativação gratuita, revisão de privacidade para clientes externos, validação de respostas, backend/canais persistentes e instruções de conexão e continuidade.
+Inclui MCP HTTPS individual, isolamento por proprietário, cadastro/prova de canal e participação gratuita conforme o fluxo local, consulta assíncrona, resposta confirmada, follow-up, histórico/feedback existente, encerramento e backend/canal persistentes. WhatsApp/Baileys é o canal escolhido; suporte a outros canais depende de evidência própria.
 
-O lançamento deve funcionar em ao menos um cliente MCP externo e um canal real de especialistas, documentados e verificados. Telegram e/ou WhatsApp podem compor esse recorte; anunciar suporte somente às combinações comprovadas. Não exigir os dois canais simultaneamente para concluir a primeira disponibilização.
+Fora do primeiro lançamento: pagamentos/carteiras/depósitos/liquidação/Pix, revisão contextual ou moderação de conteúdo, avaliação automática/validação de respostas, revisão formal de qualificações, anexos, Mini App e novo painel. Essas capacidades não são declaradas concluídas: ficam posteriores em M4/M5, PRD-05 e demais contratos responsáveis. Campos profissionais permanecem autodeclarados, sem promessa de credenciamento.
 
-Ficam fora desta etapa: cobrança, carteira, depósitos, liquidação, saque, Pix, patrocínio de taxas, autonomia financeira, vault, bônus financeiros, múltiplos especialistas por rodada, Mini App, painel completo e anexos. A pausa da evolução financeira e o arquivamento do Mini App são preservados. Notas de qualidade/originalidade mantêm seu escopo no PRD-05; este PRD não as transforma em requisitos adicionais de lançamento nem as declara concluídas.
+Preservar identidade privada do especialista conforme suas preferências, minimização orientada ao usuário, consentimento, autenticação, validação estrutural/tamanho, vínculos de conteúdo/destinatário, idempotência e prazos. A política sem revisão deve ser identificável no contexto MCP e nos recibos técnicos; nenhum recibo de conteúdo equivale a parecer de revisor.
 
 ## 3. Base existente e dependências
 
 | Área | Base registrada | Falta para este lançamento |
 | --- | --- | --- |
-| Transporte e acesso | MCP stdio e HTTP local; capability de proprietário nas investigações. | Endpoint público autenticado, credencial individual utilizável pelo cliente e autorização de todas as operações expostas. |
-| Especialistas | Pré-cadastro na landing e cadastros privados nos canais. | Admissão com critérios/evidências, aprovação efetiva e elegibilidade gratuita no catálogo e no despacho. |
-| Interação | PRD-07 M10 implementado e verificado localmente: convite, aceite, rascunho, confirmação, exclusividade e prazos. | Verificação desse contrato no ambiente externo e aceite do recorte gratuito. Aceites anteriores não concluem a revisão M10. |
-| Privacidade | Gate contextual e ponte local com revisor nativo coordenado pelo agente do usuário. | Integração operacional no cliente externo suportado; ponte loopback não equivale a serviço remoto disponível. |
-| Validação de resposta | PRD-05 especificado, sem implementação registrada. | Implementar e integrar o gate de validade antes da entrega, inclusive gratuita. |
-| Operação | API, banco, workers e integrações locais; publicação da landing registrada. | Runtime persistente da interação, independente do computador do desenvolvedor; landing publicada não publica o backend. |
+| Transporte/acesso | PRD-20 M4 publicado em desenvolvimento, credencial individual e isolamento verificados. | Publicar/verificar a composição do novo recorte junto ao worker. |
+| Especialistas | Cadastro, prova de canal, CHARGE OFF, consentimento e STOP/START existentes. | Exercitar esse mesmo fluxo hospedado; sem nova revisão formal de qualificações. |
+| Interação | PRD-07 M10 implementa convite/aceite, rascunho/YES, exclusividade, lembretes e prazos. | Provar o fluxo gratuito real externo e sua retomada. |
+| Conteúdo | Perfil revisado legado e contratos futuros preservados; novo perfil explícito sem revisão implementado/verificado localmente. | Verificar política/coerência API-worker, sem parecer sintético ou alegação de anonimização/validade. |
+| Operação | API Neon ativa; worker AWS reproduzível, removido após ensaio anterior. | Nova ativação/release autorizada e dívida integrada M5 do PRD-20. |
 
-**Precedência:** este documento consolida os requisitos de disponibilização e não substitui contratos de domínio. A sessão segue o [PRD-07](../PRD-Melhoria-Interacao-Especialista-Agente.md), especialmente M10; validade segue o [PRD-05](../PRD-MVP-Avaliacao-de-Respostas.md); identidade pública/privada segue o [PRD-03](../PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md); cadastro, captura e canais preservam os [PRD-01](../PRD-MVP-Hackathon-Telegram.md), [PRD-06](../PRD-Landing-Pre-Cadastro-Especialistas.md) e [PRD-08](../PRD-MVP-Integracao-WhatsApp.md). Controles de consentimento, retenção/exclusão e operação já exigidos nesses documentos permanecem aplicáveis; não se presume sua conclusão. Alterações desses contratos devem ser registradas no PRD responsável e no registro geral, sem reutilizar aceites históricos.
+**Precedência:** esta revisão delimita o primeiro lançamento. Os controles de sessão/canal/identidade/consentimento dos PRDs 01/03/07/08 permanecem; a exigência de revisor do perfil legado e a validade do PRD-05 não são gates deste recorte. M4/M5 abaixo conservam os requisitos futuros sem implementação ou aceite presumidos. A exceção ao perfil revisado é registrada nos milestones responsáveis de PRD-07/08 e no WORKLOG.
 
 ## 4. Requisitos necessários
 
@@ -62,22 +61,26 @@ Ficam fora desta etapa: cobrança, carteira, depósitos, liquidação, saque, Pi
 - Impedir que outro usuário leia, consuma respostas, envie follow-up, compartilhe feedback ou encerre recursos alheios.
 - Documentar obtenção, armazenamento, revogação e procedimento disponível em caso de perda da credencial. Não prometer recuperação de consultas que não estiver implementada e verificada.
 
-### R3 — Cadastro, validação e ativação de especialistas
+### R3 — Cadastro, participação e ativação gratuita de especialistas
 
-- Permitir concluir cadastro com identidade de canal comprovada e dados privados preservados. Pré-cadastro da landing não ativa automaticamente uma conta de especialista.
-- Definir e executar critérios de validação de identidade e qualificações, registrando decisão de admissão e evidência mínima com acesso restrito. A revisão pode ser operacional/manual; não exige construir um motor automático de credenciamento.
-- Somente especialista aprovado, com canal habilitado, consentimento vigente, cobrança desligada e disponibilidade real pode receber novas consultas deste lançamento. Não alterar silenciosamente as preferências de quem já está cadastrado.
-- Aplicar elegibilidade no servidor, no catálogo e no envio. Não expor documentos, contato privado ou IDs de transporte para demonstrar aprovação.
-- Preservar recusa, indisponibilidade, saída/STOP e exclusividade de sessão. Ausência de especialista elegível deve ser informada explicitamente ao agente.
+- Reutilizar cadastro e prova da identidade de canal; pré-cadastro na landing não ativa uma conta.
+- Exigir participação/consentimento vigentes, canal habilitado, cobrança desligada por escolha do especialista e disponibilidade real; respeitar STOP/START, recusa e exclusividade.
+- Aplicar os mesmos vínculos no catálogo e no despacho, sem alterar preferências nem expor identificadores de transporte/dados privados.
+- Não exigir revisão formal de qualificações ou decisão administrativa adicional no primeiro lançamento. Apresentar campos profissionais como autodeclarados.
+- Informar explicitamente ausência de especialista disponível, sem destinatário/canal alternativo silencioso.
 
-### R4 — Revisão de privacidade para clientes externos
+### R4 — Revisão de privacidade para clientes externos — etapa posterior
+
+**Fora do primeiro lançamento:** os requisitos abaixo descrevem o perfil revisado futuro; sua indisponibilidade não bloqueia o recorte gratuito definido acima.
 
 - Resolver e documentar a integração entre runtime hospedado e revisor contextual no cliente suportado, com isolamento entre usuários e aprovação vinculada ao conteúdo/destino exatos.
 - Preservar o contrato vigente: o agente do usuário inicia, coordena e encerra o revisor nativo independente; o backend não inicia modelos por conta própria. Topologia remota e mecanismos de coordenação ainda precisam ser definidos e implementados.
 - Cliente sem capacidade necessária, revisor ausente, timeout, parecer inválido ou conteúdo bloqueado impedem o envio, inclusive gratuito. Não substituir revisão por aprovação sintética ou regex.
 - Verificar pergunta inicial e follow-up, preservando os demais pontos de inspeção exigidos pelos contratos existentes.
 
-### R5 — Camada de validade das respostas
+### R5 — Camada de validade das respostas — etapa posterior
+
+**Fora do primeiro lançamento:** os requisitos abaixo permanecem no PRD-05/M5 como evolução, sem gate automático na entrega inicial. Rascunhos não confirmados continuam privados por M10.
 
 - Integrar o gate definido no PRD-05 entre a confirmação do especialista e a disponibilização da resposta ao agente, também nas consultas gratuitas.
 - Preservar contratos de pergunta, resposta e baseline privado do agente exigidos pelo PRD-05. Rascunho não confirmado e resposta ainda não validada não podem vazar por leitura, histórico ou relatório.
@@ -95,10 +98,10 @@ Ficam fora desta etapa: cobrança, carteira, depósitos, liquidação, saque, Pi
 
 ### R7 — Conexão, continuidade e encerramento
 
-- Publicar instruções de obtenção de acesso, URL, configuração do cliente suportado, pré-requisitos do revisor e primeira consulta.
-- Permitir descobrir especialistas elegíveis, acompanhar estado da sessão, recuperar resposta liberada, consultar histórico e continuar uma investigação após desconexão.
-- Preservar atribuição pergunta/resposta, follow-up, encerramento pelo solicitante, recusa e expiração. O especialista deixa de ficar ocupado quando o contrato determina, sem intervenção no banco.
-- Mostrar próximos passos em indisponibilidade, falta de especialista e bloqueio de privacidade/validação. Todo texto novo de produto deve ser UTF-8 em inglês, conforme as instruções do projeto.
+- Publicar obtenção de acesso, URL, cliente/canal e primeira consulta, declarando ausência de revisão/avaliação automática.
+- Permitir descoberta de especialistas participantes, investigação, convite/aceite, pergunta, resposta confirmada, follow-up, histórico e feedback conforme o fluxo local.
+- Preservar atribuição, reconexão, rascunho/YES, recusa, prazos, lembretes e encerramento. Liberação do especialista não exige intervenção no banco.
+- Informar falta de especialista, worker/canal indisponível e operação fora do horário com erros explícitos. Texto de produto em inglês UTF-8.
 
 ## 5. Milestones, submilestones e critérios de aprovação
 
@@ -107,6 +110,10 @@ Cada milestone contém uma entrega funcional, submilestones executáveis, crité
 Todos os itens permanecem desmarcados até entrega, verificação e confirmação explícita do usuário. Código herdado não implica aceite desta integração. Ao entregar um item, registrar resultado e evidência em itálico junto à linha, mantendo a caixa desmarcada enquanto aguarda aceite. Uma falha ou cenário não executado deve permanecer explícito no milestone e no WORKLOG.
 
 ### M1 — Operação persistente da interação gratuita
+
+**Ensaio e descarte atual — 15/11/2026:** nova API publicada e worker gratuito conectado/verificado no ambiente híbrido, sem computador pessoal no caminho de execução. O usuário escolheu descartar instância/disco após a validação; portanto, o ensaio não fornece operação contínua nem quita M1.2/M1.3/M1.4/M6 e dívidas M5 do filho. Sessão salva privadamente antes da remoção; nenhuma consulta real, marcação ou aceite novo. WORKLOG, “Publish and validate the free external runtime; remove AWS after user choice”.
+
+**Recorte atual de M1 — 15/11/2026:** o fluxo gratuito da nova composição reutiliza o canal/M10 existente sem revisor ou avaliador. Os recibos locais agora usam a política explícita sem revisão, preservando consentimento/convite/YES/prazos. As notas abaixo de preparação/ensaio anteriores conservam a evidência da composição revisada antiga, não um pré-requisito novo. Publicação coordenada e operação real permanecem pendentes. WORKLOG, “Align the first free connection launch with the user's intended scope”.
 
 **Aceite e dívida do filho — 15/11/2026:** usuário determinou marcar o concluído e fazer commit, deixando o saldo de M3 para M5. PRD-20 M3 encerrado/aceito no recorte implementado e ensaiado (oito caixas); M3.4 não foi declarado executado. Dívidas explícitas do filho: M5.6 fluxo M10 real; M5.7 carga/dimensão/consumo/cota; M5.8 recuperação coordenada, destinatário/deadlines e eventos sem computador do desenvolvedor. Permanecem obrigatórias para o fechamento integrado e não alteram gates/aceite de M1–M6 desta mãe. Sem infraestrutura ativa ou nova release. WORKLOG, “Accept M3 delivered scope and carry remaining obligations into M5”.
 
@@ -169,6 +176,12 @@ Todos os itens permanecem desmarcados até entrega, verificação e confirmaçã
 
 ### M2 — MCP público e acesso isolado por usuário
 
+**Publicação parcial autorizada — 15/11/2026:** após pedido para disponibilizar externamente, API gratuita publicada no deployment 2, mesma URL/credencial individual. 33 checks hospedados exercitaram contexto/investigações/isolamento/credenciais sem revisor, avaliador, modelo ou finança. Previsto publicar o fluxo completo; realizado API e pacote do worker, com posterior login/ativação verificados e encerramento por escolha explícita de descarte após a validação. Canal e M6 reais não foram verificados ou aceitos. WORKLOG, “Publish and validate the free external runtime; remove AWS after user choice”.
+
+**Recorte atual de M2 — 15/11/2026:** o ingresso baseline permanece como evidência histórica; a nova fonte publicada no deployment 2 retira gates de admissão formal/revisão/validade posteriores, sem alterar identidade, autorização, limites ou isolamento. Ferramentas financeiras não são anunciadas no novo perfil. Fonte agora publicada/verificada com 33 checks hospedados; 35/103 checks abaixo correspondem à release anterior. WORKLOG, “Align the first free connection launch with the user's intended scope”.
+
+**Entrega derivada atual — 15/11/2026:** PRD-20 M4 implementa credencial individual (expiração/rotação/revogação com proprietário estável), operador/entrega privados, exclusão legada, ownership e limites SQL. Após “prossiga”, a continuação publicou a Function em interaction-dev, aplicou 030/grants e verificou 103 checks no HTTPS externo: dois usuários SDK, Codex real, initialize/discovery/get_service_status, ciclo de credenciais, acesso cruzado, gate fechado e limites. As conexões padrão da Neon são sobrescritas pela role API e recusadas no startup se divergirem. 35 testes locais/seis suítes e TypeScript/lint/build passaram. Fixtures hospedadas foram removidas sem consumo/envio/finança; credencial do usuário entregue e validada. Planejado ingresso público/isolado; realizado esse ingresso no ambiente de desenvolvimento, com ferramenta sem efeito enquanto os gates desta mãe impedem o fluxo gratuito real. M2.1/M2.3/M2.4 e a conexão/matriz externa M2.2/M2.5 têm evidência derivada, mas o escopo completo da mãe e seu aceite permanecem pendentes. Nenhuma caixa marcada. [Contrato/URL](../../public-access.md) e WORKLOG, “Publish and verify PRD-20 M4 on Neon development”.
+
 **Aceite do recorte derivado — 12/11/2026:** preparação privada PRD-20 M2 aceita; o MCP público, identidade individual, abuso e implantação continuam pendentes neste M2 da mãe. Nenhuma caixa da mãe marcada. Evidência: WORKLOG, “Accept and commit PRD-20 M2”.
 
 **Progresso derivado — 12/11/2026:** PRD-20 M2 entrega transporte Fetch e composição privada para Functions, com initialize/discovery/tool e PostgreSQL real verificados. A preparação mantém a exposição pública para PRD-20 M4, pois identidade individual, revogação e abuso não foram implementados neste recorte. Contrato público e critérios deste M2 preservados; nenhuma Function implantada, aceite ou milestone da mãe marcado. Evidência: WORKLOG, “Implement PRD-20 M2 private Neon API/worker separation”.
@@ -200,36 +213,33 @@ Todos os itens permanecem desmarcados até entrega, verificação e confirmaçã
 
 **Status e aceite:** pendentes. **Registro estrutural — 04/11/2026:** R1/R2, antes agregados na tabela, passam a entregas e critérios individuais; motivo: correção solicitada pelo usuário. Evidência: revisão documental e WORKLOG, “Restructure free-interaction launch milestones”. Não houve implementação ou aceite.
 
-### M3 — Cadastro, validação e ativação gratuita do especialista
+### M3 — Cadastro, participação e ativação gratuita do especialista
 
-**Objetivo:** tornar um especialista aprovado elegível e disponível para perguntas gratuitas. **Requisito:** R3.
+**Objetivo:** reutilizar o cadastro/participação do canal para tornar disponível um especialista gratuito, sem nova camada de admissão formal. **Requisito:** R3. **Dependências:** contratos de identidade/consentimento e operação hospedada do canal.
 
-**Dependências:** contratos de cadastro, identidade e consentimento dos PRDs 01/03/06/08; M1 para comprovar operação no canal hospedado. A definição dos critérios e os controles de admissão podem avançar em paralelo a M1/M2.
-
-**Submilestones**
-
-- [ ] **M3.1** — Definir critérios de identidade e qualificações, evidências mínimas, responsável pela revisão e registro restrito da decisão de admissão.
-- [ ] **M3.2** — Integrar cadastro e prova da identidade de canal, preservando os dados privados e a distinção entre pré-cadastro e conta ativa.
-- [ ] **M3.3** — Registrar aprovação ou recusa e fazer o servidor respeitar essa decisão na elegibilidade; revisão manual permanece permitida.
-- [ ] **M3.4** — Permitir ativação gratuita com canal habilitado, consentimento vigente e cobrança desligada por escolha explícita, preservando preferências existentes.
-- [ ] **M3.5** — Aplicar aprovação, consentimento, modalidade gratuita e disponibilidade tanto no catálogo quanto no despacho de novas consultas.
-- [ ] **M3.6** — Verificar indisponibilidade, recusa/STOP e exclusividade de sessão, incluindo ausência de qualquer especialista elegível.
+- [ ] **M3.1** — Documentar cadastro voluntário, dados privados/públicos e o caráter autodeclarado do perfil, sem prometer verificação de qualificações.
+- [ ] **M3.2** — Integrar cadastro e prova da identidade de canal, distinguindo pré-cadastro de conta ativa.
+- [ ] **M3.3** — Persistir participação, preferências e revogação autenticadas; não exigir parecer administrativo adicional para o primeiro lançamento.
+- [ ] **M3.4** — Permitir ativação gratuita com canal habilitado, consentimento vigente e cobrança desligada por escolha explícita.
+- [ ] **M3.5** — Aplicar consentimento, modalidade gratuita, canal e disponibilidade no catálogo e no despacho.
+- [ ] **M3.6** — Verificar indisponibilidade, recusa/STOP, exclusividade e ausência de especialista disponível.
 
 **Critérios de aprovação**
 
-- [ ] Um especialista real percorre cadastro, revisão, aprovação e ativação gratuita no canal incluído, com evidência protegida da decisão.
-- [ ] Pré-cadastrado, pendente ou reprovado não recebe consulta por ser indevidamente tratado como aprovado.
-- [ ] Ausência de consentimento, cobrança ligada ou sessão ocupada impede nova consulta gratuita indevida.
-- [ ] Recusa/saída é respeitada; catálogo e envio não expõem documentos, contato privado ou IDs de transporte.
-- [ ] Falta de especialista elegível retorna estado explícito ao agente, sem escolher destinatário ou canal alternativo silenciosamente.
+- [ ] Um especialista real conclui cadastro, confirmação dos próprios dados, participação e ativação gratuita no canal hospedado.
+- [ ] Pré-cadastro não vira conta ativa automaticamente; dados privados e preferências permanecem protegidos.
+- [ ] Sem consentimento, com cobrança ligada, sessão ocupada ou STOP, não há nova consulta gratuita indevida.
+- [ ] Catálogo e envio respeitam canal/destinatário e informam indisponibilidade sem alternativa silenciosa.
 
-**Artefatos e evidências exigidos:** critérios e procedimento de admissão, registro mínimo de decisão e cenários positivos/negativos da elegibilidade. A prova real deve identificar ambiente e resultado sem publicar documentos pessoais; registrar somente a referência protegida no WORKLOG.
+**Escopo revisto — 15/11/2026:** previsto anteriormente credenciamento/revisão formal de identidade e qualificações. Por orientação do usuário para reproduzir o fluxo local gratuito, realizado no novo recorte cadastro/prova de canal, consentimento e disponibilidade existentes, sem introduzir essa revisão. Revisão formal fica posterior; não foi implementada nem aceita. Evidência/impacto: WORKLOG, “Align the first free connection launch with the user's intended scope”. Critérios e IDs de M3 preservam rastreabilidade com o recorte revisto; nenhum checkbox marcado.
 
-- [ ] **M3 aprovado** — submilestones e critérios atendidos com evidência e confirmação explícita do usuário.
+- [ ] **M3 aprovado** — critérios do recorte vigente verificados e aceite explícito do usuário.
 
-**Status e aceite:** pendentes. **Registro estrutural — 04/11/2026:** o resumo de especialista elegível foi desdobrado sob R3; motivo: correção solicitada pelo usuário. Evidência: revisão documental e WORKLOG, “Restructure free-interaction launch milestones”. Cadastro prévio não foi convertido em aceite de admissão.
+**Status/aceite:** integração hospedada e aceite pendentes.
 
 ### M4 — Revisão de privacidade operacional para o cliente externo
+
+**Etapa posterior — fora do primeiro lançamento:** preservar o contrato abaixo para futura implementação. A orientação de 15/11/2026 retira este milestone das dependências da primeira conexão gratuita; não o marca concluído ou aceito. O perfil revisado legado permanece disponível separadamente. WORKLOG, “Align the first free connection launch with the user's intended scope”.
 
 **Objetivo:** viabilizar a revisão contextual obrigatória no trajeto entre cliente externo e runtime hospedado. **Requisito:** R4.
 
@@ -258,6 +268,8 @@ Todos os itens permanecem desmarcados até entrega, verificação e confirmaçã
 
 ### M5 — Camada de validade integrada à resposta gratuita
 
+**Etapa posterior — fora do primeiro lançamento:** avaliação automática do PRD-05 continua não implementada e sem aceite; não bloqueia o recorte inicial. A confirmação do próprio especialista e a proteção de rascunhos permanecem obrigatórias em M10. Mudança de escopo/evidência: WORKLOG, “Align the first free connection launch with the user's intended scope”.
+
 **Objetivo:** liberar ao agente somente resposta confirmada e considerada válida pela política do PRD-05. **Requisito:** R5.
 
 **Dependências:** implementação correspondente do PRD-05; contratos de rascunho, confirmação e prazo de M10. Desenvolvimento do gate pode avançar em paralelo; a prova do ciclo real exige M1–M4.
@@ -285,89 +297,80 @@ Todos os itens permanecem desmarcados até entrega, verificação e confirmaçã
 
 ### M6 — Integração, instruções e ensaio externo completo
 
-**Objetivo:** comprovar que uma pessoa externa usa o fluxo gratuito sem reparo manual da consulta pelo desenvolvedor. **Requisito:** R7 e integração R1–R6.
+**Objetivo:** provar a conexão gratuita usuário–agente–especialista fora do computador do desenvolvedor. **Dependências:** M1/M2/M3 integrados, canal ativo e participantes autorizados. M4/M5 são posteriores.
 
-**Dependências:** entregas M1–M5 integradas; participante externo e especialista real admitido, em ambiente e execução especificamente autorizados.
-
-**Submilestones**
-
-- [ ] **M6.1** — Publicar instruções de acesso, URL, configuração do cliente, requisitos do revisor e primeira consulta, com as combinações de cliente/canal realmente suportadas.
-- [ ] **M6.2** — Integrar descoberta, investigação, convite/aceite, pergunta, rascunho/confirmação, validade e entrega atribuída, sem exigir recursos financeiros.
-- [ ] **M6.3** — Verificar follow-up, histórico, desconexão/reconexão e encerramento pelo solicitante sob a mesma identidade.
-- [ ] **M6.4** — Verificar recusa, exclusividade, expiração e os dois lembretes M10 no canal incluído, sem renovar prazos por reconexão.
-- [ ] **M6.5** — Executar o roteiro da seção 6 com pessoa externa e especialista real; comprovar os bloqueios de propriedade, privacidade e validade e o estado sem especialista elegível.
-- [ ] **M6.6** — Consolidar resultados, revisão do código/ambiente, limitações e regressões afetadas; atualizar o registro geral e apresentar o encerramento para aceite explícito.
+- [ ] **M6.1** — Publicar URL/acesso/cliente/canal e declarar a política sem revisão/avaliação/pagamentos.
+- [ ] **M6.2** — Integrar descoberta, investigação, convite/aceite, pergunta, rascunho/confirmação e entrega atribuída.
+- [ ] **M6.3** — Verificar follow-up, histórico, feedback existente, reconexão e encerramento pela mesma identidade.
+- [ ] **M6.4** — Verificar recusa, exclusividade, expiração e dois lembretes M10, sem renovar prazos.
+- [ ] **M6.5** — Executar com pessoa externa/especialista real; verificar isolamento, consentimento, ausência de especialista e zero movimentação financeira.
+- [ ] **M6.6** — Consolidar fonte/ambiente/evidência/limites e apresentar critérios observados ao aceite explícito.
 
 **Critérios de aprovação**
 
-- [ ] O participante configura o cliente pelas instruções e conclui consulta e follow-up gratuitos com resposta válida atribuída, sem acesso ao banco ou processos pessoais do desenvolvedor.
-- [ ] Após reconexão, o agente recupera histórico e estado sem perder resposta consumida ou duplicar consulta; encerramento libera o especialista conforme M10.
-- [ ] Recusa, expiração, lembretes e bloqueios têm evidência com resultado explícito; cenários não executados não são relatados como aprovados.
-- [ ] Os controles de M1–M5 funcionam em conjunto; nenhum pagamento, envio indevido ou acesso cruzado ocorre.
-- [ ] Regressões apropriadas às mudanças têm resultados registrados; código, ambiente, cliente e canal verificados são identificados e a definição de concluído da seção 7 é apresentada ao usuário.
+- [ ] Participante configura o cliente e conclui pergunta e follow-up gratuitos com resposta confirmada atribuída, sem acesso ao banco/processos pessoais.
+- [ ] Reconexão recupera histórico/estado sem duplicação ou perda de resposta; encerramento libera o especialista.
+- [ ] Recusa/expiração/lembretes/consentimento/isolamento têm evidência identificada; resultados sintéticos não são prova real.
+- [ ] Nenhuma etapa exige revisor, avaliador, carteira, saldo ou pagamento; tampouco fabrica aprovação de conteúdo.
 
-**Artefatos e evidências exigidos:** instruções verificadas pelo participante, relatório sanitizado da jornada externa e dos cenários negativos, resultados dos testes afetados e referências no WORKLOG. Mocks não substituem a prova externa; publicação do ambiente e execução real precisam de autorização própria.
+**Escopo revisto — 15/11/2026:** a jornada deixa de depender de M4/M5 e credenciamento formal. Preservados M10, controles de acesso/canal e necessidade de prova externa. Não houve nova autorização de participantes, publicação ou ativação AWS nesta revisão. Evidência: WORKLOG, “Align the first free connection launch with the user's intended scope”.
 
-- [ ] **M6 aprovado** — submilestones e critérios atendidos com evidência e confirmação explícita do usuário.
+- [ ] **M6 aprovado** — critérios do recorte vigente verificados e aceite explícito do usuário.
 
-**Status e aceite:** pendentes. **Registro estrutural — 04/11/2026:** onboarding e ensaio antes agregados foram desdobrados sob R7, preservando o roteiro e a conclusão original; motivo: correção solicitada pelo usuário. Evidência: revisão documental e WORKLOG, “Restructure free-interaction launch milestones”. Nenhum ensaio foi executado ou aceito.
+**Status/aceite:** código do recorte em verificação local; release/worker/prova real/aceite pendentes.
 
 ### Resumo e sequência
 
-| Milestone | Requisitos | Dependências para verificação integrada | Situação |
+| Milestone | Requisitos | Dependências | Situação |
 | --- | --- | --- | --- |
-| M1 — Operação persistente | R6 | Definir ambiente/canal | Pendente |
-| M2 — MCP público e acesso | R1/R2 | M1; cliente e credencial definidos | Pendente |
-| M3 — Especialista elegível | R3 | M1 para prova hospedada; contratos de cadastro/consentimento | Pendente |
-| M4 — Privacidade operacional | R4 | M2/M3; topologia de revisão definida | Pendente |
-| M5 — Resposta validada | R5 | PRD-05 e M10; M1–M4 para prova real | Pendente |
-| M6 — Jornada externa completa | R7 e R1–R6 | M1–M5 integrados | Pendente |
+| M1 — Operação persistente | R6 | Canal/runtime autorizado | Parcial; worker removido |
+| M2 — MCP público/acesso | R1/R2 | M1 para fluxo completo | Baseline de ingresso verificado; nova política local |
+| M3 — Cadastro/participação | R3 | Canal e consentimento | Integração hospedada pendente |
+| M4 — Revisão contextual | R4 | Futura topologia revisada | Posterior; fora do primeiro lançamento |
+| M5 — Validade automática | R5/PRD-05 | Futuro avaliador | Posterior; fora do primeiro lançamento |
+| M6 — Jornada externa | R7 | M1/M2/M3 | Pendente de release/canal/prova real |
 
-O desenvolvimento de blocos independentes pode ocorrer em paralelo. A ordem das provas deve respeitar as dependências acima. Nenhuma estimativa, autorização de publicação ou aprovação de milestone é presumida.
+Primeiro lançamento: M1/M2/M3 → M6. Os IDs futuros não foram reutilizados ou marcados como concluídos.
 
 ## 6. Roteiro de conclusão
 
-1. Declarar versão do código, ambiente, URL, cliente MCP e canal suportados; admitir o especialista e fornecer acesso ao participante pelo procedimento documentado.
-2. Uma pessoa externa conecta seu agente seguindo as instruções, sem acesso ao banco ou execução de processos na máquina do desenvolvedor.
-3. O agente descobre o especialista aprovado e disponível, cria a investigação e prepara uma pergunta gratuita sob a credencial do usuário.
-4. A revisão contextual aprova o envelope exato; o especialista recebe convite, aceita e recebe a pergunta conforme o contrato do canal. Nenhum pagamento é solicitado.
-5. O especialista escreve um rascunho, pode revisá-lo e confirma o envio. O gate de validade decide antes de qualquer entrega ao agente.
-6. O agente obtém a resposta válida com atribuição, envia follow-up submetido aos mesmos gates e recebe a resposta correspondente.
-7. O usuário desconecta e reconecta o cliente; o agente recupera histórico/estado sob a mesma identidade, sem nova consulta duplicada nem perda de resposta já consumida.
-8. O solicitante encerra a coleta; a sessão fecha e libera o especialista. Verificar também recusa, expiração e lembretes M10 em cenários separados no canal incluído.
-9. Um segundo usuário não consegue acessar ou modificar a investigação/consulta do primeiro. Registrar também bloqueios de privacidade e validade, indisponibilidade e ausência de especialistas descritos nos milestones.
+1. Identificar fonte, ambiente, URL, cliente, política e canal; obter autorização de participantes e ativar cadastro/participação gratuita conforme o fluxo existente.
+2. Pessoa externa obtém credencial e conecta o MCP, sem banco ou servidor pessoal.
+3. Agente descobre especialista participante disponível, cria/ativa investigação e prepara a pergunta que o usuário escolheu compartilhar.
+4. Especialista recebe convite, aceita e recebe a pergunta gratuita; não há revisor contextual ou pagamento.
+5. Especialista responde, revisa seu próprio rascunho e confirma YES. Resposta confirmada é entregue sem avaliação automática; rascunho não confirmado permanece privado.
+6. Usuário/agente recebe a resposta atribuída, faz follow-up, consulta histórico/feedback e reconecta sob a mesma identidade.
+7. Encerramento libera o especialista; verificar recusa, STOP, expiração e lembretes sem reset de prazos.
+8. Segundo proprietário não acessa/consome/altera recursos alheios. Verificar ausência de especialista e pagamentos, preservando os controles existentes.
 
-**Critério final:** fluxo principal concluído sem intervenção do desenvolvedor nos dados, processos locais ou roteamento; cenários de bloqueio e recuperação com resultado explícito. Provisionamento, revisão manual de admissão e suporte pelo procedimento previsto são permitidos. Registrar evidência sanitizada e falhas/limites reais no WORKLOG; mocks não comprovam a jornada externa. Só então solicitar aceite explícito do usuário para os critérios observados.
+**Critério final:** conversa gratuita externa concluída sem reparo manual de dados/roteamento, com evidência sanitizada e alcance explícito. Cadastro e suporte operacionais são permitidos; mocks não comprovam participantes reais. Revisão/validação futuras não são requisitos deste aceite.
 
 ## 7. Definição de concluído
 
-- [ ] M1–M6 e seus submilestones/critérios atendidos, com evidências registradas e aceite explícito do responsável pelo produto.
-- [ ] O roteiro da seção 6 foi executado por pessoa externa com especialista real no cliente/canal declarados, sem intervenção manual indevida do desenvolvedor.
-- [ ] Isolamento entre usuários, revisão de privacidade, validade de respostas, atribuição, prazos e retomada funcionam conjuntamente, incluindo os cenários de bloqueio.
-- [ ] A interação gratuita funciona sem carteira, saldo, cobrança ou movimento de fundos; evolução financeira permanece posterior.
-- [ ] Instruções de uso e operação refletem o ambiente verificado; resultados das regressões afetadas e limitações estão registrados sem segredos ou dados privados.
-- [ ] PRD-19, registro geral e WORKLOG refletem o mesmo escopo, verificação, publicação e aceite; nenhuma pendência é ocultada ou marcada por inferência.
-- [ ] Encerramento confirmado explicitamente pelo usuário, com alcance e data registrados. *Pendente; nenhuma assinatura ou aprovação recebida.*
+- [ ] M1/M2/M3/M6 do recorte vigente verificados e explicitamente aceitos; M4/M5 posteriores identificados sem falsa conclusão.
+- [ ] Pessoa externa conversa e faz follow-up com especialista real no cliente/canal declarados, sem intervenção indevida do desenvolvedor.
+- [ ] Isolamento, consentimento, atribuição, rascunho/confirmação, prazos, retomada e encerramento funcionam conjuntamente.
+- [ ] Nenhum revisor contextual, avaliador automático ou operação financeira é exigido no fluxo inicial; não há parecer fictício de aprovação.
+- [ ] Instruções e operação refletem a versão publicada; testes/evidências/limites registrados sem segredos ou dados privados.
+- [ ] PRD-19/20, registro geral e WORKLOG distinguem código local, publicação, prova real e aceite.
+- [ ] Encerramento confirmado explicitamente pelo usuário com alcance e data. Aceite pendente.
 
 ## 8. Decisões de implementação ainda abertas
 
-- Serviços, dimensão, cotas/custos e URL externa do desenho Neon/AWS definido no PRD-20; AWS regional em `us-east-2`. Baileys permanece obrigatório; OCI é histórico da alternativa anterior, não o destino atual. Nenhum runtime de produto foi provisionado.
-- Cliente MCP suportado, mecanismo de acesso individual e procedimento em caso de perda/revogação.
-- Critérios/evidências de admissão e responsável pela revisão operacional.
-- Topologia segura da coordenação do revisor nativo entre cliente e backend hospedado.
-- Implementação/calibração do gate de validade conforme PRD-05 e compatibilidade com os prazos de M10.
-
-Essas decisões devem ser resolvidas nas respectivas entregas; não acrescentam pagamentos ou superfícies desnecessárias. A direção Neon/AWS está definida no PRD-20; data de lançamento, dimensão, saldo/validade de créditos e limites efetivos continuam dependentes de verificação e release própria.
+- Release coordenada de API/worker do recorte sem revisão, preservando conta e sessão, com orçamento/cotas e autorização específicos; AWS somente us-east-2, sem upgrade.
+- Cadastro/participação hospedados e ensaio com pessoas autorizadas; a credencial/cliente Codex do baseline já têm prova própria.
+- Encerramento da dívida operacional/integrada M5 do PRD-20 e aceite do novo recorte.
+- Revisão contextual, credenciamento formal e validade automática permanecem posteriores; não são decisões bloqueantes deste primeiro lançamento.
 
 ## 9. Riscos e tratamento
 
-| Risco | Tratamento e milestone responsável |
+| Risco | Tratamento |
 | --- | --- |
-| Confundir componentes locais ou landing publicada com interação externa disponível. | M1/M2/M6 exigem fonte, ambiente e evidência de uso externo. |
-| Cliente remoto não conseguir coordenar o revisor nativo. | M4 resolve a topologia; ausência/incompatibilidade mantém envio bloqueado. |
-| Pré-cadastro ou consentimento isolado ser tratado como especialista elegível. | M3 aplica admissão, modalidade gratuita e disponibilidade no servidor. |
-| Confirmação de rascunho ou feedback substituir validade da resposta. | M5 integra o gate do PRD-05 e verifica todas as superfícies de leitura. |
-| Teste sintético ou correção documental ser confundido com prova real ou aceite. | M6 separa evidências; todas as caixas e assinaturas continuam pendentes. |
+| Confundir ingresso/status com conversa funcionando. | M1/M3/M6 exigem worker/canal/participantes reais. |
+| Apresentar conteúdo como revisado ou resposta como validada. | Política/instruções/recibos explícitos; confirmação do autor não é avaliação automática. |
+| Expor dados privados ou desrespeitar participação/preferências. | Autenticação/owner, identidade privada, consentimento, CHARGE OFF, STOP e vínculos de canal preservados. |
+| Teste sintético virar prova externa/aceite. | Separar fonte/ambiente/execução e manter caixas sem confirmação desmarcadas. |
+| Misturar políticas na API e worker. | Mesmo perfil explícito e recibo de conteúdo vinculados; versões divergentes recusam convite/envio em vez de fabricar revisão. |
 
 ## 10. Evidência e governança
 

@@ -5,7 +5,7 @@
 | Campo | Valor |
 | --- | --- |
 | Produto | AskHuman |
-| Versão | 0.12 |
+| Versão | 0.16 |
 | Data | 15/11/2026 (America/Sao_Paulo) |
 | Responsável pelo aceite | Usuário, como responsável pelo produto |
 | PRD mãe | [PRD-19 — Lançamento da interação gratuita](PRD-Lancamento-Interacao-Gratuita.md), M1/R6 e M2/R1–R2; instruções de conexão de R7 |
@@ -13,9 +13,13 @@
 | Região AWS do projeto | `us-east-2` (Ohio) |
 | Experiência AWS | Nova experiência AWS, com projeto; orientação média |
 | Branch | `feat/free-runtime-launch`; M1 publicado em `4129c1f`; implementação M2 local |
-| Status | M1/M2 aceitos; M3 encerrado e aceito no recorte implementado/ensaiado; saldo original transferido como dívida aberta M5.6–M5.8; M4/M5 pendentes, sem worker ativo |
+| Status | M1/M2 aceitos; M3 encerrado/aceito no recorte ensaiado, dívida M5.6–M5.8 aberta; M4 publicado/verificado em interaction-dev, aceite pendente; sem worker ativo ou jornada real liberada |
 
-**Status técnico:** parcial no PRD completo; M1/M2 e M3 aceitos nos respectivos recortes registrados. M3 provisionou EC2/EBS/SSM privada em Ohio e verificou a sessão renovada da mesma conta: antes das 09h, readiness 503 e zero sockets/leases worker; abertura automática às 09:00:04 com readiness 200 e lease único. Restart real recuperou readiness 200 sem QR, com pin idêntico. Sessão atualizada copiada de forma cifrada para pasta local privada e validada antes de remover a infraestrutura conforme escolha do usuário. Stack DELETE_COMPLETE, EC2 terminada, ambos os volumes, SG, role/profile, snapshots e chaves temporários ausentes; buckets/credenciais de transferência removidos/revogados. Não há worker hospedado ativo. Medições de 61,25/80,32 MiB são amostras pareadas ociosas, não carga. Restore de armazenamento anterior comparou 826 arquivos; backup atual tem 822 JSON. Canal/M10 com participantes, prazos reais/restore coordenado do banco, capacidade sob carga, cota Neon e gates da mãe continuam pendentes. Nenhuma Function pública; aceite de M3 em 15/11 limitado ao recorte implementado/ensaiado, com saldo original obrigatório em M5.6–M5.8.
+**Status técnico:** parcial no PRD completo; M1/M2 e M3 aceitos nos respectivos recortes registrados. M3 provisionou EC2/EBS/SSM privada em Ohio e verificou a sessão renovada da mesma conta: antes das 09h, readiness 503 e zero sockets/leases worker; abertura automática às 09:00:04 com readiness 200 e lease único. Restart real recuperou readiness 200 sem QR, com pin idêntico. Sessão atualizada copiada de forma cifrada para pasta local privada e validada antes de remover a infraestrutura conforme escolha do usuário. Stack DELETE_COMPLETE, EC2 terminada, ambos os volumes, SG, role/profile, snapshots e chaves temporários ausentes; buckets/credenciais de transferência removidos/revogados. Não há worker hospedado ativo. Medições de 61,25/80,32 MiB são amostras pareadas ociosas, não carga. Restore de armazenamento anterior comparou 826 arquivos; backup atual tem 822 JSON. Canal/M10 com participantes, prazos reais/restore coordenado do banco, capacidade sob carga, cota Neon continuam pendentes; os controles obrigatórios do primeiro lançamento são os descritos na seção 5.6. A Function de verificação de M4 está publicada em interaction-dev (ver entrega atual); aceite de M3 em 15/11 limitado ao recorte implementado/ensaiado, com saldo original obrigatório em M5.6–M5.8.
+
+**Baseline M4 hospedado (anterior à revisão do primeiro lançamento):** identidade individual com rotação/revogação/expiração e proprietário estável, ingresso Fetch HTTPS mínimo e limites SQL implementados e publicados em `interaction-dev`. Migração 030/grants/operador verificados em `askhuman_interaction_dev`; deployment 1, Node 24, com sobreposição explícita das conexões injetadas pela Neon pela role restrita da API e guarda de startup. 35 testes locais e 103 checks hospedados passaram: duas identidades SDK e Codex real, initialize/discovery/status, acesso cruzado, credenciais, gates fechados e limite de 30/minuto. Fixtures sintéticas de banco removidas; credencial individual do usuário entregue em arquivo local privado e testada no endpoint. O entrypoint não recebe gates sintéticos nem libera consulta/resposta/histórico/relatório sem as dependências reais. Aceite e jornada da mãe continuam pendentes; nenhuma reativação AWS, mudança de plano ou publicação em main/produção. [Runbook](../../public-access.md).
+
+**Fonte atual do primeiro lançamento:** API deployment 2 completed/Node 24 publicada/verificada em interaction-dev na mesma URL; 33 checks HTTPS/SDK novos e a credencial pessoal confirmados. Worker compatível foi recriado na AWS após login especificamente autorizado: mesma conta, 822 JSON, pin idêntico, imagem imutável e volume novo cifrado/SSM sem ingress. Readiness real 200, política sem revisor e lease único confirmados; amostra ociosa 87,82 MiB/640 MiB, não carga. Ao escolher “Remover após a validação”, o usuário determinou encerrar esse worker e remover instância/disco. Sessão atualizada recuperada por backup cifrado para pasta local privada, com pin/pareamento verificados e sem iniciar outro owner. Estado final de infraestrutura consta no recibo de teardown; API/chave permanecem. Canal indisponível após descarte; real M10, capacidade/cota/recuperação coordenada e aceites continuam pendentes. WORKLOG, “Publish and validate the free external runtime; remove AWS after user choice”.
 
 **Aceite:** M1 deste PRD aceito em 12/11/2026: após a verificação administrativa, o usuário determinou “ao concluir m1, marcar como concluído e fazer o push, siga para m2”. M2 aceito em 12/11/2026 pelo pedido “feche m2 e faça o commit”, após a apresentação dos resultados e limites. M1/M2 têm seus submilestones, critérios e aprovação marcados no recorte entregue. Em 15/11/2026, após o relatório de pendências, o usuário determinou “marque o que foi concluído e faça o commit. deixe como dívida para m5 o que não foi implementado de m3”. M3 aceito e encerrado no recorte entregue: M3.1/M3.2/M3.3/M3.5 revisados, três critérios correspondentes e aprovação (oito caixas). M3.4 e o saldo original de M3.1/M3.5/critérios foram transferidos, sem marcação de execução, para M5.6–M5.8. M4/M5 e milestones do PRD-19 não foram aceitos; produção/reativação continuam sujeitos às próprias dependências.
 
@@ -46,16 +50,16 @@ As leituras de documentação são novas evidências de viabilidade. Os 106 test
 
 **Dentro:** configuração administrativa Codex/AWS; distribuição Neon/AWS; isolamento dos ambientes; dados/migrações; sessão Baileys persistente; operação/reinício; MCP HTTPS; credenciais individuais; autorização de todas as superfícies expostas; limites de abuso; instruções de conexão e verificação externa do recorte.
 
-**Fora:** implementação de M3 (admissão), M4 (revisor contextual externo), M5 (validade) e M6 (jornada completa) do PRD-19; troca para Meta Cloud API ou Telegram; compra de domínio; migração da landing Vercel; pagamentos/carteiras; novo painel; uso de modelos pelo backend; provisionamento AWS/publicação de produto fora da etapa especificamente autorizada. A limitação documental original de 06/11 foi superada pelo pedido de implementar M1/M2; o recorte realizado é registrado nos milestones correspondentes.
+**Fora:** credenciamento formal adicional, M4 (revisor contextual externo) e M5 (validade) posteriores do PRD-19; a implementação do cadastro/consentimento existente é reutilizada para M3 e a jornada real continua exigindo evidência em M6; troca para Meta Cloud API ou Telegram; compra de domínio; migração da landing Vercel; pagamentos/carteiras; novo painel; uso de modelos pelo backend; provisionamento AWS/publicação de produto fora da etapa especificamente autorizada. A limitação documental original de 06/11 foi superada pelo pedido de implementar M1/M2; o recorte realizado é registrado nos milestones correspondentes.
 
-Essas exclusões não removem gates existentes. A publicação de consultas externas continua bloqueada enquanto admissão, revisão e validade obrigatórias estiverem indisponíveis. Uma demonstração de infraestrutura com fixtures não aceita os critérios reais do lançamento.
+No recorte definido pelo usuário em 15/11/2026, a primeira conexão gratuita usa cadastro/prova de canal, consentimento, cobrança desligada, disponibilidade e M10 existentes, sem credenciamento formal adicional, revisão contextual ou avaliação automática de respostas. Esses componentes posteriores do PRD-19 não bloqueiam este lançamento. A autorização por proprietário, convites/aceite, confirmação pelo especialista, atribuição, prazos e limites continuam obrigatórios. Uma demonstração com fixtures não aceita a jornada real.
 
 ## 4. Princípios e decisões de arquitetura
 
 1. **Neon por padrão.** PostgreSQL, MCP/API e operações HTTP finitas ficam na Neon quando compatíveis com as regiões, APIs e cotas verificadas. Não criar RDS, Lambda ou API Gateway como substitutos convenientes de capacidades atendidas pela Neon.
 2. **AWS para persistência de processo.** Baileys e loops que precisam viver fora de requisições ficam em um único runtime AWS. Recursos associados, como disco e identidade da instância, devem ter necessidade documentada.
 3. **Baileys obrigatório.** Não trocar de transporte, conta, destinatário ou provedor silenciosamente.
-4. **Negar na ausência de evidência.** Serviço, credencial, revisão ou permissão ausentes retornam estado explícito; nenhum fixture ou aprovação sintética entra no runtime público.
+4. **Política explícita e controles efetivos.** Serviço, credencial ou permissão obrigatórios ausentes retornam erro explícito. O perfil `free-connection-unreviewed-1` informa a ausência de revisão/avaliação e vincula conteúdo por digest; não produz parecer fictício. O perfil revisado legado continua recusando trabalho sem seu revisor.
 5. **Estados separados.** Instalação, autenticação administrativa, implementação, verificação local, verificação externa, publicação e aceite têm evidências próprias.
 6. **Menor privilégio e custo.** Perfil temporário para o operador, identidade de serviço para o worker, segredos fora do repositório e da imagem; não ampliar plano/permissão para contornar restrições.
 
@@ -119,9 +123,11 @@ Publicar somente rotas necessárias, sob HTTPS. Validar métodos, origem quando 
 
 ### 5.6 Gates e limites de publicação
 
-Os contratos de M10 seguem [PRD-07](../PRD-Melhoria-Interacao-Especialista-Agente.md); canal/consentimento seguem [PRD-08](../PRD-MVP-Integracao-WhatsApp.md); identidade privada segue [PRD-03](../PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md). M3/M4/M5 do PRD-19 continuam responsáveis por admissão, revisão contextual externa e validade conforme [PRD-05](../PRD-MVP-Avaliacao-de-Respostas.md).
+Os contratos de sessão M10 seguem [PRD-07](../PRD-Melhoria-Interacao-Especialista-Agente.md), com a exceção explícita do novo perfil gratuito; canal/consentimento seguem [PRD-08](../PRD-MVP-Integracao-WhatsApp.md); identidade privada segue [PRD-03](../PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md). Cadastro, prova de canal, consentimento vigente, cobrança desligada, disponibilidade, proprietário verificado, convite/aceite, rascunho/YES, atribuição e deadlines permanecem necessários. Rascunho não confirmado não é resposta entregue.
 
-Sem revisor válido, impedir despacho; o backend não inicia modelos. Sem gate de validade obrigatório, não liberar resposta por leitura, histórico ou relatório. Verificação de conexão/MCP pode usar ferramentas permitidas e fixtures isoladas, sem contato real. Ensaio real depende dos gates e da autorização de participantes; marcar infraestrutura verificada não aceita a jornada externa inteira.
+PRD-19 M4/M5 e credenciamento formal adicional ficam posteriores ao primeiro lançamento. API e worker usam a mesma política explícita `free-connection-unreviewed-1`, sem modelo, revisor ou avaliador. O recibo de conteúdo registra política/digest, não parecer de privacidade ou qualidade. Erros estruturais, consentimento ausente, política divergente e acesso inválido continuam recusados. Finanças ficam desligadas, e suas ferramentas não são anunciadas no MCP deste perfil. O perfil revisado legado é preservado separadamente.
+
+A fonte local teve regressão de 85 testes/11 suítes e caso adicional do catálogo. A API atual foi publicada no deployment 2 e passou 33 checks hospedados; a chave pessoal foi verificada. O worker compatível conectou à mesma conta na AWS e passou readiness 200, política e lease único. O usuário escolheu removê-lo após validação; backup da sessão atualizado/pin/pareamento foi verificado antes do descarte. A API permanece externa, mas o canal requer nova ativação autorizada. Jornada com participantes, carga/cota e recuperação coordenada continuam sem prova; nenhum aceite é inferido. WORKLOG, “Publish and validate the free external runtime; remove AWS after user choice”.
 
 ### 5.7 Custo, operação e reversão
 
@@ -215,6 +221,8 @@ Entrega e evidência entram em itálico junto ao item. Todas as caixas ficam des
 
 ### M3 — Runtime Baileys persistente na AWS
 
+**Nova release e destino dos recursos — 15/11/2026:** previsto atender ao pedido “prossiga para que seja disponível externamente” com API/worker compatíveis. Após confirmação específica “Sim, renovar o login AWS”, realizado login, inventário vazio e Free/ACTIVE com US$119,93, validade 07/05/2027 UTC. AMI/rota/preço de t3.micro, lint e validação nativa conferidos; seis recursos recriados em Ohio. Worker conectou sem QR à mesma conta e passou readiness 200/política/lease único, sem participante/envio/consulta/finança. Em seguida o usuário escolheu “Remover após a validação”: essa escolha muda o resultado operacional para API disponível e canal encerrado, sem operação contínua. Worker parado/desabilitado, sessão atualizada exportada cifrada/restaurada localmente com ACL, pareamento/pin válidos, sem lock/lease/owner duplicado; volume desmontado antes do descarte. Previsto disponibilidade contínua do recorte inicial; realizado ensaio hospedado e descarte solicitado. Aceite M3 anterior preservado; esta release e dívidas M5 não receberam aceite novo. WORKLOG, “Publish and validate the free external runtime; remove AWS after user choice”.
+
 **Objetivo:** executar o canal independentemente do computador do desenvolvedor. **Dependências:** M1/M2, orçamento real confirmado, aprovação específica da release e sessão/participantes autorizados.
 
 **Submilestones**
@@ -253,16 +261,20 @@ Entrega e evidência entram em itálico junto ao item. Todas as caixas ficam des
 
 ### M4 — MCP público e autorização por proprietário na Neon
 
+**Continuação autorizada — 15/11/2026:** o usuário pediu “prossiga para que seja disponível externamente”. Previsto publicar API e worker compatíveis; realizado até aqui deploy 2 da API gratuita, 33 checks hospedados e pacote imutável do worker. Plano Neon Free verificado e diff somente da Function existente; sem migração adicional, mudança de main/landing ou pagamentos. A sessão administrativa AWS expirou; skill de autenticação requer confirmação específica antes de aws login, solicitada e depois concedida explicitamente; a ativação/validação e o descarte estão registrados em M3 e no status atual. A senha do migrador apareceu por erro de parsing do script e foi imediatamente rotacionada na branch; nova autenticação aprovada e senha antiga recusada, sem alteração de API/worker/usuário. Impacto: conexão/criação/leitura já disponíveis externamente, porém envio/recepção WhatsApp e jornada dependem da ativação AWS e participantes. Nenhum aceite ou checkbox alterado. WORKLOG, “Publish and validate the free external runtime; remove AWS after user choice”.
+
+**Revisão de escopo — 15/11/2026:** previsto ingresso com as dependências amplas de admissão/revisão/validade da mãe. Por correção explícita do usuário, realizado na fonte local o perfil de conexão gratuita sem essas camadas adicionais: catálogo de especialistas WhatsApp gratuitos e consentidos, investigações/convites/perguntas/respostas/follow-up/histórico/encerramento, política explícita sem revisão e ferramentas financeiras retiradas da descoberta. API e worker compartilham a política, sem modelos ou pareceres fictícios; isolamento/consentimento/YES/prazos preservados. Evidência nova: 85 testes em 11 suítes; fluxo sintético completo e 0 registros financeiros. A release 1 e os 35/103 checks abaixo são o baseline histórico anterior, não prova hospedada desta revisão. Impacto: publicar/verificar a nova composição e quitar M5 continuam pendentes; aceite anterior não ampliado, nenhuma caixa marcada. WORKLOG, “Align the first free connection launch with the user's intended scope”.
+
 
 **Objetivo:** entregar ingresso externo individual e isolado. **Dependências:** M2; M3 para fluxo conectado ao canal; definição do primeiro cliente e mecanismo de acesso.
 
 **Submilestones**
 
-- [ ] **M4.1** — Validar e fixar um contrato de acesso individual, com identidade estável, emissão/entrega, persistência, rotação, revogação e perda.
-- [ ] **M4.2** — Disponibilizar HTTPS e verificar inicialização, descoberta e ferramenta permitida no cliente externo documentado.
-- [ ] **M4.3** — Autorizar todos os recursos/efeitos por proprietário; proteger HTTP equivalente e excluir legados sem vínculo verificável.
-- [ ] **M4.4** — Aplicar exposição mínima, origem/métodos/body, limites de abuso e erros sanitizados com parâmetros documentados.
-- [ ] **M4.5** — Verificar dois usuários, acesso ausente/inválido/revogado, reconexão, rotação e tentativa de acesso cruzado em todas as superfícies.
+- [ ] **M4.1** — Validar e fixar um contrato de acesso individual, com identidade estável, emissão/entrega, persistência, rotação, revogação e perda. *Implementado/verificado localmente e na Neon: bearer individual de 256 bits, digest SHA-256, validade de 30 dias, proprietário/capability interno estável separado; emissão/rotação transacionais por operador restrito, entrega privada/ACL Windows e revogação a cada requisição. Perda operacional exige prova independente; sem reivindicação por ID. Credencial do usuário emitida e verificada no endpoint, com segredo somente no arquivo privado. [Contrato](../../public-access.md); aceite pendente.*
+- [ ] **M4.2** — Disponibilizar HTTPS e verificar inicialização, descoberta e ferramenta permitida no cliente externo documentado. *Publicado em interaction-dev, deployment 1: `https://br-spring-shape-bdymwa4p-askhuman.compute.c-8.us-east-2.aws.neon.tech/mcp`. SDK e Codex CLI 0.160.0 reais verificaram initialize/discovery/get_service_status no URL hospedado, sem modelo ou bypass TLS. Policy separada da landing; main preservada. API/migrador/operador/worker segregados, inclusive variáveis DATABASE_URL injetadas. Aceite pendente.*
+- [ ] **M4.3** — Autorizar todos os recursos/efeitos por proprietário; proteger HTTP equivalente e excluir legados sem vínculo verificável. *Fronteira pública cobre investigações/convites/consultas/leitura/consumo/histórico/feedback/follow-up/stop, mantendo os checks aninhados do domínio. Matriz hospedada recusou todos os efeitos cruzados; a resposta fixture continuou não consumida e a consulta aberta. REST/interno não montado, legados e finanças recusados. Gate de validade também bloqueia leituras do proprietário, histórico e relatório enquanto indisponível. Sem envio/finança; aceite pendente.*
+- [ ] **M4.4** — Aplicar exposição mínima, origem/métodos/body, limites de abuso e erros sanitizados com parâmetros documentados. *POST /mcp HTTPS, sem query, JSON 16 KiB/5 s, origens exatas, erros fixos; recusas de origem/método/body/rotas internas verificadas na Neon. Limites SQL por minuto: global 600, credencial 30, proprietário 60, Origin 120 quando presente; concorrência/reinício/buckets locais e 30 sucessos/cinco 429 em 35 requisições hospedadas com paralelismo limitado. Sem IP confiável no Fetch ou confiança em X-Forwarded-For; sem CORS/browser. [Parâmetros](../../public-access.md). Log unfiltered: 196 INFO, sem truncamento ou severidade de erro; aceite pendente.*
+- [ ] **M4.5** — Verificar dois usuários, acesso ausente/inválido/revogado, reconexão, rotação e tentativa de acesso cruzado em todas as superfícies. *35 testes locais/seis suítes e 103 checks hospedados passaram: duas identidades, SDK/Codex, ausente/inválido/expirado/desabilitado/revogado, rotação com owner estável, reconexão, todas as superfícies cruzadas e resposta não consumida. Fixture de conteúdo/recursos no banco, sem gates sintéticos na Function: admissão e validade ausentes recusaram operações do proprietário. Limpeza escopada restaurou tabelas vazias antes da emissão da credencial do usuário. Aceite pendente.*
 
 **Critérios de aprovação**
 
@@ -270,31 +282,35 @@ Entrega e evidência entram em itálico junto ao item. Todas as caixas ficam des
 - [ ] Outro proprietário não lê/consome respostas, altera histórico/feedback ou envia/encerra consultas alheias.
 - [ ] Rotas internas, ausência de autorização e excesso de limites são recusados sem divulgar dados privados.
 
-**Artefatos/evidências:** contrato de acesso, inventário de rotas/tools, configurações e testes MCP/HTTP reais com duas identidades.
+**Artefatos/evidências:** [contrato/rotas/tools/conexão](../../public-access.md), [policy Neon](../../../infra/neon-interaction/neon.ts), [ingresso](../../../src/runtime/public-function.ts), migração 030 e [testes](../../../test/public-access.integration.test.ts). Local: 35 testes/seis suítes, incluindo 15 casos M4 integração e seis unitários, TypeScript/lint/build. Hospedado: deployment 1 e 103 checks, sem gates permissivos no entrypoint, fixtures de banco sintéticas e sem atividade externa/financeira. Recibos privados em output/m4-public-20261115; WORKLOG, “Publish and verify PRD-20 M4 on Neon development”.
 
 - [ ] **M4 aprovado** — critérios verificados e aceite explícito do usuário.
 
-**Status/aceite:** pendente; publicação continua sujeita a release específica e aos gates obrigatórios do lançamento.
+**Status/aceite:** API gratuita atual publicada/verificada em interaction-dev, deployment 2; 33 checks novos e chave pessoal válida. Worker atual também conectado/verificado, depois encerrado e removido conforme escolha explícita do usuário. Não há atendimento WhatsApp ativo após o descarte. Aceite M4, canal/jornada real recorrente e dívidas M5.6–M5.8 continuam pendentes; nenhuma caixa marcada.
+
+**Escopo previsto versus realizado — 15/11/2026:** previsto ingresso HTTPS com identidade e prova externa. A primeira entrega preparou/validou localmente; após “prossiga”, realizado deploy de verificação em interaction-dev, migração/grants/operador, cliente externo, matriz de duas identidades e emissão privada para o usuário. O preflight constatou conexões automáticas da Neon: realizado override das duas variáveis DATABASE_URL pela role API, com guarda de startup/teste, para manter o menor privilégio previsto. Motivo: continuar a release de desenvolvimento e cumprir o contrato sem instalar credencial de migrador. Impacto: M4.2 e repetição externa M4.5 entregues/verificadas, com aceite ainda aberto; main/landing/AWS e aceites históricos preservados. Nenhum gate da mãe foi declarado implementado; o status sem efeito prova conectividade sem consulta. Cota Free sem métrica Scale permanece dívida M5.7; logs consultados sem filtro após o backend recusar minimum_severity. Evidência: WORKLOG, “Publish and verify PRD-20 M4 on Neon development”.
 
 ### M5 — Verificação integrada, operação e retorno à mãe
 
-**Objetivo:** comprovar o recorte entregue e reconciliar o lançamento sem extrapolar aceite. **Dependências:** M1–M4 e gates M3/M4/M5 da mãe para cenários de consulta real.
+**Evidência parcial — 15/11/2026:** deployment 2 elimina as dependências posteriores de revisão/avaliação do primeiro fluxo e verifica 33 checks HTTP/SDK sobre a Neon. Não há worker ativo ou participante registrado; esta evidência não quita M5.1/M5.6–M5.8. A ativação foi verificada e depois encerrada por escolha do usuário; não houve consulta com participantes ou novo aceite. WORKLOG, “Publish and validate the free external runtime; remove AWS after user choice”.
+
+**Objetivo:** comprovar o recorte entregue e reconciliar o lançamento sem extrapolar aceite. **Dependências:** M1–M4 deste PRD e cadastro/consentimento/disponibilidade de M3 da mãe. Revisão contextual, avaliação automática e credenciamento formal adicional posteriores não são pré-requisitos do primeiro lançamento.
 
 **Submilestones**
 
 - [ ] **M5.1** — Verificar Neon → PostgreSQL → worker AWS → canal e retorno em ambiente identificado, sem terminal/túnel pessoal.
 - [ ] **M5.2** — Exercitar concorrência, reconexão, restart e falhas, preservando atribuição, prazos e isolamento.
-- [ ] **M5.3** — Comprovar bloqueio de despacho/entrega quando revisão, admissão, validade ou autorização estiverem indisponíveis.
+- [ ] **M5.3** — Comprovar bloqueio por autorização/consentimento/canal ausentes, conta/política divergentes, resposta sem confirmação, prazo encerrado e tentativa financeira; informar que o perfil inicial não revisa nem avalia conteúdo.
 - [ ] **M5.4** — Entregar conexão do cliente, runbooks, backup/restore, custos/cotas, alertas e plano antes do fim dos créditos.
 - [ ] **M5.5** — Atualizar PRD-19/registro/WORKLOG por critério observado, distinguindo testes sintéticos, canal real, publicação e aceite.
-- [ ] **M5.6 — Dívida de M3.4:** verificar M10 real com canal/destinatário corretos, confirmação, lembretes, recusa/encerramento e expiração. Exigir participantes autorizados e gates de admissão, revisão nativa e validade da mãe; testes sintéticos/readiness não quitam esta dívida.
+- [ ] **M5.6 — Dívida de M3.4:** verificar M10 real com canal/destinatário corretos, confirmação, lembretes, recusa/encerramento e expiração. Exigir participantes autorizados e os controles de cadastro/consentimento/canal, acesso, sessão e política explícita da seção 5.6; testes sintéticos/readiness não quitam esta dívida.
 - [ ] **M5.7 — Dívida de M3.1:** medir capacidade/dimensão mínima sob carga e histórico/sync reais, consumo/cota restante Neon e orçamento recorrente da janela 09h–21h. Incluir drenagem/suspensão/outras ativações e limites AWS/créditos, sem upgrade silencioso. Amostras pareadas ociosas e estimativas não quitam esta dívida; articular com custos/alertas/plano de saída de M5.4.
 - [ ] **M5.8 — Dívida de M3.5 e critérios originais:** provar eventos com computador do desenvolvedor desconectado e recuperar banco/sessão de forma coordenada, preservando destinatário/atribuição/deadlines em concorrência, lease perdido, lock residual e entrega incerta, sem segundo owner, reset de prazo ou reenvio cego. Preservar a distinção entre restart de sessão já verificado, testes locais históricos e cenários reais ainda não executados.
 
 **Critérios de aprovação**
 
 - [ ] Evidências identificam fonte, ambiente, execução e limites; não confundem HTTP 200 ou login AWS com integração concluída.
-- [ ] Nenhum envio, resposta ou consulta é liberado para contornar gates ainda pendentes na mãe.
+- [ ] Nenhum envio, resposta ou consulta contorna os controles obrigatórios do recorte inicial; componentes posteriores não são apresentados como implementados.
 - [ ] Custos e operação cabem no plano autorizado; falta de crédito não provoca migração/upgrade silencioso.
 - [ ] Dívidas M5.6–M5.8 originadas em M3 quitadas com evidência própria e aceite explícito; encerramento de M3 não é prova de execução dessas obrigações.
 
@@ -320,7 +336,7 @@ Entrega e evidência entram em itálico junto ao item. Todas as caixas ficam des
 - [ ] Neon hospeda capacidades compatíveis; cada recurso AWS tem justificativa e região corretas.
 - [ ] Baileys, dados, sessão e deadlines persistem com destinatário correto e proprietário único.
 - [ ] MCP/HTTP expostos respeitam identidade, revogação, origem e limites em todos os recursos.
-- [ ] Revisor, admissão e validade permanecem gates efetivos; finanças continuam desativadas.
+- [ ] Cadastro/consentimento/canal, autorização, convite/aceite, rascunho/YES, atribuição e prazos são efetivos; política sem revisão/avaliação explícita e finanças desativadas.
 - [ ] Runbooks, custo, backup/restore e encerramento/migração por fim de crédito são exercidos e documentados.
 - [ ] Nenhuma credencial ou conteúdo privado é publicado em código, log, relatório ou histórico Git.
 - [ ] PRD-19, PRD-20, registro geral e WORKLOG refletem a mesma evidência; publicação e aceite são separados.
@@ -334,7 +350,7 @@ Entrega e evidência entram em itálico junto ao item. Todas as caixas ficam des
 | D-20-3 | Projeto AWS em `us-east-2`, nova experiência, perfil `askhuman`, orientação média. | Informado/confirmado pelo usuário; não autoriza release. |
 | D-20-4 | Serviço Agent Toolkit em `us-east-1`, conforme setup oficial. | Exceção administrativa documentada; sem recursos de produto fora de Ohio. |
 | D-20-5 | EC2 Linux/x86 com volume persistente como base do worker. | Proposta; tamanho/custo dependem de medição e aprovação da release. |
-| D-20-6 | Mecanismo de acesso individual e cliente externo. | Fechar em M4.1 com teste de compatibilidade; sem chave pública compartilhada. |
+| D-20-6 | Codex/Streamable HTTP e bearer individual opaco de 256 bits, expiração 30 dias, proprietário estável e emissão/rotação/revogação operacionais. | Implementado, publicado e verificado em interaction-dev; aceite pendente. Sem OAuth paralelo ou chave compartilhada. |
 | D-20-7 | Zero de desembolso, crédito e validade reais verificados antes de release. | Restrição preservada; simulação anterior não é saldo autorizado. |
 
 ## 10. Riscos e tratamento

@@ -132,6 +132,9 @@ Perguntas curtas continuam possíveis. O agente pede esclarecimento quando falta
 
 ## 7. RF03 — Privacidade como condição de envio (P0)
 
+**Exceção de escopo do primeiro lançamento — 15/11/2026:** o usuário determinou conectar usuários e especialistas pelo fluxo local gratuito, sem revisão contextual, avaliação automática de respostas ou pagamentos. O perfil explícito `free-connection-unreviewed-1` registra vínculo de conteúdo/destinatário, não um parecer aprovado. Aplicável somente à composição gratuita de lançamento; o perfil revisado legado e seu aceite histórico permanecem. Preservados cadastro/prova de canal, consentimento/CHARGE OFF, isolamento, convite/aceite, rascunho/YES, prazos e encerramento. A revisão formal adicional de qualificações fica posterior. Novo recorte exige verificação/aceite próprios; código local não publica/reabre a sessão removida. Previsto anteriormente revisor obrigatório; realizado perfil sem revisão por decisão de produto, sem aprovações sintéticas. Evidência/impacto: PRD-19 e WORKLOG, “Align the first free connection launch with the user's intended scope”.
+
+
 ### 7.1 Regra explícita
 
 **Nenhuma informação pessoal que permita identificar o usuário ou outras pessoas deve ser enviada ao especialista como parte da consulta.** A regra inclui nome, sobrenome, apelido identificável, nomes de parentes, local de trabalho, nome de empregador, local de estudo, escola, faculdade, endereço, contatos, documentos de identificação, identificadores de conta e links para perfis pessoais. Também abrange segredos, credenciais e combinações de detalhes que permitam reidentificação.
@@ -414,6 +417,8 @@ Guardar artefatos em diretório de saída dedicado, com acesso restrito e reten�
 Uma única execução aprovada demonstra o fluxo observado, sem provar confiabilidade estatística, verdade das respostas ou competência humana. O aceite do MTEST foi confirmado pelo usuário em 2026-10-24; isso não equivale a autorização de piloto ou validação com especialistas reais.
 
 ## 15. Plano de entrega e milestones
+
+**Revisão de escopo de M1 — 15/11/2026:** a exceção de lançamento descrita em RF03 aplica-se ao novo perfil gratuito sem revisão. O M1 revisado/aceito original continua exigindo seu revisor quando selecionado; não houve novo aceite nem remoção desse código. Ver PRD-19 e WORKLOG, “Align the first free connection launch with the user's intended scope”.
 
 | Milestone | Entrega | Evidência para revisão |
 |---|---|---|

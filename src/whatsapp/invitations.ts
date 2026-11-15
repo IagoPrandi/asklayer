@@ -203,7 +203,7 @@ export class WhatsAppInvitationService {
       JOIN expert_channel_identities i ON i.id=$3 AND i.expert_id=e.id
       JOIN whatsapp_participation_events p ON p.id=$5 AND p.identity_id=i.id AND p.kind='opt_in' AND p.policy=$6
       JOIN privacy_inspections q ON q.id=$7 AND q.digest=$8 AND q.content_digest=$8
-        AND q.policy='consultation-1' AND q.investigation_id=v.id AND q.purpose IN ('whatsapp_invitation_question','whatsapp_invitation_acceptance')
+        AND q.policy=$11 AND q.investigation_id=v.id AND q.purpose IN ('whatsapp_invitation_question','whatsapp_invitation_acceptance')
       WHERE v.id=$1 AND v.state='active' AND v.version=$4 AND v.wait_until>clock_timestamp()
       AND $9::timestamptz>clock_timestamp() AND i.active AND i.channel='whatsapp' AND i.consent_version=$6
       AND i.invitation_consent_at IS NOT NULL AND e.charges=($10='paid') AND e.preferred_channel='whatsapp'
@@ -215,7 +215,7 @@ export class WhatsAppInvitationService {
         + (SELECT count(*) FROM whatsapp_invitations a WHERE a.investigation_id=v.id AND a.state IN ('pending','accepted')
           AND a.expires_at>clock_timestamp()) <= v.max_rounds`,
     [row.investigation_id, row.expert_id, row.identity_id, row.investigation_version, row.consent_event_id,
-      WHATSAPP_CONSENT_VERSION, row.inspection_id, row.question_digest, row.expires_at,row.billing])).rowCount;
+      WHATSAPP_CONSENT_VERSION, row.inspection_id, row.question_digest, row.expires_at,row.billing,this.privacy.policyVersion])).rowCount;
   }
   private async questionBinding(client: DatabaseClient, id: string, investigationId: string, version: number, identityId: string, question: string, expiresAt: Date, billing = 'free') {
     const identity = (await client.query<{ channel: string; business_account_id: string; external_user_id: string }>(

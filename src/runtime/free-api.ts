@@ -39,7 +39,18 @@ export async function createFreeApiDomain(pool: DatabasePool, binding: BaileysAc
       const api = createDomainApi({ callService, interactions, invitations }, token);
       // All reads/mutations are gated before domain SQL, including callers without Fetch.
       return {
-        getConsultationContext: filters => { assertOperatingHours(now()); return api.getConsultationContext(filters); },
+        getConsultationContext: filters => {
+          assertOperatingHours(now());
+          return api.getConsultationContext(filters).then(async context => {
+            const eligible = new Set((await pool.query<{ id: string }>(`SELECT DISTINCT e.id FROM experts e
+            JOIN expert_channel_identities i ON i.expert_id=e.id
+            WHERE e.preferred_channel='whatsapp' AND NOT e.charges AND i.channel='whatsapp'
+              AND i.business_account_id=$1 AND i.active AND i.invitation_consent_at IS NOT NULL
+              AND i.consent_version='whatsapp-participation-1'`, [account.namespace])).rows.map(row => row.id));
+            return { ...context, experts: context.experts.filter(expert => eligible.has(expert.id)),
+              solCosts: { ...context.solCosts, description: 'This release is free; no wallet, balance, deposit or payment is required.' } };
+          });
+        },
         startSession: input => { assertOperatingHours(now()); return api.startSession(input); },
         getSession: id => { assertOperatingHours(now()); return api.getSession(id); },
         endSession: id => { assertOperatingHours(now()); return api.endSession(id); },

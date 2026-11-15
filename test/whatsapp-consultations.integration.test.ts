@@ -68,7 +68,8 @@ beforeEach(async()=>{
   compose();
 },30000);
 afterAll(async()=>{await pool?.end();});
-function compose(payments?:PaymentService) {
+function compose(payments?:PaymentService,contentPolicy=privacy) {
+  const privacy=contentPolicy;
   invitations=new WhatsAppInvitationService(pool,privacy,()=>({outbox,account}),!!payments);
   workflow=new WhatsAppConsultationService(pool,account,invitations,()=>outbox,privacy,payments);
   outbox=new ChannelOutbox(pool,transport,privacy,(client,key,terms)=>key.startsWith('whatsapp-invitation:') ? invitations.authorize(client,key,terms):workflow.authorize(client,key,terms),account,(client,key)=>workflow.claimed(client,key),(client,key)=>workflow.lockOutput(client,key));
@@ -109,6 +110,24 @@ async function currentQuestion() {
 }
 
 describe('WhatsApp M4 consultations',()=>{
+  it('connects a free user and specialist without contextual review, answer evaluation or payments',async()=>{
+    compose(undefined,PrivacyService.forFreeConnection());
+    await accept();
+    const call=await create();
+    expect(call.billing).toBe('free');
+    await send('First confirmed answer',await currentQuestion());
+    expect((await calls.getCall(call.callId,token)).messages.map(message=>message.content)).toEqual(['First confirmed answer']);
+    await calls.addUserMessage(call.callId,'A follow-up question',undefined,{accessToken:token,requestId:randomUUID()});
+    await send('Confirmed follow-up answer',await currentQuestion());
+    expect((await calls.getCall(call.callId,token)).messages.map(message=>message.content)).toEqual(['Confirmed follow-up answer']);
+    await calls.stopResponses(call.callId,token);
+    expect((await pool.query<{status:string}>('SELECT status FROM calls WHERE id=$1',[call.callId])).rows[0]!.status).toBe('closed');
+    expect((await pool.query('SELECT FROM call_escrows')).rowCount).toBe(0);
+    expect((await pool.query('SELECT FROM budget_rounds')).rowCount).toBe(0);
+    expect((await pool.query<{inspection_policy:string}>('SELECT DISTINCT inspection_policy FROM channel_outbox')).rows)
+      .toEqual([{inspection_policy:'free-connection-unreviewed-1'}]);
+    expect(inspect).not.toHaveBeenCalled();
+  });
   it('runs MCP invitation, question, socket Reply, answer and follow-up through the real application worker with a synthetic socket',async()=>{
     const structured={version:1,objective:'Compare experimental methods',questions:[question]};
     const ev=new EventEmitter();

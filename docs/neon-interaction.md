@@ -2,19 +2,34 @@
 
 M2 prepares the interaction database and the Fetch MCP transport. It does not
 publish the public AskHuman service. [PRD-20](PRDs/Lancamento/PRD-Infraestrutura-Neon-AWS-M1-M2.md)
-M3 owns hosted Baileys; M4 owns public identity and ingress. Parent launch gates
-for admission, native privacy review and answer validity still apply.
+M3 owns hosted Baileys; M4 owns public identity and ingress. The first launch now
+connects users and registered/consenting free specialists without contextual review,
+automated answer evaluation or additional formal credentials review. Access, channel
+proof, consent, session confirmation and deadlines remain mandatory.
+
+M4 now has an implemented [individual access contract](public-access.md), migration
+030, restricted identity operator, HTTPS Fetch entrypoint and separate Neon policy.
+Local SQL/TLS/SDK/Codex verification passed. The authorized continuation deployed
+and externally verified M4 on `interaction-dev` on 2026-11-15: migration 030,
+restricted operator and deployment 1, with 103 hosted checks. The policy overrides
+Neon-injected database variables with the API role; the runtime rejects a mismatch.
+Acceptance remains pending. The free-connection API is now deployment 2, completed
+on Node 24, with 33 hosted SDK/HTTP checks passing. It removes the later review/
+answer-evaluation dependencies. The compatible worker was recreated, connected and
+verified, then removed after the user chose teardown following validation. The API
+remains available, but no active worker or registered specialist exists.
 
 ## Environments and budget
 
-| Item | Verified configuration on 2026-11-12 |
+| Item | Verified configuration (updated 2026-11-15) |
 | --- | --- |
 | Organization plan | Neon Free; no upgrade or billing change |
 | Interaction project | `askhuman-interaction` / `crimson-brook-35611316` |
 | Region | `aws-us-east-2` (Ohio) |
 | Reserved publication branch | `main`; `askhuman_interaction` remains empty/unmigrated |
 | Development branch | `interaction-dev` / `br-spring-shape-bdymwa4p` |
-| Development database | `askhuman_interaction_dev`; migrations 001–029, no seed or product records |
+| Development database | `askhuman_interaction_dev`; migrations 001–030; scoped verification fixtures removed, no experts/calls/investigations/outbox/escrows; one user owner/credential issued privately |
+| Development MCP | `https://br-spring-shape-bdymwa4p-askhuman.compute.c-8.us-east-2.aws.neon.tech/mcp`; deployment 1, Node 24, individual access |
 | Compute | 0.25 CU fixed; provider default suspension, no continuous worker |
 | Landing | Existing project/configuration, database and `neon.ts` preserved |
 
@@ -28,6 +43,10 @@ now releases its socket, lease and pool overnight, and the Function/domain gate
 refuses outside-hours SQL. Baseline use becomes 90/93 CU-hours in 30/31 days,
 plus shutdown/suspension tails and other project activity. Verify remaining
 quota and real use before release. AWS credits do not cover Neon consumption.
+The M4 release reconfirmed the Free plan; the consumption-history API refused
+the request because it requires Scale. Exact remaining quota is still unmeasured,
+with no upgrade or worker reactivation. M4's bounded development smoke does not
+settle M5's recurring usage/capacity obligation.
 
 Use explicit `--project-id` and `--branch` arguments for this project. The checkout's
 existing `.neon` context and `neon.ts` belong to the landing. Do not run an implicit
@@ -65,6 +84,7 @@ only the persistent worker flushes them.
 | `askhuman_migrator` / `FREE_MIGRATION_DATABASE_URL` | Explicit owner operation, direct TLS connection; never installed in a Function |
 | `askhuman_interaction_api` / `FREE_API_DATABASE_URL` | Pooled TLS connection allowed; authorized domain writes and queue insertion/cancellation; no DDL, financial writes, account rebinding or dispatch claims |
 | `askhuman_interaction_worker` / `FREE_WORKER_DATABASE_URL` | Direct TLS connection for the existing session advisory lease and processing; no DDL or financial writes |
+| `askhuman_identity_operator` / `FREE_IDENTITY_DATABASE_URL` | M4 identity issuance/rotation/revocation only; direct operator connection, never in the Function or worker |
 
 The dedicated M3 worker reads `FREE_WORKER_DATABASE_URL` itself; its internal
 configuration maps that URL explicitly and refuses a conflicting `DATABASE_URL`. Do not
@@ -79,7 +99,8 @@ worker remains hosted; the updated session is preserved privately on the local m
 The same account pin was configured without replacement; real startup used the
 restricted direct role. After shutdown, inspection found zero worker
 connections/leases and no calls/experts/escrows. Real participant/M10 flows,
-load and quota remain pending; a public Function is still not deployed.
+load and quota remain pending. M4 subsequently deployed the development Function;
+its current-source scope and limits are documented below.
 The historical `free-server.ts`/Docker `free-runtime` entrypoint still builds the
 full legacy app, including Telegram maintenance and HTTP routes; it is not a
 verified launcher for the new restricted role. Do not broaden grants to make
@@ -90,7 +111,7 @@ Migration 028 adds the API outbox transition guard. Migration 029 applies the
 same pending-to-cancelled restriction to draft control notices. Column grants
 prevent API writes to dispatch IDs/claims; cancellation cannot revive or send
 work. Free dispatch/closing does not require financial mutation privileges.
-Public ownership and credential lifecycle are still M4 work; these database
+Public ownership and credential lifecycle are delivered in M4; these database
 roles are backend service identities, not end-user credentials.
 
 For a **new isolated** database ending in `_dev` or `_test`, supply a private owner
@@ -127,11 +148,21 @@ wake Neon. Late invitations (after 20:30) and questions/follow-ups (after 20:40)
 are refused to preserve the response period. These are operational changes to
 the accepted M2 preparation, not acceptance of hosted M3/M4.
 
-Before public wiring in M4, supply the real authorization/owner mapping and
-required abuse limits. There is no default authorization or shared product
-credential. Verification injects synthetic privacy verdicts and authenticated
-fixtures explicitly; they are test code and never enter the runtime default.
-Without a configured reviewer, domain dispatch fails explicitly.
+M4's `public-function-entry.ts` supplies persistent individual identity, stable
+owner mapping and SQL abuse limits. Its current source and the dedicated free
+worker use `free-connection-unreviewed-1`, with explicit warning and content-binding
+receipts rather than reviewer verdicts. No native inspector or answer evaluator is
+required; structural validation, consent, free billing, ownership, invitation/ACCEPT,
+draft/YES, attribution and deadlines remain enforced. Financial session tools are
+absent from public discovery. API/worker policy mismatch refuses dispatch.
+
+The private M2 Function and legacy reviewed monolith retain their existing contracts;
+they are not public deployment entrypoints. No shared product credential is added.
+The new source passed 85 tests/11 suites locally with synthetic transport, including
+the full free connection flow. The hosted deployment 2 now runs this API; the earlier 35/103 baseline is
+historical. The compatible worker passed real channel readiness, matching policy and singleton
+lease checks, then was removed at the user's request after backup. Actual
+participant journey/recurring operation verification remains pending. See the [release/connection procedure](public-access.md).
 
 ## Verification and remaining work
 
@@ -149,4 +180,8 @@ checks, failures corrected and cleanup. These checks prove the private API/queue
 contract and real Neon PostgreSQL behavior, not a deployed Function, hosted AWS
 worker, real WhatsApp exchange or public M4 identity. The user accepted this
 private M2 scope on 2026-11-12 with “feche m2 e faça o commit”; see WORKLOG,
-“Accept and commit PRD-20 M2”. M3–M5 remain pending.
+“Accept and commit PRD-20 M2”. M3 was subsequently accepted in its recorded private
+scope and removed. M4 is now published/externally verified on the development
+branch; the revised free API is deployment 2 with 33 additional hosted checks.
+The compatible worker was verified and removed after validation by user choice.
+M4 acceptance, M5/live journey and main publication remain open.

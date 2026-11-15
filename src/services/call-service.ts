@@ -16,7 +16,7 @@ import { resolveBilling, type EffectiveBilling } from '../preferences/domain.js'
 import type { DatabaseClient, DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
 import type { ExpertMessenger } from '../telegram/client.js';
-import { PrivacyService, questionEnvelope, renderQuestion, digest,freeQuestionEnvelope,paidQuestionEnvelope,PRIVACY_POLICY_VERSION,PRIVACY_WARNING } from '../interactions/privacy.js';
+import { PrivacyService, questionEnvelope, renderQuestion, digest,freeQuestionEnvelope,paidQuestionEnvelope } from '../interactions/privacy.js';
 import type { QuestionInput } from '../interactions/schema.js';
 import { authorizeCall, authorizeInvestigation } from '../interactions/access.js';
 import { saveInspection } from '../interactions/service.js';
@@ -95,7 +95,7 @@ export type TelegramReplyOutcome =
 export class CallService {
   async getConsultationContext(wallet?: string,filters:ExpertFilters={}) {
     const context = await consultationContext(this.pool, this.payments?.consultations, wallet, this.clock,this.whatsapp?.()?.account.namespace);
-    context.privacy={policyVersion:PRIVACY_POLICY_VERSION,contextualInspectionConfigured:this.privacyService.configured,warning:PRIVACY_WARNING,documentsEnabled:false};
+    context.privacy={policyVersion:this.privacyService.policyVersion,contextualInspectionConfigured:this.privacyService.configured,warning:this.privacyService.warning,documentsEnabled:false};
     context.experts = context.experts.filter(expert=>matchesProfessionalFilters(expert.professional,filters));
     const rent = await this.payments?.depositRent();
     if (rent) Object.assign(context.solCosts, rent);

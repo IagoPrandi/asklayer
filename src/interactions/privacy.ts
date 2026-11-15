@@ -4,6 +4,8 @@ import { InputError, ServiceUnavailableError } from '../domain/errors.js';
 import { structuredQuestionSchema, type QuestionInput } from './schema.js';
 
 export const PRIVACY_POLICY_VERSION = 'consultation-1';
+export const FREE_CONNECTION_POLICY_VERSION = 'free-connection-unreviewed-1';
+const FREE_CONNECTION_WARNING = 'This free release forwards consultation content without contextual privacy review or automated answer validation. Do not include personal identifiers or credentials. Share only the context you choose to disclose; anonymity and factual correctness are not guaranteed.';
 export const PRIVACY_WARNING =
   "Do not include information that could identify you or anyone else, including names, relatives' names, your employer or workplace, your school or university, addresses, contact details, or personal identifiers. Share only the minimum context needed for the analysis. Automatic checks cannot guarantee absolute anonymity.";
 export const privacyVerdictSchema = z
@@ -30,6 +32,8 @@ export interface ContextualInspector {
   inspect(text: string): Promise<PrivacyVerdict>;
 }
 export interface PrivacyApproval {
+  // Historical receipt shape. The policy identifies whether review was required;
+  // free-connection-unreviewed-1 is a content binding, never a reviewer verdict.
   id: string;
   policy: string;
   digest: string;
@@ -115,7 +119,13 @@ export function paidQuestionEnvelope(
 }
 
 export class PrivacyService {
-  constructor(private readonly contextual?: ContextualInspector) {}
+  constructor(private readonly contextual?: ContextualInspector,
+    private readonly policy: typeof PRIVACY_POLICY_VERSION | typeof FREE_CONNECTION_POLICY_VERSION = PRIVACY_POLICY_VERSION) {}
+  static forFreeConnection(): PrivacyService {
+    return new PrivacyService(undefined, FREE_CONNECTION_POLICY_VERSION);
+  }
+  get policyVersion() { return this.policy; }
+  get warning() { return this.policy === FREE_CONNECTION_POLICY_VERSION ? FREE_CONNECTION_WARNING : PRIVACY_WARNING; }
   get configured() {
     return !!this.contextual;
   }
@@ -145,9 +155,11 @@ export class PrivacyService {
       })
     )
       throw new InputError(
-        'PRIVACY_REVIEW_REQUIRED',
+        this.policy === FREE_CONNECTION_POLICY_VERSION ? 'CONTENT_INVALID' : 'PRIVACY_REVIEW_REQUIRED',
         'Remove invisible or unsupported control characters and resubmit',
       );
+    if (this.policy === FREE_CONNECTION_POLICY_VERSION)
+      return { id: randomUUID(), policy: this.policy, digest: digest(text) };
     const identifiers =
       /[\w.+-]+@[\w.-]+\.[a-z]{2,}|https?:\/\/\S+|@[a-z0-9_]{3,}|\+?\d[\d ().-]{7,}\d|\b[1-9A-HJ-NP-Za-km-z]{32,88}\b/iu;
     const secrets =

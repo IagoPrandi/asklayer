@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { DatabasePool } from '../db/pool.js';
 import { FREE_WORKER_ROLE } from '../db/free-roles.js';
-import { configuredPrivacyService, type PrivacyService } from '../interactions/privacy.js';
+import { PrivacyService } from '../interactions/privacy.js';
 import { validateAccount, type BaileysAccount } from '../whatsapp/baileys/identity.js';
 import { startBaileysRuntime } from '../whatsapp/baileys/runtime.js';
 import { assertFreeSchema, loadFreeConfig } from './free-config.js';
@@ -23,7 +23,7 @@ export function loadFreeWorkerConfig(env: NodeJS.ProcessEnv = process.env) {
 
 /** No Fastify, public routes, Telegram maintenance, migrations, seed or model. */
 export async function startFreeWorker(pool: DatabasePool, config: ReturnType<typeof loadFreeWorkerConfig>,
-  emit: (code: string) => void, privacy: PrivacyService = configuredPrivacyService(), now: () => Date = () => new Date()) {
+  emit: (code: string) => void, privacy: PrivacyService = PrivacyService.forFreeConnection(), now: () => Date = () => new Date()) {
   assertOperatingHours(now());
   await assertFreeSchema(pool);
   const role = (await pool.query<{ name: string }>('SELECT current_user AS name')).rows[0]?.name;

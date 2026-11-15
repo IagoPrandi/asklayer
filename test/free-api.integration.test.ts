@@ -13,7 +13,7 @@ import { bindBaileysAccount } from '../src/whatsapp/baileys/identity.js';
 import { WhatsAppInvitationService } from '../src/whatsapp/invitations.js';
 import { WhatsAppConsultationService } from '../src/whatsapp/consultations.js';
 import { WHATSAPP_CONSENT_VERSION } from '../src/whatsapp/participation.js';
-import { digest } from '../src/interactions/privacy.js';
+import { digest, PrivacyService } from '../src/interactions/privacy.js';
 import { syntheticPrivacy } from './helpers/privacy.js';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -89,6 +89,34 @@ function worker(uncertain = false) {
   return outbox;
 }
 describe('M2 API / persistent worker boundary (synthetic transport and privacy)', () => {
+  it('lists only free, consenting WhatsApp specialists on the pinned account in the free connection catalog', async () => {
+    const bound = (await createFreeApiDomain(apiPool, account, PrivacyService.forFreeConnection(), operatingClock)).api(token);
+    const initial = await bound.getConsultationContext({});
+    expect(initial.experts.map(expert => expert.id)).toContain(expertId);
+    expect(initial.solCosts.description).toContain('no wallet');
+    for (const change of [
+      `UPDATE experts SET charges=true WHERE id=$1`,
+      `UPDATE experts SET preferred_channel='telegram' WHERE id=$1`,
+      `UPDATE expert_channel_identities SET active=false WHERE expert_id=$1`,
+      `UPDATE expert_channel_identities SET invitation_consent_at=NULL,consent_version=NULL WHERE expert_id=$1`,
+      `UPDATE expert_channel_identities SET consent_version='outdated' WHERE expert_id=$1`,
+    ]) {
+      await owner.query(`UPDATE experts SET charges=false,preferred_channel='whatsapp' WHERE id=$1`, [expertId]);
+      await owner.query(`UPDATE expert_channel_identities SET active=true,invitation_consent_at=clock_timestamp(),
+        consent_version=$2,business_account_id=$3 WHERE expert_id=$1`, [expertId, WHATSAPP_CONSENT_VERSION, account.namespace]);
+      await owner.query(change, [expertId]);
+      expect((await bound.getConsultationContext({})).experts.map(expert => expert.id)).not.toContain(expertId);
+    }
+    const otherAccountExpert = (await owner.query<{ expert_id: string }>(`WITH e AS (
+      INSERT INTO experts(name,specialty,charges,preferred_channel)
+      VALUES('Other account specialist','Research',false,'whatsapp') RETURNING id
+    ) INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id,
+      invitation_consent_at,consent_version)
+      SELECT id,'whatsapp','another-account','15550000003@s.whatsapp.net',clock_timestamp(),$1 FROM e
+      RETURNING expert_id`, [WHATSAPP_CONSENT_VERSION])).rows[0]!.expert_id;
+    expect((await bound.getConsultationContext({})).experts.map(expert => expert.id)).not.toContain(otherAccountExpert);
+  });
+
   it('gates warm domain callers before SQL at closure and rejects late admissions', async () => {
     let time = new Date('2026-11-12T23:31:00Z');
     const domain = await createFreeApiDomain(apiPool, account, syntheticPrivacy, () => time);

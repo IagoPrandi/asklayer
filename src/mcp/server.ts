@@ -17,19 +17,26 @@ const callIdSchema = z
   .describe('The Expert Call identifier returned by ask_expert');
 const statusSchema = z.enum(['open', 'answered', 'closed', 'awaiting_deposit']);
 
-export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
+export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULTATION_INSTRUCTIONS, financialTools = true): McpServer {
   const server = new McpServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
-      instructions: CONSULTATION_INSTRUCTIONS,
+      instructions,
     },
   );
   const idInput = {investigationId:z.string().uuid()};
+  if (api.getServiceStatus) server.registerTool('get_service_status', {
+    description: 'Read public access, operating hours and launch availability. Does not contact specialists or release answers.',
+    inputSchema: {}, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  }, async () => {
+    try { const result = await api.getServiceStatus!(); return toolResult(result, JSON.stringify(result)); }
+    catch (error) { return publicToolError(error); }
+  });
   const operations = [
-    {name:'invite_expert',description:'Send a generic WhatsApp invitation for an exact reviewed investigation question and billing mode. No consultation, deposit or question dispatch occurs until exact authenticated ACCEPT and ask_expert. Requires explicit expertId and owner access.',schema:invitationInputSchema.extend(idInput)},
+    {name:'invite_expert',description:'Send a generic WhatsApp invitation for an exact investigation question and billing mode. No consultation, deposit or question dispatch occurs until exact authenticated ACCEPT and ask_expert. Requires explicit expertId and owner access.',schema:invitationInputSchema.extend(idInput)},
     {name:'get_expert_invitation',description:'Read owned invitation acceptance, expiry and resulting call reference. Transport receipts do not mean acceptance.',schema:z.object({...idInput,invitationId:z.string().uuid()})},
     {name:'cancel_expert_invitation',description:'Cancel an unconsumed owned invitation. A consumed invitation keeps its consultation; use stop_responses for that call.',schema:z.object({...idInput,invitationId:z.string().uuid()})},
-    { name:'create_investigation', description:'Create a private, persistent sanitized dossier. This grants no spending permission. Requires the configured owner access token.', schema:investigationInputSchema },
+    { name:'create_investigation', description:'Create a private, persistent dossier. This grants no spending permission. Requires the configured owner access token.', schema:investigationInputSchema },
     { name:'get_investigation', description:'Recover objective, versioned synthesis, round/time limits, costs, pending calls and feedback coverage. Does not consume answers.', schema:z.object(idInput) },
     { name:'update_investigation', description:'Update sanitized facts, hypotheses, gaps, decisions and an attributed report v1. Claims distinguish expert_finding from inference/hypothesis; disagreements cite distinct answers. Include all references in sourceAnswerIds. Completion requires a structured report. Use expectedVersion. Pausing blocks new questions but does not stop pending collection or financial recovery.', schema:investigationUpdateSchema.extend(idInput) },
     { name:'get_investigation_history', description:'Read authorized paginated questions and released answers after restart, including consumed replies. Keep attribution; held answers remain hidden.', schema:z.object({...idInput,cursor:z.string().uuid().optional(),limit:z.number().int().min(1).max(100).optional()}) },
@@ -49,34 +56,36 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
   });
 
   server.registerTool('get_consultation_context', {
-    title: 'Plan human consultations', description: 'Discover exact specialties, availability, fixed round price, response windows and persistent general budget before proposing spending. SOL costs are separate.',
+    title: 'Plan human consultations', description: financialTools ? 'Discover exact specialties, availability, fixed round price, response windows and persistent general budget before proposing spending. SOL costs are separate.' : 'Discover registered free specialists, specialties, participation availability and the first-release content policy. No wallet or payment is required.',
     inputSchema: expertFilterSchema.shape, outputSchema: consultationContextSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   }, async input => { try { const filters=Object.fromEntries(Object.entries(input).filter(([,v])=>v!==undefined)) as ExpertFilters;const result = await api.getConsultationContext(filters); return toolResult(result, modelReadableResult('Current consultation context.', result)); } catch (error) { return publicToolError(error); } });
-  server.registerTool('start_session', {
-    title: 'Authorize a consultation session', description: 'Reserve the user-authorized token budget for this objective, within remaining general authorization. No deposit occurs. Use a stable requestId for retries; requires the paid stdio buyer.',
-    inputSchema: startSessionSchema.omit({ buyerWallet: true }).shape, outputSchema: sessionDetailSchema.shape,
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-  }, async input => { try { const result = await api.startSession(input); return toolResult(result, modelReadableResult('Session authorization reserved.', result)); } catch (error) { return publicToolError(error); } });
-  for (const close of [false, true]) {
-    server.registerTool(close ? 'end_session' : 'get_session', {
-      title: close ? 'End consultation session' : 'Inspect consultation session',
-      description: close ? 'End response collection early, stop reminders and prevent new spending. Already accepted answers still settle. Release unused authorization; deposits remain committed until verified refund or unused expiry.' : 'Read session spending, reservations, remaining authorization and calls without consuming expert answers.',
-      inputSchema: { sessionId: z.string().uuid() }, outputSchema: sessionDetailSchema.shape,
-      annotations: { readOnlyHint: !close, destructiveHint: close, openWorldHint: close },
-    }, async ({ sessionId }) => { try { const result = await (close ? api.endSession(sessionId) : api.getSession(sessionId)); return toolResult(result, modelReadableResult(close ? 'Session ended; pending response collection stopped. Accepted answers and payment recovery continue.' : 'Current session state.', result)); } catch (error) { return publicToolError(error); } });
+  if (financialTools) {
+    server.registerTool('start_session', {
+      title: 'Authorize a consultation session', description: 'Reserve the user-authorized token budget for this objective, within remaining general authorization. No deposit occurs. Use a stable requestId for retries; requires the paid stdio buyer.',
+      inputSchema: startSessionSchema.omit({ buyerWallet: true }).shape, outputSchema: sessionDetailSchema.shape,
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    }, async input => { try { const result = await api.startSession(input); return toolResult(result, modelReadableResult('Session authorization reserved.', result)); } catch (error) { return publicToolError(error); } });
+    for (const close of [false, true]) {
+      server.registerTool(close ? 'end_session' : 'get_session', {
+        title: close ? 'End consultation session' : 'Inspect consultation session',
+        description: close ? 'End response collection early, stop reminders and prevent new spending. Already accepted answers still settle. Release unused authorization; deposits remain committed until verified refund or unused expiry.' : 'Read session spending, reservations, remaining authorization and calls without consuming expert answers.',
+        inputSchema: { sessionId: z.string().uuid() }, outputSchema: sessionDetailSchema.shape,
+        annotations: { readOnlyHint: !close, destructiveHint: close, openWorldHint: close },
+      }, async ({ sessionId }) => { try { const result = await (close ? api.endSession(sessionId) : api.getSession(sessionId)); return toolResult(result, modelReadableResult(close ? 'Session ended; pending response collection stopped. Accepted answers and payment recovery continue.' : 'Current session state.', result)); } catch (error) { return publicToolError(error); } });
+    }
   }
 
   server.registerTool('stop_responses', {
     title: 'Stop collecting expert responses',
-    description: 'Interrupt the current call response period before its deadline, in free or paid mode. Stop new answers and reminders; already accepted answers remain available after payment finality. Deposits follow normal refund deadlines. This does not end the session budget.',
+    description: financialTools ? 'Interrupt the current call response period before its deadline, in free or paid mode. Stop new answers and reminders; already accepted answers remain available after payment finality. Deposits follow normal refund deadlines. This does not end the session budget.' : 'End this owned free consultation, stop new answers and reminders, and release the specialist. Already confirmed answers remain available.',
     inputSchema: { callId: callIdSchema },
     outputSchema: { callId: z.string().uuid(), status: statusSchema, billing: z.enum(['free', 'paid']), expert: publicExpertSchema, payment: paymentSummarySchema.optional() },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
   }, async ({ callId }) => {
     try {
       const result = await api.stopResponses(callId);
-      return toolResult(result, modelReadableResult('Response collection stopped. Accepted answers and payment recovery continue.', result));
+      return toolResult(result, modelReadableResult(financialTools ? 'Response collection stopped. Accepted answers and payment recovery continue.' : 'Response collection stopped. Confirmed answers remain available.', result));
     } catch (error) { return publicToolError(error); }
   });
 
@@ -85,13 +94,13 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
     {
       title: 'Ask a human expert',
       description:
-        'Open a focused human consultation. A paid round deposits fund plus fee within the authorized session and persistent general budget. Save its call ID; human responses take time. Billing follows the expert settings at quote time; free rounds need no session and spend nothing. Select expertId when a topic has mixed billing modes or for another perspective.',
+        financialTools ? 'Open a focused human consultation. A paid round deposits fund plus fee within the authorized session and persistent general budget. Save its call ID; human responses take time. Billing follows the expert settings at quote time; free rounds need no session and spend nothing. Select expertId when a topic has mixed billing modes or for another perspective.' : 'Ask the selected free specialist after their exact invitation is accepted. Use an owned active investigation and stable requestId. Human answers take time; no contextual review, automated answer evaluation or payment is performed.',
       inputSchema: {
-        sessionId: z.string().uuid().optional().describe('Required for a paid round: user-authorized session'),
-        requestId: z.string().uuid().optional().describe('Required for paid work: stable operation UUID; reuse only with identical terms'),
+        ...(financialTools ? { sessionId: z.string().uuid().optional().describe('Required for a paid round: user-authorized session') } : {}),
+        requestId: z.string().uuid().optional().describe(financialTools ? 'Required for paid work: stable operation UUID; reuse only with identical terms' : 'Stable operation UUID; reuse on retries only with identical terms'),
         expertId: z.string().uuid().optional().describe('Choose an exact discovered expert, including a different expert for an independent perspective'),
         investigationId:z.string().uuid().optional(),
-        question: questionSchema.describe('Prefer version 1 structure: objective, sanitized context, separate facts/hypotheses, questions array, constraints and expectedResponse. Every input passes privacy inspection before quotation.'),
+        question: questionSchema.describe(financialTools ? 'Prefer version 1 structure: objective, sanitized context, separate facts/hypotheses, questions array, constraints and expectedResponse. Every input passes privacy inspection before quotation.' : 'Prefer version 1: objective, user-selected context, facts/hypotheses, questions, constraints and expectedResponse. This release forwards content without contextual review.'),
         topic: z
           .string()
           .trim()
@@ -131,11 +140,11 @@ export function createAskHumanMcpServer(api: AskHumanApi): McpServer {
     'send_followup',
     {
       title: 'Send an expert follow-up',
-      description: 'Clarify or deepen an existing expert answer. Billing is resolved again for each follow-up and can change between free and paid. Each paid follow-up creates a new escrow and consumes session/general authorization. Free follow-ups need no session or deposit. Wait for the pending answer before submitting.',
+      description: financialTools ? 'Clarify or deepen an existing expert answer. Billing is resolved again for each follow-up and can change between free and paid. Each paid follow-up creates a new escrow and consumes session/general authorization. Free follow-ups need no session or deposit. Wait for the pending answer before submitting.' : 'Continue this owned free consultation with the same specialist. Wait for the pending answer before submitting; no review, evaluation or payment layer is required.',
       inputSchema: {
         callId: callIdSchema,
-        sessionId: z.string().uuid().optional().describe('Required for this separately paid follow-up round'),
-        requestId: z.string().uuid().optional().describe('Stable paid operation UUID; reuse on retries with identical terms'),
+        ...(financialTools ? { sessionId: z.string().uuid().optional().describe('Required for this separately paid follow-up round') } : {}),
+        requestId: z.string().uuid().optional().describe(financialTools ? 'Stable paid operation UUID; reuse on retries with identical terms' : 'Stable operation UUID; reuse on retries only with identical terms'),
         investigationId:z.string().uuid().optional(),
         message: questionSchema.describe('A focused, sanitized follow-up with numbered questions rendered on separate lines'),
       },

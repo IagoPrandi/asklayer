@@ -7,6 +7,8 @@ export function createMcpFetchHandler(options: {
   api: (request: Request) => AskHumanApi | Promise<AskHumanApi>;
   authorize: (request: Request) => boolean | Promise<boolean>;
   allowedOrigins: readonly string[];
+  instructions?: string;
+  financialTools?: boolean;
 }) {
   return async (request: Request): Promise<Response> => {
     const error = (status: number, message: string) => Response.json({ jsonrpc: '2.0', id: null,
@@ -17,7 +19,7 @@ export function createMcpFetchHandler(options: {
       const origin = request.headers.get('origin');
       if (origin !== null && !options.allowedOrigins.includes(origin)) return error(403, 'Origin forbidden');
       if (request.method !== 'POST') return error(405, 'Method not allowed');
-      const server = createAskHumanMcpServer(await options.api(request));
+      const server = createAskHumanMcpServer(await options.api(request), options.instructions, options.financialTools);
       const transport = new WebStandardStreamableHTTPServerTransport({
         enableJsonResponse: true, maxRequestBodySize: 16 * 1024,
       });

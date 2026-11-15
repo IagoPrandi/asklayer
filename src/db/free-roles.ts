@@ -3,6 +3,7 @@ import type { DatabasePool } from './pool.js';
 // Only the isolated interaction database is provisioned with these roles.
 export const FREE_API_ROLE = 'askhuman_interaction_api';
 export const FREE_WORKER_ROLE = 'askhuman_interaction_worker';
+export const FREE_IDENTITY_ROLE = 'askhuman_identity_operator';
 const readTables = [
   'schema_migrations', 'experts',
   'expert_professional_profiles', 'expert_channel_identities', 'baileys_accounts',
@@ -50,4 +51,16 @@ export async function installFreeDatabaseRoles(pool: Pick<DatabasePool, 'query'>
     expert_registration_drafts, expert_profile_events, professional_profile_events,
     channel_identity_events, channel_message_mappings, channel_link_challenges TO ${FREE_WORKER_ROLE}`);
   await pool.query(`GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ${FREE_WORKER_ROLE}`);
+  await pool.query(`DO $$ BEGIN
+    IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='${FREE_IDENTITY_ROLE}') THEN
+      CREATE ROLE ${FREE_IDENTITY_ROLE} NOLOGIN;
+    END IF;
+    EXECUTE format('REVOKE CREATE, TEMPORARY ON DATABASE %I FROM ${FREE_IDENTITY_ROLE}', current_database());
+  END $$`);
+  await pool.query(`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ${FREE_IDENTITY_ROLE}`);
+  await pool.query(`GRANT USAGE ON SCHEMA public TO ${FREE_IDENTITY_ROLE}`);
+  await pool.query(`GRANT SELECT,INSERT,UPDATE ON public_owners,public_credentials TO ${FREE_IDENTITY_ROLE}`);
+  await pool.query(`GRANT SELECT ON public_owners,public_credentials TO ${FREE_API_ROLE}`);
+  await pool.query(`GRANT SELECT ON budget_rounds TO ${FREE_API_ROLE}`);
+  await pool.query(`GRANT SELECT,INSERT,UPDATE,DELETE ON public_request_limits TO ${FREE_API_ROLE}`);
 }

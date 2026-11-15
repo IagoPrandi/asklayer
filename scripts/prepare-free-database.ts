@@ -3,7 +3,7 @@ import { open, unlink } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { createPool, withTransaction } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
-import { FREE_API_ROLE, FREE_WORKER_ROLE, installFreeDatabaseRoles } from '../src/db/free-roles.js';
+import { FREE_API_ROLE, FREE_WORKER_ROLE, FREE_IDENTITY_ROLE, installFreeDatabaseRoles } from '../src/db/free-roles.js';
 
 // Explicit owner operation against a new isolated M2 database. Never invoked from Functions.
 const target = process.env.FREE_MIGRATION_DATABASE_URL;
@@ -21,13 +21,14 @@ try {
   file = outputFile;
   const pool = createPool(url.toString());
   try {
-    const roles = await pool.query('SELECT 1 FROM pg_roles WHERE rolname=ANY($1)', [[FREE_API_ROLE, FREE_WORKER_ROLE]]);
+    const roles = await pool.query('SELECT 1 FROM pg_roles WHERE rolname=ANY($1)', [[FREE_API_ROLE, FREE_WORKER_ROLE, FREE_IDENTITY_ROLE]]);
     if (roles.rowCount) throw new Error('FREE_DATABASE_ROLES_ALREADY_EXIST');
     await runMigrations(pool);
     await withTransaction(pool, async client => {
       await installFreeDatabaseRoles(client);
       const secrets: string[] = [];
-      for (const [name, role] of [['FREE_API_DATABASE_URL', FREE_API_ROLE], ['FREE_WORKER_DATABASE_URL', FREE_WORKER_ROLE]] as const) {
+      for (const [name, role] of [['FREE_API_DATABASE_URL', FREE_API_ROLE], ['FREE_WORKER_DATABASE_URL', FREE_WORKER_ROLE],
+        ['FREE_IDENTITY_DATABASE_URL', FREE_IDENTITY_ROLE]] as const) {
         const password = randomBytes(32).toString('hex');
         // Both values are generated/constant; no user-controlled SQL is interpolated.
         await client.query(`ALTER ROLE ${role} LOGIN PASSWORD '${password}'`);

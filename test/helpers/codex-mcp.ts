@@ -3,9 +3,10 @@ import { createInterface } from 'node:readline';
 import { z } from 'zod';
 
 /** Codex CLI transport verification, without starting a model turn or another agent. */
-export async function connectCodexMcp(environment: NodeJS.ProcessEnv) {
+export async function connectCodexMcp(environment: NodeJS.ProcessEnv, remote?: { url: string; caPath?: string; home: string }) {
   const cli = process.env.CODEX_CLI_PATH ?? 'codex';
-  const configured = z
+  const serverName = remote ? 'askhuman_m4' : 'askhuman';
+  const configured = remote ? undefined : z
     .object({
       transport: z.object({
         type: z.literal('stdio'),
@@ -25,13 +26,15 @@ export async function connectCodexMcp(environment: NodeJS.ProcessEnv) {
     );
   const config = {
     mcp_servers: {
-      askhuman: {
-        command: configured.transport.command,
-        args: configured.transport.args,
-        cwd: process.cwd(),
-        env: Object.fromEntries(
-          Object.entries(environment).filter((entry) => entry[1] !== undefined),
-        ),
+      [serverName]: {
+        ...(remote ? { url: remote.url, bearer_token_env_var: 'ASKHUMAN_M4_TEST_TOKEN' } : {
+          command: configured!.transport.command,
+          args: configured!.transport.args,
+          cwd: process.cwd(),
+          env: Object.fromEntries(
+            Object.entries(environment).filter((entry) => entry[1] !== undefined),
+          ),
+        }),
         enabled: true,
         startup_timeout_sec: 60,
         tool_timeout_sec: 120,
@@ -41,9 +44,12 @@ export async function connectCodexMcp(environment: NodeJS.ProcessEnv) {
     plugins: {},
   };
   const process_ = spawn(cli, ['app-server', '--stdio'], {
-    cwd: process.cwd(),
+    cwd: remote?.home ?? process.cwd(),
     windowsHide: true,
-    env: { ...process.env, PAYMENTS_ENABLED: 'false' },
+    env: { ...process.env, PAYMENTS_ENABLED: 'false', ...(remote ? {
+      ...environment, CODEX_HOME: remote.home,
+      ...(remote.caPath ? { SSL_CERT_FILE: remote.caPath, CODEX_CA_CERTIFICATE: remote.caPath } : {}),
+    } : {}) },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let sequence = 0;
@@ -103,9 +109,12 @@ export async function connectCodexMcp(environment: NodeJS.ProcessEnv) {
     });
   const close = async () => {
     lines.close();
-    process_.stdin.end();
-    if (process_.exitCode === null) process_.kill();
-    await Promise.resolve();
+    if (process_.exitCode === null) {
+      const closed = new Promise<void>(resolve => process_.once('close', () => resolve()));
+      process_.stdin.end();
+      const force = setTimeout(() => process_.kill(), 2000);
+      try { await closed; } finally { clearTimeout(force); }
+    }
   };
   try {
     await request('initialize', {
@@ -115,7 +124,7 @@ export async function connectCodexMcp(environment: NodeJS.ProcessEnv) {
     process_.stdin.write(`${JSON.stringify({ method: 'initialized' })}\n`);
     const thread = z.object({ thread: z.object({ id: z.string() }) }).parse(
       await request('thread/start', {
-        cwd: process.cwd(),
+        cwd: remote?.home ?? process.cwd(),
         ephemeral: true,
         config,
         approvalPolicy: 'never',
@@ -135,13 +144,15 @@ export async function connectCodexMcp(environment: NodeJS.ProcessEnv) {
       .parse(
         await request('mcpServerStatus/list', {
           threadId: thread.thread.id,
-          serverName: 'askhuman',
+          serverName,
         }),
       );
-    const server = inventory.data.find((item) => item.name === 'askhuman');
+    const server = inventory.data.find((item) => item.name === serverName);
     const expected = ['ask_expert', 'end_session', 'get_answer', 'get_consultation_context', 'get_session', 'send_followup', 'start_session', 'stop_responses'];
-    if (!server || server.toolsError || JSON.stringify(Object.keys(server.tools).sort()) !== JSON.stringify(expected))
-      throw new Error('Codex CLI did not discover the eight AskHuman stdio tools');
+    if (!server || server.toolsError || (remote ? !Object.hasOwn(server.tools, 'get_service_status')
+      : JSON.stringify(Object.keys(server.tools).sort()) !== JSON.stringify(expected)))
+      throw new Error(remote ? `Codex public discovery failed: ${server?.toolsError ?? 'no tool inventory'}; tools=${Object.keys(server?.tools ?? {}).join(',')}`
+        : 'Codex CLI did not discover the eight AskHuman stdio tools');
     return {
       close,
       callTool: async (tool: string, arguments_: Record<string, unknown>) =>
@@ -154,7 +165,7 @@ export async function connectCodexMcp(environment: NodeJS.ProcessEnv) {
           .parse(
             await request('mcpServer/tool/call', {
               threadId: thread.thread.id,
-              server: 'askhuman',
+              server: serverName,
               tool,
               arguments: arguments_,
             }),
