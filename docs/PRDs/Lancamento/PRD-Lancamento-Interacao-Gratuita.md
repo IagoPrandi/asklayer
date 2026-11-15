@@ -1,11 +1,13 @@
 # PRD-19 — Lançamento da interação gratuita
 
+**Fonte publicada no Git:** `origin/feat/free-runtime-launch`, commit `4aa34a6ab62b4ada03c6b8d2e4eeec6966fe64a0`, push e SHA remoto conferidos em 15/11/2026 por solicitação explícita do usuário. Inclui as fontes M2/M3/M4, política gratuita, testes, runbooks e PRDs atuais. Publicação da fonte não é aceite de milestone, promoção da main ou reativação AWS; API deployment 2 permanece e o worker foi removido após validação por escolha do usuário. WORKLOG, “Publish pending free-runtime changes to the existing Git branch”.
+
 **Publicação na branch (11/11/2026):** especificação e preparação local publicadas em `origin/feat/free-runtime-launch`, fonte `e06761560e6c15c2c78ab07e5ee91ccb10a42f0d`, com SHA remoto conferido. Nova verificação local: TypeScript, lint, build completo, Compose e 69 testes passaram; sockets e revisão contextual sintéticos. Hospedagem e validação externa permanecem pendentes, assim como todos os aceites. Sem merge na main ou deploy de produção. Recibo: WORKLOG, “Publish pending changes on a new branch”.
 
 | Campo | Valor |
 | --- | --- |
 | Produto | AskHuman |
-| Versão | 0.22 |
+| Versão | 0.23 |
 | Data | 15/11/2026 (America/Sao_Paulo) |
 | Responsável pelo aceite | Usuário, como responsável pelo produto |
 | PRD mãe | [Registro geral de implementação](../PRD-Geral-Implementacao.md), entrada PRD-19 |

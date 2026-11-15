@@ -1,18 +1,20 @@
 # PRD-20 — Infraestrutura Neon/AWS e acesso público do lançamento
 
+**Fonte publicada no Git:** `origin/feat/free-runtime-launch`, commit `4aa34a6ab62b4ada03c6b8d2e4eeec6966fe64a0`, push e SHA remoto conferidos em 15/11/2026 por solicitação explícita do usuário. Inclui as fontes M2/M3/M4, política gratuita, testes, runbooks e PRDs atuais. Publicação da fonte não é aceite de milestone, promoção da main ou reativação AWS; API deployment 2 permanece e o worker foi removido após validação por escolha do usuário. WORKLOG, “Publish pending free-runtime changes to the existing Git branch”.
+
 **Publicação documental na branch (11/11/2026):** especificação publicada em `origin/feat/free-runtime-launch`, fonte `e06761560e6c15c2c78ab07e5ee91ccb10a42f0d`, com SHA remoto conferido. Os checks e 69 testes do runtime herdado passaram localmente; isso não verifica nem implementa a integração híbrida, ingresso público ou operação externa. Sem novo aceite, provisionamento, merge na main ou deploy de produção. Recibo: WORKLOG, “Publish pending changes on a new branch”.
 
 | Campo | Valor |
 | --- | --- |
 | Produto | AskHuman |
-| Versão | 0.16 |
+| Versão | 0.17 |
 | Data | 15/11/2026 (America/Sao_Paulo) |
 | Responsável pelo aceite | Usuário, como responsável pelo produto |
 | PRD mãe | [PRD-19 — Lançamento da interação gratuita](PRD-Lancamento-Interacao-Gratuita.md), M1/R6 e M2/R1–R2; instruções de conexão de R7 |
 | Registro geral | [PRD geral de implementação](../PRD-Geral-Implementacao.md), entrada PRD-20 |
 | Região AWS do projeto | `us-east-2` (Ohio) |
 | Experiência AWS | Nova experiência AWS, com projeto; orientação média |
-| Branch | `feat/free-runtime-launch`; M1 publicado em `4129c1f`; implementação M2 local |
+| Branch | `feat/free-runtime-launch`; fontes M2/M3/M4 publicadas em `4aa34a6` |
 | Status | M1/M2 aceitos; M3 encerrado/aceito no recorte ensaiado, dívida M5.6–M5.8 aberta; M4 publicado/verificado em interaction-dev, aceite pendente; sem worker ativo ou jornada real liberada |
 
 **Status técnico:** parcial no PRD completo; M1/M2 e M3 aceitos nos respectivos recortes registrados. M3 provisionou EC2/EBS/SSM privada em Ohio e verificou a sessão renovada da mesma conta: antes das 09h, readiness 503 e zero sockets/leases worker; abertura automática às 09:00:04 com readiness 200 e lease único. Restart real recuperou readiness 200 sem QR, com pin idêntico. Sessão atualizada copiada de forma cifrada para pasta local privada e validada antes de remover a infraestrutura conforme escolha do usuário. Stack DELETE_COMPLETE, EC2 terminada, ambos os volumes, SG, role/profile, snapshots e chaves temporários ausentes; buckets/credenciais de transferência removidos/revogados. Não há worker hospedado ativo. Medições de 61,25/80,32 MiB são amostras pareadas ociosas, não carga. Restore de armazenamento anterior comparou 826 arquivos; backup atual tem 822 JSON. Canal/M10 com participantes, prazos reais/restore coordenado do banco, capacidade sob carga, cota Neon continuam pendentes; os controles obrigatórios do primeiro lançamento são os descritos na seção 5.6. A Function de verificação de M4 está publicada em interaction-dev (ver entrega atual); aceite de M3 em 15/11 limitado ao recorte implementado/ensaiado, com saldo original obrigatório em M5.6–M5.8.
@@ -260,6 +262,8 @@ Entrega e evidência entram em itálico junto ao item. Todas as caixas ficam des
 **Replanejamento e aceite — 15/11/2026:** previsto originalmente fechar em M3 tanto a implementação/ensaio quanto fluxo M10 real, capacidade/cota e recuperação de prazos/eventos externos. Realizado: worker/supervisor/infra reproduzíveis, segurança privada, sessão renovada, abertura 09h, restart/lease/backup e descarte verificados. Por pedido explícito do usuário após conhecer as lacunas, M3 fecha nesse recorte e as obrigações originais não verificadas passam a M5: M3.4 → M5.6; dimensão mínima/carga/uso/cota de M3.1 → M5.7; saldo de M3.5 e dos dois primeiros critérios originais (destinatário, deadlines, recuperação coordenada e eventos sem computador do desenvolvedor) → M5.8. Motivo: aceitar o entregue e concentrar a dívida no milestone integrado. Não se presume implementação/verificação da dívida, nem autorização para participantes, modelos ou nova hospedagem. M5 não pode ser aprovado sem sua quitação e aceite próprio; gates da mãe permanecem. Escopo original e evidências históricas acima preservados. WORKLOG, “Accept M3 delivered scope and carry remaining obligations into M5”.
 
 ### M4 — MCP público e autorização por proprietário na Neon
+
+**Publicação da fonte — 15/11/2026:** ingresso/política/testes/runbooks e fontes M2/M3 anteriores enviados na branch em `4aa34a6ab62b4ada03c6b8d2e4eeec6966fe64a0` e SHA remoto verificado. Sem alteração de requisitos, nova execução hospedada, reativação AWS ou aceite; itens continuam no estado técnico/operacional descrito abaixo. WORKLOG, “Publish pending free-runtime changes to the existing Git branch”.
 
 **Continuação autorizada — 15/11/2026:** o usuário pediu “prossiga para que seja disponível externamente”. Previsto publicar API e worker compatíveis; realizado até aqui deploy 2 da API gratuita, 33 checks hospedados e pacote imutável do worker. Plano Neon Free verificado e diff somente da Function existente; sem migração adicional, mudança de main/landing ou pagamentos. A sessão administrativa AWS expirou; skill de autenticação requer confirmação específica antes de aws login, solicitada e depois concedida explicitamente; a ativação/validação e o descarte estão registrados em M3 e no status atual. A senha do migrador apareceu por erro de parsing do script e foi imediatamente rotacionada na branch; nova autenticação aprovada e senha antiga recusada, sem alteração de API/worker/usuário. Impacto: conexão/criação/leitura já disponíveis externamente, porém envio/recepção WhatsApp e jornada dependem da ativação AWS e participantes. Nenhum aceite ou checkbox alterado. WORKLOG, “Publish and validate the free external runtime; remove AWS after user choice”.
 
