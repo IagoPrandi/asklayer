@@ -1,5 +1,19 @@
 # Worklog
 
+## 2026-11-17 — E21: D-E21-9, D-E21-10 and D-E21-11 decided
+
+**Branch:** `e21/contas-mcp-portais`. Documentation only.
+
+The user, answering the decision questions: D-E21-10 “Desativar (Recommended)”; D-E21-11 “Restringir (Recommended)”; D-E21-9 “30 registros, 120 tokens (Recommended)”.
+
+| Decision | Rule |
+| --- | --- |
+| D-E21-9 | OAuth per-IP limits: `register` 30/min and `token` 120/min, re-evaluated with M21.7.3 measurements. |
+| D-E21-10 | Session client-management endpoints (`create-client`, `update-client`, `delete-client`, `rotate-secret`, `get-clients`) disabled; clients only via DCR/CIMD. |
+| D-E21-11 | `grantTypes` restricted to `authorization_code` and `refresh_token`. |
+
+All three are implemented with tests in M21.4.
+
 ## 2026-11-17 — E21: M21.3 approved by criteria
 
 **Branch:** `e21/contas-mcp-portais`. Commits `feat(e21)` and `docs(e21)`; no push.
