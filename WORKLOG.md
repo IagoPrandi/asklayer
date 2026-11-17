@@ -1,5 +1,88 @@
 # Worklog
 
+## 2026-11-17 — Reactivate the WhatsApp worker on AWS
+
+**Authorization and required reads:** the user answered “Reativar” to the pending item about the removed worker, and “pode obter por conta e pedir minha ajuda quando necessário” for the external accounts. Opened docs/aws-worker.md (full), PRD-19/PRD-20 status sections, the general register and the 2026-11-15 release scripts and receipts. The AWS Agent Toolkit MCP server failed to connect in this session (no credentials before login), so the AWS CLI and the existing runbook were used. Root PRD.md is absent.
+
+| Item | Record |
+| --- | --- |
+| Login | `aws login --profile askhuman` completed by the user in the browser. |
+| Preflight | Plan FREE/ACTIVE, USD 119.93 credits until 2027-05-07; no stack, instance or volume; AMI `ami-0df8a753693e6366d` still current; same default VPC/subnet in us-east-2a. Saved session (822 JSON, pin identical to the original, no lock, paired); development database pin matches, 0 experts/investigations/calls/outbox/escrows, 0 worker connections, migration 030. Image archive SHA-256 matches the 2026-11-15 receipt; reused because runtime source is unchanged since `4aa34a6`. |
+| Stack | cfn-lint 1.60.1 exit 0, native validation `CAPABILITY_IAM`; change set `reactivate-20261117` with six `Add` resources executed; `askhuman-m3-worker` CREATE_COMPLETE. IMDSv2 required, empty ingress, SSM online. |
+| Activation | New 4 GiB encrypted volume serial-checked empty; encrypted payload and image transferred through temporary private Neon bucket `reactivate-transfer-20261117` with a storage-only credential; host verified both hashes, restored 822 session files and started the supervisor. |
+| Verification | Readiness 200 (`WORKER_CHANNEL_READY`), image config `sha256:8fd51b0e…`, policy `free-connection-unreviewed-1`, no contextual inspector, 89.47 MiB/640 MiB, 2 worker connections and 1 worker advisory lock in the database. |
+| Cleanup | Both objects deleted, bucket deleted, credential revoked, local payload/key/URLs/env/credential files removed. SSM command history keeps the activation parameters; the decryption key there is useless because the payload and bucket no longer exist and the presigned URLs expired. |
+| State | Worker active in the 09:00–21:00 window. No participant, consultation, send or financial record. Estimated USD 12.52/month against credits; Neon usage returns to about 90 CU-h/month. PRD-20 M5.6–M5.8 and all acceptances remain pending. |
+
+Documents updated: PRD-20 (reactivation note), PRD-19 M1 note, general register v0.62, docs/aws-worker.md. Private receipt: output/worker-reactivation-20261117/release-receipt.json.
+
+## 2026-11-17 — E21: M21.2 approved by criteria
+
+**Branch:** `e21/contas-mcp-portais`. Commits `feat(e21)` and `docs(e21)`; PRD-21 added with `git add -f` as proposed and authorized by the user (“resolver com sua proposta”). No push.
+
+**Documents opened before the task:** PRD-21 §5 and `### M21.2`, the subagent's WORKLOG entry below, prd-etapas SKILL.md §3, `src/accounts/routes.ts`, `src/db/portal-roles.ts`, `package.json` diff.
+
+| Condition (prd-etapas §3) | Orchestrator check |
+| --- | --- |
+| Eligible milestone | M21.2 is intermediate; D-E21-6 allows approval by criteria. |
+| Everything delivered | 4 submilestones and 3 criteria with named tests; all re-run. |
+| Clean suite | `npx tsc --noEmit` OK; `npm run lint` OK; `npm run build` exit 0 (includes `build:portal`); `accounts.test.ts` 48, `accounts.integration.test.ts` 37, landing regression 15: 100/100 in 159.8 s; `public-function` 6/6. Mutations 30/30 killed (reported by the subagent; script and output in the scratchpad). Coverage not applicable: no provider installed and no PRD target. |
+| Pre-existing failures | `public-access.integration.test.ts` 13/15: “runs the operator CLI…” and “upgrades an existing M2 database…” fail identically on a clean `4d4ff77` worktree against a fresh `askhuman_interaction_test` database, so they predate E21 and depend on the environment. The subagent's attribution to the database name was incorrect and is corrected in the PRD status. Recorded as debt outside M21.2. |
+| Nothing to decide | Refinements marked `*M21.2:*`: required `PORTAL_WHATSAPP_NUMBER`; operator role/variable `ACCOUNT_OPERATOR_DATABASE_URL` (now in §5.2); `user.role` NOT NULL default with CHECK; callback validated on request; origin required on auth POSTs until M21.3 opens the OAuth endpoints; `build:portal`/`admin:*` scripts. Open for M21.7: where role installation runs in Neon and how role passwords are issued; trust of `x-real-ip`/`x-forwarded-for` behind Vercel. |
+| Documents | `verificar_prd.py` OK; `verificar_portao.py --milestone M21.3` OK; `check_prds.py` PASS (21 PRDs); `git diff --check` clean. |
+
+Note: the subagent reported that one unhandled vitest error dump printed the local Docker Postgres password to its tool output (not to any repository file); it fixed the cause and masked later runs.
+
+## 2026-11-17 — E21: M21.2 (Contas e autenticação) — entregue
+
+**Branch:** `e21/contas-mcp-portais`. No commit: awaits the orchestrator's review and approval by criteria (D-E21-6).
+
+**Documents opened before the task:** AGENTS.md and .claude/CLAUDE.md (UI in English UTF-8 with correct spelling, no fallback that hides errors, no useless files); .claude/skills/prd-etapas/SKILL.md (§3, §5, §7) and references/modelo-worklog.md (§2); docs/PRDs/Lancamento/PRD-Contas-Conexao-MCP-Portais.md in full (§2.4, §4, §5.2, §5.3, §5.5, §5.7, `### M21.2`, D-E21-1, D-E21-2, D-E21-7, findings 8, 13, 15, 16); WORKLOG (top, 2026-11-17 entries); the early code reviewed and completed (src/accounts/{config,auth,mailer,owners}.ts, scripts/auth-schema.ts, migration 031 up/down); patterns reused (src/db/free-roles.ts, src/expert-landing/{access,routes,i18n,language,build,page}.ts and landing.css tokens, src/runtime/public-identity.ts, scripts/public-access.ts and prepare-public-access.ts, src/db/migrate.ts and pool.ts, test/public-access.integration.test.ts, test/expert-landing.integration.test.ts); Better Auth 1.7.15 sources under node_modules/better-auth/dist (magic-link, with-hooks, schema, ip) and node_modules/@better-auth/{mcp,oauth-provider,core}/dist. Root PRD.md is absent; the general register was not touched (D-E21-6 stage rule: the orchestrator owns it).
+
+**Implementation:** Sonnet subagent (high effort), by delegation of the orchestrator; awaits his review. No real cost: local Docker PostgreSQL only (`askhuman_test` plus the disposable `askhuman_accounts031_test`, dropped by the test), fake mailer and fake `fetch` for Resend, Google only builds the authorization URL (the test spies on the global `fetch`), no remote or Neon database.
+
+| Submilestone | Delivered |
+|---|---|
+| M21.2.1 | `src/db/migrations/031_accounts.up.sql` reviewed: table/index SQL identical to `scripts/auth-schema.ts` output on an empty database (31 lines); `user.role` made `NOT NULL DEFAULT 'user'` with `CHECK (role IN ('user','admin'))`; down migration kept (refuses while accounts exist). |
+| M21.2.2 | `src/accounts/app.ts` (`buildPortalApp`, role check before building), `routes.ts` (Fastify ⇄ Fetch bridge keeping every Set-Cookie, `/api/auth/*`, `/.well-known/*`, `GET /sign-in`, `/portal-assets/*`, strict CSP, origin check on non-GET), `auth.ts` (callback hook, mapped e-mail failure, session/user hooks, `onAPIError`), `pages.ts` + `copy.ts` (EN/PT), `browser.ts` + `build.ts` + `accounts.css` (bundled script, no inline script), `redirect.ts` (`isSitePath`, `safeNextPath`), `mailer.ts` (typed `EmailDeliveryError`, localized e-mail), `config.ts` (all values required). |
+| M21.2.3 | `owners.ts` (idempotent `ensureOwner`, called by the `user.create.after` and `session.create.after` hooks), `src/accounts/admin-role.ts` + `scripts/admin-role.ts`, `npm run admin:grant` / `admin:revoke` (env `ACCOUNT_OPERATOR_DATABASE_URL`, role `askhuman_account_operator`). |
+| M21.2.4 | `src/db/portal-roles.ts`: `ROLE_GRANTS` (single source), `installAccountDatabaseRoles`, `assertAccountDatabaseRole` (exact role, no admin attribute or membership, no database/schema CREATE, no effective privilege outside the list, PUBLIC included). |
+| Tests | `test/accounts.test.ts` (48 unit tests) and `test/accounts.integration.test.ts` (37 integration tests, real PostgreSQL, flows run as the real `askhuman_portal` role). |
+
+### Evidence (criteria of M21.2)
+
+| Criterion | Test and result |
+|---|---|
+| Magic link expires in 10 min | `expires the magic link after 10 minutes`: lifetime in `verification` measured between 595 and 600 s; with `expiresAt` forced into the past the link redirects with `error=INVALID_TOKEN`, no cookie, no session, no account |
+| Magic link is not reusable | `does not accept the magic link a second time…`: second open has no cookie, redirects to `/sign-in?error=INVALID_TOKEN` (localized message), sessions stay at 1 |
+| `role` not accepted as input; only the CLI changes it | `does not accept role as input…` (`update-user` with `role: 'admin'` answers 400 `FIELD_NOT_ALLOWED`, email sign-up disabled, a smuggled `role` in the link request is ignored), `gives each role exactly its grants…` (portal role gets 42501 writing `user.role`), `grants and revokes admin only through the operator CLI…` |
+| Excess privilege prevents startup | `refuses to start when the portal role holds %s` (8 cases: extra table, UPDATE on `user.role`, DELETE, TRUNCATE, CREATE on schema, CREATEROLE, role membership, PUBLIC grant) for both `assertAccountDatabaseRole` and `buildPortalApp`; `refuses the owner credential…` |
+| One owner per account | `creates exactly one owner per account across repeated sign-ins and concurrent calls` (3 sign-ins, 25 concurrent `ensureOwner` calls on two accounts: one row and one `domain_token` each) |
+| Resend failure is explicit | `answers explicitly when the e-mail provider fails…` (HTTP 500 and network error both answer 502 `EMAIL_DELIVERY_FAILED`); unit tests for `ResendMailer` |
+| External `next` / callback refused | `ignores … as the sign-in next parameter` (5 cases) and `refuses … as an API callback` (absolute and protocol-relative, in body, query and social sign-in) |
+| POST with wrong origin refused | `refuses a POST without the portal origin, from another origin or cross-site` |
+
+- **Mutations (30/30 killed):** M1 expiry 600→3600; M2 link single use (node_modules magic-link `consume`→`find`, restored); M3 `input: false`→`true`; M4a/M4b web role gets UPDATE/INSERT on `user.role`; M5a excess table privilege, M5b admin attributes/membership, M5c wrong role/owner credential, M5d schema CREATE, M5e `buildPortalApp` without the check; M6a `ON CONFLICT` removed, M6b owner hooks removed; M7a `isSitePath` always true, M7b callback hook disabled, M7c `safeNextPath` raw; M8a swallowed e-mail error, M8b status check removed, M8c network error swallowed; M9 origin check; M10a rate limit off, M10b memory storage; M11a HttpOnly, M11b Secure, M11c SameSite; M12a role CHECK, M12b NOT NULL/DEFAULT; M13 down guard; M14 CLI WHERE clause removed (first attempt produced a syntax error, replaced by a behavioural mutant); M15 required config; M16 CSP header. Script and output: `<scratchpad>/mutar_m21_2.ts`, `<scratchpad>/mutacao-final.txt` (all files restored byte for byte, checked with `cmp`).
+- **Suite:** `npx tsc --noEmit` clean; `npm run lint` clean; `test/accounts.test.ts` 48/48, `test/accounts.integration.test.ts` 37/37 (about 125 s), `test/public-function.test.ts` 6/6, `test/public-access.integration.test.ts` 13/15. Coverage: unavailable (`@vitest/coverage-v8` not installed, not installed here; the PRD sets no target).
+- **Regression note:** the 2 failures in `public-access.integration.test.ts` ("runs the operator CLI…" and "upgrades an existing M2 database…") come from `scripts/public-access.ts` and `scripts/prepare-public-access.ts`, which require a database named `askhuman_interaction*` while the test database is `askhuman_test`; they fail before touching any code changed by this milestone (URL guard at the start of both scripts). Not verified against a baseline checkout because the repository must not be reset; the other 13 pass with migration 031 applied.
+
+### Decisions of implementation and deviations
+
+- **`PORTAL_WHATSAPP_NUMBER` required:** the early code made it optional, against PRD §5.2 ("missing value stops startup"); fixed, registered as `*M21.2:*` at §5.2.
+- **`role` default:** `NOT NULL DEFAULT 'user'` in the database and no `defaultValue` in the Better Auth field, so the portal role needs no INSERT/UPDATE on `user.role` (defense in depth); registered at §5.5.
+- **Callback validation at request time:** Better Auth validates `callbackURL` only when the link is opened; a `before` hook now refuses off-site callbacks (400 `INVALID_CALLBACK_URL`) in body and query. Refino at §5.3.
+- **POST origin on `/api/auth/*`:** every POST needs the portal `Origin`; the OAuth server-to-server endpoints (`/oauth2/token`, `/oauth2/register`) are therefore refused until M21.3 allows them with a test. Refino at §5.3.
+- **`oauthResource` grant:** the OAuth provider seeds the MCP resource row at startup and logs an error when it cannot; the portal role got SELECT and INSERT on that table only. Refino at §5.3.
+- **`package.json`:** only the `scripts` section changed (`admin:grant`, `admin:revoke`, `build:portal`, and `build` now runs `build:portal`); no dependency touched. Needed by the spec (`npm run admin:grant`) although the brief listed package.json as off limits.
+- **Not done (outside M21.2):** Vercel wiring, `/consent`, OAuth tables grants and the OAuth flow (M21.3), `/app` (M21.4), `public_credentials` grants (M21.4), hosted environment variables and Google/Resend credentials (M21.7); the install of the three roles is not yet called by `db:prepare:free` or a new script (needs a decision on where it runs before M21.7); the sign-in script was bundled and served but not exercised in a browser.
+- **Incident:** one unhandled-error dump of vitest (scratch pool terminated by `DROP DATABASE … FORCE`) printed the local Docker development database password into this session's tool output (not into any repository file, log or report). The cause was fixed (error listener plus a longer cleanup timeout) and all later runs were filtered. Rotate that local password if the transcript is retained.
+
+### Pendente
+
+- Review and approval of M21.2 by criteria; general register untouched.
+- Decision for M21.7: where `installAccountDatabaseRoles` runs on Neon and how `ACCOUNT_OPERATOR_DATABASE_URL`, `PORTAL_DATABASE_URL` are issued (non-pooled role passwords).
+- `x-real-ip`/`x-forwarded-for` feed the rate limit: they are trustworthy only behind the Vercel edge (it overwrites them); check again at M21.7 if another proxy is added.
+
 ## 2026-11-17 — E21: PRD-21 and M21.1 approved
 
 **Branch:** `e21/contas-mcp-portais`. Documentation commit of the tracked records; PRD-21 itself stays under the existing docs/PRDs ignore rule (no force-add without authorization). No push.

@@ -113,6 +113,8 @@ Todos os itens permanecem desmarcados até entrega, verificação e confirmaçã
 
 ### M1 — Operação persistente da interação gratuita
 
+**Reativação — 17/11/2026:** por pedido explícito do usuário, o worker WhatsApp foi recriado na AWS com a mesma imagem e sessão validadas em 15/11 e está ativo (readiness 200, lease único, política sem revisão). Isso devolve um canal hospedado a M1.2/M1.3, mas não comprova operação contínua, M10 real, retomada ou M6; nenhuma caixa marcada. PRD-20, “Reativação do worker — 17/11/2026”, e WORKLOG, “Reactivate the WhatsApp worker on AWS”.
+
 **Ensaio e descarte atual — 15/11/2026:** nova API publicada e worker gratuito conectado/verificado no ambiente híbrido, sem computador pessoal no caminho de execução. O usuário escolheu descartar instância/disco após a validação; portanto, o ensaio não fornece operação contínua nem quita M1.2/M1.3/M1.4/M6 e dívidas M5 do filho. Sessão salva privadamente antes da remoção; nenhuma consulta real, marcação ou aceite novo. WORKLOG, “Publish and validate the free external runtime; remove AWS after user choice”.
 
 **Recorte atual de M1 — 15/11/2026:** o fluxo gratuito da nova composição reutiliza o canal/M10 existente sem revisor ou avaliador. Os recibos locais agora usam a política explícita sem revisão, preservando consentimento/convite/YES/prazos. As notas abaixo de preparação/ensaio anteriores conservam a evidência da composição revisada antiga, não um pré-requisito novo. Publicação coordenada e operação real permanecem pendentes. WORKLOG, “Align the first free connection launch with the user's intended scope”.

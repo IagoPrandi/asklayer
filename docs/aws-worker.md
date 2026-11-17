@@ -35,9 +35,19 @@ valid saved pairing, without starting another owner. The volume was unmounted
 before stack/disk teardown. Final removal inventory is in the release receipt.
 Temporary transfer objects, bucket and credential were removed/revoked.
 
-**Current state:** API remains available, but no AWS worker is active after the
-requested teardown. WhatsApp registration and consultations require a new authorized
-activation. Real M10, capacity/quota and coordinated recovery debts remain open;
+**Reactivation (2026-11-17):** at the user's explicit request the same six-resource
+stack `askhuman-m3-worker` was recreated in Ohio with the verified 2026-11-15 image
+(config `sha256:8fd51b0e…`) and the saved session from
+`~/.askhuman/whatsapp-baileys-external-validated-20261115` (822 JSON, unchanged pin).
+The new encrypted volume was serial-checked empty before formatting; the transfer
+used a temporary private Neon bucket and storage-only credential, both removed or
+revoked afterwards. Readiness 200, unreviewed policy, 89.47 MiB/640 MiB, two worker
+connections and one advisory lease were observed. Receipt:
+`output/worker-reactivation-20261117/release-receipt.json`.
+
+**Current state:** API available and the AWS worker **active** inside the daily
+09:00–21:00 window. A later E21 milestone (PRD-21 M21.5) changes the worker and
+requires a new reviewed image release. Real M10, capacity/quota and coordinated recovery debts remain open;
 readiness and this backup do not settle them. WORKLOG, “Publish the first free
 connection API and prepare external worker activation”.
 
