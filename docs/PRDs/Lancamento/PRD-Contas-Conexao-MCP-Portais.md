@@ -1,0 +1,351 @@
+# PRD-21 (E21) — Contas, conexão MCP self-service e portais
+
+| Campo | Valor |
+|---|---|
+| Versão | 0.4 |
+| Data | 17/11/2026 (America/Sao_Paulo) |
+| Responsável | Usuário, como responsável pelo produto |
+| PRD mãe | [Registro geral de implementação](../PRD-Geral-Implementacao.md), entrada PRD-21; evolui R2/R7 do [PRD-19](PRD-Lancamento-Interacao-Gratuita.md) e substitui a decisão D-20-6 e a hospedagem do MCP do [PRD-20](PRD-Infraestrutura-Neon-AWS-M1-M2.md) |
+| Pré-requisitos | PRD-20 M1/M2 aceitos; PRD-20 M4 (identidade individual `ah_`) publicado em desenvolvimento |
+| Branch | `e21/contas-mcp-portais`, a partir de `feat/free-runtime-launch` (branch de integração vigente; sem merge na main) |
+| Status | **M21.2 concluída e aprovada por critérios** (17/11/2026): conferência do orquestrador repetiu tsc, lint, `npm run build` (inclui `build:portal`) e 100 testes (`accounts.test.ts` 48, `accounts.integration.test.ts` 37, regressão da landing 15), todos aprovados; `public-function` 6/6; `public-access` 13/15, com as mesmas 2 falhas (CLI de operador com entrega privada e upgrade M2) reproduzidas no HEAD limpo `4d4ff77` em banco `askhuman_interaction_test`, portanto anteriores à E21 e dependentes do ambiente, não do nome do banco como dizia a entrega; mutações 30/30 relatadas pelo subagente. Próximo: M21.3. Antes: **M21.2 entregue, aguardando aprovação** (17/11/2026): contas e autenticação implementadas com o código antecipado revisado e completado (D-E21-7): migration 031 (aplicada em banco descartável, down protegido), `buildPortalApp` com `/api/auth/*`, `/.well-known/*`, `/sign-in` EN/PT, `ensureOwner` e CLI `admin:grant`/`admin:revoke`, roles `askhuman_portal`/`askhuman_admin_web`/`askhuman_account_operator` e verificação de privilégio no startup. 85 testes novos (48 unitários e 37 de integração) passam contra PostgreSQL local; regressão `public-function` 6/6 e `public-access` 13/15 (as 2 falhas são das CLIs `public-access.ts`/`prepare-public-access.ts`, que exigem banco `askhuman_interaction*` e o banco de teste é `askhuman_test`: independentes da M21.2); tsc e eslint limpos; cobertura indisponível (`@vitest/coverage-v8` ausente, sem meta no PRD); mutações 30/30 mortas (relatado pelo subagente). Caixas desmarcadas até a conferência do orquestrador (WORKLOG 17/11/2026, "M21.2 … entregue"). Antes: **PRD v0.3 e M21.1 aprovados** (17/11/2026): portão aberto; D-E21-6 (aprovação por critérios em M21.2–M21.6), D-E21-7 (manter e revisar o código antecipado) e D-E21-8 decididas. Próximo: M21.2 delegado a subagente. Antes: **Rascunho v0.2** (17/11/2026), aguardando aprovação; nenhum código novo da etapa antes dela. Desvio registrado em §2.4 e D-E21-7: código e dependências escritos antes do PRD, sem commit. Antes: v0.1 criada após a aprovação do plano, sem o formato da skill `prd-etapas`. |
+
+## 1. Objetivo
+
+Responder: **“Como qualquer pessoa conecta o AskHuman ao seu agente, como um especialista entra na rede sozinho e como o admin regula essa rede?”**
+
+O PRD-19/20 deixou um MCP público com chave `ah_` emitida por operador, sem OAuth e sem contas web; especialistas só se cadastram pelo chat. Ao fim deste PRD:
+
+```
+https://www.useaskhuman.com/mcp      # URL única para Claude, ChatGPT, Claude Code, Codex e outros
+https://www.useaskhuman.com/app      # conta do usuário: conexão, chaves, apps conectados, atividade
+https://www.useaskhuman.com/expert   # portal do especialista: status e pendências
+https://www.useaskhuman.com/admin    # portal do admin: regulação e administração
+```
+
+1. **conectar** o agente por OAuth 2.1 (registro dinâmico ou CIMD) ou chave `ah_`, sem operador;
+2. **cadastrar** especialistas na web, com ativação automática ao completar o checklist e revisão posterior;
+3. **administrar** especialistas, usuários e operação, com auditoria.
+
+A E21 **não** reativa o worker WhatsApp, não inclui pagamentos, revisão contextual, avaliação automática de respostas nem verificação documental de qualificações.
+
+## 2. Contexto (estado atual relevante)
+
+### 2.1 Situação do projeto
+
+| Item | Situação em 17/11/2026 | Consequência para este PRD |
+|---|---|---|
+| MCP público | Neon Function `interaction-dev`, deployment 2, chave `ah_` | Migrar para a Vercel e acrescentar OAuth (D-E21-4) |
+| Worker WhatsApp | Removido por escolha do usuário em 15/11 | Vínculo de canal e consultas reais dependem de reativação autorizada fora desta etapa |
+| Landing | Vercel Hobby, banco próprio (`fancy-unit`) | Portais usam o banco de interação; landing intocada salvo CTAs (M21.7) |
+| PRD-19/20 | M1–M6 do PRD-19 e M4/M5 do PRD-20 sem aceite | Nenhum aceite anterior é ampliado por esta etapa |
+
+### 2.2 Medições sem custo (17/11/2026)
+
+Fonte: leitura do código e da documentação do repositório; nenhuma operação em nuvem.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 1 | **Chave só por operador** | `issuePublicCredential` em [public-identity.ts](../../../src/runtime/public-identity.ts) chamado só por `scripts/public-access.ts`; emitir revoga a chave anterior | Autosserviço precisa de várias chaves por proprietário (M21.2, M21.4) |
+| 2 | **Sem OAuth** | 401 com `www-authenticate: Bearer` sem `resource_metadata` ([public-function.ts:75](../../../src/runtime/public-function.ts)); nenhuma rota `.well-known` | Claude.ai e ChatGPT não conectam hoje (achado 17) |
+| 3 | **503 antes da autenticação** | `isOperatingHours` na linha 73, antes do bearer | Adicionar o conector à noite falha; mover a janela para as consultas (D-E21-5) |
+| 4 | **Origem e caminho rígidos** | Somente `/mcp` exato; `FREE_PUBLIC_ALLOWED_ORIGINS` padrão `[]`; sem CORS | Manter recusa de origem desconhecida; chamadas servidor a servidor não enviam Origin |
+| 5 | **Neon Functions Free apertada** | 10 Capacity-Hours ativas/mês ([free-runtime.md:119](../../free-runtime.md)) | Hospedar MCP e portais na Vercel (D-E21-4) |
+| 6 | **Cota do banco** | Neon Free 100 CU-h/mês; janela 09h–21h consome 90/93 CU-h ([neon-interaction.md:40](../../neon-interaction.md)) | Medir consumo com portais 24h antes de publicar (M21.7) |
+| 7 | **Vercel Hobby não comercial** | [expert-landing.md:139](../../expert-landing.md) | Reavaliar plano se o uso mudar |
+| 8 | **Páginas sem sessão** | Fastify com template strings, CSP estrita, CSRF por verificação de origem ([routes.ts](../../../src/expert-landing/routes.ts)); nenhum cookie além do idioma | Sessões novas com cookies `HttpOnly`; reaproveitar CSP, origem e i18n |
+| 9 | **Especialista sem status** | `experts` não tem coluna de status; elegibilidade derivada em [free-api.ts:45](../../../src/runtime/free-api.ts) só no catálogo | Criar `review_status` e uma função de elegibilidade usada no catálogo e no convite (M21.5) |
+| 10 | **Só pausa global** | `accepting_work` em [operations.ts:27](../../../src/whatsapp/operations.ts) | Pausa e suspensão por especialista (M21.5, M21.6) |
+| 11 | **Vínculo só a partir do Telegram** | `beginLink` exige identidade de origem ([identities.ts](../../../src/channels/identities.ts)) | Novo fluxo de vínculo iniciado pela web (M21.5) |
+| 12 | **Pré-cadastro desligado do especialista** | `expert_pre_registrations` no banco da landing, sem FK para `experts` | Pré-cadastros seguem pela CLI `experts:operate` (Fora) |
+| 13 | **Sem admin** | Nenhum papel, tabela ou UI de admin; só roles Postgres e CLIs | Papel admin concedido por CLI e auditoria (M21.6) |
+| 14 | **Mecanismo de proprietário reutilizável** | Isolamento por `owner_hash` do `domain_token` ([access.ts](../../../src/interactions/access.ts)) | OAuth resolve o `sub` para o mesmo `domain_token`; isolamento inalterado |
+
+### 2.3 Medições da M21.1 (17/11/2026)
+
+Fonte: documentação oficial dos clientes e da biblioteca (leitura), e geração de schema contra banco local descartável.
+
+| # | Achado | Medição | Consequência |
+|---|---|---|---|
+| 15 | **Better Auth 1.7.15 tem servidor de autorização MCP** | `@better-auth/mcp` expõe `mcp()` (RFC 9728 via `onRequest`, recurso com audiência fixa, DCR opcional) e `createMcpProtectedRequestHandler`; `@better-auth/cimd` traz transporte Node com DNS fixado | Usar `mcp()` + `cimd()` + `jwt()` (D-E21-1); 1.7.15 tem mais de duas semanas |
+| 16 | **Schema do Better Auth** | 13 tabelas (`user`, `session`, `account`, `verification`, `jwks`, 7 `oauth*`, `rateLimit`); nenhuma colisão com as 58 tabelas atuais | Migration 031 no schema `public` com os nomes padrão |
+| 17 | **Clientes aceitam DCR e CIMD** | Claude.ai/Desktop: DCR e CIMD, callback `https://claude.ai/api/mcp/auth_callback`, porta 443, origem nos IPs da Anthropic. ChatGPT: DCR e CIMD, sem chave estática, callback `https://chatgpt.com/connector_platform_oauth_redirect`, não exige `search`/`fetch`. Claude Code e Codex: DCR, CIMD e bearer, callback em loopback | OAuth é obrigatório para ChatGPT; `ah_` fica para Claude Code, Codex e clientes genéricos. CIMD do Claude exige `client_id_metadata_document_supported` e `none` no metadata |
+| 18 | **Plano Claude Free** | Conector custom disponível em todos os planos; Free limitado a um | Instrução de conexão sem exigir plano pago |
+
+### 2.4 Desvio: código antes da aprovação do PRD
+
+Depois da aprovação do plano (17/11) e antes deste PRD, o orquestrador escreveu sem commit: dependências fixadas `better-auth`, `@better-auth/core`, `@better-auth/oauth-provider`, `@better-auth/mcp`, `@better-auth/cimd` 1.7.15 e `better-call` 1.4.4 (`package.json`, `package-lock.json`); `src/accounts/{config,auth,mailer,owners}.ts`; `scripts/auth-schema.ts`; `src/db/migrations/031_accounts.{up,down}.sql`. Nada foi executado contra banco real nem publicado. Tratamento: D-E21-7.
+
+## 3. Escopo
+
+**Dentro**
+- Contas web (Google e link mágico), sessões e papéis.
+- OAuth 2.1 do MCP (DCR, CIMD, PKCE S256, metadata RFC 8414/9728) e MCP na Vercel.
+- Portal do usuário: conexão por cliente, chaves `ah_`, apps conectados, atividade, desativação da conta.
+- Portal do especialista: checklist, perfil, termos, vínculo WhatsApp por código, modo gratuito, pausa, status.
+- Portal do admin: fila de revisão, especialistas, usuários, operação, auditoria.
+- CTAs da landing, documentação e runbook.
+
+**Fora**
+- Reativação do worker WhatsApp (PRD-19 M1/PRD-20 M5; etapa autorizada própria).
+- Pagamentos (PRD-10 a PRD-18, pausados).
+- Revisão contextual e avaliação automática (PRD-19 M4/M5, PRD-05).
+- Verificação documental de qualificações (D-E21-3).
+- Telegram nos portais.
+- Importação dos pré-cadastros da landing (achado 12).
+
+## 4. Princípios
+
+1. **Isolamento inalterado.** Toda credencial resolve para um `domain_token`; nenhuma rota lê recurso de outro proprietário.
+2. **Sem fallback que esconda erro.** Falta de configuração impede o startup; falha de e-mail, canal ou worker aparece como erro explícito.
+3. **Menor privilégio.** Cada função Vercel usa uma role própria, verificada no startup.
+4. **Nada fabricado.** Nenhum parecer de revisão sintético; perfil profissional autodeclarado.
+5. **Aceite rastreável.** M21.1 e M21.7 só com confirmação explícita do usuário; M21.2–M21.6 por critérios objetivos, conforme D-E21-6.
+
+## 5. Especificação técnica
+
+### 5.1 Estrutura de código
+
+```
+src/accounts/       config, auth (Better Auth), mailer (Resend), owners, session/guards, pages
+src/portal/         rotas e páginas /app, /consent, /sign-in
+src/expert-portal/  checklist, perfil, vínculo, páginas /expert
+src/admin/          fila, ações auditadas, páginas /admin
+api/index.ts        landing + auth + /app + /expert (role askhuman_portal)
+api/mcp.ts          POST /mcp (role askhuman_interaction_api + leitura de public_owners)
+api/admin.ts        /admin (role askhuman_admin_web)
+```
+
+Nomes indicativos; cada responsabilidade tem módulo e testes próprios.
+
+*M21.2:* o construtor testável é `buildPortalApp` (`src/accounts/app.ts`, assíncrono: verifica a role antes de montar o app), que monta `/api/auth/*`, `/.well-known/*` (só GET/HEAD), `GET /sign-in` e os ativos `/portal-assets/*` (JS do `/sign-in` empacotado por `npm run build:portal`, incluído em `npm run build`). `api/index.ts` e `vercel.json` ficam intocados; a ligação às funções da Vercel é da M21.7. As roles e a verificação ficam em `src/db/portal-roles.ts` (fonte única de concessões e checagem), no padrão de `free-roles.ts`.
+
+### 5.2 Configuração
+
+| Variável | Uso |
+|---|---|
+| `PORTAL_ORIGIN` | `https://www.useaskhuman.com`; emissor e recurso derivam dela |
+| `BETTER_AUTH_SECRET` | ≥ 32 caracteres |
+| `PORTAL_DATABASE_URL`, `ADMIN_DATABASE_URL` | roles `askhuman_portal`, `askhuman_admin_web` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | login Google |
+| `RESEND_API_KEY`, `PORTAL_EMAIL_FROM`, `PORTAL_SUPPORT_EMAIL` | link mágico e contato |
+| `PORTAL_WHATSAPP_NUMBER` | número exibido para o vínculo (E.164) |
+| `ACCOUNT_OPERATOR_DATABASE_URL` | só na máquina do operador: role `askhuman_account_operator` da CLI `admin:grant`/`admin:revoke` (*M21.2*) |
+
+Valor ausente ou inválido impede o startup.
+
+*M21.2:* `PORTAL_WHATSAPP_NUMBER` passou a ser obrigatório em `loadPortalConfig` (o código antecipado o tratava como opcional, contra esta regra), e `PORTAL_SUPPORT_EMAIL` e `PORTAL_DATABASE_URL` ganharam validação de formato. A CLI `admin:grant`/`admin:revoke` usa a variável adicional `ACCOUNT_OPERATOR_DATABASE_URL` (role `askhuman_account_operator`, só `user.role`), fora das funções web; `ADMIN_DATABASE_URL` segue para a M21.6.
+
+### 5.3 Autenticação e OAuth
+
+- Better Auth 1.7.15, `basePath` `/api/auth`, `/token` desabilitado, sem e-mail/senha.
+- Plugins `jwt`, `magicLink` (10 min, uso único), `mcp` (recurso `${origin}/mcp`, escopos OIDC, DCR sem autenticação, `clientRegistrationDefaultApplicationType: infer`), `cimd` (perfil `mcp-2026-07-28`, transporte Node).
+- `/.well-known/*` e `/api/auth/*` roteados ao `auth.handler`; consentimento em `/consent` com `verifyOAuthQueryParams`.
+- Papel `role` (`user`/`admin`) com `input: false`; admin só via `npm run admin:grant`.
+- Rate limit do Better Auth em banco.
+
+*M21.2:* refinos que não mudam a regra. (1) `callbackURL`, `newUserCallbackURL` e `errorCallbackURL` só aceitam caminho do próprio site (`isSitePath`), validados por um hook `before` do Better Auth no pedido (corpo e query), e não só ao abrir o link: a biblioteca valida apenas na verificação. O parâmetro `next` de `/sign-in` cai no padrão `/app` quando não é caminho do site. (2) Todo POST em `/api/auth/*` exige `Origin` igual ao do portal (e `Sec-Fetch-Site` same-origin, se enviado); os endpoints OAuth servidor-a-servidor (`/oauth2/token`, `/oauth2/register`) ficam recusados até a M21.3 liberá-los com teste. (3) Falha do Resend vira `502 EMAIL_DELIVERY_FAILED` com mensagem ao usuário; o idioma do e-mail vem de `metadata.language`. (4) Cookie `askhuman.session_token` (`__Secure-` em HTTPS), `HttpOnly`, `SameSite=Lax`. (5) `onAPIError.errorURL` aponta para `/sign-in`, que mostra o erro localizado sob CSP estrita (a página de erro da biblioteca usa script inline). (6) O dono MCP é criado pelo hook `user.create.after` e reparado idempotentemente pelo hook `session.create.after`. (7) O plugin OAuth semeia a linha `oauthResource` no startup; a role do portal recebe só SELECT/INSERT nessa tabela (demais tabelas OAuth chegam com a M21.3).
+
+### 5.4 MCP (`api/mcp.ts`)
+
+- Bearer `ah_…` → `authenticatePublicCredential`; demais → `createMcpProtectedRequestHandler` com emissor, audiência `${origin}/mcp`, JWKS e `azp` obrigatório. `sub` → `public_owners.user_id`.
+- 401 com `resource_metadata`; janela aplicada só às operações de consulta (`get_service_status` informa a janela); limites e 16 KiB mantidos.
+
+### 5.5 Estado
+
+| Migration | Conteúdo |
+|---|---|
+| 031_accounts | Tabelas do Better Auth; `user.role` restrito; `public_owners.user_id`; `public_credentials.label/token_prefix/last_used_at` |
+
+*M21.2:* na 031, `user.role` ficou `NOT NULL DEFAULT 'user'` com `CHECK (role IN ('user','admin'))` (a coluna gerada pela biblioteca é anulável); o campo não define `defaultValue` no Better Auth, e a role do portal não tem INSERT/UPDATE nessa coluna, de modo que uma regressão em `input: false` não escala privilégio. O SQL das tabelas e índices é idêntico à saída de `scripts/auth-schema.ts` (conferido em banco descartável) e o teste `matches exactly what Better Auth requires` impede a divergência futura.
+| 032_expert_portal | `expert_accounts`; `experts.review_status/review_note/self_paused_at`; `expert_review_events`; `expert_is_eligible(expert_id, namespace)` |
+| 033_admin_audit | `admin_audit_events` só de inclusão |
+
+### 5.6 Checklist do especialista
+
+1. Perfil completo (validação de `registration-profile.ts` e `schema.ts`).
+2. Termos `web-participation-1` aceitos.
+3. WhatsApp vinculado: o portal mostra `LINK <código>`; o worker trata a mensagem; número já cadastrado reivindica o especialista existente.
+4. Modo gratuito (`charges=false`).
+
+Completo → elegível com `pending_review`; admin aprova, pede informação ou suspende.
+
+### 5.7 Segurança
+
+Cookies `HttpOnly`/`Secure`/`SameSite=Lax`; verificação de origem nos POSTs; CSP estrita sem script inline; admin com sessão ≤ 12h e justificativa obrigatória; nenhum token, código ou e-mail em log.
+
+*M21.2:* verificação de privilégio no startup (`assertAccountDatabaseRole`): a conexão tem de ser exatamente a role esperada, sem `SUPERUSER`/`CREATEROLE`/`CREATEDB`/`BYPASSRLS`/`REPLICATION`, sem membership, sem `CREATE`/`TEMPORARY` no banco nem `CREATE` no schema, e sem nenhum privilégio efetivo (tabela, coluna ou herdado de `PUBLIC`) fora de `ROLE_GRANTS`; só o excesso é recusado (falta de concessão aparece como erro de permissão explícito no uso). Roles: `askhuman_portal` (tabelas do Better Auth, `oauthResource`, `public_owners` SELECT e INSERT de `domain_token,user_id`), `askhuman_admin_web` (SELECT em `user` e `session`; grants de revisão e auditoria na M21.6) e `askhuman_account_operator` (SELECT `id,email,role` e UPDATE `role,updatedAt` em `user`). `public_credentials` não é concedida ao portal até a M21.4.
+
+## 6. Rastreabilidade
+
+| Requisito | Onde | Milestone |
+|---|---|---|
+| Fácil adquirir e conectar o MCP | §5.3, §5.4 | M21.2–M21.4 |
+| Fácil se cadastrar como especialista | §5.6 | M21.5 |
+| Administrar a rede de especialistas | §5.5 | M21.6 |
+| PRD-19 R2 (acesso individual) | §5.4 | M21.3, M21.4 |
+| PRD-19 R3 (catálogo e despacho) | §5.5, §5.6 | M21.5 |
+
+## 7. Milestones, submilestones e critérios de aprovação
+
+Implementação de M21.2 em diante delegada a um subagente novo por milestone, um de cada vez, revisado pelo orquestrador. M21.2–M21.6 que passarem em todos os critérios são aprovados por critérios, commitados e seguidos do próximo (SKILL.md da skill `prd-etapas`, §3; D-E21-6). M21.1 e M21.7 exigem confirmação explícita do usuário.
+
+### M21.1 — Reconhecimento (clientes MCP, biblioteca de autenticação e base atual)
+
+Objetivo: fechar com fontes oficiais e leitura do código os achados 1–18. Nenhum código de produção. A aprovação da M21.1 é a aprovação deste PRD.
+
+- [x] **M21.1 aprovado** (17/11/2026) — todos os submilestones entregues e todos os critérios atendidos, com evidência
+
+**Submilestones**
+
+- [x] **M21.1.1** — Mapa do acesso MCP, das páginas web e do ciclo do especialista *(achados 1–14)*
+- [x] **M21.1.2** — Suporte de OAuth/DCR/CIMD e callbacks dos quatro clientes *(achados 17–18)*
+- [x] **M21.1.3** — Biblioteca e schema de autenticação *(achados 15–16)*
+
+**Critérios de aprovação**
+
+- [x] Cada decisão D-E21-1 a D-E21-5 apoiada por achado.
+- [x] Nenhuma operação em nuvem; nenhum segredo no repositório.
+
+### M21.2 — Contas e autenticação
+
+- [x] **M21.2 aprovado** (17/11/2026, por critérios)
+
+**Submilestones**
+
+- [x] **M21.2.1** — Migration 031 aplicada em banco de teste. *`test/accounts.integration.test.ts`, bloco `M21.2.1` (3 testes) em banco descartável `askhuman_accounts031_test`: `runMigrations` aplica a 031 (13 tabelas do Better Auth; `user.role` `NOT NULL DEFAULT 'user'` com `CHECK`, valor `superuser` recusado com 23514; `public_owners.user_id`; `public_credentials.label/token_prefix/last_used_at`); `matches exactly what Better Auth requires`: `getMigrations(auth.options)` não pede nada a criar nem a adicionar (configuração e migration coincidem); `protects the rollback while accounts exist…`: o down recusa com `ACCOUNTS_ROLLBACK_REQUIRES_EXPLICIT_DATA_PLAN` enquanto há contas e remove as 13 tabelas e as colunas quando não há. `scripts/auth-schema.ts` regenerado em banco vazio: as 31 linhas de tabelas e índices são idênticas às da 031 (o ajuste de `role` é só da migration). Mutações M12a, M12b e M13 mortas.*
+- [x] **M21.2.2** — Login Google e link mágico; sessão; rate limit; falha de e-mail explícita. *`test/accounts.integration.test.ts`, bloco `M21.2.2` (21 testes) e `test/accounts.test.ts` (48): `signs in with a magic link…` (302 para o `callbackURL`, cookie `HttpOnly; SameSite=Lax`, conta com `role=user` e e-mail verificado, página mostra "You are signed in as …"); `marks cookies Secure behind an HTTPS origin` (`__Secure-askhuman.session_token`); `starts Google sign-in by building the authorization URL only` (URL de `accounts.google.com` com `client_id`, `redirect_uri`, PKCE S256 e `state`, cookie `askhuman.state`, `fetch` global não chamado); `keeps rate limits in the database` (6.ª requisição da mesma origem recebe 429; linhas em `rateLimit`; outra origem passa); `answers explicitly when the e-mail provider fails` (Resend 500 e erro de rede viram `502 EMAIL_DELIVERY_FAILED`, corpo e cabeçalho do `fetch` falso conferidos); `refuses a POST without the portal origin…` (403 `ORIGIN_FORBIDDEN`); `no open redirect`/`refuses … as an API callback` (`next` externo vira `/app`; `callbackURL` externo recebe 400 `INVALID_CALLBACK_URL` no pedido, na query e no social); `signs out…` (sessão apagada, cookie limpo); `renders the sign-in page in English and Portuguese under a strict CSP without inline script`; `serves the bundled sign-in script and stylesheet`; `serves the authorization-server and protected-resource discovery…` (`/.well-known/*` e `/api/auth/jwks` pelo `auth.handler`; `/api/auth/token` 404); `starts without OAuth seeding errors and keeps tokens, e-mail addresses and cookies out of logs`. Mutações M1, M2, M3, M7a-c, M8a-c, M9, M10a-b, M11a-c e M16 mortas. O script do navegador (`browser.ts`) foi empacotado e servido, mas não exercitado em navegador (verificação visual em 390/768/1440 px é da M21.4 e M21.7).*
+- [x] **M21.2.3** — Proprietário criado uma vez por conta; CLI `admin:grant`. *`creates exactly one owner per account across repeated sign-ins and concurrent calls`: 3 logins da mesma conta e 25 chamadas concorrentes de `ensureOwner` (duas contas) deixam exatamente 1 `public_owner` por conta, com o mesmo `domain_token`; conta inexistente falha com 23503. `M21.2.3 the operator CLI` (3 testes, subprocesso `scripts/admin-role.ts` com a role `askhuman_account_operator`): `grant`/`revoke` mudam só `user.role` (colunas conferidas antes e depois), conta desconhecida, argumentos inválidos e conexão que não é a role do operador falham com códigos explícitos, e a CLI recusa iniciar com privilégio excedente da role. Scripts `npm run admin:grant`/`admin:revoke` em `package.json`. Mutações M6a, M6b e M14 mortas.*
+- [x] **M21.2.4** — Roles `askhuman_portal`/`askhuman_admin_web` e verificação no startup. *`src/db/portal-roles.ts` (`installAccountDatabaseRoles`, `assertAccountDatabaseRole`, `ROLE_GRANTS`); `test/accounts.integration.test.ts`, bloco `M21.2.4` (10 testes): `gives each role exactly its grants…` (a role do portal recebe 42501 ao escrever `user.role`, ler `experts`, apagar `public_owners` ou ler `public_credentials`; `admin_web` só lê; o operador só atualiza `role`), as três roles passam na verificação; `refuses to start when the portal role holds …` (8 casos: tabela fora da lista, UPDATE em `user.role`, DELETE, TRUNCATE, CREATE no schema, CREATEROLE, membership, privilégio via PUBLIC); `refuses the owner credential and a role used in place of another`. `buildPortalApp` recusa iniciar nesses casos. Mutações M4a, M4b e M5a-e mortas.*
+
+**Critérios de aprovação**
+
+- [x] Link mágico expira em 10 min e não é reutilizável. *`expires the magic link after 10 minutes` (vida medida em `verification`: entre 595 e 600 s; com `expiresAt` forçado ao passado a abertura redireciona com `error=INVALID_TOKEN`, sem cookie, sessão nem conta) e `does not accept the magic link a second time…` (a segunda abertura não cria cookie, redireciona para `/sign-in?error=INVALID_TOKEN`, a página mostra a mensagem localizada e a contagem de sessões segue 1). Sem a regra, M1 (600 para 3600) e M2 (consumo para leitura) falham.*
+- [x] `role` não aceito como entrada; só a CLI o altera. *`does not accept role as input from profile updates or sign-up…` (`POST /api/auth/update-user` com `role: 'admin'` recebe 400 `FIELD_NOT_ALLOWED`; o cadastro por e-mail e senha está desligado; `role` enviado no pedido de link mágico é ignorado e a conta nasce `user`), `gives each role exactly its grants…` (a role do portal não tem INSERT/UPDATE em `user.role`: 42501) e `grants and revokes admin only through the operator CLI…` (único caminho que altera). Sem a regra, M3, M4a e M4b falham.*
+- [x] Role com privilégio excedente impede o startup. *`refuses to start when the portal role holds %s` (8 casos): `assertAccountDatabaseRole` e `buildPortalApp` rejeitam com `ACCOUNT_DATABASE_ROLE_EXCESS_PRIVILEGE`/`PRIVILEGED` depois que o dono concede o privilégio extra, e voltam a aceitar depois de revogá-lo; `refuses the owner credential…` rejeita a conexão do dono com `ACCOUNT_DATABASE_ROLE_MISMATCH`. Sem a regra, M5a-e falham.*
+
+### M21.3 — MCP com OAuth na Vercel
+
+- [ ] **M21.3 aprovado**
+
+**Submilestones**
+
+- [ ] **M21.3.1** — Metadata, DCR, CIMD, PKCE e página de consentimento.
+- [ ] **M21.3.2** — `/mcp` aceita JWT com audiência correta e `ah_`; 401 com `resource_metadata`.
+- [ ] **M21.3.3** — Janela só nas consultas.
+- [ ] **M21.3.4** — Limites, corpo e origem preservados.
+
+**Critérios de aprovação**
+
+- [ ] Fluxo OAuth completo com o cliente do SDK MCP.
+- [ ] Token de outra audiência recusado; dois usuários isolados.
+- [ ] Fora da janela, `tools/list` funciona e consulta recebe erro explícito.
+
+### M21.4 — Portal do usuário (`/app`)
+
+- [ ] **M21.4 aprovado**
+
+**Submilestones**
+
+- [ ] **M21.4.1** — Instruções para Claude, ChatGPT, Claude Code, Codex e genérico.
+- [ ] **M21.4.2** — Chaves `ah_`: criar, exibir uma vez, listar, revogar (máx. 5).
+- [ ] **M21.4.3** — Apps conectados com revogação; atividade; desativação da conta.
+
+**Critérios de aprovação**
+
+- [ ] Chave criada funciona no `/mcp` e falha após revogação.
+- [ ] Revogar app invalida seus tokens.
+- [ ] Páginas EN/PT em 390/768/1440 px sem erro de console.
+
+### M21.5 — Portal do especialista (`/expert`)
+
+- [ ] **M21.5 aprovado**
+
+**Submilestones**
+
+- [ ] **M21.5.1** — Migration 032 e `expert_is_eligible`.
+- [ ] **M21.5.2** — Checklist, perfil, termos e modo gratuito.
+- [ ] **M21.5.3** — Vínculo WhatsApp por código iniciado na web, inclusive reivindicação.
+- [ ] **M21.5.4** — Status, nota do admin, pausa e retomada.
+
+**Critérios de aprovação**
+
+- [ ] Suspenso, pausado, sem consentimento ou cobrando não aparece no catálogo nem recebe convite.
+- [ ] Worker ausente exibido como indisponibilidade explícita.
+
+### M21.6 — Portal do admin (`/admin`)
+
+- [ ] **M21.6 aprovado**
+
+**Submilestones**
+
+- [ ] **M21.6.1** — Migration 033; acesso admin com sessão ≤ 12h.
+- [ ] **M21.6.2** — Fila e ações aprovar, pedir informação, suspender, reativar.
+- [ ] **M21.6.3** — Busca de especialistas e usuários; desativação e revogação.
+- [ ] **M21.6.4** — Operação: contagens e pausa global.
+
+**Critérios de aprovação**
+
+- [ ] Não admin recebe 403.
+- [ ] Toda ação gera evento de auditoria com justificativa.
+- [ ] Suspensão remove do catálogo imediatamente.
+
+### M21.7 — Landing, documentação, publicação e ensaio real
+
+- [ ] **M21.7 aprovado**
+
+**Submilestones**
+
+- [ ] **M21.7.1** — CTAs da landing para conexão e cadastro.
+- [ ] **M21.7.2** — `docs/public-access.md` e runbook `docs/portals.md`.
+- [ ] **M21.7.3** — Publicação autorizada: preview, produção sem domínio, conexões reais, promoção.
+- [ ] **M21.7.4** — Medição de CU-h após a abertura 24h.
+
+**Critérios de aprovação**
+
+- [ ] Conexão real por claude.ai, ChatGPT, Claude Code e Codex com `get_service_status`.
+- [ ] Nenhuma credencial em log, relatório, banco de teste ou histórico git.
+- [ ] Definition of Done (§8) assinada pelo usuário.
+
+### Resumo e sequência
+
+| Milestone | Depende de | Executor |
+|---|---|---|
+| M21.1 Reconhecimento | — | Orquestrador |
+| M21.2 Contas | M21.1; D-E21-7 | Subagente |
+| M21.3 MCP OAuth | M21.2 | Subagente |
+| M21.4 Portal do usuário | M21.3 | Subagente |
+| M21.5 Portal do especialista | M21.2 | Subagente |
+| M21.6 Portal do admin | M21.5 | Subagente |
+| M21.7 Publicação e ensaio | M21.2–M21.6; credenciais Google/Resend; autorização de publicação | Subagente até a entrega; publicação pelo orquestrador com autorização |
+
+## 8. Definition of Done da E21
+
+- [ ] Todos os critérios de M21.1–M21.7 marcados, com evidência (M21.1 e M21.7 com confirmação do usuário; demais por critérios, D-E21-6).
+- [ ] Conexão real nos quatro clientes; cadastro de especialista e ação de admin exercitados.
+- [ ] Isolamento entre proprietários comprovado com OAuth e `ah_`.
+- [ ] Nenhuma credencial no código, configuração, log, relatório, banco de teste ou histórico git.
+- [ ] Registro geral, PRD-19/20/06/09 e WORKLOG coerentes.
+
+## 9. Decisões
+
+| # | Pergunta | Necessária em | Proposta padrão |
+|---|---|---|---|
+| D-E21-1 | Biblioteca de autenticação/OAuth? | M21.2 | **Decidido em 17/11/2026:** Better Auth próprio no Postgres de interação (achado 15). |
+| D-E21-2 | Login web? | M21.2 | **Decidido em 17/11/2026:** Google e link mágico (Resend gratuito). |
+| D-E21-3 | Credenciamento? | M21.5 | **Decidido em 17/11/2026:** ativação automática com revisão posterior do admin. |
+| D-E21-4 | Hospedagem? | M21.3 | **Decidido em 17/11/2026:** tudo na Vercel Hobby (achados 5–7). |
+| D-E21-5 | Janela 09h–21h? | M21.3 | **Decidido em 17/11/2026:** só nas consultas (achado 3). |
+| D-E21-6 | Aprovação por critérios da skill `prd-etapas` nos milestones intermediários? | M21.2 | Proposta (não usar, por `.claude/CLAUDE.md` exigir confirmação do usuário) **recusada pelo responsável em 17/11/2026**. Vale: M21.2–M21.6 aprovados por critérios quando todas as condições da §3 da skill forem atendidas; M21.1 e M21.7 com confirmação explícita. Exceção explícita ao `.claude/CLAUDE.md` para esta etapa. |
+| D-E21-7 | Código escrito antes do PRD (§2.4)? | M21.2 | **Proposta:** manter sem commit e entregá-lo ao subagente da M21.2 para revisão contra este PRD. **Decidido em 17/11/2026** (responsável confirmou a proposta); entra no commit da M21.2 após revisão. |
+| D-E21-8 | Formato dos identificadores? | M21.1 | **Proposta:** `E21`/`M21.x`, para usar os verificadores da skill; ID estável PRD-21 no registro geral. **Decidido em 17/11/2026** com a aprovação do PRD. |
+
+## 10. Riscos
+
+| Risco | Mitigação |
+|---|---|
+| Credenciais Google/Resend e DNS ausentes | Pré-requisito do usuário antes de M21.7; startup falha explicitamente |
+| Worker ausente | Portal mostra indisponibilidade; jornada real fica no PRD-19 M6 |
+| Cota Neon Free | Medir em M21.7; sem upgrade sem autorização |
+| Vercel Hobby não comercial | Reavaliar plano se o uso mudar |
+| DCR aberto a abuso | Rate limit do Better Auth em banco; clientes sem consentimento não recebem token |

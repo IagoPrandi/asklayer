@@ -1,0 +1,136 @@
+import type { DatabasePool } from './pool.js';
+
+/** Runtime roles of the account portal functions and the operator CLI (PRD-21 §5.1, principle 3). */
+export const PORTAL_ROLE = 'askhuman_portal';
+export const ADMIN_WEB_ROLE = 'askhuman_admin_web';
+export const ACCOUNT_OPERATOR_ROLE = 'askhuman_account_operator';
+export type AccountRole = typeof PORTAL_ROLE | typeof ADMIN_WEB_ROLE | typeof ACCOUNT_OPERATOR_ROLE;
+
+type Columns = '*' | readonly string[];
+type TableAccess = { select?: Columns; insert?: Columns; update?: Columns; delete?: true };
+type RoleGrants = Readonly<Record<string, TableAccess>>;
+
+const allRows = { select: '*', insert: '*', update: '*', delete: true } as const;
+
+/**
+ * Single source for installation and startup verification, so the grants and the check cannot drift.
+ * `user.role` is deliberately absent from every write list except the operator's: only the CLI changes it.
+ * Specialist and admin tables are added by M21.5/M21.6; OAuth tables by M21.3.
+ */
+export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
+  [PORTAL_ROLE]: {
+    user: { select: '*', insert: ['id', 'name', 'email', 'emailVerified', 'image', 'createdAt', 'updatedAt'],
+      update: ['name', 'image', 'emailVerified', 'updatedAt'] },
+    session: allRows,
+    account: allRows,
+    verification: allRows,
+    jwks: { select: '*', insert: '*' },
+    // The OAuth provider seeds the MCP resource row at startup; clients, tokens and consent arrive with M21.3.
+    oauthResource: { select: '*', insert: '*' },
+    rateLimit: { select: '*', insert: '*', update: '*' },
+    public_owners: { select: '*', insert: ['domain_token', 'user_id'] },
+  },
+  // Reads identities to authorize /admin; its tables (audit, review) arrive with M21.6.
+  [ADMIN_WEB_ROLE]: {
+    user: { select: '*' },
+    session: { select: '*' },
+  },
+  [ACCOUNT_OPERATOR_ROLE]: {
+    user: { select: ['id', 'email', 'role'], update: ['role', 'updatedAt'] },
+  },
+};
+
+const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const quote = (name: string): string => {
+  if (!identifier.test(name)) throw new Error('ACCOUNT_ROLE_IDENTIFIER_INVALID');
+  return `"${name}"`;
+};
+const columns = (list: readonly string[]): string => `(${list.map(quote).join(',')})`;
+
+function grantStatements(role: AccountRole): string[] {
+  const statements: string[] = [];
+  for (const [table, access] of Object.entries(ROLE_GRANTS[role])) {
+    for (const [privilege, scope] of [['SELECT', access.select], ['INSERT', access.insert], ['UPDATE', access.update]] as const) {
+      if (!scope) continue;
+      statements.push(scope === '*'
+        ? `GRANT ${privilege} ON ${quote(table)} TO ${role}`
+        : `GRANT ${privilege}${columns(scope)} ON ${quote(table)} TO ${role}`);
+    }
+    if (access.delete) statements.push(`GRANT DELETE ON ${quote(table)} TO ${role}`);
+  }
+  return statements;
+}
+
+/** Owner-only, explicit setup after migrations; never called by a request-serving function. */
+export async function installAccountDatabaseRoles(pool: Pick<DatabasePool, 'query'>): Promise<void> {
+  const roles = Object.keys(ROLE_GRANTS) as AccountRole[];
+  const list = roles.join(', ');
+  for (const role of roles) {
+    await pool.query(`DO $$ BEGIN
+      IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='${role}') THEN CREATE ROLE ${role} NOLOGIN; END IF;
+    END $$`);
+  }
+  await pool.query(`DO $$ BEGIN
+    EXECUTE format('REVOKE CREATE, TEMPORARY ON DATABASE %I FROM PUBLIC, ${list}', current_database());
+  END $$`);
+  await pool.query('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
+  await pool.query(`REVOKE CREATE ON SCHEMA public FROM ${list}`);
+  await pool.query(`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ${list}`);
+  await pool.query(`REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM ${list}`);
+  await pool.query(`GRANT USAGE ON SCHEMA public TO ${list}`);
+  for (const role of roles) for (const statement of grantStatements(role)) await pool.query(statement);
+}
+
+function allowed(role: AccountRole, table: string, column: string | null, privilege: string): boolean {
+  const access = ROLE_GRANTS[role][table];
+  if (!access) return false;
+  if (column === null) return privilege === 'DELETE' && access.delete === true;
+  const scope = ({ SELECT: access.select, INSERT: access.insert, UPDATE: access.update } as Record<string, Columns | undefined>)[privilege];
+  return scope === '*' || (scope?.includes(column) ?? false);
+}
+
+/**
+ * Startup guard: the connection must be exactly the expected runtime role, with no administrative
+ * attribute, no inherited role and no privilege beyond ROLE_GRANTS. A function holding more than it needs
+ * must not serve traffic (PRD-21 §4.3).
+ */
+export async function assertAccountDatabaseRole(pool: Pick<DatabasePool, 'query'>, role: AccountRole): Promise<void> {
+  const identity = (await pool.query<{ user: string; privileged: boolean; memberships: number }>(`SELECT current_user AS user,
+    (r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolbypassrls OR r.rolreplication) AS privileged,
+    (SELECT count(*)::int FROM pg_auth_members m WHERE m.member=r.oid) AS memberships
+    FROM pg_roles r WHERE r.rolname=current_user`)).rows[0];
+  if (identity?.user !== role) throw new Error('ACCOUNT_DATABASE_ROLE_MISMATCH');
+  if (identity.privileged || identity.memberships > 0) throw new Error('ACCOUNT_DATABASE_ROLE_PRIVILEGED');
+  const scope = (await pool.query<{ excess: boolean }>(`SELECT
+    has_database_privilege(current_user, current_database(), 'CREATE') OR
+    has_database_privilege(current_user, current_database(), 'TEMPORARY') OR
+    has_schema_privilege(current_user, 'public', 'CREATE') AS excess`)).rows[0];
+  if (scope?.excess !== false) throw new Error('ACCOUNT_DATABASE_ROLE_EXCESS_PRIVILEGE: database or schema');
+  // Effective privileges (table-level, column-level and inherited from PUBLIC) of every relation in public.
+  const held = await pool.query<{ rel: string; col: string | null; priv: string }>(`
+    SELECT c.relname AS rel, a.attname AS col, p.priv
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid=c.relnamespace AND n.nspname='public'
+    JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+    CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('REFERENCES')) AS p(priv)
+    WHERE c.relkind IN ('r','p','v','m','f')
+      AND has_any_column_privilege(current_user, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
+      AND has_column_privilege(current_user, c.oid, a.attnum, p.priv)
+    UNION ALL
+    SELECT c.relname, NULL, p.priv
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid=c.relnamespace AND n.nspname='public'
+    CROSS JOIN (VALUES ('DELETE'),('TRUNCATE'),('TRIGGER')) AS p(priv)
+    WHERE c.relkind IN ('r','p','v','m','f') AND has_table_privilege(current_user, c.oid, p.priv)
+    UNION ALL
+    SELECT c.relname, NULL, p.priv
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid=c.relnamespace AND n.nspname='public'
+    CROSS JOIN (VALUES ('USAGE'),('SELECT'),('UPDATE')) AS p(priv)
+    WHERE c.relkind='S' AND has_sequence_privilege(current_user, c.oid, p.priv)`);
+  const excess = held.rows.filter(row => !allowed(role, row.rel, row.col, row.priv));
+  if (excess.length > 0) {
+    const first = excess.slice(0, 5).map(row => `${row.rel}${row.col ? `.${row.col}` : ''}:${row.priv}`).join(', ');
+    throw new Error(`ACCOUNT_DATABASE_ROLE_EXCESS_PRIVILEGE: ${first}`);
+  }
+}
