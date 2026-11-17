@@ -1,5 +1,17 @@
 # Worklog
 
+## 2026-11-17 — E21: D-E21-12 and D-E21-13 decided; M21.5 detailing
+
+**Branch:** `e21/contas-mcp-portais`. Documentation only.
+
+The user: D-E21-12 “Desativar (Recommended)”; D-E21-13 “Reduzir para 15 min agora”.
+
+| Item | Record |
+| --- | --- |
+| D-E21-12 | Library consent endpoints (`delete-consent`, `update-consent`) disabled; revocation only through `/app`. Implemented in M21.5. |
+| D-E21-13 | Proposal (keep 60 min) refused; access tokens expire after 15 minutes from launch. Implemented in M21.5. |
+| M21.5 detailing | Orchestrator refinement in PRD-21 §5.6: checklist order (link first), same versioned notice `whatsapp-participation-1` recorded with web origin, `review_status` for every specialist (default `pending_review`), `needs_information` stays eligible; only suspension and self-pause remove eligibility. |
+
 ## 2026-11-17 — E21: M21.4 approved by criteria
 
 **Branch:** `e21/contas-mcp-portais`. Commits `feat(e21)` and `docs(e21)`; no push.
