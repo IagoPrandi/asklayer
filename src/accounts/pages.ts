@@ -22,18 +22,22 @@ export type SignInPage = {
   oauthQuery?: string | undefined;
 };
 
-type Shell = { language: Language; title: AccountMessage; main: string; script?: string; languageHref: (lang: Language) => string };
+export type Shell = {
+  language: Language; title: AccountMessage; main: string; script?: string; languageHref: (lang: Language) => string;
+  /** Signed-in navigation shown under the header, and the wider column the /app pages need. */
+  nav?: string; wide?: boolean;
+};
 
 /** Frame shared by every portal page: strict-CSP head, brand, language switch and exactly one external script. */
-function shell({ language, title, main, script, languageHref }: Shell): string {
+export function shell({ language, title, main, script, languageHref, nav = '', wide = false }: Shell): string {
   const t = (message: AccountMessage) => escapeHtml(text(message, language));
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${t(title)}</title>
 <link rel="stylesheet" href="${ASSET_PATH}/accounts.css">${script ? `<script src="${ASSET_PATH}/${script}" defer></script>` : ''}</head>
 <body><a class="skip" href="#main">${t('Skip to content')}</a>
 <header class="container"><a class="brand" href="/?lang=${language}" aria-label="${t('AskHuman home')}"><img src="/experts/assets/askhuman-wordmark.svg" alt="AskHuman" width="182" height="30"></a>
-<nav aria-label="${t('Language')}"><a href="${escapeHtml(languageHref('en'))}" lang="en"${language === 'en' ? ' aria-current="true"' : ''}>EN</a><a href="${escapeHtml(languageHref('pt-BR'))}" lang="pt-BR"${language === 'pt-BR' ? ' aria-current="true"' : ''}>PT</a></nav></header>
-<main id="main" class="container narrow">${main}</main></body></html>`;
+<nav aria-label="${t('Language')}"><a href="${escapeHtml(languageHref('en'))}" lang="en"${language === 'en' ? ' aria-current="true"' : ''}>EN</a><a href="${escapeHtml(languageHref('pt-BR'))}" lang="pt-BR"${language === 'pt-BR' ? ' aria-current="true"' : ''}>PT</a></nav></header>${nav}
+<main id="main" class="container ${wide ? 'wide' : 'narrow'}">${main}</main></body></html>`;
 }
 
 export function signInPage({ language, next, error, signedInAs, oauthQuery }: SignInPage): string {
@@ -80,7 +84,7 @@ ${body}
   return shell({ language, title: 'Sign in | AskHuman', main, script: 'sign-in.js', languageHref });
 }
 
-const scopeLabels: Readonly<Record<string, AccountMessage>> = {
+export const scopeLabels: Readonly<Record<string, AccountMessage>> = {
   openid: 'Confirm who you are',
   profile: 'See your name',
   email: 'See your email address',

@@ -50,6 +50,19 @@ export function fetchHeaders(request: FastifyRequest): Headers {
   return headers;
 }
 
+/** Language negotiation and HTML replies shared by every portal page (the `?lang=` choice is remembered in a cookie). */
+export function portalResponders(secure: boolean) {
+  const negotiate = (request: FastifyRequest, reply: FastifyReply): Language => {
+    const query = request.query as Record<string, unknown>;
+    const language = requestLanguage(query, request.headers.cookie, request.headers['accept-language']);
+    if (typeof query.lang === 'string' && supportedLanguage(query.lang)) reply.header('Set-Cookie', languageCookies(language, secure));
+    return language;
+  };
+  const html = (reply: FastifyReply, language: Language, body: string, status = 200) =>
+    reply.code(status).header('Content-Language', language).header('Vary', 'Accept-Language, Cookie').type('text/html; charset=utf-8').send(body);
+  return { negotiate, html };
+}
+
 export type PortalRouteOptions = { auth: Auth; origin: string; secret: string; assets: URL };
 
 export function registerPortalRoutes(app: FastifyInstance, { auth, origin, secret, assets }: PortalRouteOptions): void {
@@ -87,14 +100,7 @@ export function registerPortalRoutes(app: FastifyInstance, { auth, origin, secre
     done();
   });
 
-  const negotiate = (request: FastifyRequest, reply: FastifyReply): Language => {
-    const query = request.query as Record<string, unknown>;
-    const language = requestLanguage(query, request.headers.cookie, request.headers['accept-language']);
-    if (typeof query.lang === 'string' && supportedLanguage(query.lang)) reply.header('Set-Cookie', languageCookies(language, secure));
-    return language;
-  };
-  const html = (reply: FastifyReply, language: Language, body: string, status = 200) =>
-    reply.code(status).header('Content-Language', language).header('Vary', 'Accept-Language, Cookie').type('text/html; charset=utf-8').send(body);
+  const { negotiate, html } = portalResponders(secure);
   const refuse = (reply: FastifyReply, language: Language, message: AccountMessage, path: string, status = 400) =>
     html(reply, language, noticePage({ language, message, path }), status);
 
@@ -140,7 +146,7 @@ export function registerPortalRoutes(app: FastifyInstance, { auth, origin, secre
     return html(reply, language, consentPage({ language, oauthQuery, clientName: client.client_name || undefined, redirectHost, scopes, email: session.user.email }));
   });
 
-  for (const [file, type] of [['sign-in.js', 'application/javascript'], ['consent.js', 'application/javascript'], ['accounts.css', 'text/css']] as const) {
+  for (const [file, type] of [['sign-in.js', 'application/javascript'], ['consent.js', 'application/javascript'], ['app.js', 'application/javascript'], ['accounts.css', 'text/css']] as const) {
     app.get(`${ASSET_PATH}/${file}`, async (_request, reply) => reply.type(`${type}; charset=utf-8`).send(await readFile(new URL(file, assets))));
   }
 }

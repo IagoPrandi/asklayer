@@ -61,6 +61,8 @@ export async function installFreeDatabaseRoles(pool: Pick<DatabasePool, 'query'>
   await pool.query(`GRANT USAGE ON SCHEMA public TO ${FREE_IDENTITY_ROLE}`);
   await pool.query(`GRANT SELECT,INSERT,UPDATE ON public_owners,public_credentials TO ${FREE_IDENTITY_ROLE}`);
   await pool.query(`GRANT SELECT ON public_owners,public_credentials TO ${FREE_API_ROLE}`);
+  // The /mcp endpoint records when a key was last used (at most hourly); no other column of the table is writable.
+  await pool.query(`GRANT UPDATE(last_used_at) ON public_credentials TO ${FREE_API_ROLE}`);
   await pool.query(`GRANT SELECT ON budget_rounds TO ${FREE_API_ROLE}`);
   await pool.query(`GRANT SELECT,INSERT,UPDATE,DELETE ON public_request_limits TO ${FREE_API_ROLE}`);
 }

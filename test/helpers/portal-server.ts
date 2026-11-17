@@ -36,12 +36,12 @@ export const freshAddress = (): string => `10.${200 + Math.floor(addressCounter 
 export type RunningPortal = { origin: string; app: FastifyInstance; close(): Promise<void> };
 
 /** The real portal app on a loopback port: the MCP side fetches its JWKS from it and OAuth clients call it. */
-export async function startPortal(options: { pool: DatabasePool; mailer: Mailer; fetchClientMetadata?: ClientMetadataResourceFetch }): Promise<RunningPortal> {
+export async function startPortal(options: { pool: DatabasePool; mailer: Mailer; fetchClientMetadata?: ClientMetadataResourceFetch; assets?: URL }): Promise<RunningPortal> {
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const app = await buildPortalApp({ pool: options.pool, mailer: options.mailer, logger: false,
     config: { origin, secret: TEST_SECRET, google: { clientId: 'test-google-client-id', clientSecret: 'test-google-client-secret' } },
-    ...(options.fetchClientMetadata ? { fetchClientMetadata: options.fetchClientMetadata } : {}) });
+    ...(options.fetchClientMetadata ? { fetchClientMetadata: options.fetchClientMetadata } : {}), ...(options.assets ? { assets: options.assets } : {}) });
   await app.listen({ port, host: '127.0.0.1' });
   return { origin, app, close: () => app.close() };
 }

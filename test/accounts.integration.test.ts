@@ -142,7 +142,11 @@ describe('M21.2.4 account roles and startup verification', () => {
     await expect(portal.query(`INSERT INTO "user"(id,name,email,"emailVerified",role) VALUES('u2','n','b@example.org',true,'admin')`)).rejects.toMatchObject({ code: '42501' });
     await expect(portal.query('SELECT 1 FROM experts')).rejects.toMatchObject({ code: '42501' });
     await expect(portal.query('DELETE FROM public_owners')).rejects.toMatchObject({ code: '42501' });
-    await expect(portal.query('SELECT 1 FROM public_credentials')).rejects.toMatchObject({ code: '42501' });
+    await expect(portal.query('SELECT token_digest FROM public_credentials')).rejects.toMatchObject({ code: '42501' });
+    await expect(portal.query('UPDATE public_credentials SET expires_at=expires_at')).rejects.toMatchObject({ code: '42501' });
+    await expect(portal.query('DELETE FROM public_credentials')).rejects.toMatchObject({ code: '42501' });
+    await expect(portal.query('SELECT dossier FROM investigations')).rejects.toMatchObject({ code: '42501' });
+    await expect(portal.query('UPDATE investigations SET state=state')).rejects.toMatchObject({ code: '42501' });
     await expect(admin.query(`UPDATE "user" SET name='x'`)).rejects.toMatchObject({ code: '42501' });
     await expect(admin.query('SELECT 1 FROM session')).resolves.toBeDefined();
     await expect(operator.query(`UPDATE "user" SET name='x'`)).rejects.toMatchObject({ code: '42501' });

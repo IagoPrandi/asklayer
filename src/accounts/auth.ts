@@ -18,6 +18,14 @@ export const OAUTH_SCOPES = ['openid', 'profile', 'email', 'offline_access'] as 
 export const SIGN_IN_PATH = '/sign-in';
 export const CONSENT_PATH = '/consent';
 
+/** D-E21-10: clients enter only by registration (DCR) or metadata document (CIMD); a signed-in person cannot manage clients. */
+export const DISABLED_OAUTH_PATHS = ['/oauth2/create-client', '/oauth2/update-client', '/oauth2/delete-client',
+  '/oauth2/client/rotate-secret', '/oauth2/get-clients', '/oauth2/get-client'] as const;
+/** D-E21-9: the per-address limits of the OAuth endpoints agents call from shared provider addresses (30 and 120 per minute). */
+export const OAUTH_RATE_LIMIT = { register: { window: 60, max: 30 }, token: { window: 60, max: 120 } } as const;
+/** D-E21-11: a token without a user cannot resolve an owner, so client credentials are neither offered nor accepted. */
+export const OAUTH_GRANT_TYPES = ['authorization_code', 'refresh_token'] as const;
+
 const CALLBACK_FIELDS = ['callbackURL', 'newUserCallbackURL', 'errorCallbackURL'] as const;
 
 export type AuthDependencies = {
@@ -37,8 +45,8 @@ export function createAuth({ pool, config, mailer, fetchClientMetadata }: AuthDe
     secret: config.secret,
     database: pool,
     trustedOrigins: [config.origin],
-    // Session JWTs must never be usable as MCP access tokens.
-    disabledPaths: ['/token'],
+    // Session JWTs must never be usable as MCP access tokens (`/token`), and a signed-in person manages no OAuth client (D-E21-10).
+    disabledPaths: ['/token', ...DISABLED_OAUTH_PATHS],
     emailAndPassword: { enabled: false },
     socialProviders: {
       google: { clientId: config.google.clientId, clientSecret: config.google.clientSecret, prompt: 'select_account' },
@@ -104,6 +112,8 @@ export function createAuth({ pool, config, mailer, fetchClientMetadata }: AuthDe
         allowUnauthenticatedClientRegistration: true,
         clientRegistrationDefaultApplicationType: 'infer',
         accessTokenExpiresIn: 60 * 60,
+        grantTypes: [...OAUTH_GRANT_TYPES],
+        rateLimit: OAUTH_RATE_LIMIT,
       }),
       cimd({
         fetchClientMetadataResource: fetchClientMetadata ?? fetchClientMetadataResource,

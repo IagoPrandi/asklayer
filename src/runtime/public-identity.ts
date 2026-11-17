@@ -3,8 +3,10 @@ import type { DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
 
 const tokenPattern = /^ah_([A-Za-z0-9_-]{43})$/;
-const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+export const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 export const CREDENTIAL_LIFETIME_DAYS = 30;
+/** `last_used_at` is refreshed at most this often per key, so authentication does not turn into a write per request. */
+export const LAST_USED_REFRESH = '1 hour';
 
 /** Operator only. Never return/store the clear credential except for its private delivery. */
 type IssuedCredential = { ownerId: string; credentialId: string; token: string; expiresAt: string };
@@ -42,10 +44,16 @@ export function publicBearer(request: Request): string | undefined {
 
 export async function authenticatePublicCredential(pool: DatabasePool, token: string): Promise<PublicIdentity | undefined> {
   if (!tokenPattern.test(token)) return undefined;
-  const row = (await pool.query<{ owner_id: string; id: string; domain_token: string }>(`SELECT c.owner_id,c.id,o.domain_token
-    FROM public_credentials c JOIN public_owners o ON o.id=c.owner_id
-    WHERE c.token_digest=$1 AND c.revoked_at IS NULL AND c.expires_at>clock_timestamp() AND o.disabled_at IS NULL`,
-  [digest(token)])).rows[0];
+  // One round trip: the lookup and the throttled `last_used_at` refresh (at most once per LAST_USED_REFRESH per key).
+  const row = (await pool.query<{ owner_id: string; id: string; domain_token: string }>(`WITH found AS (
+      SELECT c.owner_id,c.id,o.domain_token,c.last_used_at
+      FROM public_credentials c JOIN public_owners o ON o.id=c.owner_id
+      WHERE c.token_digest=$1 AND c.revoked_at IS NULL AND c.expires_at>clock_timestamp() AND o.disabled_at IS NULL),
+    touched AS (
+      UPDATE public_credentials SET last_used_at=clock_timestamp()
+      WHERE id IN (SELECT id FROM found WHERE last_used_at IS NULL OR last_used_at<clock_timestamp()-interval '${LAST_USED_REFRESH}')
+      RETURNING id)
+    SELECT owner_id,id,domain_token FROM found`, [digest(token)])).rows[0];
   return row ? { ownerId: row.owner_id, credentialId: row.id, domainToken: row.domain_token } : undefined;
 }
 

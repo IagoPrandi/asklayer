@@ -418,7 +418,8 @@ describe('M21.3.1 Client ID Metadata Documents and token safety', () => {
     const afterReplay = await tokenRequest({ grant_type: 'refresh_token', refresh_token: first.refresh_token, client_id: clientId, resource: `${running.origin}/mcp` });
     expect(afterReplay.status).toBe(400);
     expect(await owner.query('SELECT 1 FROM "oauthRefreshToken"')).toHaveProperty('rowCount', 0);
-    for (const sql of ['DELETE FROM "oauthClient"', 'DELETE FROM "oauthConsent"', 'DELETE FROM "oauthClientResource"', 'DELETE FROM "oauthClientAssertion"', 'DELETE FROM "oauthResource"'])
+    // Consents are deleted only by revoking a connected app (M21.4, covered in accounts-app.integration.test.ts).
+    for (const sql of ['DELETE FROM "oauthClient"', 'DELETE FROM "oauthClientResource"', 'DELETE FROM "oauthClientAssertion"', 'DELETE FROM "oauthResource"'])
       await expect(portal.query(sql)).rejects.toMatchObject({ code: '42501' });
     expect(cookieOf(['a=b; Path=/'])).toBe('a=b');
   });

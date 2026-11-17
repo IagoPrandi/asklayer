@@ -162,9 +162,16 @@ describe('database role definitions', () => {
     expect(ROLE_GRANTS[ACCOUNT_OPERATOR_ROLE].user).toEqual({ select: ['id', 'email', 'role'], update: ['role', 'updatedAt'] });
     expect(Object.keys(ROLE_GRANTS[ACCOUNT_OPERATOR_ROLE])).toEqual(['user']);
   });
-  it('limits the owner insert to the columns the portal fills and gives no credential access yet', () => {
-    expect(ROLE_GRANTS[PORTAL_ROLE].public_owners).toEqual({ select: '*', insert: ['domain_token', 'user_id'] });
-    expect(ROLE_GRANTS[PORTAL_ROLE]).not.toHaveProperty('public_credentials');
+  it('limits the owner write to the columns the portal fills and the credential access to what the keys page needs', () => {
+    expect(ROLE_GRANTS[PORTAL_ROLE].public_owners).toEqual({ select: '*', insert: ['domain_token', 'user_id'], update: ['disabled_at'] });
+    const credentials = ROLE_GRANTS[PORTAL_ROLE].public_credentials;
+    // The digest is written once and never read back; revocation is the only change to a key.
+    expect(credentials?.select).not.toContain('token_digest');
+    expect(credentials?.insert).toContain('token_digest');
+    expect(credentials?.update).toEqual(['revoked_at']);
+    expect(credentials?.delete).toBeUndefined();
+    expect(ROLE_GRANTS[PORTAL_ROLE].investigations).toEqual({ select: ['id', 'owner_hash', 'objective', 'state', 'created_at'] });
+    expect(ROLE_GRANTS[PORTAL_ROLE].oauthConsent?.delete).toBe(true);
   });
   it('validates the operator input before touching the database', async () => {
     const query = vi.fn();

@@ -15,7 +15,8 @@ const allRows = { select: '*', insert: '*', update: '*', delete: true } as const
 /**
  * Single source for installation and startup verification, so the grants and the check cannot drift.
  * `user.role` is deliberately absent from every write list except the operator's: only the CLI changes it.
- * Specialist and admin tables are added by M21.5/M21.6; deleting a consent (apps connected) by M21.4.
+ * Specialist and admin tables are added by M21.5/M21.6. M21.4 adds the self-service keys, the connected apps (consent
+ * deletion) and the activity list, each limited to the columns it needs.
  */
 export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
   [PORTAL_ROLE]: {
@@ -31,12 +32,19 @@ export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
     // tokens are, because replay of a code or a refresh token revokes the whole family (RFC 9700 4.14).
     oauthClient: { select: '*', insert: '*', update: '*' },
     oauthClientResource: { select: '*', insert: '*' },
-    oauthConsent: { select: '*', insert: '*', update: '*' },
+    oauthConsent: { select: '*', insert: '*', update: '*', delete: true },
     oauthClientAssertion: { select: '*', insert: '*' },
     oauthRefreshToken: allRows,
     oauthAccessToken: allRows,
     rateLimit: { select: '*', insert: '*', update: '*' },
-    public_owners: { select: '*', insert: ['domain_token', 'user_id'] },
+    // Deactivating the account is the only write to an owner row.
+    public_owners: { select: '*', insert: ['domain_token', 'user_id'], update: ['disabled_at'] },
+    // Self-service keys (M21.4.2): the digest is write-only (never read back), revocation is the only update.
+    public_credentials: { select: ['id', 'owner_id', 'label', 'token_prefix', 'created_at', 'expires_at', 'revoked_at', 'last_used_at'],
+      insert: ['owner_id', 'token_digest', 'expires_at', 'label', 'token_prefix'], update: ['revoked_at'] },
+    // Activity (M21.4.3): the owner's own investigations, summarised; the dossier and the owner capability stay unread
+    // except for the hash that scopes the list.
+    investigations: { select: ['id', 'owner_hash', 'objective', 'state', 'created_at'] },
   },
   // Reads identities to authorize /admin; its tables (audit, review) arrive with M21.6.
   [ADMIN_WEB_ROLE]: {
