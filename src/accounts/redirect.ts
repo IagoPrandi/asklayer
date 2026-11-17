@@ -1,12 +1,14 @@
 export const DEFAULT_NEXT_PATH = '/app';
 const PLACEHOLDER_ORIGIN = 'https://portal.invalid';
+/** Room for a signed OAuth authorization request (client, redirect URI, PKCE challenge, state, resource) as `next`. */
+const MAX_SITE_PATH = 2048;
 
 /**
  * A redirect target may only name a path of this site: it starts with a single `/` and carries no
  * backslash or control character, so no browser can read it as another host (`//host`, `/\host`).
  */
 export function isSitePath(value: string): boolean {
-  if (value.length === 0 || value.length > 512) return false;
+  if (value.length === 0 || value.length > MAX_SITE_PATH) return false;
   if (!value.startsWith('/') || value.startsWith('//')) return false;
   for (const character of value) {
     const code = character.charCodeAt(0);

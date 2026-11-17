@@ -11,16 +11,14 @@ import { supportedLanguage } from '../expert-landing/i18n.js';
 import { signInEmail, type Mailer } from './mailer.js';
 import { ensureOwner } from './owners.js';
 import { isSitePath } from './redirect.js';
+import { AUTH_BASE_PATH, mcpResource } from './oauth-urls.js';
 
-export const AUTH_BASE_PATH = '/api/auth';
+export { AUTH_BASE_PATH, mcpResource };
 export const OAUTH_SCOPES = ['openid', 'profile', 'email', 'offline_access'] as const;
 export const SIGN_IN_PATH = '/sign-in';
 export const CONSENT_PATH = '/consent';
 
 const CALLBACK_FIELDS = ['callbackURL', 'newUserCallbackURL', 'errorCallbackURL'] as const;
-
-export const mcpResource = (origin: string) => `${origin}/mcp`;
-export const authIssuer = (origin: string) => `${origin}${AUTH_BASE_PATH}`;
 
 export type AuthDependencies = {
   pool: DatabasePool;

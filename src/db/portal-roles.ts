@@ -15,7 +15,7 @@ const allRows = { select: '*', insert: '*', update: '*', delete: true } as const
 /**
  * Single source for installation and startup verification, so the grants and the check cannot drift.
  * `user.role` is deliberately absent from every write list except the operator's: only the CLI changes it.
- * Specialist and admin tables are added by M21.5/M21.6; OAuth tables by M21.3.
+ * Specialist and admin tables are added by M21.5/M21.6; deleting a consent (apps connected) by M21.4.
  */
 export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
   [PORTAL_ROLE]: {
@@ -25,8 +25,16 @@ export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
     account: allRows,
     verification: allRows,
     jwks: { select: '*', insert: '*' },
-    // The OAuth provider seeds the MCP resource row at startup; clients, tokens and consent arrive with M21.3.
+    // The OAuth provider seeds the MCP resource row at startup.
     oauthResource: { select: '*', insert: '*' },
+    // OAuth provider (M21.3). Clients, links, consents and assertions are never deleted by the flows in use;
+    // tokens are, because replay of a code or a refresh token revokes the whole family (RFC 9700 4.14).
+    oauthClient: { select: '*', insert: '*', update: '*' },
+    oauthClientResource: { select: '*', insert: '*' },
+    oauthConsent: { select: '*', insert: '*', update: '*' },
+    oauthClientAssertion: { select: '*', insert: '*' },
+    oauthRefreshToken: allRows,
+    oauthAccessToken: allRows,
     rateLimit: { select: '*', insert: '*', update: '*' },
     public_owners: { select: '*', insert: ['domain_token', 'user_id'] },
   },

@@ -1,7 +1,7 @@
 import { PRIVACY_PATH } from '../expert-landing/config.js';
 import type { Language } from '../expert-landing/i18n.js';
 import { escapeHtml, text, type AccountMessage } from './copy.js';
-import { AUTH_BASE_PATH, SIGN_IN_PATH } from './auth.js';
+import { AUTH_BASE_PATH, CONSENT_PATH, SIGN_IN_PATH } from './auth.js';
 
 export const ASSET_PATH = '/portal-assets';
 
@@ -16,11 +16,31 @@ export function queryErrorMessage(code: string | undefined, language: Language):
   return text(queryErrors[code] ?? 'Sign-in failed. Please try again.', language);
 }
 
-export type SignInPage = { language: Language; next: string; error?: string | undefined; signedInAs?: string | undefined };
+export type SignInPage = {
+  language: Language; next: string; error?: string | undefined; signedInAs?: string | undefined;
+  /** Verified signed authorization query: the language links keep it, so the flow survives a language switch. */
+  oauthQuery?: string | undefined;
+};
 
-export function signInPage({ language, next, error, signedInAs }: SignInPage): string {
+type Shell = { language: Language; title: AccountMessage; main: string; script?: string; languageHref: (lang: Language) => string };
+
+/** Frame shared by every portal page: strict-CSP head, brand, language switch and exactly one external script. */
+function shell({ language, title, main, script, languageHref }: Shell): string {
+  const t = (message: AccountMessage) => escapeHtml(text(message, language));
+  return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>${t(title)}</title>
+<link rel="stylesheet" href="${ASSET_PATH}/accounts.css">${script ? `<script src="${ASSET_PATH}/${script}" defer></script>` : ''}</head>
+<body><a class="skip" href="#main">${t('Skip to content')}</a>
+<header class="container"><a class="brand" href="/?lang=${language}" aria-label="${t('AskHuman home')}"><img src="/experts/assets/askhuman-wordmark.svg" alt="AskHuman" width="182" height="30"></a>
+<nav aria-label="${t('Language')}"><a href="${escapeHtml(languageHref('en'))}" lang="en"${language === 'en' ? ' aria-current="true"' : ''}>EN</a><a href="${escapeHtml(languageHref('pt-BR'))}" lang="pt-BR"${language === 'pt-BR' ? ' aria-current="true"' : ''}>PT</a></nav></header>
+<main id="main" class="container narrow">${main}</main></body></html>`;
+}
+
+export function signInPage({ language, next, error, signedInAs, oauthQuery }: SignInPage): string {
   const t = (message: AccountMessage, params?: Record<string, string>) => escapeHtml(text(message, language, params));
-  const query = (lang: Language) => `${SIGN_IN_PATH}?lang=${encodeURIComponent(lang)}&next=${encodeURIComponent(next)}`;
+  const languageHref = (lang: Language) => oauthQuery === undefined
+    ? `${SIGN_IN_PATH}?lang=${encodeURIComponent(lang)}&next=${encodeURIComponent(next)}`
+    : `${SIGN_IN_PATH}?${oauthQuery}&lang=${encodeURIComponent(lang)}`;
   const messages = JSON.stringify({
     EMAIL_DELIVERY_FAILED: text('We couldn’t send the sign-in email. Please try again in a few minutes.', language),
     RATE_LIMITED: text('Too many attempts. Please wait a minute and try again.', language),
@@ -51,16 +71,56 @@ export function signInPage({ language, next, error, signedInAs }: SignInPage): s
     : `${failure}<p id="signed-in">${escapeHtml(text('You are signed in as {email}.', language, { email: signedInAs }))}</p>
     <p class="actions"><a class="button" href="${escapeHtml(next)}">${t('Continue')}</a>
     <button class="link-button" type="button" id="sign-out">${t('Sign out')}</button></p>`;
-  return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>${t('Sign in | AskHuman')}</title>
-<link rel="stylesheet" href="${ASSET_PATH}/accounts.css"><script src="${ASSET_PATH}/sign-in.js" defer></script></head>
-<body><a class="skip" href="#main">${t('Skip to content')}</a>
-<header class="container"><a class="brand" href="/?lang=${language}" aria-label="${t('AskHuman home')}"><img src="/experts/assets/askhuman-wordmark.svg" alt="AskHuman" width="182" height="30"></a>
-<nav aria-label="${t('Language')}"><a href="${escapeHtml(query('en'))}" lang="en"${language === 'en' ? ' aria-current="true"' : ''}>EN</a><a href="${escapeHtml(query('pt-BR'))}" lang="pt-BR"${language === 'pt-BR' ? ' aria-current="true"' : ''}>PT</a></nav></header>
-<main id="main" class="container narrow"><h1>${t('Sign in to AskHuman')}</h1><p class="intro">${t('Connect your agent, manage your keys and follow your activity.')}</p>
+  const main = `<h1>${t('Sign in to AskHuman')}</h1><p class="intro">${t('Connect your agent, manage your keys and follow your activity.')}</p>
 <div id="panel" data-next="${escapeHtml(next)}" data-language="${language}" data-auth="${AUTH_BASE_PATH}" data-sign-in="${SIGN_IN_PATH}" data-messages="${escapeHtml(messages)}">
 ${body}
 <p class="field-error" id="form-error" role="alert" hidden></p></div>
 <noscript><p>${t('Enable JavaScript to sign in.')}</p></noscript>
-<p class="micro">${consent}</p></main></body></html>`;
+<p class="micro">${consent}</p>`;
+  return shell({ language, title: 'Sign in | AskHuman', main, script: 'sign-in.js', languageHref });
+}
+
+const scopeLabels: Readonly<Record<string, AccountMessage>> = {
+  openid: 'Confirm who you are',
+  profile: 'See your name',
+  email: 'See your email address',
+  offline_access: 'Stay connected until you revoke access',
+};
+
+export type ConsentPage = {
+  language: Language;
+  /** Verified signed authorization query, sent back unchanged to the consent endpoint. */
+  oauthQuery: string;
+  clientName: string | undefined;
+  /** Where the application sends the browser back, read from the signed request. */
+  redirectHost: string;
+  scopes: readonly string[];
+  email: string;
+};
+
+export function consentPage({ language, oauthQuery, clientName, redirectHost, scopes, email }: ConsentPage): string {
+  const t = (message: AccountMessage, params?: Record<string, string>) => escapeHtml(text(message, language, params));
+  // An application that registered without a name is identified by the host it returns to.
+  const app = clientName ?? redirectHost;
+  const messages = JSON.stringify({ FAILED: text('We could not complete the authorization. Please try again.', language) });
+  const labels = scopes.map(scope => `<li>${scopeLabels[scope] ? t(scopeLabels[scope]) : escapeHtml(scope)}</li>`).join('');
+  const working = escapeHtml(text('Working…', language));
+  const main = `<h1>${t('Allow {app} to use AskHuman?', { app })}</h1>
+<p class="intro">${t('{app} is asking to connect to your AskHuman account as {email}.', { app, email })}</p>
+<div id="consent" data-auth="${AUTH_BASE_PATH}" data-oauth-query="${escapeHtml(oauthQuery)}" data-messages="${escapeHtml(messages)}">
+<p>${t('Once connected, it can send consultations to AskHuman experts and read their answers on your behalf. Only allow applications you trust.')}</p>
+<p>${t('It will receive:')}</p><ul class="scopes">${labels}</ul>
+<p class="micro">${t('It will return you to {host}.', { host: redirectHost })}</p>
+<p class="actions"><button class="button" type="button" id="accept" data-working="${working}">${t('Allow')}</button>
+<button class="button secondary" type="button" id="deny" data-working="${working}">${t('Deny')}</button></p>
+<p class="field-error" id="form-error" role="alert" hidden></p></div>
+<noscript><p>${t('Enable JavaScript to authorize this application.')}</p></noscript>`;
+  return shell({ language, title: 'Authorize | AskHuman', main, script: 'consent.js',
+    languageHref: lang => `${CONSENT_PATH}?${oauthQuery}&lang=${encodeURIComponent(lang)}` });
+}
+
+/** A request that cannot proceed: invalid or expired authorization request, or an unknown application. */
+export function noticePage({ language, message, path }: { language: Language; message: AccountMessage; path: string }): string {
+  const main = `<h1>${escapeHtml(text('Authorization request', language))}</h1><p class="field-error" role="alert">${escapeHtml(text(message, language))}</p>`;
+  return shell({ language, title: 'Authorize | AskHuman', main, languageHref: lang => `${path}?lang=${encodeURIComponent(lang)}` });
 }

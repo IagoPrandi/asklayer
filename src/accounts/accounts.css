@@ -36,6 +36,9 @@ nav a[aria-current] { font-weight: 650; text-decoration: underline; }
 .button { display: flex; justify-content: center; align-items: center; width: 100%; min-height: 48px; padding: 13px 20px; border: 1px solid var(--brown); border-radius: 6px; background: var(--green); color: #000; text-decoration: none; font-size: 15px; font-weight: 650; cursor: pointer; }
 .button:hover { background: var(--green-hover); }
 .button:disabled { opacity: .7; cursor: wait; }
+.button.secondary { background: transparent; }
+.button.secondary:hover { background: var(--beige); }
+.scopes { margin: 0 0 20px; padding-left: 20px; }
 .divider { display: flex; align-items: center; gap: 16px; margin: 24px 0; font-size: 13px; text-transform: uppercase; letter-spacing: .1em; }
 .divider::before, .divider::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
 label { display: block; font-size: 14px; font-weight: 650; margin-bottom: 6px; }

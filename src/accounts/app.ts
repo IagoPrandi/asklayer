@@ -14,7 +14,7 @@ export async function buildPortalApp({ assets, logger = true, logStream, ...depe
   const auth = createAuth(dependencies);
   const app = Fastify({ bodyLimit: 4096, logger: logStream ? { stream: logStream } : logger,
     ...(logger || logStream ? { logController: new LogController({ disableRequestLogging: true }) } : {}) });
-  registerPortalRoutes(app, { auth, origin: dependencies.config.origin,
+  registerPortalRoutes(app, { auth, origin: dependencies.config.origin, secret: dependencies.config.secret,
     assets: assets ?? (import.meta.url.includes('/dist/') ? new URL('./assets/', import.meta.url) : new URL('../../dist/accounts/assets/', import.meta.url)) });
   return app;
 }

@@ -3,9 +3,11 @@ import type { DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
 import { authorizeInvestigation, ownerHash } from '../interactions/access.js';
 import type { AskHumanApi } from '../mcp/api-client.js';
+import { isOperatingHours } from './operating-hours.js';
 
 /** Public-only boundary: legacy domain clients retain their historical contracts. */
-export function createPublicOwnerApi(pool: DatabasePool, token: string, domain: () => Promise<AskHumanApi>): AskHumanApi {
+export function createPublicOwnerApi(pool: DatabasePool, token: string, domain: () => Promise<AskHumanApi>,
+  now: () => Date = () => new Date()): AskHumanApi {
   const run = async <T>(operation: () => Promise<T>): Promise<T> => {
     try { return await operation(); }
     catch (error) {
@@ -27,7 +29,7 @@ export function createPublicOwnerApi(pool: DatabasePool, token: string, domain: 
   const financial = () => Promise.reject(new ServiceUnavailableError('PAYMENTS_DISABLED', 'Financial sessions are not available'));
   return {
     getServiceStatus: () => Promise.resolve({ access: 'individual', transport: 'streamable-http',
-      operatingHours: '09:00-21:00 America/Sao_Paulo', launchPolicy: 'free-connection-unreviewed-1',
+      operatingHours: '09:00-21:00 America/Sao_Paulo', withinOperatingHours: isOperatingHours(now()), launchPolicy: 'free-connection-unreviewed-1',
       contextualReview: 'not_in_first_launch', answerValidation: 'not_in_first_launch', payments: 'disabled', channelReadiness: 'not_checked' }),
     getConsultationContext: filters => run(async () => (await domain()).getConsultationContext(filters)),
     startSession: financial, getSession: financial, endSession: financial,

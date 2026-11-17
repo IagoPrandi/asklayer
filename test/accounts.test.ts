@@ -47,7 +47,7 @@ describe('site-relative redirect targets', () => {
     ['/app', '/app'], ['/app/keys?tab=2', '/app/keys?tab=2'], ['/consent?client_id=x&state=y', '/consent?client_id=x&state=y'],
     ['https://evil.example/', '/app'], ['http://evil.example', '/app'], ['//evil.example', '/app'], ['///evil.example', '/app'],
     ['/\\evil.example', '/app'], ['\\\\evil.example', '/app'], ['/%0d%0aSet-Cookie:x=y', '/%0d%0aSet-Cookie:x=y'], ['/app\nSet-Cookie: x=y', '/app'],
-    ['javascript:alert(1)', '/app'], ['app', '/app'], ['', '/app'], [undefined, '/app'], [['/app'], '/app'], ['/' + 'a'.repeat(600), '/app'],
+    ['javascript:alert(1)', '/app'], ['app', '/app'], ['', '/app'], [undefined, '/app'], [['/app'], '/app'], ['/' + 'a'.repeat(600), '/' + 'a'.repeat(600)], ['/' + 'a'.repeat(2048), '/app'],
   ])('maps %j to %j', (value, expected) => {
     expect(safeNextPath(value)).toBe(expected);
   });

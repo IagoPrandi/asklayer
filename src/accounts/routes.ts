@@ -1,13 +1,25 @@
 import { readFile } from 'node:fs/promises';
+import { APIError } from 'better-auth/api';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { languageCookies, requestLanguage, supportedLanguage } from '../expert-landing/i18n.js';
-import { AUTH_BASE_PATH, SIGN_IN_PATH, type Auth } from './auth.js';
-import { ASSET_PATH, queryErrorMessage, signInPage } from './pages.js';
+import { languageCookies, requestLanguage, supportedLanguage, type Language } from '../expert-landing/i18n.js';
+import { AUTH_BASE_PATH, CONSENT_PATH, SIGN_IN_PATH, type Auth } from './auth.js';
+import type { AccountMessage } from './copy.js';
+import { authorizationContinuation, hasAuthorizationQuery, verifiedAuthorizationQuery } from './oauth-flow.js';
+import { ASSET_PATH, consentPage, noticePage, queryErrorMessage, signInPage } from './pages.js';
 import { safeNextPath } from './redirect.js';
 
 export const AUTH_BODY_LIMIT = 64 * 1024;
 const CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const HOP_BY_HOP = new Set(['host', 'connection', 'keep-alive', 'transfer-encoding', 'content-length']);
+/**
+ * OAuth endpoints called server to server by MCP clients (Claude, ChatGPT, Codex, the SDK). Those calls never carry
+ * an Origin; every other POST is a browser submission and needs the portal origin (PRD-21 §5.3, M21.3.1).
+ */
+export const OAUTH_SERVER_ENDPOINTS: ReadonlySet<string> = new Set(
+  ['token', 'register', 'revoke', 'introspect'].map(name => `${AUTH_BASE_PATH}/oauth2/${name}`));
+
+/** Path part of the raw request target, without normalisation: only an exact endpoint path is exempt. */
+const requestPath = (target: string): string => target.split('?', 1)[0]!;
 
 /** Builds the Fetch request Better Auth expects from the Fastify request; the URL comes from configuration, never from Host. */
 export function toFetchRequest(request: FastifyRequest, origin: string): Request {
@@ -38,9 +50,9 @@ export function fetchHeaders(request: FastifyRequest): Headers {
   return headers;
 }
 
-export type PortalRouteOptions = { auth: Auth; origin: string; assets: URL };
+export type PortalRouteOptions = { auth: Auth; origin: string; secret: string; assets: URL };
 
-export function registerPortalRoutes(app: FastifyInstance, { auth, origin, assets }: PortalRouteOptions): void {
+export function registerPortalRoutes(app: FastifyInstance, { auth, origin, secret, assets }: PortalRouteOptions): void {
   const secure = origin.startsWith('https:');
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store').header('X-Content-Type-Options', 'nosniff')
@@ -50,7 +62,9 @@ export function registerPortalRoutes(app: FastifyInstance, { auth, origin, asset
     if (secure) reply.header('Strict-Transport-Security', 'max-age=31536000');
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       const fetchSite = request.headers['sec-fetch-site'];
-      if (request.headers.origin !== origin || (fetchSite && fetchSite !== 'same-origin'))
+      // A browser always sends Origin or Sec-Fetch-Site on a POST: only a request with neither is a server call.
+      const serverCall = OAUTH_SERVER_ENDPOINTS.has(requestPath(request.url)) && request.headers.origin === undefined && fetchSite === undefined;
+      if (!serverCall && (request.headers.origin !== origin || (fetchSite && fetchSite !== 'same-origin')))
         return reply.code(403).send({ error: { code: 'ORIGIN_FORBIDDEN', message: 'Submit from the AskHuman portal.' } });
     }
   });
@@ -73,18 +87,60 @@ export function registerPortalRoutes(app: FastifyInstance, { auth, origin, asset
     done();
   });
 
-  app.get(SIGN_IN_PATH, async (request, reply) => {
+  const negotiate = (request: FastifyRequest, reply: FastifyReply): Language => {
     const query = request.query as Record<string, unknown>;
     const language = requestLanguage(query, request.headers.cookie, request.headers['accept-language']);
     if (typeof query.lang === 'string' && supportedLanguage(query.lang)) reply.header('Set-Cookie', languageCookies(language, secure));
+    return language;
+  };
+  const html = (reply: FastifyReply, language: Language, body: string, status = 200) =>
+    reply.code(status).header('Content-Language', language).header('Vary', 'Accept-Language, Cookie').type('text/html; charset=utf-8').send(body);
+  const refuse = (reply: FastifyReply, language: Language, message: AccountMessage, path: string, status = 400) =>
+    html(reply, language, noticePage({ language, message, path }), status);
+
+  app.get(SIGN_IN_PATH, async (request, reply) => {
+    const query = request.query as Record<string, unknown>;
+    const language = negotiate(request, reply);
     const session = await auth.api.getSession({ headers: fetchHeaders(request) });
-    return reply.header('Content-Language', language).header('Vary', 'Accept-Language, Cookie').type('text/html; charset=utf-8')
-      .send(signInPage({ language, next: safeNextPath(query.next),
-        error: queryErrorMessage(typeof query.error === 'string' ? query.error : undefined, language),
-        signedInAs: session?.user.email }));
+    const error = queryErrorMessage(typeof query.error === 'string' ? query.error : undefined, language);
+    if (!hasAuthorizationQuery(request.url))
+      return html(reply, language, signInPage({ language, next: safeNextPath(query.next), error, signedInAs: session?.user.email }));
+    // An application sent the person here to authorize it: after sign-in the same request resumes and reaches consent.
+    const oauthQuery = await verifiedAuthorizationQuery(request.url, secret);
+    const next = oauthQuery === undefined ? undefined : authorizationContinuation(oauthQuery);
+    if (oauthQuery === undefined || next === undefined)
+      return refuse(reply, language, 'This authorization request is invalid or has expired. Return to the application and start the connection again.', SIGN_IN_PATH);
+    return html(reply, language, signInPage({ language, next, error, signedInAs: session?.user.email, oauthQuery }));
   });
 
-  for (const [file, type] of [['sign-in.js', 'application/javascript'], ['accounts.css', 'text/css']] as const) {
+  app.get(CONSENT_PATH, async (request, reply) => {
+    const language = negotiate(request, reply);
+    const oauthQuery = await verifiedAuthorizationQuery(request.url, secret);
+    const params = new URLSearchParams(oauthQuery ?? '');
+    let redirectHost: string | undefined;
+    try {
+      const target = new URL(params.get('redirect_uri') ?? '');
+      redirectHost = target.protocol === 'http:' || target.protocol === 'https:' ? target.host : `${target.protocol}//${target.host}`;
+    } catch { redirectHost = undefined; }
+    if (oauthQuery === undefined || redirectHost === undefined)
+      return refuse(reply, language, 'This authorization request is invalid or has expired. Return to the application and start the connection again.', CONSENT_PATH);
+    const headers = fetchHeaders(request);
+    const session = await auth.api.getSession({ headers });
+    if (!session) return reply.redirect(`${SIGN_IN_PATH}?${oauthQuery}`);
+    let client: Awaited<ReturnType<typeof auth.api.getOAuthClientPublic>>;
+    try {
+      client = await auth.api.getOAuthClientPublic({ headers, query: { client_id: params.get('client_id') ?? '' } });
+    } catch (error) {
+      // Only "no such application" is a user-facing outcome; any other failure is an outage and reaches the error handler.
+      if (error instanceof APIError && error.statusCode === 404)
+        return refuse(reply, language, 'This application could not be found. Return to it and start the connection again.', CONSENT_PATH, 404);
+      throw error;
+    }
+    const scopes = (params.get('scope') ?? '').split(' ').filter(scope => scope.length > 0);
+    return html(reply, language, consentPage({ language, oauthQuery, clientName: client.client_name || undefined, redirectHost, scopes, email: session.user.email }));
+  });
+
+  for (const [file, type] of [['sign-in.js', 'application/javascript'], ['consent.js', 'application/javascript'], ['accounts.css', 'text/css']] as const) {
     app.get(`${ASSET_PATH}/${file}`, async (_request, reply) => reply.type(`${type}; charset=utf-8`).send(await readFile(new URL(file, assets))));
   }
 }
