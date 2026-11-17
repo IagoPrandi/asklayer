@@ -1,5 +1,83 @@
 # Worklog
 
+## 2026-11-17 — E21: M21.4 approved by criteria
+
+**Branch:** `e21/contas-mcp-portais`. Commits `feat(e21)` and `docs(e21)`; no push.
+
+**Documents opened before the task:** PRD-21 `### M21.4` and §9, the subagent's entry below, `src/accounts/keys.ts`, `src/accounts/deactivation.ts`, the `public-identity.ts` diff, `output/playwright/portal-app/verification.json` and two screenshots.
+
+| Condition (prd-etapas §3) | Orchestrator check |
+| --- | --- |
+| Eligible | Intermediate milestone; D-E21-6. |
+| Everything delivered | 3 submilestones and 3 criteria with evidence; D-E21-9/10/11 implemented with tests. |
+| Clean suite | tsc, lint and build OK; 254 tests in 12 files: 252 passed, only the 2 pre-existing `public-access` failures (482.2 s). Mutations 43/43 killed (reported by the subagent). |
+| Browser QA | `verification.json`: 6 combinations, 36 pages, issues `[]`; screenshots en-1440 `/app` and pt-BR-390 keys inspected (the key shown belongs to a dropped test database). |
+| Code read | Owner row locked before counting the 5 active keys; deactivation in one transaction; `last_used_at` refreshed at most hourly inside the authentication query (needs the new API-role grant on the hosted database before any redeploy). |
+| Nothing to decide | Delivery questions recorded as D-E21-12 (library consent endpoints, needed in M21.5) and D-E21-13 (access JWT valid until `exp` after app revocation, M21.7). Operator CLI still replaces all keys of an owner (pre-existing behavior, noted). |
+| Documents | Subagent reported a transient PRD edit loss, rebuilt from `git show HEAD:`; structure verified (all sections and decision rows present). `verificar_prd.py` OK; `check_prds.py` PASS. |
+
+## 2026-11-17 — E21: M21.4 (Portal do usuário) — entregue
+
+**Branch:** `e21/contas-mcp-portais`. No commit: awaits the orchestrator's review and approval by criteria (D-E21-6).
+
+**Documents opened before the task:** AGENTS.md and .claude/CLAUDE.md (UI in English UTF-8 with a Portuguese version through the i18n, correct spelling, no fallback that hides errors, no useless files); .claude/skills/prd-etapas/SKILL.md (§3, §5, §7) and references/modelo-worklog.md (§2); .claude/skills/askhuman-design/SKILL.md (compact lists, setting rows, 44 px targets, visible focus); docs/PRDs/Lancamento/PRD-Contas-Conexao-MCP-Portais.md in full (findings 1, 14, 17, 18; §4; §5.3, §5.4, §5.7 with the `*M21.2:*` and `*M21.3:*` refinements; `### M21.4`; D-E21-9, D-E21-10, D-E21-11 decided); WORKLOG (the 17/11 entries on top); code of departure (src/accounts/*, src/db/portal-roles.ts, src/db/free-roles.ts, src/runtime/public-identity.ts, src/runtime/public-mcp.ts, src/interactions/access.ts, migrations 030 and 031, the Better Auth `mcp()`/oauth-provider sources in node_modules for `rateLimit`, `grantTypes`, `disabledPaths` and the consent endpoints); tests of departure (test/accounts*.ts, test/public-mcp*.ts, test/helpers/portal-server.ts, test/helpers/fake-issuer.ts).
+
+**Implementation:** Sonnet subagent (high effort), by delegation of the orchestrator; awaits his review. No real cost: local Docker PostgreSQL only (`askhuman_test`, and the throwaway `askhuman_portalqa_test` for the browser QA, dropped afterwards), fake mailer, Google never contacted, nothing remote, no Neon, no Resend, no AWS. No secret was printed; every output was filtered with the database password.
+
+| Submilestone | Delivered |
+|---|---|
+| M21.4.1 | `src/accounts/app-pages.ts` (`connectPage`: one `<details>` per client, copy blocks, the address `${origin}/mcp` from configuration), `app-routes.ts` (session guard, pages, actions), `app-browser.ts` bundled to `app.js` by `build.ts` (copy, key creation and revocation, app revocation, deactivation, sign-out; no inline script), `pages.ts` (`shell` takes `nav` and `wide`; `scopeLabels` exported), `routes.ts` (`portalResponders` shared; `app.js` served), `copy.ts` (about 90 EN/PT messages), `accounts.css`. |
+| M21.4.2 | `src/accounts/keys.ts` (`issueAccountKey` locks the owner row, counts active keys, refuses the 6th, never revokes the others; `revokeAccountKey`, `listActiveKeys`, `keyLabel`), `src/runtime/public-identity.ts` (`last_used_at` refreshed in the authentication query, at most once an hour; `digest` exported; `issuePublicCredential` and the operator CLI untouched), `src/db/free-roles.ts` (`UPDATE(last_used_at)` for `askhuman_interaction_api`), `src/db/portal-roles.ts` (`public_credentials`, `public_owners.disabled_at`, `investigations` columns, `oauthConsent` DELETE). |
+| M21.4.3 | `apps.ts` (list and revoke: consent plus the refresh and access tokens of that client for that person, one transaction), `activity.ts` (list by `owner_hash`, 20 per page, 140-character summary), `deactivation.ts` (e-mail typed to confirm; owner disabled, keys revoked, consents and OAuth tokens deleted, sessions ended; investigations kept). |
+| D-E21-9, D-E21-10, D-E21-11 | `src/accounts/auth.ts`: `OAUTH_RATE_LIMIT` (`register` 30/min, `token` 120/min), `DISABLED_OAUTH_PATHS` (`create-client`, `update-client`, `delete-client`, `client/rotate-secret`, `get-clients`, plus `get-client`), `OAUTH_GRANT_TYPES` (`authorization_code`, `refresh_token`). |
+| Tests | `test/accounts-app.test.ts` (13 unit tests), `test/accounts-app.integration.test.ts` (36 tests, real roles `askhuman_portal` and `askhuman_interaction_api`, MCP through `createPublicMcpFunction` with the OAuth + `ah_` strategy, OAuth flows through the real portal); updated `test/accounts.test.ts` and `test/accounts.integration.test.ts` (credential grants are now columns, not “none”), `test/accounts-oauth.integration.test.ts` (consent DELETE is now allowed to the portal role, so the minimal-grants check no longer lists it), `test/helpers/portal-server.ts` (`startPortal` accepts `assets`). |
+
+### Evidence (criteria of M21.4)
+
+| Criterion | Test and result |
+|---|---|
+| Key created works in `/mcp` and fails after revocation | `creates a key that works in /mcp, shows it once, stores only its digest and fails after revocation` (201, `ah_` plus 43 characters, `/mcp` 200, digest only in the database, no page carries the secret, revoke then `/mcp` 401, second revoke 404); `issues several keys without revoking the others` |
+| Revoking an app invalidates its tokens | `revokes one application: its refresh fails, no new token is obtained and the other application keeps working` (consent and tokens gone, refresh 400 `invalid_grant`, the authorize endpoint asks for consent again, other app, other person and other clients' opaque tokens intact, another person gets 404); `revokes only the connection of the person who revokes when two people use the same application`; `documents that an access token already issued stays valid until its own expiry…` |
+| EN/PT pages at 390, 768 and 1440 px without console errors | Browser QA `qa_portal_app.mts` (scratchpad): real portal on `127.0.0.1` over a throwaway database, fake mailer, sign-in by the magic link opened in the browser; 6 combinations (EN and PT × 3 widths) × 6 pages = 36 pages: 0 console or page errors, 0 unexpected 4xx/5xx, 0 horizontal overflow, 0 touch targets under 44 px, 0 inline scripts, visible 3 px focus on every element reached by Tab (504 stops), the 7 copy buttons copy exactly the shown text, key created through the UI (shown once, copied, absent after reload, focus moves to the panel, revoked through the UI); app revoked and account deactivated through the UI. 45 screenshots and `verification.json` in `output/playwright/portal-app/` (ignored folder) |
+| Without a session, redirect | `redirects /app… to sign-in without a session` (5 pages, `/sign-in?next=%2Fapp…`), `answers 401 to every action without a session and creates nothing` |
+| CSRF and Origin on every POST | `refuses every POST without the portal Origin, from another origin or cross-site, and one that is not JSON` (4 actions × 4 Origin cases = 403; form and `text/plain` bodies = 415; nothing changed) |
+| Limit of 5 keys | `allows at most 5 active keys, counting operator keys but not revoked or expired ones`, `counts a key issued by the operator…`, `holds the limit under concurrent creation by locking the owner row` (12 parallel requests: 5 created, 7 refused) |
+| `role` untouched | `leaves the role of the account untouched across every action`; unit and integration grant tests (`user.role` writable only by the operator role) |
+| Owner scoping | `scopes listing and revocation to the signed-in owner`, `lists only the owner investigations…`, `lists the applications the person allowed… and only theirs` |
+| Deactivation | `asks for the e-mail and changes nothing until it matches`, `revokes keys, consents, tokens and sessions, stops /mcp and keeps the investigations`, `shows a deactivated account only its notice and refuses to create anything` |
+| D-E21-9, D-E21-10, D-E21-11 | `allows 30 registrations a minute… 31st`, `allows 120 token requests a minute… 121st`, `answers 404 for every session client endpoint and still registers through DCR`, `announces only those two and refuses client_credentials at registration and at the token endpoint` |
+
+### Verification
+
+| Check | Result |
+|---|---|
+| `npx tsc --noEmit`, `npm run lint`, `npm run build` | clean (the build includes `build:portal`, which now emits `app.js`) |
+| Suite (accounts, accounts-app, OAuth, flow, public-mcp, public-function, landing language and institutional, public-access) | 252 passed, 0 skipped, 2 failed in 571 s (12 files): `accounts` 49 + 37, `accounts-app` 13 + 36, `accounts-oauth` 32, `oauth-flow` 11, `public-mcp` 6 + 29, `public-function` 6, landing language 12, institutional 8, `public-access` 13/15. The 2 failures are the known ones (“runs the operator CLI…”, “upgrades an existing M2 database…”), the same on a clean HEAD; nothing else fails. The landing integration test did not run (no `LANDING_TEST_DATABASE_URL`, out of scope). Coverage unavailable (`@vitest/coverage-v8` absent, no target in the PRD). |
+| Mutations (`mutar_m21_4.ts`, scratchpad; output `mutacao-m21-4-final.txt`) | 43 of 43 killed: 39 in the first round; 4 survived (K7 digest grant, K12 deactivated owner at function level, X4 access-token deletion on deactivation, R1 JSON-only actions) because their tests did not reach the rule, tests were added and the four were repeated and killed |
+| Governance | `verificar_prd.py` OK (no FALHA); `check_prds.py --root .` PASS (21 PRDs); `git diff --check` clean. The general registry (`PRD-Geral-Implementacao.md`) was not touched, as instructed |
+
+### Refinements recorded in the PRD (`*M21.4:*`, no rule changed)
+
+1. “Página `/app`” is five pages with navigation and sign-out (`/app`, `/app/keys`, `/app/apps`, `/app/activity`, `/app/account`).
+2. `get-client` joins the five endpoints of D-E21-10; the `/admin/oauth2/*` ones are `SERVER_ONLY` and have no HTTP route.
+3. Revoking an app deletes consent and tokens in one transaction; an access JWT already issued stays valid until `exp` (at most 1 hour).
+4. `last_used_at` is updated inside the authentication query, at most hourly; the grant also applies to the Neon Function, which uses the same role.
+5. `issuePublicCredential` (operator) revokes every active key of the owner, including portal keys; kept as it was.
+6. No migration was needed.
+
+### Open questions for the responsible (not decided here)
+
+1. **Library consent endpoints.** `get-consent(s)`, `update-consent` and `delete-consent` of Better Auth stay reachable by a signed-in person (outside D-E21-10). `delete-consent` removes the consent but leaves the tokens, so it is a weaker revoke than `/app/apps`. Proposal: add `/oauth2/delete-consent` and `/oauth2/update-consent` to `disabledPaths` (2 paths, 1 line, 1 test), since the portal has its own revocation.
+2. **Access token after revoking an app.** The JWT is stateless and stays valid until `exp` (1 hour). Options: keep (documented); lower `accessTokenExpiresIn` from 60 to 15 minutes (4 refreshes an hour per connected app, no new code); or check `oauthConsent` in `/mcp` (one more query per request and a SELECT grant on `oauthConsent` for `askhuman_interaction_api`). Proposal: keep for the launch and decide with the M21.7.3 measurements.
+3. **Roles in the hosted database (M21.7).** `installAccountDatabaseRoles` and `installFreeDatabaseRoles` have to be re-run there before publishing: the portal role gains columns and a DELETE, and the API role gains `UPDATE(last_used_at)` (which also serves the current Neon Function).
+4. **Operator issuance.** `issuePublicCredential` revokes the portal keys of the same owner. Proposal: keep (operator rotation is an explicit act) and say so in the operator runbook of M21.7.
+
+### Incidents and notes
+
+- The first full run had two environment failures unrelated to the change: a `beforeEach` of `accounts.integration.test.ts` timed out at 10 s on the slow Docker volume (the test passes alone) and the two known `public-access.integration.test.ts` failures (“runs the operator CLI…” and “upgrades an existing M2 database…”), which fail on a clean HEAD.
+- The wordmark `/experts/assets/askhuman-wordmark.svg` belongs to the landing; the portal app on its own answers 404 for it, so the QA script serves the repository file. In the deployment the landing serves it.
+- No secret was written to code, tests, screenshots or logs; the magic-link tokens of the QA database lived only in the throwaway database, which was dropped.
+
 ## 2026-11-17 — E21: D-E21-9, D-E21-10 and D-E21-11 decided
 
 **Branch:** `e21/contas-mcp-portais`. Documentation only.
