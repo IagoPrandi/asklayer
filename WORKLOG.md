@@ -1,5 +1,45 @@
 # Worklog
 
+## 2026-11-17 — E21: PRD-21 and M21.1 approved
+
+**Branch:** `e21/contas-mcp-portais`. Documentation commit of the tracked records; PRD-21 itself stays under the existing docs/PRDs ignore rule (no force-add without authorization). No push.
+
+**Documents opened before the task:** the same set as the draft entry below, plus the prd-etapas checkers' output.
+
+The user, answering the approval questions: “Aprovo o PRD e o M21.1”; on D-E21-7: “Manter e revisar (Recommended)”; on D-E21-6: “Por critérios nos intermediários”.
+
+| Item | Record |
+| --- | --- |
+| PRD-21 | v0.3: M21.1 and its three submilestones/two criteria ticked; status “PRD v0.3 e M21.1 aprovados”. |
+| D-E21-6 | Proposal (no approval by criteria) refused by the user. M21.2–M21.6 may be approved by criteria when every condition of prd-etapas §3 holds; M21.1, M21.7 and the DoD keep explicit confirmation. Explicit exception to .claude/CLAUDE.md for this stage only. |
+| D-E21-7 | Keep the early code uncommitted; the M21.2 subagent reviews it against the PRD and it enters the M21.2 commit. |
+| D-E21-8 | E21/M21.x identifiers accepted with the PRD. |
+| Checks | `verificar_prd.py` OK; `verificar_portao.py --milestone M21.2` OK (approved). General register v0.61. |
+| Next | M21.2 (accounts and authentication) delegated to a new Sonnet subagent, high effort. |
+
+## 2026-11-17 — E21: PRD-21 accounts, MCP connection and portals (draft)
+
+**Branch:** `e21/contas-mcp-portais` (renamed from `feat/accounts-mcp-portals`), from `feat/free-runtime-launch`. No commit: awaits PRD approval.
+
+**Documents opened before the task:** AGENTS.md, .claude/CLAUDE.md, .claude/skills (askhuman-prd-governance, prd-etapas SKILL.md plus modelo-prd-etapa, modelo-worklog and modelo-briefing), WORKLOG (latest entries of 2026-11-15), general register (full), PRD-19 (full), PRD-20 (header, §1–§4), docs/neon-interaction.md, docs/free-runtime.md (Neon Functions quotas), docs/expert-landing.md (hosting plan). Root PRD.md is absent; the general register and the specific PRDs were used without recreating it. Source read: src/runtime/public-function.ts, public-identity.ts, public-api.ts, free-api.ts, src/db/migrate.ts, src/db/pool.ts, migration 030, src/channels/identities.ts, api/index.ts, package.json; three read-only exploration subagents mapped MCP access, the specialist lifecycle and the web stack.
+
+The user: “implemente para que usuário externos possam usar o mcp da askhuman no claude, chatgpt e outros harnesses. é necessário que os usuário possam criar seus perfis para sincronizar o askhuman ao agente. deve-se também criar o portal dos especialistas, onde eles poderar ver o status de cadastro e resolver as pendencias. Inicialmente, o credenciamento dos especialistas será simplificado. também é preciso do portal do admin para poder controlar a regulação dos especialistas e administrar a base.” Decisions answered on 2026-11-17: Better Auth; Google plus magic link; automatic activation with later review; everything on Vercel Hobby; operating window only for consultations. Plan approved. Then: “utilize /prd-etapas para saber como dividir a tarefa em subagentes”.
+
+| Item | Record |
+| --- | --- |
+| PRD | Created PRD-21 (E21) v0.2 at docs/PRDs/Lancamento/PRD-Contas-Conexao-MCP-Portais.md in the prd-etapas stage format: findings 1–18, milestones M21.1–M21.7, decisions D-E21-1 to D-E21-8, DoD. Implementation of M21.2 onward is delegated to one new subagent per milestone, sequentially. |
+| Reconnaissance M21.1 | Official docs (2026-11-17): Claude.ai/Desktop, ChatGPT, Claude Code and Codex support OAuth with DCR and CIMD; ChatGPT does not accept static keys; callbacks https://claude.ai/api/mcp/auth_callback and https://chatgpt.com/connector_platform_oauth_redirect, loopback for Claude Code/Codex. Better Auth 1.7.15 provides @better-auth/mcp and @better-auth/cimd; generated schema has 13 tables, no collision with the 58 existing tables (empty scratch database askhuman_authgen on the local Docker Postgres). |
+| Deviation | Code written before PRD approval, after plan approval: pinned dependencies (better-auth, @better-auth/core, oauth-provider, mcp, cimd 1.7.15; better-call 1.4.4) in package.json/package-lock.json; src/accounts/{config,auth,mailer,owners}.ts; scripts/auth-schema.ts; migration 031 up/down. Not committed, not applied to any real database, not published. `verificar_portao.py` reports FAIL for this reason. Proposal D-E21-7: keep and hand to the M21.2 subagent for review against the approved PRD, or discard. |
+| General register | v0.60: PRD-21 overview row and detailed section; scope now twenty-one PRDs. |
+| Checks | `verificar_prd.py` OK for PRD-21; gate FAIL (expected, deviation above); `check_prds.py` PASS (21 PRDs); `git diff --check` clean. docs/PRDs stays under the existing local ignore rule; no force-add. |
+| Open for the user | Approve PRD-21/M21.1; decide D-E21-6 (no approval by criteria, per .claude/CLAUDE.md), D-E21-7 (keep or discard early code), D-E21-8 (M21.x identifiers). |
+
+No cloud operation, credential, model call, participant contact, migration on a real database, commit or push.
+
+## 2026-11-15 — Explain public MCP onboarding and Claude compatibility
+
+User asked how an end user connects and whether Claude/any agent is supported. Rechecked docs/public-access.md and the public ingress/Fetch contract against current official Claude remote-connector and Claude Code documentation. Current AskHuman contract is Streamable HTTP over HTTPS with an individually issued bearer credential (30-day expiry), not OAuth; issuance is operator-managed, without self-service onboarding. Codex and SDK clients have recorded real verification. Claude documents HTTP plus custom Authorization headers in Code and remote connectors, so protocol/auth compatibility is supported by documentation, but no actual Claude connection was exercised here. Organizational fixed headers can be shared across members, which does not create separate AskHuman identities automatically; individual keys remain necessary for isolation. Preserved the distinction between connecting MCP and completing consultations: the AWS worker was explicitly removed after validation, leaving the API online but WhatsApp exchanges unavailable. No credential was opened, client configured, real consultation started, source/PRD/acceptance changed or cloud service reactivated. Documentation-only worklog update; no build/preview restart needed. Sources: https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp and https://code.claude.com/docs/en/mcp.
+
 ## 2026-11-15 — Publish pending free-runtime changes to the existing Git branch
 
 **Authorization and required reads:** user requested “publique as modificaçoes”. Published the pending repository changes on the existing feat/free-runtime-launch branch. This does not revoke the explicit prior choice to remove AWS after validation or authorize a new deployment, main merge or milestone acceptance. Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG, the general register before PRD-19/20, package/configuration and relevant public-access/operator/runtime/migration sources; inspected .claude/skills and used local governance/post-change guidance. Root PRD.md remains absent. Preserved all prior edits, historical evidence, ignored operation artifacts and private user credentials/session/contact guide.
