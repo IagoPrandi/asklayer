@@ -1,5 +1,79 @@
 # Worklog
 
+## 2026-11-17 — E21: M21.3 approved by criteria
+
+**Branch:** `e21/contas-mcp-portais`. Commits `feat(e21)` and `docs(e21)`; no push.
+
+**Documents opened before the task:** PRD-21 `### M21.3`, §5.3/§5.4 refinements, the subagent's entry below, `src/runtime/public-mcp.ts`, `src/accounts/routes.ts` (origin exception).
+
+| Condition (prd-etapas §3) | Orchestrator check |
+| --- | --- |
+| Eligible | Intermediate milestone; D-E21-6. |
+| Everything delivered | 4 submilestones and 3 criteria with named tests, re-run by the orchestrator. |
+| Clean suite | tsc, lint and `npm run build` OK; 193/193 in 10 files (373.6 s); `public-access` 13/15 with only the 2 pre-existing failures. Mutations 27/27 killed (reported by the subagent). Coverage not applicable. |
+| Code read | Access token must be an RFC 9068 JWT from `${origin}/api/auth` for exactly `${origin}/mcp`, with `azp`, signed by the portal JWKS; the subject must have an active owner; 401 carries `resource_metadata`. Origin exemption only for exact POSTs to the four server-to-server OAuth endpoints without Origin/Sec-Fetch-Site. |
+| Nothing to decide | Refinements `*M21.3:*` (typ at+jwt, limit key sub+azp, `isSitePath` ceiling 512→2048 for the resumed authorize request, 503 removed only on the new endpoint). Delivery questions recorded as proposals D-E21-9 (OAuth per-IP limits, M21.7), D-E21-10 (session client-management endpoints, M21.4), D-E21-11 (grant types, M21.4); none conditions M21.3. |
+| Documents | `verificar_prd.py` OK; `check_prds.py` PASS; `git diff --check` clean. |
+
+## 2026-11-17 — E21: M21.3 (MCP com OAuth) — entregue
+
+**Branch:** `e21/contas-mcp-portais`. No commit: awaits the orchestrator's review and approval by criteria (D-E21-6).
+
+**Documents opened before the task:** AGENTS.md and .claude/CLAUDE.md (UI in English UTF-8 with correct spelling, no fallback that hides errors, no useless files); .claude/skills/prd-etapas/SKILL.md (§3, §5, §7) and references/modelo-worklog.md (§2); docs/PRDs/Lancamento/PRD-Contas-Conexao-MCP-Portais.md in full (findings 2, 3, 4, 14, 15, 17; §4; §5.3; §5.4; §5.7; every `*M21.2:*` refinement; `### M21.3`; D-E21-4; D-E21-5); WORKLOG (top, 2026-11-17 entries); code of departure (src/accounts/{auth,routes,app,pages,redirect,owners,copy,build,browser}.ts, src/db/portal-roles.ts and free-roles.ts, src/runtime/{public-function,public-identity,public-api,free-api,free-api-config,operating-hours}.ts, src/mcp/{fetch,server}.ts, src/interactions/access.ts); library sources under node_modules/@better-auth/{mcp,oauth-provider,cimd,core}/dist and node_modules/better-auth/dist (authorize, consent, token, metadata, rate limits, `verifyAccessTokenRequest`, JWT plugin) and the MCP SDK 1.31 client auth types; starting tests test/accounts.integration.test.ts, test/public-access.integration.test.ts, test/public-function.test.ts and test/helpers/public-mcp-https.ts. Root PRD.md is absent; the general register was not touched.
+
+**Implementation:** Sonnet subagent (high effort), by delegation of the orchestrator; awaits his review. No real cost: local Docker PostgreSQL only (`askhuman_test`), fake mailer, Google only builds its authorization URL, CIMD documents come from an injected transport, the JWKS comes from the portal app on `127.0.0.1` or from a local fake issuer, nothing remote, no Neon, no Resend, no AWS.
+
+| Submilestone | Delivered |
+|---|---|
+| M21.3.1 | `src/accounts/routes.ts`: Origin exemption for exactly `/api/auth/oauth2/{token,register,revoke,introspect}` (no `Origin` and no `Sec-Fetch-Site`), `GET /consent` and the OAuth-aware `GET /sign-in`; `src/accounts/oauth-flow.ts` (signed-query check with `verifyOAuthQueryParams`, continuation to `authorize`); `src/accounts/pages.ts` (shared `shell`, `consentPage`, `noticePage`), `copy.ts` (EN/PT), `consent-browser.ts` + `build.ts` (bundled `consent.js`), `accounts.css`; `redirect.ts` (site path cap 512 to 2048); `src/db/portal-roles.ts` (OAuth grants); `src/accounts/oauth-urls.ts` (dependency-free URLs). |
+| M21.3.2 | `src/runtime/public-mcp.ts`: `createPublicMcp` with a credential strategy, `oauthCredentials` (`createMcpProtectedRequestHandler`, issuer, audience, `azp`, `typ`, JWKS; `sub` to `public_owners.user_id`), `createPublicMcpFunction` (requires `PORTAL_ORIGIN`); `public-function.ts` is now a wrapper with the key-only strategy and the same contract. |
+| M21.3.3 | No 503 at the new endpoint's entry; `src/runtime/public-api.ts` `get_service_status` gains `withinOperatingHours`; consultations keep the existing explicit `OUTSIDE_OPERATING_HOURS` error from the domain. |
+| M21.3.4 | Limits, 16 KiB body with 5 s deadline, origin refusal, content-type checks kept in one ingress for both credential types; JWT limit key `sub` + `azp`. |
+| Tests | `test/accounts-oauth.integration.test.ts` (32), `test/public-mcp.integration.test.ts` (29), `test/public-mcp.test.ts` (6), `test/oauth-flow.test.ts` (11), helpers `test/helpers/portal-server.ts` and `fake-issuer.ts`; `test/accounts.test.ts` updated (long `next` now allowed up to 2048). |
+
+### Evidence (criteria of M21.3)
+
+| Criterion | Test and result |
+|---|---|
+| Full OAuth flow with the MCP SDK client | `registers, authorizes with PKCE, signs in, consents, gets a token, initializes, lists tools and calls a permitted tool`: first `connect` gets 401, the SDK discovers `resource_metadata`, registers (no Origin), builds the PKCE S256 `authorize` URL with `resource`; magic-link sign-in, consent page, `finishAuth`; a new client runs `initialize`, `tools/list`, `get_service_status` (`withinOperatingHours: true`) and `create_investigation`, stored for the account owner |
+| Another audience refused; two users isolated | `refuses another audience` plus 18 more refusals in `which tokens /mcp accepts` (all 401 with `resource_metadata`); `keeps one owner per person across OAuth connections and ah_ keys…` (OAuth against OAuth, OAuth against the same owner's `ah_`, and against another owner's OAuth and `ah_`: `INVESTIGATION_NOT_FOUND` on 4 operations) |
+| Out of the window `tools/list` works and a consultation gets an explicit error | `connects, lists tools and reports the window after hours…` (clock 21:00 America/Sao_Paulo, OAuth and `ah_`): `initialize`, `tools/list`, `get_service_status` (`withinOperatingHours: false`) 200; `get_consultation_context` and `create_investigation` `OUTSIDE_OPERATING_HOURS`; 0 investigations and 0 outbox rows |
+| 401 with `resource_metadata` | `answers 401 with resource_metadata and never touches the database or the network…`, `which tokens /mcp accepts`, `does not answer 503 for an unauthenticated connection attempt overnight…` |
+| Deny returns `access_denied` | `answers Deny with access_denied and issues no code, consent or token` |
+| Registration POST with a strange Origin is 403 | `refuses register with a foreign Origin|a null Origin|a cross-site browser request without Origin` and the same for `token`, `revoke`, `introspect` |
+| Deactivated owner is 401 | `resolves the subject to the owner…` and `stops accepting a person whose owner is deactivated, for tokens and keys alike` |
+| Limits and 413/408 preserved with JWT | `applies the origin, size and rate rules to OAuth tokens as to keys`; `public-mcp.test.ts` (413, 415, 403, 408 with zero SQL and zero network) |
+
+- **Mutations (27/27 killed, total of two runs):** O1 Origin exemption not limited to the four endpoints; O2 exemption without checking that no Origin is sent; A1 audience also accepts the portal origin; I1 issuer also accepts the portal origin; Z1 `azp` not required (library claim and explicit check); T1 `typ` not required; S1 `sub` not mapped to its own owner; S2 deactivated owner accepted; R1 `resource_metadata` removed from the 401; W1 503 back at the entry; W2 consultations allowed after hours (`assertOperatingHours` disabled); L1 per-connection limit removed; L2 per-connection bucket not stable; L3 bucket without `azp`; B1 credential syntax not checked before body and database; C1 signed query not verified; C2 signature fields kept in the resumed request; C3 satisfied prompts kept; C4 `max_age` kept; C5 unknown application not a 404 page; C6 token tables without DELETE; C7 consent with DELETE; D1 registration closed; D2 CIMD transport replaced; D3 `cimd` plugin removed; P1 unsafe redirect schemes allowed in the consent script; P2 consent script without the signed query. First run: 26/27 reported, but C2 was a syntax-error mutant (invalid kill) and D3 was a weak mutant that survived; both rewritten (`void name;` and removal of the `cimd(...)` block) and rerun, both killed, so the valid result is 27/27. Script `<scratchpad>/mutar_m21_3.ts`; outputs `<scratchpad>/mutacao-run.txt`, `mutacao-run-C2.txt`, `mutacao-run-D3.txt` (all files restored byte for byte, confirmed by `git status` equal to the pre-run snapshot).
+- **Suite:** `npx tsc --noEmit` clean; `npm run lint` clean; `npm run build` exit 0 (`dist/accounts/assets` has `sign-in.js`, `consent.js`, `accounts.css`). Regression run of `accounts.test` (49), `accounts.integration` (37), `accounts-oauth.integration` (32), `oauth-flow` (11), `public-mcp` (6), `public-mcp.integration` (29), `public-function` (6), `public-access.integration` (15), `expert-landing-language` and `institutional-landing`: 203 passed, 2 failed, 0 skipped, 332 s. The 2 failures are the earlier ones in `public-access.integration.test.ts` (“runs the operator CLI…” and “upgrades an existing M2 database…”), the only failures. `expert-landing.integration.test.ts` could not run: it needs `LANDING_TEST_DATABASE_URL`, which is not set here (unrelated to this milestone). Coverage unavailable (`@vitest/coverage-v8` not installed, not installed here; the PRD sets no target).
+
+### Decisions of implementation and deviations
+
+- **Origin exemption:** exact path and neither `Origin` nor `Sec-Fetch-Site`; a browser always sends one of them on a POST. Refinement in §5.3.
+- **Sign-in continuation:** the magic link is opened by GET and keeps no plugin state, so the sign-in page uses the original `authorize` request as `next`; `isSitePath` cap raised from 512 to 2048 (a real Claude request needs 400 to 600), with the old cap test updated. Refinement in §5.3. Not a rule change, but it widens a M21.2 limit; reopen if disliked.
+- **`typ: at+jwt` required:** not in the PRD text, added to refuse ID tokens and other JWTs signed by the same key. Refinement in §5.4.
+- **JWT limit key:** `sub` + `azp` hashed (per person and connected application), not `jti` or `sub` alone; reasons in §5.4.
+- **Neon Function unchanged:** `createPublicFunction` delegates to the new core with the key-only strategy, so it still answers 503 outside 09:00 to 21:00; the 503 disappears only in `createPublicMcpFunction` (served from M21.7).
+- **`get_service_status`:** new field `withinOperatingHours`; the other fields are unchanged.
+- **Grants:** OAuth token tables get DELETE (replay revocation); consent deletion waits for M21.4.
+- **Metadata:** the flag `client_id_metadata_document_supported` and `none` were already published by the `mcp`/`cimd` plugins; the milestone pinned them with tests (and a mutation).
+- **Not done (outside M21.3 or awaiting):** Vercel wiring of `/mcp`, `/consent` and the portal (M21.7); `/app` and consent deletion (M21.4); Google sign-in was exercised only up to the authorization URL (no network to Google); the consent and sign-in scripts were not run in a real browser; the consent page copy (EN/PT) is new text for the responsible's review.
+
+### Open questions for the orchestrator (not decided here)
+
+1. **Per-address rate limits on the OAuth endpoints.** The library defaults are 5 requests per minute for `register`, 20 for `token`, 30 for `authorize` and `revoke`, 100 for `introspect`, plus the portal's global 60 per minute per address. Claude, ChatGPT and Codex call `register` and `token` from shared provider addresses, so a few simultaneous connections from the same egress range would get 429. Proposal for the responsible: configure `rateLimit` of the `mcp()` plugin with `register` 30 and `token` 120 per minute per address (and keep `authorize` 30), and measure in M21.7.3 with the real clients. Left at the defaults.
+2. **Surface of the session-authenticated client endpoints.** `/oauth2/create-client`, `update-client`, `delete-client`, `rotate-secret` and `get-clients` are reachable by any signed-in user (browser Origin required); the database grants confine the damage (no DELETE on clients, so `delete-client` ends in a permission error). Proposal: add them to `disabledPaths` in `auth.ts` (as `/token` already is) in M21.4, when the apps-connected UI defines what it needs.
+3. **`grant_types_supported` lists `client_credentials`.** Registration refuses it without authentication (tested), and a token without a user would not resolve to an owner; still, proposal is to restrict the provider `grantTypes` to `authorization_code` and `refresh_token` so the metadata says only what works.
+4. **JWKS fetch from the MCP function.** The Vercel `/mcp` function reads `${PORTAL_ORIGIN}/api/auth/jwks` over HTTPS (library cache per instance), an extra invocation on cold start and a dependency of `/mcp` on the portal function; measure in M21.7.4. `PORTAL_ORIGIN` becomes a required variable of the MCP function.
+5. **Landing integration test** needs `LANDING_TEST_DATABASE_URL`; run it where that variable exists before merging.
+
+### Pendente
+
+- Aprovação da M21.3 (orchestrator, by criteria, D-E21-6).
+- Questions 1 to 3 above for the responsible; M21.4 starts from the grants and the consent page delivered here.
+
+No secret incident: the local database password was filtered from every test output (`sed` on the password, error listeners on every pool), and nothing sensitive was written to the repository, logs or this entry.
+
 ## 2026-11-17 — Reactivate the WhatsApp worker on AWS
 
 **Authorization and required reads:** the user answered “Reativar” to the pending item about the removed worker, and “pode obter por conta e pedir minha ajuda quando necessário” for the external accounts. Opened docs/aws-worker.md (full), PRD-19/PRD-20 status sections, the general register and the 2026-11-15 release scripts and receipts. The AWS Agent Toolkit MCP server failed to connect in this session (no credentials before login), so the AWS CLI and the existing runbook were used. Root PRD.md is absent.
