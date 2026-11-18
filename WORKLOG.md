@@ -1,5 +1,78 @@
 # Worklog
 
+## 2026-11-17 — E21: M21.6 approved by criteria
+
+**Branch:** `e21/contas-mcp-portais`. Commits `feat(e21)` and `docs(e21)`; no push.
+
+**Documents opened before the task:** PRD-21 `### M21.6`, the subagent's entry below, `src/admin/guards.ts`.
+
+| Condition (prd-etapas §3, proportional review) | Orchestrator check |
+| --- | --- |
+| Eligible | Intermediate milestone; D-E21-6. |
+| Light review | Diff limited to M21.6 scope (no `api/`, `vercel.json`, landing, existing migrations or dependencies); guard read: role read from the database on every request, 403 for non-admins, redirect without session, sessions older than 12 h refused. |
+| Reported by the subagent | 556 passed in 22 files, 0 failures (1311 s; `public-access` not re-run, unchanged); tsc/lint/build clean; mutations 5/5; reduced QA EN/PT 390/1440, 72 screenshots, 0 overflow, only deliberate 401/403 in console. Role installation sped up from 119 statements to 13 after timeouts in earlier rounds. |
+| Nothing to decide | Proposals kept as refinements `*M21.6:*` (no rule change): optional `ADMIN_RUNBOOK_URL`; single `review_note` for “request information”; admin accounts not deactivatable from `/admin` (role removed first by CLI). Offered to the user for reopening. |
+| Documents | `verificar_prd.py` OK; `verificar_portao.py --milestone M21.6` OK; `check_prds.py` PASS; sections intact. |
+| Release notes for M21.7 | Migrations 031–033 before `installAccountDatabaseRoles`/`installFreeDatabaseRoles`; `api/admin.ts` with `loadAdminConfig`/`buildAdminApp`, variables `PORTAL_ORIGIN`, `BETTER_AUTH_SECRET` (same as portal), `ADMIN_DATABASE_URL`, optional `ADMIN_RUNBOOK_URL`. |
+
+## 2026-11-17 — E21: M21.6 (Portal do admin) — entregue
+
+**Branch:** `e21/contas-mcp-portais`. No commit: awaits the orchestrator's review and approval by criteria (D-E21-6).
+
+**Documents opened before the task:** AGENTS.md and .claude/CLAUDE.md (UI in English UTF-8 with a Portuguese version through the i18n, correct spelling, no fallback that hides errors, no useless files); .claude/skills/prd-etapas/SKILL.md (§3, §7, with the proportional rules) and references/modelo-worklog.md (§2); docs/PRDs/Lancamento/PRD-Contas-Conexao-MCP-Portais.md in full (findings 10, 12 and 13; §4; §5.1 to §5.7 with the M21.5 refinements; `### M21.6`; the `E21 (responsável)` note of §7; D-E21-3); WORKLOG.md (the entries of 17/11 at the top, including “E21 credential setup guidance for M21.7”, which came from another session and is preserved with its uncommitted addition); `src/accounts/*` (`guards.ts`, `routes.ts`, `auth.ts`, `app.ts`, `pages.ts`, `copy.ts`, `deactivation.ts`, `keys.ts`, `apps.ts`, `admin-role.ts`, `config.ts`, `build.ts`, `accounts.css`), `scripts/admin-role.ts`, `src/expert-portal/*`, migrations 031 and 032, `src/db/portal-roles.ts`, `src/db/free-roles.ts`, `src/whatsapp/operations.ts`, `src/runtime/free-api.ts`; `test/expert-portal.integration.test.ts`, `test/accounts.integration.test.ts`, `test/accounts.test.ts` and `test/helpers/portal-server.ts`.
+
+**Implementation:** Sonnet subagent (high effort), by delegation of the orchestrator; awaits his review. No real cost: local Docker PostgreSQL only (`askhuman_m216_test`, plus the throwaway `askhuman_audit033_test` and `askhuman_adminqa_test`, the last two dropped by their own runs), fake mailer, nothing remote (no Neon, AWS, WhatsApp, Google or Resend).
+
+**Reduced scope requested by the responsible user (relayed by the coordinator):** mutations only for five critical rules; browser QA limited to screenshots, console errors and horizontal overflow in EN and PT at 390 and 1440 px; one suite run at the end (the touched modules and their regressions). The orchestrator does not re-run the suite, so this entry is the evidence.
+
+| Submilestone | Delivered |
+|---|---|
+| M21.6.1 | `src/db/migrations/033_admin_audit.{up,down}.sql` (`admin_audit_events`: actor, closed lists of action and target, justification of 10 to 1,000 characters enforced by the database, metadata up to 2 KiB, append-only trigger, down refuses while events exist); `buildAdminApp` (`src/admin/app.ts`) on the role `askhuman_admin_web` with the startup privilege check; `createSessionAuth` in `src/accounts/auth.ts` (same secret, cookie and session settings as the portal through shared constants, no sign-in method, no OAuth plugin, no handler, no session refresh); `src/admin/guards.ts` (visitor to `/sign-in?next=`, 403 for a non administrator, 401 and a sign-in-again page for a session older than 12 hours, role read from the database at every request, own `POST /admin/sign-out`); `loadAdminConfig` (`ADMIN_DATABASE_URL`, `PORTAL_ORIGIN`, `BETTER_AUTH_SECRET`, optional `ADMIN_RUNBOOK_URL`); `ROLE_GRANTS` and `ROLE_FUNCTIONS` of the admin role, by column. `api/` and `vercel.json` untouched. |
+| M21.6.2 | `src/admin/experts.ts` and `pages.ts`: the review queue (`pending_review` and `needs_information`, profile, LinkedIn, specialty, date, checklist) and the four decisions in one transaction with the review event and the audit event (row lock shared with the invitations, explicit `INVALID_REVIEW_TRANSITION`); a request of information writes the message the specialist reads on `/expert`. |
+| M21.6.3 | Search of specialists by status and specialty, detail with checklist, channels with the destination masked (`••••1234`), consent and review history; search of accounts by e-mail part or id, detail with keys and connected apps; audited deactivation (`revokeAccountAccess`, extracted from `deactivation.ts`), key revocation and app revocation (`revokeConsent`, extracted from `apps.ts`); the audit page. No investigation or answer content anywhere. |
+| M21.6.4 | `src/admin/operations.ts`: the counts of `WhatsAppOperations.status()`, specialists by review status, the last inbound event date labelled as a database fact (no health claim), and the audited switch of `accepting_work` (`WhatsAppOperations.admission` gained a hook that runs in its transaction); a link or path to the pre-registration runbook. |
+| Pages and assets | `src/admin/{pages,copy,browser}.ts` (EN and PT, strict CSP, one external script `admin.js` built by `build.ts`, POSTs only as JSON from the app Origin), `registerAssetRoutes` and `setSecurityHeaders` extracted from `src/accounts/routes.ts`, CSS additions in `accounts.css`. |
+| Tests | `test/admin-portal.integration.test.ts` (52, real roles: portal, admin, API and operator; the real portal app for sign-in and the real admin app) and `test/admin-portal.test.ts` (36). Changed: `test/accounts.integration.test.ts` (rolls 033 back before 031) and `test/helpers/portal-server.ts` (`startAdmin`). |
+
+### Evidence (criteria of M21.6)
+
+| Criterion | Test and result |
+|---|---|
+| A non administrator receives 403 | `answers 403 to a signed-in person who is not an administrator, on every page and action, and changes nothing` (7 pages and 8 actions, nothing written); `reads the role from the database at every request…`; `requires a new sign-in when the session is older than 12 hours…` (11 h 55 min passes, 12 h 5 min gets 401 and `ADMIN_SESSION_EXPIRED`); `sends a visitor without a session to sign-in…`. Mutations M1 and M2 killed. |
+| Every action produces an audit event with the justification | One test per action family (`approves…`, `asks for information…`, `suspends and reactivates…`, `deactivates an account…`, `revokes one key…`, `revokes one connected application…`, `pauses and resumes the intake…`), `refuses a missing or unusable justification for every decision…` (11 values × 4 decisions, nothing written), the database check of 10 characters, the two atomicity tests (a failing audit undoes the action) and `is append-only…`. Mutations M3 and M5 killed. |
+| A suspension removes the specialist from the catalog at once | `removes a suspended specialist from the catalog and refuses the invitation, and reactivation brings them back` (real API role: catalog, invitation refused with `WHATSAPP_PARTICIPATION_REQUIRED`, reactivation returns both) and `stops an invitation already created from being dispatched once the specialist is suspended`. Mutation M4 killed. |
+| Also | The specialist reads the `review_note` on `/expert` after a request of information (escaped, still eligible); the admin never writes `user.role` (grants, startup check and `never changes the role of anyone…`); the destination appears only masked; the audit is append-only. |
+
+- **Mutations:** `mutar_m21_6.mts` in the scratchpad, five rules only (reduced scope): 5/5 killed. M3 combines two edits in one mutant (the justification check removed, and the audit insert removed); the others are one edit each (M5 drops the trigger in the throwaway database and puts it back).
+- **Suite (one final run):** `test/admin-portal*`, `test/accounts*`, `test/expert-portal*`, `test/free-api*`, `test/whatsapp*`: 22 files, 556 passed, 0 skipped, 0 failed in 1311 s. `public-access` and the other suites were not re-run (nothing of them changed); the 2 known failures of `public-access` are therefore not in this run. `tsc`, `eslint` and `npm run build` clean; `git diff --check` clean.
+- **Browser QA (reduced):** `output/playwright/admin-portal/verification.json` and 72 screenshots: 4 combinations (EN and PT at 390 and 1440 px), 18 pages each (queue, specialists and the filtered search, pending, justification error, information requested, approved and suspended details, accounts, account detail, operation active and paused, audit, access denied and session expired): 0 horizontal overflow, 0 inline script, 0 console errors other than the deliberate 403 and 401 resources of the two access pages. Focus and touch targets were not swept (M21.7).
+- **Not run:** the full suite, `public-access`, focus and touch-target sweeps, any remote check.
+
+### Decisions of implementation and deviations
+
+- **Setup finding (test time):** an earlier final run had 1, then 4, tests of `accounts.integration` exceed the 10 s `beforeEach` hook, because `installAccountDatabaseRoles` sent 119 statements one by one (about 5 s here) after the admin grants were added. It now sends one multi-statement query per role (13 statements, about 0.4 s, one implicit transaction per role). Noted in PRD-21 §5.7.
+- **No session refresh and own sign-out:** the library's `sign-out` reads the `account` table (to build a provider logout address), which the admin role must not read; the admin deletes the session row and clears the cookie itself (`POST /admin/sign-out`), and the session reader never refreshes (the role cannot write `session`). `session` stays readable in full (the token column is how a session is found), as it already is for the portal role.
+- **Row locks:** any `FOR UPDATE` needs the UPDATE privilege; `revokeConsent` gained `lockRow` and the admin turns it off, so `oauthConsent` is not widened.
+- **Eligibility in the detail:** `expert_is_eligible` calls `expert_can_participate`, so the admin role may execute both and reads the profile columns they use (including `email` and `phone`, which no admin page shows).
+- **Not done (outside the milestone or waiting):** `api/admin.ts` and `vercel.json` (M21.7); the admin does not list or deactivate `public_owners` without an account (operator-issued keys stay on the CLI `public-access`); focus and touch-target sweeps (M21.7).
+
+### Open questions for the responsible user (proposals, nothing decided)
+
+1. **`ADMIN_RUNBOOK_URL`** is an optional variable I added so the operation page can link the pre-registration runbook without a hard-coded repository address (the repository remote is `IagoPrandi/asklayer` and may be private). Proposal: keep it optional; M21.7.2 publishes `docs/portals.md` and sets it, or the page keeps naming `docs/expert-landing.md`.
+2. **Request of information has one field:** the justification is the message the specialist reads. Proposal: keep it; if the administrator needs an internal reason that the specialist must not read, add a second field in a later refinement.
+3. **Administrators cannot be deactivated from `/admin`** (including the acting one); the role comes off by the CLI first. Proposal: keep it, so no one locks the portal out.
+
+### Notes for the M21.7 release
+
+- Order: migrations 031 to 033, then `installAccountDatabaseRoles` (the admin grants name `admin_audit_events`, so it fails before 033) and `installFreeDatabaseRoles`; then publish. Without 033 the admin app has no audit table; the portal and the API do not depend on it.
+- `api/admin.ts`: `loadAdminConfig` (`PORTAL_ORIGIN`, `BETTER_AUTH_SECRET` equal to the portal's, `ADMIN_DATABASE_URL` with the role `askhuman_admin_web`, optional `ADMIN_RUNBOOK_URL`), `buildAdminApp`, and route `/admin/*` to it. The portal function keeps `/sign-in` and `/api/auth/*`; `/portal-assets/*` is served by both. The admin function needs no Google, Resend or WhatsApp number variables.
+- The operation page uses the single row of `baileys_accounts` of the interaction database.
+
+### Pending
+
+- Review and approval of M21.6 by the orchestrator (by criteria, D-E21-6).
+- Answers to the three proposals above.
+
 ## 2026-11-17 — E21: M21.5 approved by criteria; proportional verification
 
 **Branch:** `e21/contas-mcp-portais`. Commits `feat(e21)` and `docs(e21)`; no push.
@@ -91,6 +164,8 @@ For the Resend setup question, reopened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKL
 At the user's request, connected to the open Resend tab in Edge and added `notify.useaskhuman.com` as the portal's sending subdomain. Reopened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the post-change guidance, the PRD-21 configuration reference, and the Vercel Domains skill. Confirmed that Vercel is authoritative for `useaskhuman.com` and that the authenticated CLI can read its DNS zone. Resend showed the manual DNS setup page. The Playwright extension timed out on reconnect before the required DNS values were captured. Command review blocked opening that page in Edge from the terminal, citing policy without further detail. DNS publication, domain verification, and creation of the Sending access key are pending.
 
 On resumption, reconnected to the Resend tab and read the required sending records. Added the DKIM TXT and the `rsend.notify` and `send.notify` CNAME records through the authenticated Vercel CLI. Verified an exact match for all three records on both authoritative nameservers and observed Resend confirm the domain. Prepared the `AskHuman Portal` key form with Sending access restricted to `notify.useaskhuman.com`. Requested confirmation at the credential creation step. The key and the live sign-in and email test remain pending.
+
+After the user confirmed creation, reread `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the post-change guidance, and the PRD-21 milestone reference. The first connection timed out. Reconnected and verified the Resend domain status, the key name `AskHuman Portal`, Sending access, and the domain restriction before submitting. Read the newly displayed credential directly into `resend-full.key` in the local portal credentials directory and verified the saved format without printing the secret. Both local credential files are present. Live Google sign-in and magic-link delivery remain pending.
 
 ## 2026-11-17 — E21: D-E21-12 and D-E21-13 decided; M21.5 detailing
 
