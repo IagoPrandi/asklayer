@@ -1,5 +1,97 @@
 # Worklog
 
+## 2026-11-17 — E21: M21.5 approved by criteria; proportional verification
+
+**Branch:** `e21/contas-mcp-portais`. Commits `feat(e21)` and `docs(e21)`; no push.
+
+The user: “cada milestones não deve passar pela sua revisão se o agente já a concluiu, não precisa reexecutar o suíte. deixe isso registrado na skill. reduza as mutações e deixa para milestones finais a verificação mais rigorosa”.
+
+| Item | Record |
+| --- | --- |
+| Request | Recorded in `.claude/skills/prd-etapas` (SKILL.md §3 Revisão/Aprovação por critérios, §7; modelo-briefing; modelo-worklog) and in PRD-21 §7. Intermediate milestones: no suite/mutation re-run by the orchestrator; mutations only for critical rules (about 5); screenshot-only QA. M21.7 keeps the full re-run. `.claude/` is ignored by Git, so the skill change is local. |
+| Session interruption | The previous session ended while the M21.5 subagent ran; it was resumed from the preserved working tree with the reduced scope. A WORKLOG entry from another user session (“E21 credential setup guidance for M21.7”) was preserved. |
+| Light review | Diff scope limited to M21.5; `verificar_prd.py` OK; `verificar_portao.py --milestone M21.5` OK; `check_prds.py` PASS; PRD sections intact; `expert_is_eligible`/`expert_can_participate` read (suspension, self-pause, complete profile, active consenting WhatsApp identity, free mode); web-link claim refuses a number linked elsewhere and replies only to the consuming number with a masked e-mail hint. |
+| Reported by the subagent | 598 passed in 34 files, only the 2 pre-existing `public-access` failures (1172 s); tsc/lint/build clean (not repeated after a CSS-only margin fix); mutations 5/5 on critical rules; reduced QA EN/PT 390/1440, 0 overflow, 0 console errors besides the deliberate 400. |
+| Findings | Worker role lacked INSERT on `expert_preference_events` (chat `CHARGE OFF` would fail under the real role, possibly on the active AWS worker); fixed in `free-roles.ts`, to apply on the hosted database in M21.7. `experts.linkedin_url` added for the optional LinkedIn. Web-linked new numbers start with a placeholder profile and stay ineligible until the profile is saved. |
+| Release notes for M21.7 | Run migrations 031/032, then `installAccountDatabaseRoles` and `installFreeDatabaseRoles`, then publish the API and a new worker image; without 032 the API and worker refuse to start. |
+
+## 2026-11-17 — E21: M21.5 (Portal do especialista) — entregue
+
+**Branch:** `e21/contas-mcp-portais`. No commit: awaits the orchestrator's review and approval by criteria (D-E21-6).
+
+**Documents opened before the task:** AGENTS.md and .claude/CLAUDE.md (UI in English UTF-8 with a Portuguese version through the i18n, correct spelling, no fallback that hides errors, no useless files); .claude/skills/prd-etapas/SKILL.md (§3, §5, §7) and references/modelo-worklog.md (§2); .claude/skills/askhuman-design/SKILL.md (compact lists, setting rows, 44 px targets, visible focus); docs/PRDs/Lancamento/PRD-Contas-Conexao-MCP-Portais.md (whole: findings 9, 10, 11 and 13, §5.5 to §5.7 with the orchestrator detailing of M21.5, `### M21.5`, D-E21-3, D-E21-12 and D-E21-13); the 17/11 entries at the top of this WORKLOG; `src/accounts/*`, `src/db/portal-roles.ts`, `src/db/free-roles.ts`, `src/whatsapp/{participation,inbox,invitations,control-notices}.ts`, `src/channels/{identities,registration-profile}.ts`, `src/runtime/free-api.ts`, `src/preferences/public-expert.ts`, `src/interactions/{schema,professional-profile}.ts`, migrations 020, 022, 024, 026 and 031, `test/accounts-app.integration.test.ts`, `test/free-api.integration.test.ts`, `test/whatsapp-participation.integration.test.ts` and `test/helpers/portal-server.ts`.
+
+**Implementation:** Sonnet subagent (high effort), by delegation of the orchestrator; awaits his review. No real cost: local Docker PostgreSQL only (`askhuman_m215_test`, plus the throwaway `askhuman_expert032_test` and `askhuman_expertqa_test`, dropped afterwards), fake mailer, WhatsApp simulated by a synthetic normalized event handed to the worker inbox, nothing remote (no Neon, AWS, WhatsApp, Google or Resend). The real worker on AWS was not touched. No secret was printed; every output was filtered with the database password. No incident.
+
+**Reduced scope, requested by the responsible user during the task (relayed by the coordinator):** mutations only for five critical rules, and browser QA limited to screenshots, console errors and horizontal overflow at 390 and 1440 px in EN and PT. Focus and touch-target sweeps move to M21.7. The tests for every criterion, tsc, lint, build and the documents are unchanged.
+
+| Submilestone | Delivered |
+|---|---|
+| M21.5.1 | `src/db/migrations/032_expert_portal.{up,down}.sql`: `experts.review_status/review_note/self_paused_at/linkedin_url`, `expert_accounts`, append-only `expert_review_events`, `expert_web_link_challenges` (hash only, 10 minutes, 5 attempts, one open code per account), `whatsapp_participation_events.origin` (`input_event_id` nullable for `web`), `expert_can_participate` and `expert_is_eligible` (EXECUTE revoked from PUBLIC), down protected against data. `src/db/portal-roles.ts` (portal grants by column, `usage` for a serial sequence, `ROLE_FUNCTIONS`) and `src/db/free-roles.ts` (EXECUTE for API and worker, worker grants for the challenge, `expert_accounts`, `expert_review_events` and `expert_preference_events`). |
+| M21.5.2 | `src/expert-portal/{service,pages,routes,browser,copy}.ts`, `src/accounts/guards.ts` (session guards extracted from `app-routes.ts`, shared by `/app` and `/expert`), `expert.js` in `build.ts` and `routes.ts`, CSS additions, `src/whatsapp/participation-notice.ts` (notice and version, re-exported by `participation.ts`), `checkRegistrationField` in `registration-profile.ts` (same rule as the chat, machine-readable issue). Pages `/expert` and `/expert/profile`; actions `link`, `profile`, `professional`, `terms`, `free`, `pause`, `resume`. |
+| M21.5.3 | `src/whatsapp/web-link.ts` (`resolveWebLink`) called by `processLink` before the Telegram challenge and admission of web codes in `inbox.ts`: new number creates the specialist and identity, a chat registration is claimed, conflicts are refused and answered, repeats answered without change. |
+| M21.5.4 | `loadExpertView`, `setPaused` and the status page: eligibility, review status and note, pause and resume, STOP shown as a pending step, activity counts, explicit unavailability for a code that expires unclaimed. |
+| D-E21-12, D-E21-13 | `src/accounts/auth.ts`: `/oauth2/delete-consent` and `/oauth2/update-consent` in `DISABLED_OAUTH_PATHS`; `ACCESS_TOKEN_LIFETIME_SECONDS` = 900. The `/app/apps` notice says 15 minutes. |
+| Eligibility at the two points | `src/runtime/free-api.ts` (catalog, and the API now requires migration 032) and `src/whatsapp/invitations.ts` (creation, gates for acceptance, dispatch and consumption, and the sweep) through one helper. |
+| Tests | `test/expert-portal.test.ts` (24) and `test/expert-portal.integration.test.ts` (61; real roles portal, API and worker, the real portal app and the worker inbox). Updated: `accounts.integration` (032 rolled back before 031; the portal role now reads some `experts` columns), `accounts-app` (D-E21-12 test, 900 s), `accounts-oauth`, `test/helpers/portal-server.ts` (the portal now needs `whatsappNumber` and `supportEmail`), and the SQL fixtures of `free-api`, `free-runtime`, `free-worker`, `expert-sessions`, `whatsapp`, `whatsapp-consultations` and `whatsapp-baileys-identity` (complete profile, now part of eligibility). |
+
+### Evidence (criteria of M21.5)
+
+| Criterion | Test and result |
+|---|---|
+| Suspended, paused, without consent or charging: not in the catalog, no invitation | `M21.5 criterion…` (30 tests): 13 cases (suspended, paused, charging, blank name, blank specialty, no education, no email, no phone, profile never saved, other channel, no consent, old consent version, inactive identity) each prove the catalog omits the specialist and creation is refused with `WHATSAPP_PARTICIPATION_REQUIRED` (nothing stored), and that an invitation created before the change is not dispatched and is closed by the sweep; plus other WhatsApp account, suspension and reactivation, accepted invitation not consumable after a pause, and the eligible control. Mutations M1, M2 and M3 killed. |
+| Worker absent shown as explicit unavailability | `shows an explicit unavailability when the code expires unclaimed or the worker is absent`: `role="alert"`, “may be unavailable right now”, support address, new-code button; a late message is not imported. |
+| Link: new number, claim of a chat registration, conflict, expired and reused code | `M21.5.3` (9 tests); mutation M4 killed. |
+| Checklist complete: pending_review and eligible; needs_information stays eligible; STOP visible | `M21.5.4` (5 tests). |
+| Account scope | `keeps two specialists apart in every page and action`, `refuses a request without a session, from another origin, that is not JSON, or from a deactivated account`; mutation M5 killed. |
+| Old chat registration still works | `registers, opts in and turns charging off on the chat; the specialist is pending_review and eligible` (real worker role) and `whatsapp-participation.integration` 32/32. |
+| D-E21-12 and D-E21-13 | `answers 404 to delete-consent and update-consent…`, `fixes the decided values` (unit), `exp - iat` equal to 900. |
+
+- **Mutations:** `mutar_m21_5.mts` in the scratchpad, five rules only (reduced scope): 5/5 killed.
+- **Suite (one run, 34 files):** 598 passed, 0 skipped, 2 failed in 1172 s. The two failures are the ones of the clean HEAD (`public-access`: “runs the operator CLI…” and “upgrades an existing M2 database…”). `tsc`, `eslint` and `npm run build` clean.
+- **Browser QA (reduced):** `output/playwright/expert-portal/verification.json` and 56 screenshots: 4 combinations (EN and PT at 390 and 1440 px), whole journey through the interface plus the expired, conflict, `needs_information`, suspended and STOP states: 0 horizontal overflow, 0 console errors other than the deliberate 400 of the invalid profile form. A hint overlapping the pause button was found in the screenshots and fixed in the CSS.
+
+### Decisions of implementation and deviations
+
+- **Finding in the worker grants:** the worker role had no INSERT on `expert_preference_events`, so `CHARGE OFF` on the chat would fail with the real role (found by running the chat flow as the worker role). `installFreeDatabaseRoles` now grants SELECT and INSERT. Noted in PRD-21 §5.6 (`*M21.5:*`).
+- **`experts.linkedin_url`:** the optional LinkedIn of the checklist had no column; added in 032 (PRD-21 §5.5).
+- **Paid invitations:** `expert_is_eligible` includes `NOT charges`; a paid invitation (disabled at launch) uses `expert_can_participate`, the same rule without that condition, so the paid path keeps working in its test.
+- **Placeholder profile:** a number linked from the web creates `experts` with `Pending profile` in `name` and `specialty` (NOT NULL since 001); eligibility requires `profile_updated_at`, so the placeholder is never offered.
+- **State `claimed` of the web challenge:** kept as the PRD lists it, never persisted (the worker settles the challenge in the same transaction).
+- **Environment:** the shared `askhuman_test` database had a `whatsapp_consultation_outputs` table missing columns of migration 025 (leftover of earlier runs, not of this code); all runs used the fresh database `askhuman_m215_test`. Role passwords are cluster-wide: two suites must never run at once (two parallel runs invalidated each other once and were discarded).
+- **Not done (outside M21.5):** admin writes to `review_status`/`review_note` (M21.6); real WhatsApp, worker release and CTAs (M21.7). For the M21.7 release: run migrations, then `installAccountDatabaseRoles` and `installFreeDatabaseRoles`, before the new API function and the new worker image; the worker also needs the new `web-link.ts` handling and grants; `createFreeApiDomain` and `assertFreeSchema` refuse to start without 032.
+
+### Pending
+
+- Approval of M21.5 by criteria (orchestrator).
+- M21.7: focus and touch-target sweep of the `/expert` pages, release order above, real linking with the worker.
+
+## 2026-11-17 — E21 credential setup guidance for M21.7
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `.claude/skills/askhuman-post-change/SKILL.md`, `WORKLOG.md`, the PRD-21 entry in `docs/PRDs/PRD-Geral-Implementacao.md`, and the configuration and M21.7 sections of `docs/PRDs/Lancamento/PRD-Contas-Conexao-MCP-Portais.md`. Inspected `.claude/skills`. The root `PRD.md` is absent.
+
+Confirmed the planned Google callback `https://www.useaskhuman.com/api/auth/callback/google` against PRD-21 and the callback asserted by the integration test. Checked Google’s OAuth client creation instructions and Resend’s API key and domain documentation. `src/accounts/config.ts` reads the credentials from environment variables. The portal mailer only calls `POST /emails`, which a domain-scoped Resend Sending access key permits. The live provider and DNS checks belong to M21.7. This guidance required only a worklog update, with no preview refresh or release.
+
+On follow-up, checked the PRD-21 configuration and repository references for a Google Cloud project name or ID. The project is unspecified in the checkout. Verified the Google Cloud project selection and creation instructions. `AskHuman Portal` is a suggested display name if a project still needs to be created.
+
+When asked to configure Google OAuth, reopened the repository guidance, the PRD-21 configuration and milestone references, and the post-change skill. Read the Computer Use skill and its guidance and confirmations documents. The browser access host and the Windows automation pipe were unavailable after retries. Created the local portal directory and verified that `google-oauth.json` is absent. No Google Cloud change or live sign-in verification was possible, and the worklog change requires no preview refresh.
+
+Retried the Google Cloud tab after the user shared its URL and indicated Edge profile 1. Reopened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, and the post-change guidance. Browser access remained unavailable after reinitialization. The portal credential file is still absent, and the default Downloads folder had no recent matching Google OAuth JSON. The client's creation and live sign-in remain unverified.
+
+On the requested retry, Edge was running, but both browser and Windows control remained unavailable. Checked the destination and the default Downloads folder again, including older Google OAuth download names. No matching file was present. No Google Cloud action was performed.
+
+On the next retry, reopened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, and the post-change guidance, and inspected `.claude/skills`. Connected to the existing Edge tab with the official Playwright extension after integrated browser control remained unavailable. Verified Google Cloud project `askhuman-515100`, opened the Google Auth Platform setup, and entered `AskHuman` in the unsaved branding form. The only selectable support address belongs to the signed-in account. Requested approval before using it on the consent screen. The OAuth client and local credential file are pending.
+
+The user approved the support address and reported completing the Google Auth Platform setup. Reopened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the post-change guidance, and the PRD-21 milestone references. Verified in Edge that the Google Auth Platform setup is complete and the OAuth client list is empty. Opened the OAuth client creation form, where the application type control timed out. No Google credential or Resend key was present in the checked local paths. Client creation, credential storage and live sign-in remain pending.
+
+The user supplied the downloaded Google OAuth client JSON. Reopened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the post-change guidance, and the PRD-21 configuration and milestone references. Verified that the file contains Web client credentials for `askhuman-515100` and that its redirect URIs include `https://www.useaskhuman.com/api/auth/callback/google`. Saved an identical copy as `google-oauth.json` in the local portal credentials directory outside the repository. The Resend key and live sign-in verification are pending.
+
+For the Resend setup question, reopened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the post-change guidance, and the PRD-21 configuration reference. Verified the official Resend key creation and domain verification guidance. The portal mailer sends via `POST /emails`, so a Sending access key scoped to the verified sender domain is sufficient. Confirmed that the local Resend key paths are still empty.
+
+At the user's request, connected to the open Resend tab in Edge and added `notify.useaskhuman.com` as the portal's sending subdomain. Reopened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the post-change guidance, the PRD-21 configuration reference, and the Vercel Domains skill. Confirmed that Vercel is authoritative for `useaskhuman.com` and that the authenticated CLI can read its DNS zone. Resend showed the manual DNS setup page. The Playwright extension timed out on reconnect before the required DNS values were captured. Command review blocked opening that page in Edge from the terminal, citing policy without further detail. DNS publication, domain verification, and creation of the Sending access key are pending.
+
+On resumption, reconnected to the Resend tab and read the required sending records. Added the DKIM TXT and the `rsend.notify` and `send.notify` CNAME records through the authenticated Vercel CLI. Verified an exact match for all three records on both authoritative nameservers and observed Resend confirm the domain. Prepared the `AskHuman Portal` key form with Sending access restricted to `notify.useaskhuman.com`. Requested confirmation at the credential creation step. The key and the live sign-in and email test remain pending.
+
 ## 2026-11-17 — E21: D-E21-12 and D-E21-13 decided; M21.5 detailing
 
 **Branch:** `e21/contas-mcp-portais`. Documentation only.
