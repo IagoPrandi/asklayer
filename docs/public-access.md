@@ -1,4 +1,4 @@
-# Individual public MCP access — PRD-20 M4
+# Individual public MCP access — PRD-20 M4 and PRD-21
 
 The first free connection API is deployed and externally verified on
 `interaction-dev`, deployment 2 (`nodejs24`, completed), on 2026-11-15. This updates
@@ -19,6 +19,44 @@ calls, messages or escrows. Deployment 1 and its 35/103 checks below are histori
 The authenticated MCP endpoint is:
 `https://br-spring-shape-bdymwa4p-askhuman.compute.c-8.us-east-2.aws.neon.tech/mcp`.
 GET in a browser returns 405; connect with a supported MCP client.
+
+## Connecting through OAuth and the portal — PRD-21
+
+PRD-21 (E21) replaces operator-issued access with self-service connection on one address, `https://www.useaskhuman.com/mcp`,
+served by the Vercel function `api/mcp.ts` of the landing's project. This source implements it; the hosted release (database
+grants, variables, deployment, promotion, real client checks) is in [portals.md](portals.md) and needs the owner's
+authorization. **Until that release is promoted, the Neon Function URL in the sections below is the live endpoint**; those
+sections stay as the record and as the contract of that endpoint.
+
+| Client | How it connects |
+| --- | --- |
+| Claude (claude.ai and Desktop) | Customize, Connectors, add a custom connector with the address; sign in to AskHuman when asked (OAuth, registration or client metadata document) |
+| ChatGPT | Add a custom MCP server with the address and OAuth authentication; ChatGPT does not accept a static key |
+| Claude Code | `claude mcp add --transport http askhuman https://www.useaskhuman.com/mcp`, then authenticate inside Claude Code |
+| Codex | `codex mcp add askhuman --url https://www.useaskhuman.com/mcp`, then `codex mcp login askhuman`; or a key in an environment variable named by `bearer_token_env_var` |
+
+The portal explains each client at `/app` (English and Portuguese). A person signs in at `/sign-in` with Google or an e-mail link
+(valid 10 minutes, one use), and manages the account at `/app`: connection steps, **API keys** (`/app/keys`: up to five active,
+30 days each, shown once, only a digest stored), **connected apps** (`/app/apps`, with revocation), activity and deactivation.
+Specialists join at `/expert` and the administrator regulates at `/admin` ([portals.md](portals.md)).
+
+**OAuth contract.** Authorization code with PKCE `S256`; clients enter by dynamic registration (`/api/auth/oauth2/register`) or a
+client metadata document; no client credentials grant and no client management by a signed-in person. Metadata:
+`/.well-known/oauth-authorization-server/api/auth` (issuer `https://www.useaskhuman.com/api/auth`) and
+`/.well-known/oauth-protected-resource/mcp`; a request without a credential answers 401 with `resource_metadata`. The access token
+is a JWT (`typ: at+jwt`) for the audience `https://www.useaskhuman.com/mcp` carrying `azp`, valid 15 minutes; refresh tokens renew
+it. Revoking an app deletes the consent and its tokens, so no new access token is issued; a token already issued works until
+its expiry (at most 15 minutes). Deactivating the account stops `/mcp` at once. The OAuth endpoints limit registrations to 30 and
+token requests to 120 per minute per address.
+
+**Identity and limits.** The token's subject resolves to the same MCP owner as an `ah_` key, so the ownership isolation of this
+document is unchanged. Request limits are those of the table below, with one credential bucket per person and connected
+application for OAuth. `ah_` keys keep working on the new address (created in the portal, or by the operator CLI; operator
+issuance revokes every active key of that owner, portal keys included).
+
+**Hours.** On the new address connecting is always possible: `initialize`, `tools/list` and `get_service_status` answer around the
+clock, and `get_service_status` reports `withinOperatingHours`. Consultation tools answer `OUTSIDE_OPERATING_HOURS` outside
+09:00–21:00 America/Sao_Paulo. The "Hours" row below describes the Neon Function, which stays closed outside the window.
 
 ## Identity and delivery
 

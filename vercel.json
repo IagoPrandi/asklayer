@@ -9,8 +9,33 @@
     "api/index.ts": {
       "includeFiles": "dist/expert-landing/assets/**",
       "maxDuration": 60
+    },
+    "api/portal.ts": {
+      "includeFiles": "dist/accounts/assets/**",
+      "maxDuration": 30
+    },
+    "api/admin.ts": {
+      "includeFiles": "dist/accounts/assets/**",
+      "maxDuration": 30
+    },
+    "api/mcp.ts": {
+      "maxDuration": 60
     }
   },
-  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }],
+  "rewrites": [
+    { "source": "/mcp", "destination": "/api/mcp" },
+    { "source": "/admin", "destination": "/api/admin" },
+    { "source": "/admin/:path*", "destination": "/api/admin" },
+    { "source": "/sign-in", "destination": "/api/portal" },
+    { "source": "/consent", "destination": "/api/portal" },
+    { "source": "/app", "destination": "/api/portal" },
+    { "source": "/app/:path*", "destination": "/api/portal" },
+    { "source": "/expert", "destination": "/api/portal" },
+    { "source": "/expert/:path*", "destination": "/api/portal" },
+    { "source": "/api/auth/:path*", "destination": "/api/portal" },
+    { "source": "/.well-known/:path*", "destination": "/api/portal" },
+    { "source": "/portal-assets/:path*", "destination": "/api/portal" },
+    { "source": "/(.*)", "destination": "/api/index" }
+  ],
   "crons": [{ "path": "/internal/maintenance", "schedule": "0 7 * * *" }]
 }

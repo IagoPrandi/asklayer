@@ -99,6 +99,8 @@ section > .audience { padding-block: 44px; }
 .registration { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 64px; }
 .registration h2 { max-width: 17ch; font-size: 40px; }
 .registration-intro > p:not(.eyebrow) { font: 22px/1.5 var(--serif); }
+.registration-join { display: grid; justify-items: start; align-content: center; gap: 16px; min-width: 0; }
+.registration-join .micro { margin: 0; }
 form { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; min-width: 0; }
 .field { grid-column: 1 / -1; min-width: 0; }
 .field:nth-child(2), .field:nth-child(3) { grid-column: auto; display: flex; flex-direction: column; }

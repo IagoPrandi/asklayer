@@ -3,6 +3,7 @@ import { buildLandingApp } from '../src/expert-landing/app.js';
 import { createPool } from '../src/db/pool.js';
 import type { LandingConfig } from '../src/expert-landing/config.js';
 import { institutionalPage } from '../src/expert-landing/institutional.js';
+import { landingPage } from '../src/expert-landing/page.js';
 import { languageCookies } from '../src/expert-landing/i18n.js';
 
 const config: LandingConfig = {
@@ -52,13 +53,14 @@ describe('institutional landing', () => {
     expect(page).not.toMatch(/href="#"|localhost:3000\/mcp/);
   });
 
-  it.each(['en', 'pt-BR'] as const)('offers the MCP waitlist from step 1 with consent to the localized notice (%s)', language => {
+  it.each(['en', 'pt-BR'] as const)('sends every connect call to the portal sign-in and offers no form to fill in (%s)', language => {
     const page = institutionalPage(config, language);
-    expect(page).toContain('<script src="/experts/assets/mcp-waitlist.js" defer></script>');
-    expect(page).toMatch(/id="connect"[^]*href="#mcp-waitlist"[^]*id="mcp-waitlist"/);
-    expect(page).toContain('id="mcp-waitlist-form" novalidate');
-    expect(page).toContain(`href="/experts/privacy?lang=${language}" target="_blank"`);
-    expect(page).toContain(language === 'pt-BR' ? 'Entrar na lista de espera' : 'Join the waitlist');
+    expect(page.split(`href="/sign-in?next=/app&amp;lang=${language}"`)).toHaveLength(5); // header, hero, MCP access and closing
+    expect(page).toContain(language === 'pt-BR' ? 'Conecte seu agente' : 'Connect your agent');
+    expect(page).toContain(language === 'pt-BR' ? 'Acesso ao MCP' : 'MCP access');
+    expect(page).toContain(language === 'pt-BR' ? 'Entre para obter o endereço de conexão' : 'Sign in to get your connection address');
+    expect(page).not.toMatch(/waitlist|lista de espera|type="email"|type="checkbox"|mcp-waitlist\.js/i);
+    expect(page.match(/<form\b/g)).toHaveLength(1); // the language picker only
   });
 
   it('adds MCP waitlist entries write-only, without metrics or revealing existing emails', async () => {
@@ -99,5 +101,17 @@ describe('institutional landing', () => {
       'askhuman_language=; Path=/experts; Max-Age=0; SameSite=Lax',
       'askhuman_language=pt-BR; Path=/; Max-Age=31536000; SameSite=Lax',
     ]);
+  });
+});
+
+describe('expert landing call to action', () => {
+  it.each(['en', 'pt-BR'] as const)('sends every join call to the expert portal sign-in and has no form or script of its own (%s)', language => {
+    const page = landingPage(config, language);
+    expect(page.split(`href="/sign-in?next=/expert&amp;lang=${language}"`)).toHaveLength(5); // header, hero, join panel and closing
+    expect(page).toContain(language === 'pt-BR' ? 'Faça parte como especialista' : 'Join as an expert');
+    expect(page).not.toMatch(/pre-register|pré-cadastro|id="registration"|type="email"|expert-waitlist|landing\.js/i);
+    expect(page.match(/<form\b/g)).toHaveLength(1); // the language picker only
+    expect(page).toContain('<script src="/experts/assets/language.js" defer></script>');
+    expect(page).toContain(language === 'pt-BR' ? 'Entre com o Google ou com um link enviado por e-mail.' : 'Sign in with Google or an email link.');
   });
 });

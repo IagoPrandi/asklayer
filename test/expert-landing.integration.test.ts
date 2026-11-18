@@ -74,7 +74,9 @@ describe('expert landing capture', () => {
     expect(page.body).not.toContain('private@example.org');
     expect(page.headers['content-security-policy']).toContain("script-src 'self'");
     expect(page.headers['content-security-policy']).toContain("img-src 'self'");
-    for (const url of ['/experts/assets/landing.js','/experts/assets/landing.css']) expect((await app.inject(url)).statusCode).toBe(200);
+    for (const url of ['/experts/assets/language.js','/experts/assets/landing.css']) expect((await app.inject(url)).statusCode).toBe(200);
+    expect(page.body).toContain('href="/sign-in?next=/expert&amp;lang=en"'); expect(page.body).not.toContain('id="registration"');
+    expect((await app.inject('/experts/assets/landing.js')).statusCode).toBe(404);
     for (const url of ['/experts/assets/askhuman-monogram.svg','/experts/assets/askhuman-wordmark.svg','/experts/assets/askhuman-logo.svg']) {
       const logo = await app.inject(url);
       expect(logo.statusCode).toBe(200); expect(logo.headers['content-type']).toContain('image/svg+xml'); expect(page.body).toContain(url);

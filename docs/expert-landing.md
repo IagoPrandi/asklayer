@@ -189,3 +189,18 @@ The same capture, retry, access-control and storage-report flow passed on the fi
 Deployment commands explicitly select the environment: `vercel deploy --target preview`, then `vercel deploy --prod --skip-domain`; verify that staged production deployment before `vercel promote <deployment-url>`. Assign the verified project's `askhuman-landing.vercel.app` domain to that deployment with `vercel alias set <deployment-url> askhuman-landing.vercel.app`. The longer generated team/deployment URLs retain Vercel Authentication; they are not the public origin for the form. Vercel CLI may choose production for a first deployment when no target is specified. Use `vercel curl --deployment <url>` for protected HTTP verification, preserving Deployment Protection. Runtime database preflight starts inside the invocation rather than during module initialization. The upload denylist excludes private env/MCP/wallet files; keep the root-only `/programs` exclusion anchored so it does not omit `src/solana/generated/programs` from the required full build.
 
 Historical provisioning plan (the 2026-11-01 release verified the existing useaskhuman.com domains without DNS changes): purchase/registrant verification, attach `aiaskhuman.com`, set the actual returned DNS records, then update origin and notice URL together and verify HTTPS. No custom-domain purchase, assignment or DNS change has been performed.
+
+
+## Portal calls to action — PRD-21 M21.7
+
+The institutional page (`/`) and the expert page (`/experts`) no longer collect data in the browser. Every "Connect your agent" button
+and the "MCP access" card on `/` lead to `/sign-in?next=/app`; every "Join as an expert" button on `/experts` leads to
+`/sign-in?next=/expert` (both carry the page language). The MCP waitlist form and the expert pre-registration form, and the
+scripts that submitted them (`mcp-waitlist.js`, `landing.js`), are gone from the HTML, the build and the asset routes. `/experts`
+loads only the language selector script. Data already collected stays under the Privacy Notice and the retention period of each record.
+
+Kept on purpose, with their own retention and operation: `POST /public/expert-pre-registrations`, `POST /public/mcp-waitlist`,
+`POST /public/expert-landing-events`, the tables `expert_pre_registrations` (and requests, reviews, rate limits, metrics) and
+`mcp_waitlist`, the maintenance cron and the `npm run experts:operate` CLI. After the sign-in calls to action no page of the
+site submits to those endpoints; whether to retire them is a product decision outside M21.7 (the data and its pruning continue
+meanwhile). `scripts/verify-expert-landing.mjs` exercises the removed pre-registration form and no longer applies.

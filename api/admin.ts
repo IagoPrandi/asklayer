@@ -1,0 +1,19 @@
+import { resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { attachDatabasePool } from '@vercel/functions';
+import { buildAdminApp } from '../src/admin/app.js';
+import { loadAdminConfig } from '../src/accounts/config.js';
+import { createPool } from '../src/db/pool.js';
+import { fastifyFunction } from '../src/runtime/fastify-function.js';
+
+// Admin portal: /admin on the role askhuman_admin_web. It needs neither Google, Resend nor the WhatsApp number;
+// a missing PORTAL_ORIGIN, BETTER_AUTH_SECRET or ADMIN_DATABASE_URL stops this function at startup, with no fallback.
+const config = loadAdminConfig();
+const pool = createPool(config.databaseUrl, { max: 3, idleTimeoutMillis: 5000 });
+pool.on('error', () => process.stderr.write('ADMIN_DATABASE_CONNECTION_LOST\n'));
+attachDatabasePool(pool);
+
+export default fastifyFunction('ADMIN', () => buildAdminApp({
+  pool, config, ...(config.runbookUrl ? { runbookUrl: config.runbookUrl } : {}),
+  assets: pathToFileURL(resolve('dist/accounts/assets') + sep),
+}));
