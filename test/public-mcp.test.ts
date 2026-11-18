@@ -1,6 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { DatabasePool } from '../src/db/pool.js';
+import { HttpAskHumanApi } from '../src/mcp/api-client.js';
+import { createMcpFetchHandler } from '../src/mcp/fetch.js';
 import { createPublicFunction } from '../src/runtime/public-function.js';
 import { createPublicMcpFunction } from '../src/runtime/public-mcp.js';
 
@@ -82,6 +84,28 @@ describe('M21.3.3 connecting is not limited by the operating window', () => {
 });
 
 describe('M21.3.4 body and time limits apply before any credential is resolved, for OAuth tokens too', () => {
+  it('passes a wide schema-valid investigation report through free tool validation within the body limit', async () => {
+    const api = new HttpAskHumanApi({ baseUrl: 'https://fixture.invalid' });
+    const interaction = vi.spyOn(api, 'interaction').mockResolvedValue({ version: 2 });
+    const handle = createMcpFetchHandler({ api: () => api,
+      authorize: () => true, allowedOrigins: [], financialTools: false });
+    const notes = Array.from({ length: 30 }, (_, index) => `Topic ${index + 1}`);
+    const references = Array.from({ length: 90 }, () => randomUUID());
+    const update = {
+      investigationId: randomUUID(), expectedVersion: 1, facts: notes, hypotheses: notes, gaps: notes, decisions: notes,
+      report: { version: 1, scope: 'Compare methods', method: 'Expert interviews', partial: true,
+        findings: Array.from({ length: 4 }, (_, index) => ({ text: `Finding ${index + 1}`, kind: 'expert_finding', sourceAnswerIds: references })),
+        disagreements: [], recommendations: [], gaps: [], limitations: ['Partial coverage'], nextSteps: [] },
+    };
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: { name: 'update_investigation', arguments: update } });
+    expect(Buffer.byteLength(body)).toBeLessThan(16 * 1024);
+    const response = await handle(new Request('https://fixture.invalid/mcp', { method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body }));
+    expect(response.status).toBe(200);
+    expect(interaction).toHaveBeenCalledExactlyOnceWith('update_investigation', update);
+  });
+
   it('refuses an oversized or wrongly typed body for a JWT-shaped credential without SQL or network', async () => {
     const app = createPublicMcpFunction({ env: env(), now: () => new Date('2026-11-15T15:00:00Z') });
     try {

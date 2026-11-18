@@ -4,7 +4,6 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { createPool, withTransaction, type DatabasePool } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { FREE_API_ROLE, FREE_IDENTITY_ROLE, installFreeDatabaseRoles } from '../src/db/free-roles.js';
@@ -143,7 +142,7 @@ describe('M21.3 an MCP client connects with OAuth through the SDK', () => {
     const provider = new MemoryProvider();
     const first = new StreamableHTTPClientTransport(new URL(`${portal.origin}/mcp`), { authProvider: provider, fetch: routedFetch(app) });
     // The first call is refused with the metadata pointer; the SDK discovers, registers and asks for the browser.
-    await expect(new Client({ name: 'm21-3-sdk', version: '1.0.0' }).connect(first as Transport)).rejects.toBeInstanceOf(UnauthorizedError);
+    await expect(new Client({ name: 'm21-3-sdk', version: '1.0.0' }).connect(first)).rejects.toBeInstanceOf(UnauthorizedError);
     expect(provider.information).toMatchObject({ client_name: 'SDK MCP Client', token_endpoint_auth_method: 'none' });
     const authorization = provider.authorizationUrl!;
     expect(authorization.origin + authorization.pathname).toBe(`${portal.origin}/api/auth/oauth2/authorize`);
@@ -160,7 +159,7 @@ describe('M21.3 an MCP client connects with OAuth through the SDK', () => {
     const client = new Client({ name: 'm21-3-sdk', version: '1.0.0' });
     const connected = new StreamableHTTPClientTransport(new URL(`${portal.origin}/mcp`), { authProvider: provider, fetch: routedFetch(app) });
     try {
-      await client.connect(connected as Transport);
+      await client.connect(connected);
       expect(client.getServerVersion()).toBeDefined();
       const names = (await client.listTools()).tools.map(item => item.name);
       expect(names).toEqual(expect.arrayContaining(['get_service_status', 'create_investigation', 'ask_expert', 'get_answer', 'send_followup']));

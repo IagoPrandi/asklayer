@@ -48,11 +48,11 @@ describe('M21.4.1 /app pages markup', () => {
 
   it('states the client instructions as the PRD facts, in English and Portuguese', () => {
     const en = connectPage({ language: 'en', origin: ORIGIN });
-    for (const fragment of ['Claude (claude.ai and Desktop)', 'Go to Customize, then Connectors, and select “+”.', 'Choose Add custom connector',
+    for (const fragment of ['Claude (claude.ai and Desktop)', 'Open Plugins in the sidebar', 'open Customize, then Connectors', 'Choose Add custom connector',
       'Organization settings', 'The Free plan allows one custom connector.', 'ChatGPT', 'At chatgpt.com, open plugins', 'Add custom MCP server',
       'Server URL', 'does not accept a static API key', 'Claude Code', '/mcp', 'Codex', 'Other clients']) expect(en).toContain(fragment);
     const pt = connectPage({ language: 'pt-BR', origin: ORIGIN });
-    for (const fragment of ['Conecte seu agente', 'O plano Free permite um conector personalizado.', 'O ChatGPT não aceita chave de API estática.', 'Copiar', 'Outros clientes'])
+    for (const fragment of ['Conecte seu agente', 'Abra Plugins na barra lateral', 'abra Customize e depois Connectors', 'O plano Free permite um conector personalizado.', 'O ChatGPT não aceita chave de API estática.', 'Copiar', 'Outros clientes'])
       expect(pt).toContain(fragment);
     expect(pt).not.toContain('Connect your agent');
   });

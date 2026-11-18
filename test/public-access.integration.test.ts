@@ -6,7 +6,6 @@ import { join, resolve, sep } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { createPool, withTransaction, type DatabasePool } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { FREE_API_ROLE, FREE_IDENTITY_ROLE, FREE_WORKER_ROLE, installFreeDatabaseRoles } from '../src/db/free-roles.js';
@@ -200,8 +199,7 @@ describe('M4 first free launch identity, ingress and ownership (no model review,
           fetch: tls.fetch,
         });
         try {
-          // SDK optional properties conflict with exactOptionalPropertyTypes.
-          await client.connect(transport as Transport);
+          await client.connect(transport);
           const names = (await client.listTools()).tools.map(tool => tool.name);
           expect(names).toContain('get_service_status');
           expect(names).toEqual(expect.arrayContaining(['create_investigation', 'ask_expert', 'get_answer', 'send_followup']));

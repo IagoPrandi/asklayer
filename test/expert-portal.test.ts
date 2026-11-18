@@ -9,16 +9,22 @@ import { linkedinAddress, maskEmail, parseProfessional, type ExpertView } from '
 
 const context = (language: 'en' | 'pt-BR') => ({ language, supportEmail: 'support@askhuman.test', whatsappNumber: '+15550000009' });
 const empty: ExpertView = { link: { kind: 'none' }, steps: { link: false, profile: false, terms: false, free: false }, eligible: false, stopped: false,
-  professional: {}, counts: { invitations: 0, answered: 0 } };
+  counts: { invitations: 0, answered: 0 } };
 const linked: ExpertView = { ...empty, link: { kind: 'linked' }, steps: { link: true, profile: true, terms: true, free: true }, eligible: true, number: '••••1234',
   expert: { id: 'e', name: 'Ana <script>', specialty: 'Research', education: 'PhD', email: 'ana@example.test', phone: '+5511999991234', linkedin: null,
     charges: false, reviewStatus: 'pending_review', reviewNote: null, pausedAt: null }, counts: { invitations: 3, answered: 2 } };
 
 describe('the participation notice shared by WhatsApp and the web', () => {
-  it('is one text and one version, re-exported where the chat flow and its tests import it', () => {
+  it('uses the WhatsApp notice version in both portal languages', () => {
     expect(WHATSAPP_CONSENT_VERSION).toBe('whatsapp-participation-1');
     expect(REEXPORTED).toBe(WHATSAPP_CONSENT_VERSION);
     expect(PARTICIPATION_NOTICE).toContain('(whatsapp-participation-1)');
+    for (const language of ['en', 'pt-BR'] as const) {
+      const html = overviewPage(linked, context(language));
+      const expected = language === 'en' ? PARTICIPATION_NOTICE : expertPortuguese[PARTICIPATION_NOTICE];
+      expect(html.match(/<blockquote\b[^>]*>.*?<\/blockquote>/g)).toEqual([`<blockquote>${expected}</blockquote>`]);
+      expect(expected).toContain(`(${WHATSAPP_CONSENT_VERSION})`);
+    }
   });
 });
 

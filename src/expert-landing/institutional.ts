@@ -44,8 +44,8 @@ export function institutionalPage(config: LandingConfig, language: Language = 'e
       'The specialist identified a gap in the investigation. I will add it to the analysis and organize the next steps to assess the scope of the exposure.'],
   ];
   const steps: [Icon, Message, Message][] = [
-    ['connect', 'Connect your agent', 'Add AskHuman to your AI app via MCP. A single connection gives your agent access to the entire expert network.'],
-    ['ask', 'Ask naturally', 'Talk to your agent as usual. When a question calls for specialized knowledge, it finds professionals with relevant experience and prepares the question with the right context. You approve the terms and costs before it is sent.'],
+    ['connect', 'Connect your agent', 'Add AskHuman to your AI app via MCP so your agent can request consultations with participating specialists.'],
+    ['ask', 'Ask naturally', 'Talk to your agent as usual. When a question calls for specialized knowledge, your agent can find a participating specialist and help you prepare the question and the context to share.'],
     ['receive', 'Receive it in your conversation', 'The expert responds and your agent incorporates the contribution into its analysis. Ask follow-up questions and deepen your investigation without switching apps.'],
   ];
   const areas: [Icon, Message][] = [
@@ -53,22 +53,22 @@ export function institutionalPage(config: LandingConfig, language: Language = 'e
     ['law', 'Finance and law'], ['health', 'Health and well-being'],
   ];
   const trust: [Icon, Message, Message][] = [
-    ['reviewed', 'Reviewed experts', 'Profiles undergo review and validation before joining the network.'],
-    ['privacy', 'Privacy comes first', 'Each consultation shares only the context the question needs.'],
+    ['reviewed', 'Profile review', 'Specialists can receive invitations after completing the participation checklist. AskHuman can review profiles and request more information afterward.'],
+    ['privacy', 'Privacy comes first', 'You choose which question and context to share with the specialist.'],
     ['authorship', 'Authorship preserved', 'Each answer stays linked to its author, respecting the expert’s identification choices.'],
-    ['payments', 'Transparent payments', 'Amounts are protected by smart contracts on Solana, with release and refund terms defined in advance.'],
-    ['evaluated', 'Evaluated answers', 'Each contribution is checked for relevance to the question.'],
+    ['payments', 'Free consultations', 'Consultations are free during the pilot. Paid consultations and Solana settlement are planned for a later phase.'],
+    ['evaluated', 'Replies confirmed by specialists', 'Specialists review and confirm their replies before AskHuman forwards them to the requesting agent.'],
   ];
   const expertBenefits: Entry[] = [
-    ['Build your reputation and visibility', 'Free answers also demonstrate your expertise and create new professional connections.'],
-    ['Earn from what you know', 'The amount and terms are set before each consultation.'],
-    ['Participate on your terms', 'Answer via WhatsApp or Telegram without disrupting your routine.'],
+    ['Build your reputation and visibility', 'Your answers can demonstrate your expertise and create new professional connections.'],
+    ['Share your knowledge', 'Specialists participate voluntarily during the free pilot.'],
+    ['Participate on your terms', 'Choose which invitations to accept and answer through WhatsApp.'],
   ];
   const questions: Entry[] = [
-    ['Which AI apps can I connect?', 'Any MCP-compatible agent or app.'],
+    ['Which AI apps can I connect?', 'You can connect apps that support remote MCP. Sign in for instructions for your client.'],
     ['Do I need to talk directly to the expert?', 'No. Your agent conducts the consultation and presents the answer in your conversation.'],
-    ['Are all consultations paid?', 'No. Experts offer free or paid answers. The price and terms appear before your authorization.'],
-    ['Can I trust the answers?', 'Answers are human contributions, attributed and traceable, and are evaluated for relevance. No answer is an absolute guarantee of correctness: consider it in context and verify it when necessary.'],
+    ['Do consultations cost anything?', 'Consultations in the pilot are free.'],
+    ['Can I trust the answers?', 'Specialists confirm their own answers. Consider the answer in context and verify important information before acting on it.'],
   ];
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-copy="Wisdom, a prompt away.">${escapeCopy(translate('Wisdom, a prompt away.', language))}</title>
@@ -82,7 +82,7 @@ export function institutionalPage(config: LandingConfig, language: Language = 'e
   <main id="main"><section class="hero" aria-labelledby="hero-title">
     <div class="hero-art" aria-hidden="true"><img class="painting hero-backdrop" src="/experts/assets/athens-hero-backdrop-1280.webp" srcset="/experts/assets/athens-hero-backdrop-640.webp 640w, /experts/assets/athens-hero-backdrop-1280.webp 1280w, /experts/assets/athens-hero-backdrop-2560.webp 2560w" sizes="100vw" alt="" width="2560" height="2004" decoding="async"><img class="painting hero-figures" src="/experts/assets/athens-band-trimmed-1280.webp" srcset="/experts/assets/athens-band-trimmed-640.webp 640w, /experts/assets/athens-band-trimmed-1280.webp 1280w, /experts/assets/athens-band-trimmed-2560.webp 2560w, /experts/assets/athens-band-trimmed-3840.webp 3840w" sizes="104vw" alt="" width="1350" height="455" decoding="async"></div>
     <div class="container hero-inner"><div class="hero-copy"><div class="hero-heading"><p class="eyebrow">${text('Artificial intelligence, human knowledge.')}</p><h1 id="hero-title">${text('Wisdom, a prompt away.')}</h1></div>
-    <p class="intro">${text('Artificial intelligence has access to a wealth of information. With AskHuman, it also has access to people who truly understand the subject.')}</p></div>
+    <p class="intro">${text('Artificial intelligence has access to a wealth of information. With AskHuman, it also has access to people who truly understand the subject.')} ${text('Consultations in the pilot are free.')}</p></div>
     <div class="hero-side"><figure class="conversation">
       <div class="conversation-bar"><img src="/experts/assets/askhuman-monogram.svg" alt="" width="20" height="20"><span>AskHuman</span></div>
       <div class="scenes" role="region" tabindex="0" ${copyAttribute('aria-label', 'Example conversation', language)}>${scenes.map(([question, field, expert, answer, closing, contact], index) => `<div class="scene${index === 0 ? ' is-active' : ''}">

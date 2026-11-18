@@ -3,6 +3,7 @@ import { withTransaction } from '../db/pool.js';
 import {
   professionalFields,
   professionalProfileSchema,
+  publicProfessionalSchema,
   specializationTags,
   type ProfessionalProfile,
 } from './schema.js';
@@ -11,18 +12,20 @@ export function presentProfessionalProfile(
   row:
     | {
         published: ProfessionalProfile | null;
+        additional_information: string | null;
         version: number | null;
         updated_at: Date | null;
       }
     | undefined,
 ) {
-  if (!row?.published || !Object.keys(row.published).length) return undefined;
-  return {
+  if (!row?.published || (!Object.keys(row.published).length && !row.additional_information)) return undefined;
+  return publicProfessionalSchema.parse({
     ...professionalProfileSchema.parse(row.published),
+    ...(row.additional_information ? { additionalInformation: row.additional_information } : {}),
     source: 'Self-declared' as const,
     version: row.version!,
     updatedAt: row.updated_at!.toISOString(),
-  };
+  });
 }
 
 export async function readProfessionalProfile(
@@ -32,10 +35,11 @@ export async function readProfessionalProfile(
   const row = (
     await client.query<{
       published: ProfessionalProfile;
+      additional_information: string | null;
       version: number;
       updated_at: Date;
     }>(
-      'SELECT published,version,updated_at FROM expert_professional_profiles WHERE expert_id=$1',
+      'SELECT published,additional_information,version,updated_at FROM expert_professional_profiles WHERE expert_id=$1',
       [expertId],
     )
   ).rows[0];

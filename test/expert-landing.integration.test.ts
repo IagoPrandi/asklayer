@@ -31,7 +31,7 @@ describe('expert landing capture', () => {
     const response = await submit({ ...valid, specialty: area.code });
     expect(response.statusCode).toBe(200);
     expect((await pool.query('SELECT specialty,copy_version FROM expert_pre_registrations')).rows).toEqual([
-      { specialty: area.code, copy_version: 'experts-2026-11-20-search-areas' },
+      { specialty: area.code, copy_version: 'experts-2026-11-18-portal' },
     ]);
   });
   it.each(['under_5', '5_10'])('persists the new experience range %s without reclassifying older ranges', async experience => {

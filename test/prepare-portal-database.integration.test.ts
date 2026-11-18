@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile, unlink } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -13,12 +13,13 @@ const url = process.env.TEST_DATABASE_URL;
 if (!url || !['localhost', '127.0.0.1'].includes(new URL(url).hostname) || !new URL(url).pathname.endsWith('_test'))
   throw new Error('Explicit loopback PREPARE PORTAL TEST_DATABASE_URL ending in _test required');
 const database = new URL(url).pathname.slice(1);
+const cli = ['node_modules/tsx/dist/cli.mjs', 'scripts/prepare-portal-database.ts'];
 
 let owner: DatabasePool;
 const track = (pool: DatabasePool): DatabasePool => { pool.on('error', () => undefined); return pool; };
 const run = (args: string[], env: Record<string, string> = {}) => {
   try {
-    return { code: 0, out: execFileSync(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'scripts/prepare-portal-database.ts', ...args],
+    return { code: 0, out: execFileSync(process.execPath, [...cli, ...args],
       { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORTAL_MIGRATION_DATABASE_URL: url, ...env } }) };
   } catch (error) {
     const failure = error as { status: number; stdout: string; stderr: string };
@@ -40,9 +41,7 @@ afterAll(async () => { await owner?.end(); });
 
 describe('portalTarget', () => {
   const hosted = 'postgres://owner:secret@ep-quiet-sun-123456.us-east-2.aws.neon.tech/askhuman_interaction_dev?sslmode=require';
-  it.each([
-    [url, database], [hosted, 'askhuman_interaction_dev'],
-  ])('accepts %s when the operator names the same database', (target, name) => {
+  it.each([['loopback', url, database], ['direct Neon', hosted, 'askhuman_interaction_dev']])('accepts %s when the operator names the same database', (_, target, name) => {
     expect(portalTarget(target, name).pathname).toBe(`/${name}`);
   });
   it.each([
@@ -56,6 +55,10 @@ describe('portalTarget', () => {
   ])('refuses %s (%s)', target => {
     expect(() => portalTarget(target, new URL(target).pathname.slice(1))).toThrow('PORTAL_PREPARATION_TARGET_REFUSED');
   });
+  it.each(['host=other.example.org', 'port=5433', 'user=other', 'password=other', 'sslmode=disable'])(
+    'refuses query overrides of a checked connection (%s)', override => {
+      expect(() => portalTarget(`${hosted}&${override}`, 'askhuman_interaction_dev')).toThrow('PORTAL_PREPARATION_TARGET_REFUSED');
+    });
   it('refuses a missing target and a database the operator did not name', () => {
     expect(() => portalTarget(undefined, database)).toThrow('PORTAL_PREPARATION_TARGET_REQUIRED');
     expect(() => portalTarget(url, undefined)).toThrow('PORTAL_PREPARATION_DATABASE_NOT_CONFIRMED');
@@ -80,9 +83,30 @@ describe('npm run db:prepare:portal', () => {
     expect(install.out).not.toContain(new URL(url).password);
     expect(run(['--rotate-logins', '--database', database]).out).toContain('PORTAL_LOGINS_NOT_ISSUED');
 
-    const file = resolve('output', `portal-logins-test-${randomUUID()}.env`);
+    const files = Array.from({ length: 2 }, () => resolve('output', `portal-logins-test-${randomUUID()}.env`));
     try {
-      expect(run(['--issue-logins', '--database', database], { PORTAL_LOGINS_ENV_FILE: file }).out.trim()).toBe(`PORTAL_DATABASE_PREPARED ${database}`);
+      const lock = await owner.connect();
+      let deliveries: Promise<{ out: string; file: string }>[] = [];
+      try {
+        await lock.query('BEGIN');
+        await lock.query('SELECT pg_advisory_xact_lock(1984021131)');
+        deliveries = files.map(file => new Promise(resolveDelivery => {
+          execFile(process.execPath, [...cli, '--issue-logins', '--database', database], {
+            windowsHide: true, encoding: 'utf8', env: { ...process.env, PORTAL_MIGRATION_DATABASE_URL: url, PORTAL_LOGINS_ENV_FILE: file },
+          }, (_error, stdout, stderr) => resolveDelivery({ out: `${stdout}${stderr}`.trim(), file }));
+        }));
+        // Both issuers reach the lock before either one may change the roles.
+        await expect.poll(async () => Number((await owner.query<{ count: string }>(
+          `SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event='advisory'
+          AND query='SELECT pg_advisory_xact_lock(1984021131)'`)).rows[0]?.count), { timeout: 10_000 }).toBe(2);
+      } finally {
+        await lock.query('ROLLBACK');
+        lock.release();
+      }
+      const results = await Promise.all(deliveries);
+      expect(results.map(result => result.out).sort()).toEqual([`PORTAL_DATABASE_PREPARED ${database}`, 'PORTAL_LOGINS_ALREADY_ISSUED']);
+      const file = results.find(result => result.out.startsWith('PORTAL_DATABASE_PREPARED'))!.file;
+      await expect(readFile(results.find(result => result.file !== file)!.file)).rejects.toThrow();
       const first = await connections(file);
       expect(Object.keys(first)).toEqual(['PORTAL_DATABASE_URL', 'ADMIN_DATABASE_URL', 'ACCOUNT_OPERATOR_DATABASE_URL']);
       for (const [variable, role] of [['PORTAL_DATABASE_URL', PORTAL_ROLE], ['ADMIN_DATABASE_URL', ADMIN_WEB_ROLE], ['ACCOUNT_OPERATOR_DATABASE_URL', ACCOUNT_OPERATOR_ROLE]] as const) {
@@ -104,7 +128,7 @@ describe('npm run db:prepare:portal', () => {
         await assertAccountDatabaseRole(fresh, PORTAL_ROLE);
         await fresh.end();
       } finally { await unlink(rotated).catch(() => undefined); }
-    } finally { await unlink(file).catch(() => undefined); }
+    } finally { await Promise.allSettled(files.map(file => unlink(file))); }
   }, 120_000);
 
   it('creates no private file when issuing is refused', async () => {

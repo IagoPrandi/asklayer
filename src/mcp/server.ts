@@ -10,6 +10,8 @@ import { questionSchema, feedbackInputSchema, investigationInputSchema, investig
 
 const SERVER_NAME = 'askhuman';
 const SERVER_VERSION = '0.4.0';
+// Public free ingress already caps bodies at 16 KiB. Even the widest structured reports fit well under this element count.
+const FREE_TOOL_INPUT_MAX_ELEMENTS = 2_048;
 
 const callIdSchema = z
   .string()
@@ -22,6 +24,7 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
       instructions,
+      ...(!financialTools ? { maxToolInputElements: FREE_TOOL_INPUT_MAX_ELEMENTS } : {}),
     },
   );
   const idInput = {investigationId:z.string().uuid()};

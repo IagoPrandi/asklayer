@@ -1,4 +1,4 @@
 /** Version recorded with every consent to receive invitations, on WhatsApp (START) and on the web portal alike. */
 export const WHATSAPP_CONSENT_VERSION = 'whatsapp-participation-1';
-/** The versioned notice the specialist reviews before consenting, on WhatsApp (START) and on the web portal alike. */
+/** The English text of the versioned notice reviewed before consent. The web portal localizes it. */
 export const PARTICIPATION_NOTICE = 'AskHuman participation notice (whatsapp-participation-1): Messages pass through WhatsApp/Meta and the locally linked AskHuman session. Your authorized consultation answers may be shared with the requesting agent and its user. External copies cannot be recalled. Your transport identifiers, education, email and phone stay private. Name and separately configured contact sharing follow your identity settings. You may receive generic consultation invitations. Use STOP to pause invitations and pending dispatches. START requires a new review and confirmation. Consent does not turn charging off.';

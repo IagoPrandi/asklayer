@@ -91,9 +91,9 @@ export async function listPublicExperts(
   whatsappNamespace?: string,
 ): Promise<ContextExpert[]> {
   const rows = (
-    await client.query<ExpertIdentityRow & { available: boolean; invitation_required:boolean; published:ProfessionalProfile|null;professional_version:number|null;professional_updated_at:Date|null }>(
+    await client.query<ExpertIdentityRow & { available: boolean; invitation_required:boolean; published:ProfessionalProfile|null; additional_information:string|null; professional_version:number|null;professional_updated_at:Date|null }>(
       `WITH clock AS (SELECT COALESCE($1::timestamptz, clock_timestamp()) AS now)
-       SELECT ${EXPERT_COLUMNS}, clock.now,p.published,p.version professional_version,p.updated_at professional_updated_at,
+       SELECT ${EXPERT_COLUMNS}, clock.now,p.published,p.additional_information,p.version professional_version,p.updated_at professional_updated_at,
               true AS invitation_required,
               ((e.preferred_channel='telegram' AND EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id AND i.channel='telegram' AND i.active))
                 OR (e.preferred_channel='whatsapp' AND ($3::boolean OR NOT e.charges) AND EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id
@@ -111,7 +111,8 @@ export async function listPublicExperts(
   return rows.map((row) => {
     const state = preferenceState(row);
     const billing = resolveBilling(paymentsEnabled, state, null);
-    const professional=presentProfessionalProfile({published:row.published,version:row.professional_version,updated_at:row.professional_updated_at});
+    const professional=presentProfessionalProfile({published:row.published,additional_information:row.additional_information,
+      version:row.professional_version,updated_at:row.professional_updated_at});
     return {
       ...presentExpert(row, state, null, row.now),
       ...(professional ? {professional} : {}),

@@ -31,6 +31,10 @@ Every function stops at startup when its configuration is missing or invalid; no
 holds more than its role may (`ACCOUNT_DATABASE_ROLE_*`); the invocation fails with `PORTAL_START_FAILED <code>` or
 `ADMIN_START_FAILED <code>` in the logs and is retried on the next request.
 
+Hosted authentication rate limits use Vercel's `x-vercel-forwarded-for` header. The loopback preview supplies its socket peer
+address. The portal role can remove expired buckets from Better Auth's `rateLimit` table, and authentication library errors
+write fixed codes without credential values or callback URLs. See [Vercel request headers](https://vercel.com/docs/headers/request-headers).
+
 ## Variables per function
 
 A Vercel project keeps **one set of environment variables for all its functions**. Each function reads only the variables below,
@@ -41,68 +45,94 @@ projects is the way to isolate them further; it is not done here.
 | Function | Required | Optional |
 | --- | --- | --- |
 | `api/index.ts` (landing) | unchanged: `EXPERT_LANDING_*`, `CRON_SECRET` (see [expert-landing.md](expert-landing.md)) | — |
-| `api/portal.ts` | `PORTAL_ORIGIN`, `BETTER_AUTH_SECRET` (32 characters or more), `PORTAL_DATABASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY`, `PORTAL_EMAIL_FROM`, `PORTAL_SUPPORT_EMAIL`, `PORTAL_WHATSAPP_NUMBER` (E.164) | — |
-| `api/admin.ts` | `PORTAL_ORIGIN`, `BETTER_AUTH_SECRET` (the same value as the portal's: the session cookie is shared), `ADMIN_DATABASE_URL` | `ADMIN_RUNBOOK_URL` (HTTPS address of a published runbook; unset, the operation page names `docs/expert-landing.md`) |
-| `api/mcp.ts` | `PORTAL_ORIGIN`, `FREE_API_DATABASE_URL` (role `askhuman_interaction_api`, pooled host, TLS), `PAYMENTS_ENABLED=false`, `WHATSAPP_PAID_ENABLED=false`, `WHATSAPP_ACCOUNT_NAMESPACE`, `WHATSAPP_ACCOUNT_JID` (the pinned account) | `FREE_PUBLIC_ALLOWED_ORIGINS` (JSON array; default none, which is right for server-side clients such as Claude and ChatGPT) |
+| `api/portal.ts` | Deployment origin, `BETTER_AUTH_SECRET` (32 characters or more), `PORTAL_DATABASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY`, `PORTAL_EMAIL_FROM`, `PORTAL_SUPPORT_EMAIL`, `PORTAL_WHATSAPP_NUMBER` (E.164) | — |
+| `api/admin.ts` | Deployment origin, `BETTER_AUTH_SECRET` (same value as the portal to share the session cookie), `ADMIN_DATABASE_URL` | `ADMIN_RUNBOOK_URL` (HTTPS address of a published runbook; unset, the operation page names `docs/expert-landing.md`) |
+| `api/mcp.ts` | Deployment origin, `FREE_API_DATABASE_URL` (role `askhuman_interaction_api`, pooled host, TLS), `PAYMENTS_ENABLED=false`, `WHATSAPP_PAID_ENABLED=false`, `WHATSAPP_ACCOUNT_NAMESPACE`, `WHATSAPP_ACCOUNT_JID` (the pinned account) | `FREE_PUBLIC_ALLOWED_ORIGINS` (JSON array; default none, which is right for server-side clients such as Claude and ChatGPT) |
 | Operator machine only, never Vercel | `ACCOUNT_OPERATOR_DATABASE_URL` (role `askhuman_account_operator`) for `admin:grant` | — |
 
-`PORTAL_ORIGIN` is `https://www.useaskhuman.com`: it names the OAuth issuer (`${origin}/api/auth`), the protected resource
-(`${origin}/mcp`) and the session cookie, so it is fixed per environment and a deployment URL cannot stand in for it. The
-Vercel project must not define `DATABASE_URL` or `DATABASE_URL_UNPOOLED` with another login: `api/mcp.ts` refuses
+In Production, `PORTAL_ORIGIN` is `https://www.useaskhuman.com`. It names the OAuth issuer (`${origin}/api/auth`), the protected
+resource (`${origin}/mcp`) and the session origin. Use the same Production value when staging without domain assignment.
+Preview uses the HTTPS origin of the generated `VERCEL_URL`, which the platform sets at deploy time with `VERCEL_ENV=preview`.
+Use that generated URL for the Preview smoke checks. See [Vercel system variables](https://vercel.com/docs/environment-variables/system-environment-variables).
+The Vercel project must not define `DATABASE_URL` or `DATABASE_URL_UNPOOLED` with another login: `api/mcp.ts` refuses
 (`PUBLIC_DATABASE_BINDING_MISMATCH`) a variable that differs from `FREE_API_DATABASE_URL`.
-`PORTAL_EMAIL_FROM` is `AskHuman <login@notify.useaskhuman.com>` or another address of the verified sending domain. Values go
-into Vercel from a private file or standard input, never as a command argument, and are never printed.
+`PORTAL_EMAIL_FROM` is `AskHuman <login@notify.useaskhuman.com>` or another address of the verified sending domain. Set credentials
+as sensitive variables in the intended Vercel environment using standard input or the dashboard. Keep owner, worker and operator
+credentials outside Vercel, and keep credentials and session traces out of the release evidence.
 
 ## Release order
 
-Each step needs its prerequisite from the previous one. Nothing below has been run against the hosted environment by the
-implementation; it is the order to follow after the owner authorizes the release.
-
-1. **Local gates.** `npm run build`, `npx tsc --noEmit`, `npm run lint`, `npx vitest run`, `git diff --check`. Record the source
-   revision to be deployed.
-2. **Database: migrations and grants.** With the direct owner connection of `askhuman_interaction_dev` in
+1. **Local gates.** Run `npm run build`, `npx tsc --noEmit`, `npm run lint`, `npx vitest run` on an isolated test database, and
+   `git diff --check`. Verify the linked landing project, record the revision and current public deployment for rollback, and
+   stage the source from a clean checkout of the reviewed revision. Keep the private work transcript, WhatsApp session files and
+   environment files out of the source upload. See [Vercel's file exclusion rules](https://vercel.com/docs/deployments/vercel-ignore).
+2. **Prepare the isolated Preview runtime.** Provision the interaction database and logins using steps 4 and 5 against the
+   authorized isolated Neon branch. Set every required variable in Vercel's Preview scope before testing the portal, admin and
+   MCP. Use Preview-only secrets and database connections and expose Vercel's system variables. The generated URL supplies the origin.
+   The smoke checks make no sign-in or delivery requests, so Preview-specific placeholder provider values suffice. Authenticating in a Preview
+   browser would require a matching origin, a Google client that allows its exact callback, and approved delivery credentials
+   and recipient.
+3. **Deploy and test the protected Preview.** Run `vercel deploy --target preview`, wait for `READY`, then run the smoke checks
+   below with `vercel curl <path> --deployment <preview-url>`. Preserve Deployment Protection. A missing variable surfaces in
+   the function's startup log. Confirm the scope of any protection bypass needed for the test before creating it.
+   See [Vercel's protected deployment CLI](https://vercel.com/docs/cli/curl).
+4. **Prepare the production interaction database.** With the direct owner connection of `askhuman_interaction_dev` in
    `PORTAL_MIGRATION_DATABASE_URL`:
    ```powershell
    npm run db:prepare:portal -- --install --database askhuman_interaction_dev
    ```
    It refuses any database other than an isolated local `_test` one or exactly `askhuman_interaction_dev` on a direct Neon host
-   with TLS, and requires the same database name after `--database`. It applies the pending migrations (031 accounts, 032 expert
-   portal, 033 admin audit; they are additive, and 032 is required by the API and the worker), then, in one transaction,
+   with TLS, and requires the same database name after `--database`. Verify the project, branch and hostname for the selected
+   environment because an isolated branch can have the same database name. The command applies the pending additive migrations
+   (031 accounts, 032 expert portal, 033 admin audit), then in one transaction runs
    `installAccountDatabaseRoles` and `installFreeDatabaseRoles`. The second includes the corrected worker grant (`SELECT` and
    `INSERT` on `expert_preference_events`) and the `EXECUTE` of the two eligibility functions. The old Neon Function keeps
    serving meanwhile. **Migrations first, roles second:** the admin grants name `admin_audit_events`, which exists only after 033.
-3. **Login passwords of the three new roles.** Roles are created without login; this issues the first passwords:
+5. **Issue portal logins.** Roles are created without login. Issue the first passwords with the same owner connection:
    ```powershell
    npm run db:prepare:portal -- --issue-logins --database askhuman_interaction_dev
    ```
-   The connections are written once to `output/portal-logins.env` (`PORTAL_DATABASE_URL` and `ADMIN_DATABASE_URL` on the pooled
-   host, `ACCOUNT_OPERATOR_DATABASE_URL` direct); the file is created exclusively, readable only by the current user, and an
-   existing file or an issued login is never replaced. Move the values to Vercel and delete the file. Rotation is
-   `--rotate-logins` (new passwords; the old ones stop working). Role passwords are cluster-wide: do not run two suites or a
-   suite and the preview on the same cluster at once.
-4. **Vercel environment.** Add the variables above for the **Production** environment (and for **Preview** only if a preview
-   with working sign-in is wanted: its `PORTAL_ORIGIN` would have to equal that preview's own origin, which a fixed value cannot
-   do; the routing and startup checks of step 5 do not need it). Landing variables stay as they are.
-5. **Preview deployment.** `vercel deploy --target preview`, then check with `vercel curl --deployment <url> <path>` (Deployment
-   Protection stays on): `/experts?lang=en` shows the sign-in call to action, `/sign-in` renders, `/admin` answers 302 to the
-   sign-in, `/mcp` answers 405 to GET, `/api/auth/jwks` answers JSON, `/internal/maintenance` answers 401. A function that fails
-   at startup shows its missing variable in the logs.
-6. **Production without domain.** `vercel deploy --prod --skip-domain`. Wait for `READY`, read the build log, and repeat the checks
-   of step 5 on the staged URL with the production variables. Never promote an error or timeout.
-7. **Connections.** The OAuth issuer is the public origin, so a client can only complete a real connection against
-   `https://www.useaskhuman.com/mcp`, that is, after promotion; a staged deployment cannot receive it. Promote, then connect
-   Claude (claude.ai), ChatGPT, Claude Code and Codex in turn and call `get_service_status` from each, as the connection
-   pages of `/app` describe. If a connection fails, restore the previous production deployment (rollback below) and diagnose
-   with the logs.
-8. **Promote.** `vercel promote <production-deployment-url>`, then fetch the public URLs without authentication: `/`,
-   `/experts`, `/sign-in`, `/.well-known/oauth-authorization-server/api/auth`, `POST /mcp` without credentials (401 with
-   `resource_metadata`), `/admin` (302). Grant the first administrator (below) and sign in to `/admin`.
-9. **Worker.** After the API and the database are in place, release the worker image that contains the web-link handling
+   `output/portal-logins.env` holds the pooled `PORTAL_DATABASE_URL` and `ADMIN_DATABASE_URL`, and the direct
+   `ACCOUNT_OPERATOR_DATABASE_URL`. The tool creates a private file and refuses to overwrite it or reissue already active
+   logins. Store the web values in the matching Vercel environment and transfer the operator value to private local storage
+   before deleting the delivery file. `--rotate-logins` replaces all three passwords. If the tool fails after finishing the
+   delivery file, keep it private and verify whether the new credentials work before retrying, since the commit outcome may be
+   unknown. Neon requires the generated password over the direct TLS connection. The preparer checks the session's SQL logging
+   settings before submitting it. Local PostgreSQL uses a precomputed SCRAM verifier. PostgreSQL roles are shared within a
+   cluster. Use separate clusters for local suites and previews that set role passwords.
+6. **Set Production variables and stage without switching traffic.** Set the Production variables above after verifying the
+   Google callback and Resend sender. Keep the existing landing variables. Run `vercel deploy --prod --skip-domain`, wait for
+   `READY`, inspect the build log and run the smoke checks on the staged URL. These requests verify routing, assets and issuer
+   metadata. The Production sign-in and token exchange target the public origin, so complete those after promotion.
+   See [Vercel's staging and promotion instructions](https://vercel.com/docs/cli/deploying-from-cli).
+7. **Promote.** Complete the [landing release review](expert-landing.md#portal-calls-to-action--prd-21-m217), confirm Vercel Web
+   Analytics is available for the expert landing and require passing staged smoke checks. Run `vercel promote
+   <production-deployment-url>`, confirm `www.useaskhuman.com` serves that deployment and repeat the public smoke checks.
+8. **Exercise production sign-in and connections.** Verify Google sign-in and delivery and one-time use of the magic link with
+   authorized test users. Connect Claude (claude.ai), ChatGPT, Claude Code and Codex to `https://www.useaskhuman.com/mcp` and call
+   `get_service_status` in each, following the `/app` connection guides. Verify OAuth and `ah_` owner isolation. Grant the first
+   administrator (below), sign in to `/admin` and exercise an authorized audited action. Keep the previous Neon endpoint available
+   during the transition. If a public check fails, follow the approved rollback procedure and use sanitized logs to diagnose it.
+9. **Worker and specialist journey.** After the API and the database are in place, release the worker image that handles web links
    (`src/whatsapp/web-link.ts`, `LINK <code>`): build the `free-worker` target and follow *Private activation after release
    approval* in [aws-worker.md](aws-worker.md). Until then the portal shows its pending-link state and a specialist cannot
-   finish linking; the worker needs its own authorization, budget and participants.
+   finish linking. With the approved worker and participants, save a specialist profile, complete the link and verify the
+   resulting eligibility and review state.
 10. **Record and measure.** Update `docs/expert-landing.md` and `WORKLOG.md` with the revision, deployment ids and checks, and
     start the measurement below.
+
+### Deployment smoke checks
+
+| Request | Expected response |
+| --- | --- |
+| `GET /`, `GET /experts?lang=en`, `GET /experts?lang=pt-BR`, `GET /experts/privacy` | 200, the expected page and language. Landing CTAs link to the relevant sign-in continuation. |
+| `GET /sign-in`, `GET /portal-assets/accounts.css`, `GET /portal-assets/sign-in.js` | 200, portal HTML, CSS and JavaScript respectively. |
+| `GET /experts/assets/analytics.js` on staged and public Production | 200. `/experts` and `/experts/privacy` load it with the existing same-origin CSP. |
+| `GET /app`, `GET /expert`, `GET /admin` with `Accept: text/html` and `Sec-Fetch-Mode: navigate` | 302 to sign-in with the matching `next`. |
+| `GET /.well-known/oauth-authorization-server/api/auth`, `GET /.well-known/oauth-protected-resource/mcp` | 200 JSON with the issuer and resource for the generated Preview origin or the configured Production `PORTAL_ORIGIN`. |
+| `GET /api/auth/jwks` | 200 JSON with signing keys. If the database has no signing key, this request can create one. |
+| `GET /mcp` and `POST /mcp` with JSON and no credential | 405 and 401 respectively. The 401 `WWW-Authenticate` header gives the protected-resource metadata URL. |
+| `GET /calls` and `GET /internal/maintenance` without credentials | 404 and 401 respectively. |
 
 ## First administrator
 
@@ -114,9 +144,10 @@ administrator's `/admin` session lasts at most 12 hours, and an administrator ac
 
 ## Resend and Google
 
-- **Resend:** the sending domain is `notify.useaskhuman.com` (DKIM and the two `send`/`rsend` records are in the Vercel DNS zone
-  and the domain is verified). The key is a Sending access key restricted to that domain; the portal only calls `POST /emails`.
-  A delivery failure surfaces as `502 EMAIL_DELIVERY_FAILED`; nothing is retried or logged with the address.
+- **Resend:** confirm that the verified sender `notify.useaskhuman.com` matches `PORTAL_EMAIL_FROM` and that the required DKIM and
+  `send`/`rsend` records still resolve. Use the Sending access key restricted to that subdomain. The application only calls
+  `POST /emails`, so validate delivery by receiving a magic link. DNS and key format checks alone cannot demonstrate delivery.
+  A delivery failure surfaces as `502 EMAIL_DELIVERY_FAILED` and logs omit the recipient address.
 - **Google:** an OAuth Web client in the Google Cloud project of the product. The authorized redirect URI is
   `https://www.useaskhuman.com/api/auth/callback/google`. The client file stays outside the repository; its id and secret are the
   two `GOOGLE_*` variables. The preview below does not use it.
@@ -129,7 +160,29 @@ so the number must be the one the worker is paired with. A specialist becomes el
 participation notice is accepted, the number is linked and free mode is on, unless the admin suspends them or they pause;
 approval by the admin is a later review, not a precondition.
 
-## Local preview
+The web portal displays one participation notice in the page language, English or Brazilian Portuguese. Both languages use
+the same consent version as WhatsApp.
+
+Signed-in accounts linked to a specialist can return to `/expert` from any `/app` page. In the specialist's basic information,
+the optional country is published when saved and helps format a national phone number. The contact number is stored in
+international form. In the separate Additional information field, saving publishes the text to the specialist directory and
+saving it empty hides it. Existing structured profile values retain their draft and publication state.
+
+Apply migration 034 and refresh the account role grants with the existing `--install` step before releasing this revision.
+The optional description lives outside the structured profile JSON so deployed catalogue readers using the older JSON schema
+can continue serving their previous fields during rollout.
+
+## Visual portal preview
+
+Run `npm run preview:portal-ui` and open [the specialist profile](http://127.0.0.1:3101/expert/profile?lang=pt-BR).
+The local server uses the portal's templates and browser assets. It opens the specialist profile, participation checklist and
+user portal directly with fictional data. The form fields can be edited to check formatting and layout. Actions that change data
+are disabled and the server accepts only reads. The visual preview starts without OAuth, e-mail or a database.
+
+The command watches portal sources and rebuilds assets on restart. Use the authenticated preview below to test persistence,
+sign-in and authorization.
+
+## Local integration preview
 
 `npm run preview:site` serves the landing, the portal, `/admin` and `/mcp` on one loopback origin, routed by the same table
 as `vercel.json`, on a local database that it migrates and equips with the roles. It is preview tooling, not a fallback:
@@ -142,29 +195,54 @@ npm run preview:site                          # http://localhost:3100  (PORTAL_P
 
 - **E-mail:** the sign-in link is written to `output/portal-preview/mail/` (newest file) instead of being sent. The mailer refuses
   any origin that is not loopback; without `PORTAL_PREVIEW_MAILER=file` the script does not start.
-- **Google:** the button uses the client in `PORTAL_PREVIEW_GOOGLE_CLIENT_ID` and `PORTAL_PREVIEW_GOOGLE_CLIENT_SECRET` when both are
-  set, otherwise a placeholder. Either way Google ends at an error page unless that client lists
-  `http://localhost:3100/api/auth/callback/google` as a redirect URI. Use the e-mail link.
+- **Google:** to enable it, set both `PORTAL_PREVIEW_GOOGLE_CLIENT_ID` and `PORTAL_PREVIEW_GOOGLE_CLIENT_SECRET` for a development
+  client that authorizes the preview callback (normally `http://localhost:3100/api/auth/callback/google`). With no client, the
+  preview offers a local sign-in link and shows where to open the generated file. Setting only one variable stops startup.
 - **Admin:** sign in once, then grant the role with the command the script prints (it writes the preview's operator connection to
   `output/portal-preview/operator.env`).
+- **Restart:** keep `output/portal-preview/auth-secret` with the local database. The preview creates it on first use and reuses it
+  to decrypt the database's signing keys and preserve sessions across restarts on the same origin. If an older preview already
+  generated keys with an ephemeral secret, the new launcher stops with `PORTAL_PREVIEW_SECRET_MISSING_WITH_EXISTING_KEYS`.
+  Keep the older database intact and point the launcher to a fresh isolated `_test` database. Keep the preview secret local.
 - **MCP:** the loopback request is presented to the handler as HTTPS, because the handler refuses plain HTTP and the preview
   does not terminate TLS. A synthetic WhatsApp account is pinned, so tools that need it work; no worker runs, so a consultation
   cannot be answered.
 - The preview resets the role passwords of its cluster on start: stop it before running the test suite. The landing in the
   preview uses the owner connection of the throwaway database, as `npm run preview:experts` does.
 
+## Production release on 2026-11-18
+
+The owner authorized the database changes, Vercel release and update of the existing AWS worker. The Neon interaction
+database has migrations 031–033 and the verified portal, admin, operator, API and worker roles. Vercel promoted
+`dpl_5ePm8LSJLYi5cmmp2W1yeBp3gVsg` after 18 checks each on protected Preview and staged Production. The public domain passed
+the same 18 checks. Codex CLI called `get_service_status` with an existing individual key. The previous Neon Function
+also answered that tool and stays available during the transition. The AWS worker reconnected with its existing account
+binding and exactly one database lease. The previous Vercel deployment for rollback is `dpl_F6ihuh2SDwuc2mz439ZWvKD6eFYZ`.
+
+On 2026-11-18 a real Google sign-in established a verified account and session. Codex CLI completed public OAuth with DCR
+and PKCE, then called `get_service_status`. Claude Code completed public OAuth using its published CIMD identity and called
+`get_service_status`. In a subsequent live test, the magic link created exactly one session across two verification requests
+within its validity window. The existing worker consumed the owner's WhatsApp challenge and linked the account. The owner
+saved the profile and became eligible for free consultations. The designated first administrator signed in with Google,
+received the granted role and confirmed access to `/admin`. An audited administrative action and OAuth in Claude web and
+ChatGPT remain part of the live verification. See [WORKLOG](../WORKLOG.md), “E21: first administrator and specialist eligibility”.
+
 ## After the endpoint opens around the clock (M21.7.4)
 
 The window 09:00–21:00 existed to keep the 0.25 CU compute within the Neon Free 100 CU-hour month (about 90 CU-hours in 30 days;
 24 hours at 0.25 CU is about 180 if the compute never suspends). The endpoint now authenticates around the clock, and
-consultations stay inside the window. The consumption-history API requires the Scale plan, so read the **Neon Console**, project
-`askhuman-interaction` (`crimson-brook-35611316`), usage for compute hours.
+consultations stay inside the window. Read the project's month-to-date compute hours in the **Neon Console** for
+`askhuman-interaction` (`crimson-brook-35611316`), or read `compute_time_seconds` from `neon projects get crimson-brook-35611316
+--output json` and divide by 3,600. This uses the project counter available on Free.
 
-1. Record the project's CU-hours for the month at the promotion (T0).
+1. Record the project's CU-hours for the month at the promotion (T0). The 2026-11-18 baseline at 13:46:39 UTC was 7,391
+   compute-unit seconds (2.0531 CU-hours) for the November period.
 2. Record again 24 hours, 72 hours and 7 days after the first real connection, with the number of `/mcp` requests and sign-ins
-   in the same period from the Vercel logs.
-3. Project the month: the daily increase times the days in the month, plus what was already used. Below 100 CU-hours, the open
-   window stays. At or above it, take the numbers to the owner: the options are to restore a window for sign-in checks, to
+   in the same period from the Vercel request logs where coverage is available. Keep the actual start and end times. A
+   callback request count measures attempts. Successful sign-ins require session evidence.
+3. Project the month by adding month-to-date usage to the observed daily increase multiplied by the remaining days in that
+   billing month. Below 100 CU-hours, the open window stays. At or above it, take the numbers to the owner. The options are to
+   restore a window for sign-in checks, to
    reduce database round trips of the authentication path, or to reassess the plan. No upgrade is made without authorization.
 
 ## Rollback
@@ -173,8 +251,9 @@ consultations stay inside the window. The consumption-history API requires the S
   Instant Rollback). The previous deployment serves the landing as before; `/sign-in`, `/app`, `/expert`, `/admin` and the new
   `/mcp` then answer from the landing (404), and clients revert to the Neon Function URL while it remains. Record the previous
   deployment id and aliases before promoting.
-- **Access to the data without redeploying:** `ALTER ROLE askhuman_portal NOLOGIN` (and `askhuman_admin_web`) cuts a portal at the
-  database; the functions then cannot connect and nothing is exposed. Restore with `LOGIN` or `--rotate-logins`.
+- **Access to the data without redeploying:** `ALTER ROLE askhuman_portal NOLOGIN` and the same command for `askhuman_admin_web`
+  block new database sessions. Existing sessions can remain active in a warm pool. Terminate those sessions on the selected
+  database if the authorized rollback requires immediate containment. Restore logins with `LOGIN` or `--rotate-logins`.
 - **Schema:** do not run the down migrations while data exists: 031, 032 and 033 refuse
   (`...ROLLBACK_REQUIRES_EXPLICIT_DATA_PLAN`) when accounts, specialist events or audit events exist. The new tables and columns
   are additive and the previous API and worker run with them; a code rollback needs no schema rollback.

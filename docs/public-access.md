@@ -22,15 +22,14 @@ GET in a browser returns 405; connect with a supported MCP client.
 
 ## Connecting through OAuth and the portal — PRD-21
 
-PRD-21 (E21) replaces operator-issued access with self-service connection on one address, `https://www.useaskhuman.com/mcp`,
-served by the Vercel function `api/mcp.ts` of the landing's project. This source implements it; the hosted release (database
-grants, variables, deployment, promotion, real client checks) is in [portals.md](portals.md) and needs the owner's
-authorization. **Until that release is promoted, the Neon Function URL in the sections below is the live endpoint**; those
-sections stay as the record and as the contract of that endpoint.
+The public AskHuman address is `https://www.useaskhuman.com/mcp`. The Vercel function `api/mcp.ts` accepts OAuth and
+individual keys. The owner authorized the release promoted on 2026-11-18. The previous Neon Function still accepts existing
+keys during the transition. The sections below retain its historical release and endpoint contract. Production verification
+and the remaining client checks are recorded in [portals.md](portals.md).
 
 | Client | How it connects |
 | --- | --- |
-| Claude (claude.ai and Desktop) | Customize, Connectors, add a custom connector with the address; sign in to AskHuman when asked (OAuth, registration or client metadata document) |
+| Claude (claude.ai and Desktop) | Open Plugins in the sidebar or Customize > Connectors if your app shows the earlier menu. Add a custom connector with the address and sign in to AskHuman. [Connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), [Plugins rollout](https://support.claude.com/en/articles/17740565-manage-plugins-skills-and-connectors-from-one-plugins-page) |
 | ChatGPT | Add a custom MCP server with the address and OAuth authentication; ChatGPT does not accept a static key |
 | Claude Code | `claude mcp add --transport http askhuman https://www.useaskhuman.com/mcp`, then authenticate inside Claude Code |
 | Codex | `codex mcp add askhuman --url https://www.useaskhuman.com/mcp`, then `codex mcp login askhuman`; or a key in an environment variable named by `bearer_token_env_var` |
@@ -53,6 +52,8 @@ token requests to 120 per minute per address.
 document is unchanged. Request limits are those of the table below, with one credential bucket per person and connected
 application for OAuth. `ah_` keys keep working on the new address (created in the portal, or by the operator CLI; operator
 issuance revokes every active key of that owner, portal keys included).
+The Vercel ingress limits the JSON body to 16 KiB. Free MCP tool arguments can contain up to 2,048 object properties and
+array elements combined.
 
 **Hours.** On the new address connecting is always possible: `initialize`, `tools/list` and `get_service_status` answer around the
 clock, and `get_service_status` reports `withinOperatingHours`. Consultation tools answer `OUTSIDE_OPERATING_HOURS` outside
@@ -133,6 +134,7 @@ create a new owner; prior investigations cannot be claimed/recovered by ID.
 | GET/DELETE/OPTIONS `/mcp` | 405; stateless native client only, no browser CORS flow |
 | REST equivalents/internal routes | Not mounted; `/calls`, `/investigations`, operations, session and health HTTP routes are absent |
 | Body | 16 KiB, including absent/forged Content-Length; five-second read deadline; encoded bodies refused |
+| Free tool arguments | Up to 2,048 array elements and object members combined within the body limit |
 | Hours | 09:00–21:00 America/Sao_Paulo, checked before authentication/domain SQL on every request |
 | Errors | Fixed ingress messages; domain AppErrors only; database/unknown exceptions become a fixed public error |
 

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildLandingApp } from '../src/expert-landing/app.js';
 import { createPool } from '../src/db/pool.js';
 import { loadLandingConfig, type LandingConfig } from '../src/expert-landing/config.js';
+import { landingPage } from '../src/expert-landing/page.js';
 import { privacyPage } from '../src/expert-landing/privacy.js';
 
 const config: LandingConfig = {
@@ -11,6 +12,17 @@ const config: LandingConfig = {
 };
 
 describe('expert privacy notice', () => {
+  it.each(['en', 'pt-BR'] as const)('includes portal disclosures and localized terms while keeping historical retention (%s)', language => {
+    const page = privacyPage(config, language);
+    const expected = language === 'en'
+      ? ['Account and sign-in', 'Connected apps and consultations', 'Specialist profile and WhatsApp', 'for 90 days from its original submission']
+      : ['Conta e acesso', 'Aplicativos conectados e consultas', 'Perfil de especialista e WhatsApp', 'por 90 dias a partir do envio original'];
+    for (const text of expected) expect(page).toContain(text);
+    expect(page).toContain('Resend');
+    expect(page).toContain(`href="/terms?lang=${language}"`);
+    expect(page).toContain(config.privacyVersion);
+  });
+
   it('serves the notice with security headers without accessing application data', async () => {
     const pool = createPool('postgres://unused:unused@127.0.0.1:1/unused_test');
     const query = vi.spyOn(pool, 'query').mockRejectedValue(new Error('Database unavailable'));
@@ -24,9 +36,18 @@ describe('expert privacy notice', () => {
       expect(response.headers['x-frame-options']).toBe('DENY');
       expect(response.body).not.toContain('private@example.org');
       expect(response.body).toContain('<script src="/experts/assets/language.js" defer></script>');
-      expect(response.body).not.toContain('/experts/assets/landing.js');
+      expect(response.body).not.toMatch(/landing\.js|analytics\.js|_vercel\/insights|<script>/);
       expect(query).not.toHaveBeenCalled();
     } finally { await app.close(); query.mockRestore(); await pool.end(); }
+  });
+
+  it('loads Web Analytics through a same-origin external script only when enabled', () => {
+    for (const render of [landingPage, privacyPage]) {
+      expect(render(config)).not.toContain('/experts/assets/analytics.js');
+      const hosted = render({ ...config, webAnalytics: true });
+      expect(hosted).toContain('<script src="/experts/assets/analytics.js" defer></script>');
+      expect(hosted).not.toMatch(/_vercel\/insights|<script>/);
+    }
   });
 
   it('matches configured retention and escapes dynamic notice and contact values', () => {

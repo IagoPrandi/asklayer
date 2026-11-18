@@ -109,6 +109,10 @@ export const professionalFields = [
   'publicEducation',
   'languages',
 ] as const;
+export const PROFESSIONAL_COUNTRY_MAX = 80;
+export const ADDITIONAL_INFORMATION_MAX = 1000;
+export const additionalInformationSchema = text(ADDITIONAL_INFORMATION_MAX)
+  .refine(value => !/[\p{Cc}\p{Cf}]/u.test(value.replace(/\n/g, '')));
 export const specializationTags = [
   'Customer onboarding',
   'Operations',
@@ -128,7 +132,7 @@ export const specializationTags = [
 export const professionalProfileSchema = z
   .object({
     specializations: z.array(z.enum(specializationTags)).max(10).optional(),
-    country: text(80).optional(),
+    country: text(PROFESSIONAL_COUNTRY_MAX).optional(),
     region: text(80).optional(),
     practiceContexts: z.array(text(100)).max(10).optional(),
     publicEducation: text(600).optional(),
@@ -137,6 +141,7 @@ export const professionalProfileSchema = z
   .strict();
 export const publicProfessionalSchema = professionalProfileSchema
   .extend({
+    additionalInformation: additionalInformationSchema.optional(),
     source: z.literal('Self-declared'),
     version: z.number().int().positive(),
     updatedAt: z.string().datetime(),

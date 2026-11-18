@@ -15,6 +15,9 @@ if (!url || !['localhost', '127.0.0.1'].includes(new URL(url).hostname) || !new 
   throw new Error('Explicit loopback VERCEL FUNCTIONS TEST_DATABASE_URL ending in _test required');
 
 const PORTAL_ORIGIN = 'https://www.askhuman.test';
+const PREVIEW_HOST = 'askhuman-fixture-team.vercel.app';
+const PREVIEW_ORIGIN = `https://${PREVIEW_HOST}`;
+const PREVIEW_ENV = { VERCEL_ENV: 'preview', VERCEL_URL: PREVIEW_HOST };
 const SECRET = 'test-only-secret-with-at-least-32-characters-0';
 let owner: DatabasePool;
 const roleUrls: Record<string, string> = {};
@@ -34,7 +37,7 @@ const mcpEnv = (): Record<string, string> => ({
 const ALL_KEYS = ['PORTAL_ORIGIN', 'BETTER_AUTH_SECRET', 'PORTAL_DATABASE_URL', 'ADMIN_DATABASE_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET',
   'RESEND_API_KEY', 'PORTAL_EMAIL_FROM', 'PORTAL_SUPPORT_EMAIL', 'PORTAL_WHATSAPP_NUMBER', 'FREE_API_DATABASE_URL', 'PAYMENTS_ENABLED',
   'WHATSAPP_PAID_ENABLED', 'WHATSAPP_ACCOUNT_NAMESPACE', 'WHATSAPP_ACCOUNT_JID', 'DATABASE_URL', 'DATABASE_URL_UNPOOLED', 'ADMIN_RUNBOOK_URL',
-  'FREE_PUBLIC_ALLOWED_ORIGINS'];
+  'FREE_PUBLIC_ALLOWED_ORIGINS', 'VERCEL_ENV', 'VERCEL_URL'];
 /** Imports the real function entry with exactly this environment: every other variable is removed first. */
 async function load<T>(file: string, env: Record<string, string>): Promise<T> {
   vi.resetModules();
@@ -51,6 +54,47 @@ async function serve(handler: NodeHandler): Promise<string> {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 const navigation = { accept: 'text/html', 'sec-fetch-mode': 'navigate' };
+
+describe('Vercel deployment origin', () => {
+  const entries = [['../api/portal.ts', portalEnv], ['../api/admin.ts', adminEnv], ['../api/mcp.ts', mcpEnv]] as const;
+
+  it.each(entries)('requires a generated Preview hostname for %s', async (entry, env) => {
+    for (const host of [undefined, 'https://askhuman.vercel.app', 'askhuman.vercel.app:443', 'askhuman.example.test']) {
+      await expect(load(entry, { ...env(), VERCEL_ENV: 'preview', ...(host !== undefined ? { VERCEL_URL: host } : {}) }))
+        .rejects.toThrow('A Vercel-provided preview hostname is required');
+    }
+  });
+
+  it.each(entries)('keeps Production explicit for %s even with a generated deployment URL', async (entry, env) => {
+    const settings: Record<string, string> = { ...env(), ...PREVIEW_ENV, VERCEL_ENV: 'production' };
+    delete settings.PORTAL_ORIGIN;
+    await expect(load(entry, settings)).rejects.toThrow('PORTAL_ORIGIN is required');
+  });
+
+  it('publishes Preview issuer and resources without PORTAL_ORIGIN', async () => {
+    const settings: Record<string, string> = { ...portalEnv(), ...PREVIEW_ENV };
+    delete settings.PORTAL_ORIGIN;
+    const origin = await serve(await load<NodeHandler>('../api/portal.ts', settings));
+    const issuer = await fetch(`${origin}/.well-known/oauth-authorization-server/api/auth`);
+    expect(issuer.status).toBe(200);
+    expect(await issuer.json()).toMatchObject({ issuer: `${PREVIEW_ORIGIN}/api/auth`, jwks_uri: `${PREVIEW_ORIGIN}/api/auth/jwks` });
+    const resource = await fetch(`${origin}/.well-known/oauth-protected-resource/mcp`);
+    expect(resource.status).toBe(200);
+    expect(await resource.json()).toMatchObject({ resource: `${PREVIEW_ORIGIN}/mcp`, authorization_servers: [`${PREVIEW_ORIGIN}/api/auth`] });
+  });
+
+  it('uses the generated origin for Preview admin POST checks and the MCP challenge even when PORTAL_ORIGIN is set', async () => {
+    const origin = await serve(await load<NodeHandler>('../api/admin.ts', { ...adminEnv(), ...PREVIEW_ENV }));
+    const signOut = (browserOrigin: string) => fetch(`${origin}/admin/sign-out`, { method: 'POST', redirect: 'manual',
+      headers: { origin: browserOrigin, 'content-type': 'application/json' }, body: '{}' });
+    expect((await signOut(PORTAL_ORIGIN)).status).toBe(403);
+    expect((await signOut(PREVIEW_ORIGIN)).status).toBe(200);
+    const handler = await load<{ fetch(request: Request): Promise<Response> }>('../api/mcp.ts', { ...mcpEnv(), ...PREVIEW_ENV });
+    const result = await handler.fetch(new Request(`${PREVIEW_ORIGIN}/mcp`, { method: 'POST' }));
+    expect(result.status).toBe(401);
+    expect(result.headers.get('www-authenticate')).toBe(`Bearer resource_metadata="${PREVIEW_ORIGIN}/.well-known/oauth-protected-resource/mcp"`);
+  });
+});
 
 beforeAll(async () => {
   owner = track(createPool(url));
@@ -100,6 +144,30 @@ describe('api/portal.ts', () => {
     expect((await fetch(`${origin}/sign-in`)).status).toBe(500);
     expect(written).toContain('PORTAL_START_FAILED ACCOUNT_DATABASE_ROLE_MISMATCH\n');
     expect(written.join('')).not.toContain('postgres://');
+  });
+
+  it('uses the Vercel client address and prunes expired authentication rate buckets with the portal role', async () => {
+    const origin = await serve(await load<NodeHandler>('../api/portal.ts', portalEnv()));
+    const edge = '203.0.113.17';
+    const spoofed = '198.51.100.7';
+    const edgeBucket = `${edge}|/get-session`;
+    const session = () => fetch(`${origin}/api/auth/get-session`, {
+      headers: { 'x-vercel-forwarded-for': edge, 'x-real-ip': spoofed, 'x-forwarded-for': spoofed },
+    });
+    expect((await session()).status).toBe(200);
+    const buckets = await owner.query<{ key: string }>('SELECT key FROM "rateLimit" WHERE key LIKE $1 OR key LIKE $2',
+      [`${edge}%`, `${spoofed}%`]);
+    expect(buckets.rows.map(row => row.key)).toEqual([edgeBucket]);
+
+    const current = Date.now();
+    await owner.query('UPDATE "rateLimit" SET "lastRequest"=$1 WHERE key=$2', [current - 3_600_000, edgeBucket]);
+    await owner.query(`INSERT INTO "rateLimit" (id,key,count,"lastRequest") VALUES
+      ('old-probe','old-probe',1,$1), ('current-probe','current-probe',1,$2)`, [current - 3_600_000, current]);
+
+    expect((await session()).status).toBe(200);
+    const remaining = await owner.query<{ key: string }>(`SELECT key FROM "rateLimit" WHERE key IN ('old-probe','current-probe',$1) ORDER BY key`,
+      [edgeBucket]);
+    expect(remaining.rows.map(row => row.key)).toEqual([edgeBucket, 'current-probe']);
   });
 });
 

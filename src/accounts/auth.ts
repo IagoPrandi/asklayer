@@ -4,6 +4,7 @@ import { jwt, magicLink } from 'better-auth/plugins';
 import { mcp } from '@better-auth/mcp';
 import { cimd } from '@better-auth/cimd';
 import { fetchClientMetadataResource } from '@better-auth/cimd/node';
+import type { Logger } from '@better-auth/core/env';
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 import type { DatabasePool } from '../db/pool.js';
 import type { PortalConfig } from './config.js';
@@ -31,6 +32,14 @@ export const OAUTH_RATE_LIMIT = { register: { window: 60, max: 30 }, token: { wi
 export const OAUTH_GRANT_TYPES = ['authorization_code', 'refresh_token'] as const;
 
 const CALLBACK_FIELDS = ['callbackURL', 'newUserCallbackURL', 'errorCallbackURL'] as const;
+const authLogger: Logger = {
+  level: 'warn',
+  log(level, message) {
+    // Library diagnostics may contain callback URLs, provider responses or unredacted database errors.
+    const code = message === 'Error pruning rate limit rows' ? 'AUTH_RATE_LIMIT_PRUNE_FAILED' : `AUTH_LIBRARY_${level.toUpperCase()}`;
+    process.stderr.write(`${code}\n`);
+  },
+};
 
 /** Session lifetime and cookie settings, shared by the portal and by /admin, so both read the same cookie. */
 const SESSION_OPTIONS = { expiresIn: 60 * 60 * 24 * 14, updateAge: 60 * 60 * 24 } as const;
@@ -42,8 +51,10 @@ const cookieOptions = (origin: string) => {
 
 export type AuthDependencies = {
   pool: DatabasePool;
-  config: Pick<PortalConfig, 'origin' | 'secret' | 'google'>;
+  config: Pick<PortalConfig, 'origin' | 'secret'> & Partial<Pick<PortalConfig, 'google'>>;
   mailer: Mailer;
+  /** Header set by the trusted ingress. Direct application fixtures may set their own test address. */
+  clientIpHeader?: string;
   /** Test seam only: production always uses the DNS-pinning Node transport. */
   fetchClientMetadata?: ClientMetadataResourceFetch;
 };
@@ -60,6 +71,7 @@ export function createSessionAuth({ pool, config }: { pool: DatabasePool; config
     basePath: AUTH_BASE_PATH,
     secret: config.secret,
     database: pool,
+    logger: authLogger,
     trustedOrigins: [config.origin],
     emailAndPassword: { enabled: false },
     session: { ...SESSION_OPTIONS, disableSessionRefresh: true },
@@ -68,20 +80,19 @@ export function createSessionAuth({ pool, config }: { pool: DatabasePool; config
 }
 export type SessionAuth = ReturnType<typeof createSessionAuth>;
 
-export function createAuth({ pool, config, mailer, fetchClientMetadata }: AuthDependencies) {
+export function createAuth({ pool, config, mailer, clientIpHeader, fetchClientMetadata }: AuthDependencies) {
   return betterAuth({
     appName: 'AskHuman',
     baseURL: config.origin,
     basePath: AUTH_BASE_PATH,
     secret: config.secret,
     database: pool,
+    logger: authLogger,
     trustedOrigins: [config.origin],
     // Session JWTs must never be usable as MCP access tokens (`/token`), and a signed-in person manages no OAuth client (D-E21-10).
     disabledPaths: ['/token', ...DISABLED_OAUTH_PATHS],
     emailAndPassword: { enabled: false },
-    socialProviders: {
-      google: { clientId: config.google.clientId, clientSecret: config.google.clientSecret, prompt: 'select_account' },
-    },
+    socialProviders: config.google ? { google: { ...config.google, prompt: 'select_account' } } : {},
     user: {
       additionalFields: {
         // Granted only by the operator CLI; never accepted from sign-up or profile input. The column default
@@ -94,7 +105,7 @@ export function createAuth({ pool, config, mailer, fetchClientMetadata }: AuthDe
     rateLimit: { enabled: true, storage: 'database', window: 60, max: 60 },
     advanced: {
       ...cookieOptions(config.origin),
-      ipAddress: { ipAddressHeaders: ['x-real-ip', 'x-forwarded-for'] },
+      ipAddress: { ipAddressHeaders: clientIpHeader ? [clientIpHeader] : ['x-real-ip', 'x-forwarded-for'] },
     },
     hooks: {
       // Refuse an off-site callback when the request is made, not only when the link is opened.

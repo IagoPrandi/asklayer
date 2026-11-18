@@ -39,7 +39,8 @@ export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
     oauthClientAssertion: { select: '*', insert: '*' },
     oauthRefreshToken: allRows,
     oauthAccessToken: allRows,
-    rateLimit: { select: '*', insert: '*', update: '*' },
+    // Better Auth prunes expired buckets when it resets an existing bucket.
+    rateLimit: allRows,
     // Deactivating the account is the only write to an owner row.
     public_owners: { select: '*', insert: ['domain_token', 'user_id'], update: ['disabled_at'] },
     // Self-service keys (M21.4.2): the digest is write-only (never read back), revocation is the only update.
@@ -69,8 +70,8 @@ export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
       insert: ['user_id', 'code_hash', 'account_hint'], update: ['state', 'resolved_at'] },
     whatsapp_participation_events: { select: ['id', 'identity_id', 'kind', 'created_at'], insert: ['identity_id', 'kind', 'policy', 'origin'] },
     expert_preference_events: { insert: ['expert_id', 'setting', 'old_value', 'new_value', 'origin'] },
-    expert_professional_profiles: { select: ['expert_id', 'draft', 'published', 'version'], insert: ['expert_id'],
-      update: ['draft', 'published', 'version', 'previewed_version', 'updated_at'] },
+    expert_professional_profiles: { select: ['expert_id', 'draft', 'published', 'version', 'additional_information'], insert: ['expert_id'],
+      update: ['draft', 'published', 'version', 'previewed_version', 'updated_at', 'additional_information'] },
     professional_profile_events: { insert: ['expert_id', 'version', 'action', 'fields'], usage: true },
     // Activity counts: how many invitations and how many consultations the specialist answered, never their text.
     whatsapp_invitations: { select: ['expert_id', 'state'] },

@@ -46,8 +46,8 @@ const divider = document.querySelector<HTMLElement>('.divider');
 function showSent(visible: boolean): void {
   sent!.hidden = !visible;
   form!.hidden = visible;
-  google!.hidden = visible;
-  divider!.hidden = visible;
+  if (google) google.hidden = visible;
+  if (divider) divider.hidden = visible;
 }
 
 async function requestLink(form: HTMLFormElement): Promise<void> {

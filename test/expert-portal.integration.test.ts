@@ -386,11 +386,11 @@ describe('M21.5.2 profile, terms and free mode', () => {
     expect((await act('/expert/profile', alice, { ...profile, name: 'Line\nbreak' })).status).toBe(400);
     expect((await expertOf(alice))!.name).toBe('Pending profile');
 
-    const saved = await act('/expert/profile', alice, profile);
+    const saved = await act('/expert/profile', alice, { ...profile, country: 'Brasil', phone: '11907274827', linkedin: 'www.linkedin.com/in/synthetic-specialist/' });
     expect(saved.status).toBe(200);
     expect((await owner.query('SELECT name,specialty,education,email,phone,linkedin_url,profile_updated_at IS NOT NULL AS saved FROM experts WHERE id=$1', [(await expertOf(alice))!.id])).rows[0])
       .toEqual({ name: profile.name, specialty: profile.specialty, education: profile.education, email: profile.email,
-        phone: '+5511999991234', linkedin_url: 'https://www.linkedin.com/in/synthetic-specialist/', saved: true });
+        phone: '+5511907274827', linkedin_url: 'https://www.linkedin.com/in/synthetic-specialist/', saved: true });
     expect((await owner.query(`SELECT kind,origin,input_event_id FROM whatsapp_participation_events WHERE kind='profile_updated'`)).rows)
       .toEqual([{ kind: 'profile_updated', origin: 'web', input_event_id: null }]);
     // LinkedIn is optional: emptying it clears the address.
@@ -401,6 +401,7 @@ describe('M21.5.2 profile, terms and free mode', () => {
     const html = await page('/expert/profile', alice);
     expect(html).toContain('value="A &quot;quoted&quot; &lt;b&gt;name&lt;/b&gt;"');
     expect(html).not.toContain('<b>name</b>');
+    expect(html).toMatch(/<form id="profile-form"[\s\S]*name="country"[^>]*value="Brasil"[\s\S]*<\/form>/);
   });
 
   it('saves the optional public profile in the existing schema and publishes exactly what was saved', async () => {
@@ -421,10 +422,38 @@ describe('M21.5.2 profile, terms and free mode', () => {
     expect(row).toEqual({ draft: expected, published: expected, version: 2 });
     expect((await owner.query('SELECT version,action,fields FROM professional_profile_events WHERE expert_id=$1', [expert.id])).rows)
       .toEqual([{ version: 2, action: 'publish', fields: Object.keys(expected) }]);
-    expect(await page('/expert/profile', alice)).toContain('value="São Paulo"');
+    expect(await page('/expert/profile', alice)).not.toContain('value="São Paulo"');
     // Emptying the form hides everything again and the version moves.
     expect((await act('/expert/professional', alice, {})).status).toBe(200);
     expect((await owner.query('SELECT published,version FROM expert_professional_profiles')).rows).toEqual([{ published: {}, version: 3 }]);
+  });
+
+  it('publishes and clears the multiline description independently of the existing professional fields', async () => {
+    const alice = await person('alice@example.org');
+    const bob = await person('bob@example.org');
+    expect(await page('/app', alice)).not.toContain('Back to the specialist portal');
+    const expert = await onboard(alice);
+    for (const path of ['/app', '/app/keys', '/app/apps', '/app/activity', '/app/account'])
+      expect(await page(path, alice)).toContain('href="/expert">Back to the specialist portal');
+    expect(await page('/app', bob)).not.toContain('Back to the specialist portal');
+    expect((await act('/expert/professional', alice, { country: 'Brazil', publicEducation: 'Original public education' })).status).toBe(200);
+    await owner.query(`UPDATE expert_professional_profiles SET draft=draft || '{"region":"Unpublished region"}' WHERE expert_id=$1`, [expert.id]);
+
+    const description = 'I can advise on logistics.\nEight years of inventory planning.';
+    expect((await act('/expert/professional', alice, { additionalInformation: 'Spoofed\u202e text' })).status).toBe(400);
+    expect((await act('/expert/professional', alice, { additionalInformation: description.replace('\n', '\r\n') })).status).toBe(200);
+    expect((await act('/expert/profile', alice, { ...profile, country: 'Portugal', phone: '912345678' })).status).toBe(200);
+    const directory = async () => (await (await createFreeApiDomain(apiPool, account, syntheticPrivacy, () => new Date('2026-11-18T15:00:00Z'))).api().getConsultationContext()).experts;
+    expect((await directory()).find(entry => entry.id === expert.id)?.professional).toMatchObject({
+      additionalInformation: description, country: 'Portugal', publicEducation: 'Original public education', source: 'Self-declared',
+    });
+    expect((await directory()).find(entry => entry.id === expert.id)?.professional).not.toHaveProperty('region');
+    expect(await page('/expert/profile', alice)).toContain(description);
+    expect((await owner.query('SELECT draft,published,additional_information FROM expert_professional_profiles WHERE expert_id=$1', [expert.id])).rows[0])
+      .toEqual({ draft: { country: 'Portugal', publicEducation: 'Original public education', region: 'Unpublished region' },
+        published: { country: 'Portugal', publicEducation: 'Original public education' }, additional_information: description });
+    expect((await act('/expert/professional', alice, { additionalInformation: '' })).status).toBe(200);
+    expect((await directory()).find(entry => entry.id === expert.id)?.professional).not.toHaveProperty('additionalInformation');
   });
 
   it('records the terms with the web origin, once, and refuses another version', async () => {
@@ -449,15 +478,17 @@ describe('M21.5.2 profile, terms and free mode', () => {
     expect(await count(`SELECT count(*) AS n FROM whatsapp_participation_events WHERE kind='opt_in'`)).toBe(1);
   });
 
-  it('shows the courtesy translation of the notice in Portuguese, next to the English text that is accepted', async () => {
+  it('shows a single versioned notice in the Portuguese interface', async () => {
     const alice = await person('alice@example.org');
     await link(alice);
     const html = await (await get('/expert?lang=pt-BR', alice.cookie)).text();
     expect(html).toContain('lang="pt-BR"');
     expect(html).toContain('Aceite os termos de participação');
-    expect(html).toContain('AskHuman participation notice (whatsapp-participation-1)');
-    expect(html).toContain('Aviso de participação do AskHuman (whatsapp-participation-1)');
-    expect(html).toContain('Tradução de cortesia');
+    expect(html.match(/<blockquote\b[^>]*>/g)).toEqual(['<blockquote>']);
+    expect(html).toContain('<blockquote>Aviso de participação do AskHuman (whatsapp-participation-1)');
+    expect(html).toContain('O aceite não desativa a cobrança.</blockquote>');
+    expect(html).not.toContain('AskHuman participation notice');
+    expect(html).toContain(`data-version="${WHATSAPP_CONSENT_VERSION}"`);
   });
 
   it('turns charging off once and records it as a preference event', async () => {

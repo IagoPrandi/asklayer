@@ -1,7 +1,6 @@
 import { automaticSpecialist } from './helpers/specialist-session.js';
 import { freeQuestionEnvelope } from '../src/interactions/privacy.js';
 import { syntheticPrivacy } from './helpers/privacy.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { randomUUID } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -645,7 +644,7 @@ describe('MCP Streamable HTTP transport', () => {
     const transport = new StreamableHTTPClientTransport(new URL('/mcp', appUrl));
 
     try {
-      await client.connect(transport as Transport);
+      await client.connect(transport);
 
       const tools = await client.listTools();
       expect(tools.tools.map(({ name }) => name).sort()).toEqual([

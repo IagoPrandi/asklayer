@@ -1,5 +1,4 @@
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AskHumanApi } from './api-client.js';
 import { createAskHumanMcpServer } from './server.js';
@@ -27,8 +26,7 @@ export function registerMcpHttpRoute(app: FastifyInstance, api: AskHumanApi | ((
     });
 
     try {
-      // The SDK's optional callback declarations conflict with exactOptionalPropertyTypes.
-      await server.connect(transport as Transport);
+      await server.connect(transport);
       await transport.handleRequest(request.raw, reply.raw, request.body);
     } catch {
       request.log.error({ code:'MCP_REQUEST_FAILED' }, 'MCP request failed');

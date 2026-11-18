@@ -3,7 +3,6 @@ import { syntheticPrivacy } from './helpers/privacy.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
@@ -229,7 +228,7 @@ async function exerciseOutputs(expertId: string): Promise<{ outputs: Output[]; e
 
   const client = new Client({ name: 'identity-redaction-test', version: '1.0.0' });
   try {
-    await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', appUrl)) as Transport);
+    await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', appUrl)));
     const tool = async (label: string, name: string, args: Record<string, unknown>, isError = false) => {
       const result = await client.callTool({ name, arguments: args });
       expect(result.isError === true, label).toBe(isError);

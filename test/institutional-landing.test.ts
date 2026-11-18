@@ -13,6 +13,15 @@ const config: LandingConfig = {
 };
 
 describe('institutional landing', () => {
+  it.each(['en', 'pt-BR'] as const)('states the free pilot and how participation and responses work (%s)', language => {
+    const page = institutionalPage(config, language);
+    const expected = language === 'en'
+      ? ['Consultations in the pilot are free.', 'AskHuman can review profiles and request more information afterward.', 'Specialists review and confirm their replies']
+      : ['As consultas no piloto são gratuitas.', 'O AskHuman pode avaliar os perfis e pedir mais informações depois.', 'Os especialistas revisam e confirmam suas respostas'];
+    for (const text of expected) expect(page).toContain(text);
+    expect(page).not.toMatch(/review and validation before joining|checked for relevance|offer free or paid answers|WhatsApp or Telegram/);
+  });
+
   it('renders the root with security headers, without database, metrics or registration scripts', async () => {
     const pool = createPool('postgres://unused:unused@127.0.0.1:1/unused_test');
     const query = vi.spyOn(pool, 'query').mockRejectedValue(new Error('Database unavailable'));

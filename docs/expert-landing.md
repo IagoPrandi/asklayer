@@ -193,11 +193,25 @@ Historical provisioning plan (the 2026-11-01 release verified the existing useas
 
 ## Portal calls to action — PRD-21 M21.7
 
-The institutional page (`/`) and the expert page (`/experts`) no longer collect data in the browser. Every "Connect your agent" button
+The institutional page (`/`) and the expert page (`/experts`) replace their intake forms with portal links. Every "Connect your agent" button
 and the "MCP access" card on `/` lead to `/sign-in?next=/app`; every "Join as an expert" button on `/experts` leads to
 `/sign-in?next=/expert` (both carry the page language). The MCP waitlist form and the expert pre-registration form, and the
 scripts that submitted them (`mcp-waitlist.js`, `landing.js`), are gone from the HTML, the build and the asset routes. `/experts`
-loads only the language selector script. Data already collected stays under the Privacy Notice and the retention period of each record.
+loads the language selector. On Vercel Production, `/experts` and `/experts/privacy` also load a same-origin Vercel Web Analytics
+bootstrap allowed by the existing CSP. It omits URL queries and fragments from Analytics pageviews. The local preview and
+protected Preview omit that script. Data already collected keeps the original notice version and retention period.
+
+The expert landing describes the checklist, eligibility for free consultation invitations, later profile review and the person's
+review of each WhatsApp reply. The institutional page retains the owner-supplied composition and describes the capabilities of
+the free pilot, with paid consultations and Solana settlement presented as future plans. The Privacy Notice explains account
+sign-in, provider processing, connected apps, revocation and specialist participation. It links to the Terms and retains the
+legacy pre-registration and waitlist disclosures, version and retention.
+
+The owner authorized the 2026-11-18 publication. Protected Preview `dpl_HCxWuaxvfdFm78R5kodmuL8DCTVJ` and staged Production
+`dpl_5ePm8LSJLYi5cmmp2W1yeBp3gVsg` passed 18 checks each. The same 18 checks passed on `www.useaskhuman.com` after promotion.
+Both the same-origin bootstrap and the Vercel Analytics script respond on the public domain. The apex redirects to `www`
+and preserves the language query. The previous deployment is `dpl_F6ihuh2SDwuc2mz439ZWvKD6eFYZ`. See
+[WORKLOG](../WORKLOG.md), “E21: authorized portal release and WhatsApp worker update”.
 
 Kept on purpose, with their own retention and operation: `POST /public/expert-pre-registrations`, `POST /public/mcp-waitlist`,
 `POST /public/expert-landing-events`, the tables `expert_pre_registrations` (and requests, reviews, rate limits, metrics) and

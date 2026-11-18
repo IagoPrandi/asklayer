@@ -81,9 +81,10 @@ export function registerAssetRoutes(app: FastifyInstance, assets: URL): void {
     app.get(`${ASSET_PATH}/${file}`, async (_request, reply) => reply.type(`${type}; charset=utf-8`).send(await readFile(new URL(file, assets))));
 }
 
-export type PortalRouteOptions = { auth: Auth; origin: string; secret: string; assets: URL };
+export type PortalRouteOptions = { auth: Auth; origin: string; secret: string; assets: URL;
+  googleEnabled: boolean; localMailDirectory?: string | undefined };
 
-export function registerPortalRoutes(app: FastifyInstance, { auth, origin, secret, assets }: PortalRouteOptions): void {
+export function registerPortalRoutes(app: FastifyInstance, { auth, origin, secret, assets, googleEnabled, localMailDirectory }: PortalRouteOptions): void {
   const secure = origin.startsWith('https:');
   app.addHook('onRequest', async (request, reply) => {
     setSecurityHeaders(reply, secure);
@@ -123,14 +124,15 @@ export function registerPortalRoutes(app: FastifyInstance, { auth, origin, secre
     const language = negotiate(request, reply);
     const session = await auth.api.getSession({ headers: fetchHeaders(request) });
     const error = queryErrorMessage(typeof query.error === 'string' ? query.error : undefined, language);
+    const page = { language, error, signedInAs: session?.user.email, googleEnabled, localMailDirectory };
     if (!hasAuthorizationQuery(request.url))
-      return html(reply, language, signInPage({ language, next: safeNextPath(query.next), error, signedInAs: session?.user.email }));
+      return html(reply, language, signInPage({ ...page, next: safeNextPath(query.next) }));
     // An application sent the person here to authorize it: after sign-in the same request resumes and reaches consent.
     const oauthQuery = await verifiedAuthorizationQuery(request.url, secret);
     const next = oauthQuery === undefined ? undefined : authorizationContinuation(oauthQuery);
     if (oauthQuery === undefined || next === undefined)
       return refuse(reply, language, 'This authorization request is invalid or has expired. Return to the application and start the connection again.', SIGN_IN_PATH);
-    return html(reply, language, signInPage({ language, next, error, signedInAs: session?.user.email, oauthQuery }));
+    return html(reply, language, signInPage({ ...page, next, oauthQuery }));
   });
 
   app.get(CONSENT_PATH, async (request, reply) => {

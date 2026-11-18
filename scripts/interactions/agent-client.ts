@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 
 // Tool adapter used by a native agent. This process never invokes an LLM.
 const session = JSON.parse(await readFile(process.argv[2] ?? '', 'utf8')) as {
@@ -14,7 +13,7 @@ if (endpoint.protocol !== 'http:' || endpoint.hostname !== '127.0.0.1')
 const client = new Client({ name: 'native-mtest-agent-tool-adapter', version: '1.0.0' });
 await client.connect(new StreamableHTTPClientTransport(endpoint, {
   requestInit: { headers: { authorization: `Bearer ${session.accessToken}` } },
-}) as Transport);
+}));
 try {
   if (process.argv[3] === 'list') console.log(JSON.stringify(await client.listTools()));
   else {

@@ -1,5 +1,6 @@
-export const COPY_VERSION = 'experts-2026-11-20-search-areas';
+export const COPY_VERSION = 'experts-2026-11-18-portal';
 export const PRIVACY_PATH = '/experts/privacy';
+export const ANALYTICS_SCRIPT = '<script src="/experts/assets/analytics.js" defer></script>';
 
 export interface LandingConfig {
   origin: string;
@@ -9,6 +10,7 @@ export interface LandingConfig {
   retentionDays: number;
   reviewOwner: string;
   rateSecret: string;
+  webAnalytics?: boolean;
 }
 
 export function loadLandingConfig(env: NodeJS.ProcessEnv = process.env): LandingConfig | undefined {

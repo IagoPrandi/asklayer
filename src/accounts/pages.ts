@@ -18,6 +18,7 @@ export function queryErrorMessage(code: string | undefined, language: Language):
 
 export type SignInPage = {
   language: Language; next: string; error?: string | undefined; signedInAs?: string | undefined;
+  googleEnabled?: boolean; localMailDirectory?: string | undefined;
   /** Verified signed authorization query: the language links keep it, so the flow survives a language switch. */
   oauthQuery?: string | undefined;
 };
@@ -40,7 +41,7 @@ export function shell({ language, title, main, script, languageHref, nav = '', w
 <main id="main" class="container ${wide ? 'wide' : 'narrow'}">${main}</main></body></html>`;
 }
 
-export function signInPage({ language, next, error, signedInAs, oauthQuery }: SignInPage): string {
+export function signInPage({ language, next, error, signedInAs, oauthQuery, googleEnabled = true, localMailDirectory }: SignInPage): string {
   const t = (message: AccountMessage, params?: Record<string, string>) => escapeHtml(text(message, language, params));
   const languageHref = (lang: Language) => oauthQuery === undefined
     ? `${SIGN_IN_PATH}?lang=${encodeURIComponent(lang)}&next=${encodeURIComponent(next)}`
@@ -59,17 +60,22 @@ export function signInPage({ language, next, error, signedInAs, oauthQuery }: Si
   const consent = escapeHtml(text('By continuing, you agree to the {terms} and the {privacy}.', language, { terms: '%%TERMS%%', privacy: '%%PRIVACY%%' }))
     .replace('%%TERMS%%', terms).replace('%%PRIVACY%%', privacy);
   const failure = error ? `<p class="field-error" id="page-error" role="alert">${escapeHtml(error)}</p>` : '';
+  const google = googleEnabled ? `<button class="button" type="button" id="google">${t('Continue with Google')}</button>
+    <p class="divider" aria-hidden="true"><span>${t('or')}</span></p>` : '';
+  const delivery = localMailDirectory
+    ? escapeHtml(text('Open the latest file for your address in {directory} and follow its link. The link expires in 10 minutes and works once.',
+      language, { directory: localMailDirectory }))
+    : t('We sent a sign-in link. It expires in 10 minutes and works once.');
   const body = signedInAs === undefined
-    ? `${failure}<button class="button" type="button" id="google">${t('Continue with Google')}</button>
-    <p class="divider" aria-hidden="true"><span>${t('or')}</span></p>
+    ? `${failure}${google}
     <form id="email-form" novalidate>
       <label for="email">${t('Email address')}</label>
       <input id="email" name="email" type="email" required maxlength="254" autocomplete="email" inputmode="email" aria-describedby="form-error">
-      <button class="button" type="submit" data-sending="${escapeHtml(text('Sending…', language))}">${t('Email me a sign-in link')}</button>
+      <button class="button" type="submit" data-sending="${t(localMailDirectory ? 'Creating…' : 'Sending…')}">${t(localMailDirectory ? 'Generate sign-in link' : 'Email me a sign-in link')}</button>
     </form>
     <section id="sent" role="status" aria-live="polite" tabindex="-1" hidden>
-      <h2>${t('Check your email')}</h2>
-      <p>${t('We sent a sign-in link. It expires in 10 minutes and works once.')}</p>
+      <h2>${t(localMailDirectory ? 'Open your local sign-in link' : 'Check your email')}</h2>
+      <p>${delivery}</p>
       <button class="link-button" type="button" id="retry">${t('Use a different email')}</button>
     </section>`
     : `${failure}<p id="signed-in">${escapeHtml(text('You are signed in as {email}.', language, { email: signedInAs }))}</p>

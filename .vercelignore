@@ -7,6 +7,11 @@
 .git
 output
 coverage
+/2026-11-18-085030-implemente-para-que-usurio-externos-possam-usar.txt
+auth_info_baileys
+.baileys
+docs/demo
+/dist
 /programs
 target
 .anchor

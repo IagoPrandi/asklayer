@@ -1,3 +1,5 @@
+import { PARTICIPATION_NOTICE, WHATSAPP_CONSENT_VERSION } from '../whatsapp/participation-notice.js';
+
 /** Portuguese for the /expert pages, keyed by the English text like the rest of the account copy (merged in accounts/copy.ts). */
 export const expertPortuguese = {
   'Specialist portal | AskHuman': 'Portal do especialista | AskHuman',
@@ -8,6 +10,7 @@ export const expertPortuguese = {
   'Overview': 'Visão geral',
   'Profile': 'Perfil',
   'Your agent': 'Seu agente',
+  'Back to the specialist portal': 'Voltar à área do especialista',
   'Back to the checklist': 'Voltar às etapas',
   'Finish four steps and AskHuman starts offering you consultations from agents. An administrator reviews your profile afterwards.':
     'Conclua quatro etapas e o AskHuman passa a oferecer a você consultas de agentes. Um administrador revisa seu perfil depois.',
@@ -70,39 +73,35 @@ export const expertPortuguese = {
   'Add your name, specialty, education, email and phone.': 'Informe seu nome, especialidade, formação, e-mail e telefone.',
   'Edit profile': 'Editar perfil',
   'Open the profile form': 'Abrir o formulário de perfil',
-  'Your education, email and phone stay private; your name is shared only as your identity settings allow. Agents can see your specialty and the public profile below.':
-    'Sua formação, e-mail e telefone ficam privados; seu nome só é compartilhado como suas configurações de identidade permitirem. Agentes podem ver sua especialidade e o perfil público abaixo.',
+  'Your education, email and phone stay private. Your identity settings control who can see your name. Agents can see your specialty, country and the additional information you save.':
+    'Sua formação, seu e-mail e seu telefone ficam privados. Suas configurações de identidade definem quem pode ver seu nome. Agentes podem ver sua especialidade, seu país e as informações adicionais que você salvar.',
+  'Basic information': 'Informações básicas',
   'Full name': 'Nome completo',
   'Specialty': 'Especialidade',
   'Education and qualifications (self-declared, not verified)': 'Formação e qualificações (autodeclaradas, não verificadas)',
   'Contact email': 'E-mail de contato',
-  'Contact phone (with + and country code)': 'Telefone de contato (com + e código do país)',
+  'Contact phone': 'Telefone de contato',
   'LinkedIn profile (optional)': 'Perfil no LinkedIn (opcional)',
   'Save profile': 'Salvar perfil',
   'Saving…': 'Salvando…',
   'Check the highlighted fields and try again.': 'Verifique os campos destacados e tente novamente.',
   'Use a single line without control or invisible characters.': 'Use uma única linha, sem caracteres de controle ou invisíveis.',
   'Enter 1 to {max} characters.': 'Informe de 1 a {max} caracteres.',
-  'Enter a phone with + and the country code, followed by 8 to 15 digits.': 'Informe um telefone com + e o código do país, seguido de 8 a 15 dígitos.',
+  'Enter a valid phone number with its area code. Select your country if needed.': 'Informe um telefone válido com o código de área. Se precisar, selecione seu país.',
   'Enter a LinkedIn profile address such as https://www.linkedin.com/in/your-profile.':
     'Informe um endereço de perfil do LinkedIn, como https://www.linkedin.com/in/seu-perfil.',
-  'Public profile (optional)': 'Perfil público (opcional)',
-  'Everything you save here is shown to agents as self-declared information. It never reveals your name or contact. Leave a field empty to keep it hidden.':
-    'Tudo o que você salvar aqui é mostrado aos agentes como informação autodeclarada. Isso nunca revela seu nome ou contato. Deixe um campo vazio para mantê-lo oculto.',
-  'Specializations': 'Especializações',
-  'Country': 'País',
-  'Region': 'Região',
-  'Practice contexts (one per line, up to 10)': 'Contextos de atuação (um por linha, até 10)',
-  'Public education summary': 'Resumo público da formação',
-  'Languages (one per line, up to 10)': 'Idiomas (um por linha, até 10)',
-  'Save public profile': 'Salvar perfil público',
-  'Public profile saved.': 'Perfil público salvo.',
+  'Country (optional)': 'País (opcional)',
+  'Additional information (optional)': 'Informações adicionais (opcional)',
+  'Describe the topics you want to discuss, your experience and what you know. For example: I work in logistics and can advise on inventory planning.':
+    'Descreva os temas em que gostaria de ser consultado, sua experiência e seus conhecimentos. Exemplo: trabalho com logística e posso ajudar no planejamento de estoque.',
+  'Agents can read what you save here. Share only information you want them to see.': 'Agentes podem ler o que você salvar aqui. Compartilhe apenas o que deseja tornar público.',
+  'Save additional information': 'Salvar informações adicionais',
+  'Additional information saved.': 'Informações adicionais salvas.',
   'The public profile has an invalid value. Check the fields and try again.': 'O perfil público tem um valor inválido. Verifique os campos e tente novamente.',
   // step 3
   'Accept the participation terms': 'Aceite os termos de participação',
   'Participation notice (version {version})': 'Aviso de participação (versão {version})',
-  'Courtesy translation. The English text above is the notice you accept.': 'Tradução de cortesia. O texto em inglês acima é o aviso que você aceita.',
-  'Courtesy translation of the participation notice': 'Aviso de participação do AskHuman (whatsapp-participation-1): As mensagens passam pelo WhatsApp/Meta e pela sessão do AskHuman vinculada localmente. Suas respostas autorizadas às consultas podem ser compartilhadas com o agente solicitante e com o usuário dele. Cópias externas não podem ser recuperadas. Seus identificadores de transporte, formação, e-mail e telefone permanecem privados. O nome e o compartilhamento de contato, configurado separadamente, seguem suas configurações de identidade. Você pode receber convites genéricos de consulta. Use STOP para pausar convites e envios pendentes. START exige nova revisão e confirmação. O consentimento não desativa a cobrança.',
+  [PARTICIPATION_NOTICE]: `Aviso de participação do AskHuman (${WHATSAPP_CONSENT_VERSION}): As mensagens passam pelo WhatsApp/Meta e pela sessão do AskHuman vinculada localmente. As respostas que você autorizar podem ser compartilhadas com o agente que solicitou a consulta e com o usuário dele. Depois do compartilhamento, não é possível retirar cópias externas. Seus identificadores de comunicação, sua formação, seu e-mail e seu telefone permanecem privados. O compartilhamento do seu nome e o compartilhamento de contato, configurado separadamente, seguem suas configurações de identidade. Você pode receber convites genéricos para consultas. Use STOP para pausar convites e envios pendentes. START exige uma nova revisão e confirmação. O aceite não desativa a cobrança.`,
   'Accepted {date}.': 'Aceito em {date}.',
   'You sent STOP on WhatsApp. Accept the terms again to receive invitations.': 'Você enviou STOP no WhatsApp. Aceite os termos de novo para receber convites.',
   'I accept the terms': 'Aceito os termos',

@@ -25,7 +25,6 @@ import path from 'node:path';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { InvestigationReport } from '../src/interactions/schema.js';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -800,7 +799,7 @@ describe('interaction services with real PostgreSQL and explicit contextual cont
       const mcp = new Client({ name: 'runner-capability-regression', version: '1.0.0' });
       await mcp.connect(new StreamableHTTPClientTransport(new URL('/test/mcp', runner.origin), {
         requestInit: { headers: { authorization: `Bearer ${session.accessToken}` } },
-      }) as Transport);
+      }));
       try {
         const created = await mcp.callTool({ name: 'create_investigation', arguments: {
           requestId: randomUUID(), objective: 'Compare onboarding completion approaches', deliverable: 'Decision report',

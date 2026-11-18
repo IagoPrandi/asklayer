@@ -3,7 +3,6 @@ import { freeQuestionEnvelope, paidQuestionEnvelope } from '../src/interactions/
 import { syntheticPrivacy, createTestPaymentService } from './helpers/privacy.js';
 import { randomUUID, createHash } from 'node:crypto';
 import { getAddressDecoder } from '@solana/kit';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { beforeAll, beforeEach, afterAll, describe, expect, it, vi } from 'vitest';
@@ -452,7 +451,7 @@ describe('early response interruption', () => {
     const call = await funded();
     const client = new Client({ name: 'early-end', version: '1.0.0' });
     try {
-      await client.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`)) as Transport);
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`)));
       const ended = await client.callTool({ name: 'end_session', arguments: { sessionId } });
       expect(ended.isError).not.toBe(true);
       expect(ended.structuredContent).toMatchObject({ status: 'closed', reservedAmount: '6', calls: [{ status: 'refunding' }] });
@@ -644,7 +643,7 @@ describe('off-chain payment domain', () => {
     const call = await settledCall();
     const client = new Client({ name: 'm7-http', version: '1.0.0' });
     try {
-      await client.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`)) as Transport);
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`)));
       const result = await client.callTool({ name: 'send_followup', arguments: { callId: call.callId, message: 'Follow-up' } });
       expect(result.isError).toBe(true);
       expect(JSON.stringify(result)).toContain('PAYMENT_SIGNER_UNAVAILABLE');
@@ -1140,7 +1139,7 @@ describe('off-chain payment domain', () => {
     const client = new Client({ name: 'payment-test', version: '1' });
     try {
       await client.connect(
-        new StreamableHTTPClientTransport(new URL(`${url}/mcp`)) as Transport,
+        new StreamableHTTPClientTransport(new URL(`${url}/mcp`)),
       );
       const result = await client.callTool({
         name: 'get_answer',
@@ -1394,7 +1393,7 @@ describe('off-chain payment domain', () => {
     const client = new Client({ name: 'payment-test', version: '1' });
     try {
       await client.connect(
-        new StreamableHTTPClientTransport(new URL(`${url}/mcp`)) as Transport,
+        new StreamableHTTPClientTransport(new URL(`${url}/mcp`)),
       );
       const result = await client.callTool({
         name: 'ask_expert',
@@ -1634,7 +1633,7 @@ describe('privacy M5 per-expert round billing', () => {
     const client = new Client({ name: 'free-billing-test', version: '1.0.0' });
     const transport = new StreamableHTTPClientTransport(new URL(`${url}/mcp`));
     try {
-      await client.connect(transport as Transport);
+      await client.connect(transport);
       const created = await client.callTool({ name: 'ask_expert', arguments: { question: 'Free through MCP?', topic: 'Research', expertId } });
       expect(created.isError).not.toBe(true);
       const call = created.structuredContent as { callId: string; billing: string };

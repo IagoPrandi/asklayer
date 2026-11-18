@@ -54,6 +54,7 @@ describe('vercel.json routing', () => {
   it('refuses a rewrite syntax it has not been reviewed for', () => {
     expect(() => rewriteMatcher('/blog/:id([0-9]+)')).toThrow('Unsupported rewrite syntax');
     expect(() => rewriteMatcher('/a/:b+')).toThrow('Unsupported rewrite syntax');
+    expect(() => rewriteMatcher('/api/auth/:path*')).toThrow('Unsupported rewrite syntax');
   });
 
   it('keeps the maintenance cron on a landing path', () => {

@@ -21,7 +21,6 @@ import { WhatsAppControlNotices } from '../src/whatsapp/control-notices.js';
 import { readFile } from 'node:fs/promises';
 import { EventEmitter } from 'node:events';
 import { proto, type WASocket } from '@whiskeysockets/baileys';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { buildApp } from '../src/app.js';
@@ -144,7 +143,7 @@ describe('WhatsApp M4 consultations',()=>{
     try {
       const origin=await app.listen({host:'127.0.0.1',port:0});
       await vi.waitFor(async()=>expect((await app.inject({method:'GET',url:'/ready'})).statusCode).toBe(200),{timeout:5000});
-      await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',origin),{requestInit:{headers:{authorization:`Bearer ${token}`}}}) as Transport);
+      await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',origin),{requestInit:{headers:{authorization:`Bearer ${token}`}}}));
       const invited=await client.callTool({name:'invite_expert',arguments:{investigationId,requestId:randomUUID(),expertId,investigationVersion:1,question:structured}});
       expect(invited.isError).not.toBe(true);
       await vi.waitFor(async()=>expect((await pool.query("SELECT state FROM channel_outbox WHERE purpose='notice'")).rows).toEqual([{state:'accepted'}]),{timeout:5000});

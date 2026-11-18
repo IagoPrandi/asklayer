@@ -1,4 +1,6 @@
 /** Behavior of the /expert pages. Bundled to dist/accounts/assets/expert.js; the pages never carry inline script. */
+import { completeLinkedinAddress, countryCode, formatContactPhone } from './profile-format.js';
+
 type Reply = {
   ok: boolean; status: number;
   body: { error?: { code?: string }; fields?: Record<string, string>; message?: string; url?: string; expiresAt?: string };
@@ -159,12 +161,33 @@ function clearFieldIssues(form: HTMLFormElement): void {
 
 const field = (data: FormData, name: string): string => { const entry = data.get(name); return typeof entry === 'string' ? entry : ''; };
 
+const phone = document.querySelector<HTMLInputElement>('#f-phone');
+const country = document.querySelector<HTMLInputElement>('#f-country');
+const linkedin = document.querySelector<HTMLInputElement>('#f-linkedin');
+function updatePhone(): void {
+  if (!phone || !country) return;
+  const countryName = country.value.trim();
+  const inferred = phone.form?.dataset.phoneCountry || (document.documentElement.lang === 'pt-BR' ? 'BR' : '');
+  const formatted = formatContactPhone(phone.value, countryCode(countryName || inferred));
+  if (formatted !== phone.value) phone.value = formatted;
+}
+phone?.addEventListener('input', event => {
+  if (!(event instanceof InputEvent) || event.isComposing || event.inputType.startsWith('delete') ||
+    phone.selectionStart !== phone.value.length) return;
+  updatePhone();
+});
+phone?.addEventListener('change', updatePhone);
+country?.addEventListener('change', updatePhone);
+linkedin?.addEventListener('change', () => { linkedin.value = completeLinkedinAddress(linkedin.value); });
+
 async function saveProfile(form: HTMLFormElement): Promise<void> {
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   await run(submit, async () => {
     clearFieldIssues(form);
+    updatePhone();
+    if (linkedin) linkedin.value = completeLinkedinAddress(linkedin.value);
     const data = new FormData(form);
-    const payload = Object.fromEntries(['name', 'specialty', 'education', 'email', 'phone', 'linkedin'].map(name => [name, field(data, name)]));
+    const payload = Object.fromEntries(['name', 'specialty', 'education', 'country', 'email', 'phone', 'linkedin'].map(name => [name, field(data, name)]));
     const reply = await send('/expert/profile', payload);
     if (reply.status === 400 && reply.body.error?.code === 'PROFILE_INVALID' && reply.body.fields) {
       showFieldIssues(form, reply.body.fields);
@@ -180,12 +203,7 @@ async function savePublic(form: HTMLFormElement): Promise<void> {
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   await run(submit, async () => {
     const data = new FormData(form);
-    const lines = (name: string) => field(data, name).split('\n').map(line => line.trim()).filter(line => line !== '');
-    const payload = {
-      specializations: data.getAll('specializations').filter((entry): entry is string => typeof entry === 'string'),
-      country: field(data, 'country'), region: field(data, 'region'),
-      practiceContexts: lines('practiceContexts'), publicEducation: field(data, 'publicEducation'), languages: lines('languages'),
-    };
+    const payload = { additionalInformation: field(data, 'additionalInformation') };
     const reply = await send('/expert/professional', payload);
     if (!reply.ok) { const text = failureMessage(reply); if (text) showError(text); return; }
     if (status) status.textContent = message('PUBLIC_SAVED');

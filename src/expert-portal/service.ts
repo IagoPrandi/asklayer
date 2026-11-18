@@ -3,9 +3,10 @@ import type { DatabaseClient, DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
 import { AppError, ConflictError, InputError } from '../domain/errors.js';
 import { checkRegistrationField, profileFields, type FieldIssue, type ProfileField } from '../channels/registration-profile.js';
-import { professionalFields, professionalProfileSchema, type ProfessionalProfile } from '../interactions/schema.js';
+import { additionalInformationSchema, professionalFields, professionalProfileSchema, type ProfessionalProfile } from '../interactions/schema.js';
 import { digest } from '../runtime/public-identity.js';
 import { WHATSAPP_CONSENT_VERSION } from '../whatsapp/participation-notice.js';
+import { completeLinkedinAddress, countryCode, formatContactPhone, whatsappCountry } from './profile-format.js';
 
 export const LINK_CODE_MINUTES = 10;
 /** Codes one account may create per hour; each new code revokes the previous one, so this only bounds the rows. */
@@ -36,10 +37,12 @@ export type ExpertView = {
   };
   /** The linked number, masked; absent when the destination is not a phone number. */
   number?: string;
+  phoneCountry?: NonNullable<ReturnType<typeof whatsappCountry>>;
+  country?: string;
   consentedAt?: Date;
   /** STOP on WhatsApp withdrew a consent that was given: the terms step is pending again. */
   stopped: boolean;
-  professional: ProfessionalProfile;
+  additionalInformation?: string;
   counts: { invitations: number; answered: number };
 };
 
@@ -77,7 +80,7 @@ export async function loadExpertView(pool: DatabasePool, userId: string): Promis
     let link: LinkState = { kind: 'none' };
     if (latest?.conflict_code) link = { kind: 'conflict', code: latest.conflict_code };
     else if (latest?.state === 'pending') link = latest.valid ? { kind: 'waiting', expiresAt: latest.expires_at } : { kind: 'expired', expiredAt: latest.expires_at };
-    return { link, steps: { link: false, profile: false, terms: false, free: false }, eligible: false, stopped: false, professional: {},
+    return { link, steps: { link: false, profile: false, terms: false, free: false }, eligible: false, stopped: false,
       counts: { invitations: 0, answered: 0 } };
   }
   const identity = (await pool.query<IdentityRow>(`SELECT id,business_account_id,external_user_id,invitation_consent_at,consent_version
@@ -85,11 +88,14 @@ export async function loadExpertView(pool: DatabasePool, userId: string): Promis
   const last = identity && (await pool.query<{ kind: string }>(`SELECT kind FROM whatsapp_participation_events
     WHERE identity_id=$1 AND kind IN ('opt_in','stop') ORDER BY created_at DESC,id DESC LIMIT 1`, [identity.id])).rows[0];
   const eligible = identity ? (await pool.query<{ eligible: boolean }>('SELECT expert_is_eligible($1,$2) AS eligible', [expert.id, identity.business_account_id])).rows[0]!.eligible : false;
-  const profile = (await pool.query<{ draft: ProfessionalProfile }>('SELECT draft FROM expert_professional_profiles WHERE expert_id=$1', [expert.id])).rows[0];
+  const profile = (await pool.query<{ country: string | null; additional_information: string | null }>(
+    "SELECT published->>'country' AS country,additional_information FROM expert_professional_profiles WHERE expert_id=$1", [expert.id])).rows[0];
   const counts = (await pool.query<{ invitations: string; answered: string }>(`SELECT
     (SELECT count(*) FROM whatsapp_invitations WHERE expert_id=$1) AS invitations,
     (SELECT count(DISTINCT c.id) FROM calls c JOIN messages m ON m.call_id=c.id AND m.author='expert' WHERE c.expert_id=$1) AS answered`, [expert.id])).rows[0]!;
   const number = identity && maskDestination(identity.external_user_id);
+  const phoneCountry = whatsappCountry(identity?.external_user_id);
+  const country = profile?.country;
   return {
     link: { kind: 'linked' },
     steps: { link: true, profile: profileComplete(expert), terms: consentGiven(identity), free: !expert.charges },
@@ -97,9 +103,11 @@ export async function loadExpertView(pool: DatabasePool, userId: string): Promis
     expert: { id: expert.id, name: expert.name, specialty: expert.specialty, education: expert.education, email: expert.email, phone: expert.phone,
       linkedin: expert.linkedin_url, charges: expert.charges, reviewStatus: expert.review_status, reviewNote: expert.review_note, pausedAt: expert.self_paused_at },
     ...(number ? { number } : {}),
+    ...(phoneCountry ? { phoneCountry } : {}),
+    ...(country ? { country } : {}),
     ...(identity?.invitation_consent_at ? { consentedAt: identity.invitation_consent_at } : {}),
     stopped: last?.kind === 'stop',
-    professional: profile?.draft ?? {},
+    ...(profile?.additional_information ? { additionalInformation: profile.additional_information } : {}),
     counts: { invitations: Number(counts.invitations), answered: Number(counts.answered) },
   };
 }
@@ -171,30 +179,52 @@ export function linkedinAddress(raw: string): string | null | undefined {
 }
 
 export type ProfileFieldIssue = FieldIssue | 'linkedin';
-export type ProfileResult = { saved: true } | { saved: false; fields: Partial<Record<ProfileField | 'linkedin', ProfileFieldIssue>> };
+type ProfileIssues = Partial<Record<ProfileField | 'linkedin' | 'country', ProfileFieldIssue>>;
+export type ProfileResult = { saved: true } | { saved: false; fields: ProfileIssues };
 
 /** The five chat fields plus the optional LinkedIn address, validated by the same rule as the chat registration. */
 export async function saveProfile(pool: DatabasePool, userId: string, input: Record<string, unknown>): Promise<ProfileResult> {
   const values: Partial<Record<ProfileField, string>> = {};
-  const issues: Partial<Record<ProfileField | 'linkedin', ProfileFieldIssue>> = {};
+  const issues: ProfileIssues = {};
+  const countryInput = input.country;
+  const country = typeof countryInput === 'string' ? countryInput.trim() : '';
+  if (countryInput !== undefined) {
+    if (typeof countryInput !== 'string' || (country && !professionalProfileSchema.shape.country.safeParse(country).success))
+      issues.country = 'length';
+    else if (CONTROL.test(countryInput)) issues.country = 'control';
+  }
+  const rawPhone = typeof input.phone === 'string' ? input.phone : '';
   for (const field of profileFields) {
     const raw = input[field];
-    const checked = checkRegistrationField(field, typeof raw === 'string' ? raw : '');
+    const value = field === 'phone' ? formatContactPhone(rawPhone, countryCode(country)) : typeof raw === 'string' ? raw : '';
+    const checked = checkRegistrationField(field, value);
     if ('value' in checked) values[field] = checked.value; else issues[field] = checked.issue;
   }
-  const linkedin = linkedinAddress(typeof input.linkedin === 'string' ? input.linkedin : '');
+  const linkedin = linkedinAddress(completeLinkedinAddress(typeof input.linkedin === 'string' ? input.linkedin : ''));
   if (linkedin === undefined) issues.linkedin = 'linkedin';
-  if (Object.keys(issues).length > 0) return { saved: false, fields: issues };
-  await withTransaction(pool, async client => {
+  const useLinkedCountry = !country && issues.phone === 'phone' && !rawPhone.trim().startsWith('+');
+  if (!useLinkedCountry && Object.keys(issues).length > 0) return { saved: false, fields: issues };
+  return withTransaction(pool, async client => {
     const expertId = await ownExpert(client, userId);
     const identity = await ownIdentity(client, expertId);
+    if (useLinkedCountry) {
+      const checked = checkRegistrationField('phone', formatContactPhone(rawPhone, whatsappCountry(identity.external_user_id)));
+      if ('value' in checked) { values.phone = checked.value; delete issues.phone; }
+    }
+    if (Object.keys(issues).length > 0) return { saved: false, fields: issues };
     await client.query(`UPDATE experts SET name=$2,specialty=$3,education=$4,email=$5,phone=$6,linkedin_url=$7,profile_updated_at=clock_timestamp()
       WHERE id=$1`, [expertId, values.name, values.specialty, values.education, values.email, values.phone, linkedin]);
+    if (countryInput !== undefined) {
+      const existing = (await client.query<{ country: string | null }>(
+        "SELECT published->>'country' AS country FROM expert_professional_profiles WHERE expert_id=$1", [expertId])).rows[0];
+      if (country !== (existing?.country ?? ''))
+        await writeProfessional(client, expertId, country ? { country } : {}, ['country']);
+    }
     await client.query(`INSERT INTO whatsapp_participation_events(identity_id,kind,policy,origin) VALUES($1,'profile_updated',$2,'web')`,
       [identity.id, WHATSAPP_CONSENT_VERSION]);
     await recordSubmission(client, expertId);
+    return { saved: true };
   });
-  return { saved: true };
 }
 
 const CONTROL = /[\p{Cc}\p{Cf}]/u;
@@ -225,19 +255,54 @@ export function parseProfessional(input: Record<string, unknown>): ProfessionalP
  * the version moves like every other change of the profile, so a reader of the catalog sees the new values only now.
  */
 export async function saveProfessional(pool: DatabasePool, userId: string, input: Record<string, unknown>): Promise<void> {
+  if (Object.hasOwn(input, 'additionalInformation')) {
+    const raw = input.additionalInformation;
+    if (typeof raw !== 'string' || Object.keys(input).length !== 1)
+      throw new InputError('PROFESSIONAL_INVALID', 'The public profile has an invalid value.');
+    const value = raw.replace(/\r\n?/g, '\n');
+    const parsed = additionalInformationSchema.safeParse(value);
+    if (CONTROL.test(value.replace(/\n/g, '')) || (!parsed.success && value.trim() !== ''))
+      throw new InputError('PROFESSIONAL_INVALID', 'The public profile has an invalid value.');
+    await withTransaction(pool, async client => {
+      const expertId = await ownExpert(client, userId);
+      await ensureProfessionalRow(client, expertId);
+      const { version } = (await client.query<{ version: number }>(`UPDATE expert_professional_profiles
+        SET additional_information=$2,version=version+1,previewed_version=NULL,updated_at=clock_timestamp()
+        WHERE expert_id=$1 RETURNING version`, [expertId, parsed.success ? parsed.data : null])).rows[0]!;
+      await recordProfessionalChange(client, expertId, version, parsed.success, ['additionalInformation']);
+    });
+    return;
+  }
+
   const profile = parseProfessional(input);
   if (!profile) throw new InputError('PROFESSIONAL_INVALID', 'The public profile has an invalid value.');
   await withTransaction(pool, async client => {
     const expertId = await ownExpert(client, userId);
-    await client.query('INSERT INTO expert_professional_profiles(expert_id) VALUES($1) ON CONFLICT DO NOTHING', [expertId]);
-    const { version } = (await client.query<{ version: number }>('SELECT version FROM expert_professional_profiles WHERE expert_id=$1 FOR UPDATE', [expertId])).rows[0]!;
-    const json = JSON.stringify(profile);
-    await client.query(`UPDATE expert_professional_profiles SET draft=$2,published=$2,version=version+1,previewed_version=version+1,
-      updated_at=clock_timestamp() WHERE expert_id=$1`, [expertId, json]);
-    const fields = Object.keys(profile);
-    await client.query('INSERT INTO professional_profile_events(expert_id,version,action,fields) VALUES($1,$2,$3,$4)',
-      [expertId, version + 1, fields.length > 0 ? 'publish' : 'hide', fields.length > 0 ? fields : [...professionalFields]]);
+    await writeProfessional(client, expertId, profile, professionalFields);
   });
+}
+
+async function writeProfessional(
+  client: DatabaseClient, expertId: string, profile: ProfessionalProfile, replace: readonly (keyof ProfessionalProfile)[],
+): Promise<void> {
+  await ensureProfessionalRow(client, expertId);
+  const { version } = (await client.query<{ version: number }>(`UPDATE expert_professional_profiles
+    SET draft=(draft - $3::text[]) || $2::jsonb,published=(published - $3::text[]) || $2::jsonb,
+      version=version+1,previewed_version=NULL,updated_at=clock_timestamp() WHERE expert_id=$1 RETURNING version`,
+  [expertId, JSON.stringify(profile), replace])).rows[0]!;
+  const fields = Object.keys(profile);
+  await recordProfessionalChange(client, expertId, version, fields.length > 0, fields.length ? fields : replace);
+}
+
+async function ensureProfessionalRow(client: DatabaseClient, expertId: string): Promise<void> {
+  await client.query('INSERT INTO expert_professional_profiles(expert_id) VALUES($1) ON CONFLICT DO NOTHING', [expertId]);
+}
+
+async function recordProfessionalChange(
+  client: DatabaseClient, expertId: string, version: number, publish: boolean, fields: readonly string[],
+): Promise<void> {
+  await client.query('INSERT INTO professional_profile_events(expert_id,version,action,fields) VALUES($1,$2,$3,$4)',
+    [expertId, version, publish ? 'publish' : 'hide', fields]);
 }
 
 /** Records the consent to the versioned notice. Repeating it changes nothing (a newer opt-in would invalidate open invitations). */

@@ -2,7 +2,6 @@ import { automaticSpecialist } from './helpers/specialist-session.js';
 import { syntheticPrivacy } from './helpers/privacy.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { FastifyInstance } from 'fastify';
 import { readdir, readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
@@ -140,7 +139,7 @@ describe('Telegram specialist registration', () => {
     const origin = await app.listen({ host: '127.0.0.1', port: 0 });
     const client = new Client({ name: 'registration-test', version: '1' });
     try {
-      await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', origin)) as Transport);
+      await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', origin)));
       const result = await client.callTool({ name: 'get_consultation_context', arguments: {} });
       for (const value of [details[0]!, details[2]!, details[3]!, phone, String(user)]) {
         expect(context.body + call.body + answer.body + JSON.stringify(result) + logs.join('')).not.toContain(value);

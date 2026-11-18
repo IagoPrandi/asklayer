@@ -25,16 +25,16 @@
   "rewrites": [
     { "source": "/mcp", "destination": "/api/mcp" },
     { "source": "/admin", "destination": "/api/admin" },
-    { "source": "/admin/:path*", "destination": "/api/admin" },
+    { "source": "/admin/(.*)", "destination": "/api/admin" },
     { "source": "/sign-in", "destination": "/api/portal" },
     { "source": "/consent", "destination": "/api/portal" },
     { "source": "/app", "destination": "/api/portal" },
-    { "source": "/app/:path*", "destination": "/api/portal" },
+    { "source": "/app/(.*)", "destination": "/api/portal" },
     { "source": "/expert", "destination": "/api/portal" },
-    { "source": "/expert/:path*", "destination": "/api/portal" },
-    { "source": "/api/auth/:path*", "destination": "/api/portal" },
-    { "source": "/.well-known/:path*", "destination": "/api/portal" },
-    { "source": "/portal-assets/:path*", "destination": "/api/portal" },
+    { "source": "/expert/(.*)", "destination": "/api/portal" },
+    { "source": "/api/auth/(.*)", "destination": "/api/portal" },
+    { "source": "/.well-known/(.*)", "destination": "/api/portal" },
+    { "source": "/portal-assets/(.*)", "destination": "/api/portal" },
     { "source": "/(.*)", "destination": "/api/index" }
   ],
   "crons": [{ "path": "/internal/maintenance", "schedule": "0 7 * * *" }]

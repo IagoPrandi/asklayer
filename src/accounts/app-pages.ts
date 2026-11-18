@@ -23,7 +23,7 @@ const titles: Record<AppSection, AccountMessage> = {
   activity: 'Activity | AskHuman', account: 'Account | AskHuman',
 };
 
-export type AppPageContext = { language: Language };
+export type AppPageContext = { language: Language; linkedExpert?: boolean | undefined };
 
 const day = (language: Language) => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' });
 const moment = (language: Language) => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
@@ -58,10 +58,13 @@ function appNav(language: Language, current: AppSection | undefined): string {
   return `<nav class="app-nav container" aria-label="${t('App navigation')}"><ul>${items}<li><button class="link-button" type="button" id="sign-out">${t('Sign out')}</button></li></ul></nav>`;
 }
 
-type Frame = { language: Language; current: AppSection | undefined; title: AccountMessage; body: string; languageHref: (language: Language) => string };
+type Frame = AppPageContext & { current: AppSection | undefined; title: AccountMessage; body: string; languageHref: (language: Language) => string };
 
-function frame({ language, current, title, body, languageHref }: Frame): string {
-  const main = `<div id="app-root" data-auth="${AUTH_BASE_PATH}" data-sign-in="${SIGN_IN_PATH}" data-messages="${scriptMessages(language)}">${body}</div>`;
+function frame({ language, current, title, body, languageHref, linkedExpert }: Frame): string {
+  const expertLink = linkedExpert
+    ? `<p class="actions-row"><a class="button secondary" href="/expert">${escapeHtml(text('Back to the specialist portal', language))}</a></p>`
+    : '';
+  const main = `<div id="app-root" data-auth="${AUTH_BASE_PATH}" data-sign-in="${SIGN_IN_PATH}" data-messages="${scriptMessages(language)}">${expertLink}${body}</div>`;
   return shell({ language, title, main, script: 'app.js', languageHref, nav: appNav(language, current), wide: true });
 }
 
@@ -75,7 +78,7 @@ const steps = (language: Language, items: readonly AccountMessage[]) =>
   `<ol>${items.map(item => `<li>${escapeHtml(text(item, language))}</li>`).join('')}</ol>`;
 
 /** One address for every client (PRD-21 findings 17 and 18); the client names and menu labels are the vendors' own. */
-export function connectPage({ language, origin }: AppPageContext & { origin: string }): string {
+export function connectPage({ language, origin, linkedExpert }: AppPageContext & { origin: string }): string {
   const t = (message: AccountMessage) => escapeHtml(text(message, language));
   const url = mcpResource(origin);
   const block = (id: string, what: AccountMessage, content: string) => codeBlock(language, id, what, content);
@@ -85,7 +88,7 @@ export function connectPage({ language, origin }: AppPageContext & { origin: str
   const withKey = JSON.stringify({ mcpServers: { askhuman: { url, headers: { Authorization: 'Bearer ah_…' } } } }, null, 2);
   const body = `<h1>${t('Connect your agent')}</h1><p class="intro">${t('Add AskHuman to your agent with one address. Most clients sign you in with your AskHuman account; scripts and some tools use an API key.')}</p>
 <h2>${t('Your AskHuman MCP address')}</h2>${block('address', 'the MCP address', url)}
-${section(true, 'Claude (claude.ai and Desktop)', `${steps(language, ['Go to Customize, then Connectors, and select “+”.', 'Choose Add custom connector and paste the address above.', 'Select Add, then sign in to AskHuman when Claude asks.'])}
+${section(true, 'Claude (claude.ai and Desktop)', `${steps(language, ['Open Plugins in the sidebar and find the connectors. If the sidebar says Customize, open Customize, then Connectors. Select Add.', 'Choose Add custom connector and paste the address above.', 'Select Add, then sign in to AskHuman when Claude asks.'])}
 <p class="micro">${t('On Team and Enterprise plans, an Owner adds it first in Organization settings, then Connectors. The Free plan allows one custom connector.')}</p>`)}
 ${section(false, 'ChatGPT', `${steps(language, ['At chatgpt.com, open plugins and select “+”.', 'Choose Add custom MCP server and paste the address above as the Server URL.', 'Set authentication to OAuth, then create and install the server. Sign in to AskHuman when asked.'])}
 <p class="micro">${t('ChatGPT does not accept a static API key. It connects with OAuth.')}</p>`)}
@@ -97,10 +100,10 @@ ${section(false, 'Other clients', `<p>${t('Clients that support OAuth need only 
 <p>${t('Clients that accept a header can send an API key instead:')}</p>${block('generic-key', 'the configuration', withKey)}`)}
 <p class="actions-row"><a href="${APP_PATH}/keys">${t('Create an API key')}</a></p>
 <p class="field-error" id="form-error" role="alert" hidden></p><p class="status" id="status" role="status" aria-live="polite"></p>`;
-  return frame({ language, current: 'connect', title: titles.connect, body, languageHref: lang => `${APP_PATH}?lang=${encodeURIComponent(lang)}` });
+  return frame({ language, linkedExpert, current: 'connect', title: titles.connect, body, languageHref: lang => `${APP_PATH}?lang=${encodeURIComponent(lang)}` });
 }
 
-export function keysPage({ language, keys }: AppPageContext & { keys: readonly ApiKey[] }): string {
+export function keysPage({ language, keys, linkedExpert }: AppPageContext & { keys: readonly ApiKey[] }): string {
   const t = (message: AccountMessage, params?: Record<string, string>) => escapeHtml(text(message, language, params));
   const full = keys.length >= MAX_ACTIVE_KEYS;
   const rows = keys.map(key => {
@@ -128,10 +131,10 @@ ${codeBlock(language, 'new-key-value', 'the new key', '')}
 <p class="status" id="status" role="status" aria-live="polite"></p>
 <h2>${t('Active keys')}</h2>
 <div id="key-list" data-refresh>${rows ? `<ul class="rows">${rows}</ul>` : `<p>${t('You have no active keys.')}</p>`}</div>`;
-  return frame({ language, current: 'keys', title: titles.keys, body, languageHref: lang => `${APP_PATH}/keys?lang=${encodeURIComponent(lang)}` });
+  return frame({ language, linkedExpert, current: 'keys', title: titles.keys, body, languageHref: lang => `${APP_PATH}/keys?lang=${encodeURIComponent(lang)}` });
 }
 
-export function appsPage({ language, apps }: AppPageContext & { apps: readonly ConnectedApp[] }): string {
+export function appsPage({ language, apps, linkedExpert }: AppPageContext & { apps: readonly ConnectedApp[] }): string {
   const t = (message: AccountMessage, params?: Record<string, string>) => escapeHtml(text(message, language, params));
   const rows = apps.map(app => {
     const name = app.name || text('Unnamed application', language);
@@ -145,14 +148,14 @@ export function appsPage({ language, apps }: AppPageContext & { apps: readonly C
 <p>${t('Revoking an application removes your consent and ends its ability to renew access. Access it already holds stops within 15 minutes.')}</p>
 <p class="field-error" id="form-error" role="alert" hidden></p><p class="status" id="status" role="status" aria-live="polite"></p>
 <div id="app-list" data-refresh>${rows ? `<ul class="rows">${rows}</ul>` : `<p>${t('No application is connected. Applications appear here after you allow them.')}</p>`}</div>`;
-  return frame({ language, current: 'apps', title: titles.apps, body, languageHref: lang => `${APP_PATH}/apps?lang=${encodeURIComponent(lang)}` });
+  return frame({ language, linkedExpert, current: 'apps', title: titles.apps, body, languageHref: lang => `${APP_PATH}/apps?lang=${encodeURIComponent(lang)}` });
 }
 
 const stateLabels: Readonly<Record<string, AccountMessage>> = {
   draft: 'Draft', active: 'Active', paused: 'Paused', completed: 'Completed', cancelled: 'Cancelled',
 };
 
-export function activityPage({ language, activity }: AppPageContext & { activity: ActivityPage }): string {
+export function activityPage({ language, activity, linkedExpert }: AppPageContext & { activity: ActivityPage }): string {
   const t = (message: AccountMessage, params?: Record<string, string>) => escapeHtml(text(message, language, params));
   const rows = activity.items.map(item => `<li class="row"><div class="row-main"><span class="objective">${escapeHtml(item.objective)}</span>
 <span class="meta"><span class="state">${stateLabels[item.state] ? t(stateLabels[item.state]!) : escapeHtml(item.state)}</span> · ${withDate('Started {date}', language, item.createdAt, true)}</span></div></li>`).join('');
@@ -163,10 +166,10 @@ export function activityPage({ language, activity }: AppPageContext & { activity
     : '';
   const body = `<h1>${t('Activity')}</h1><p class="intro">${t('Your consultations from connected agents, newest first. This list is read only.')}</p>
 ${rows ? `<ul class="rows">${rows}</ul>` : `<p>${t('No consultations yet. They appear here after your agent starts one.')}</p>`}${pager}`;
-  return frame({ language, current: 'activity', title: titles.activity, body, languageHref: lang => `${APP_PATH}/activity?page=${activity.page}&lang=${encodeURIComponent(lang)}` });
+  return frame({ language, linkedExpert, current: 'activity', title: titles.activity, body, languageHref: lang => `${APP_PATH}/activity?page=${activity.page}&lang=${encodeURIComponent(lang)}` });
 }
 
-export function accountPage({ language, email }: AppPageContext & { email: string }): string {
+export function accountPage({ language, email, linkedExpert }: AppPageContext & { email: string }): string {
   const t = (message: AccountMessage, params?: Record<string, string>) => escapeHtml(text(message, language, params));
   const body = `<h1>${t('Account')}</h1><p class="intro">${t('You are signed in as {email}.', { email })}</p>
 <h2>${t('Deactivate account')}</h2>
@@ -177,7 +180,7 @@ export function accountPage({ language, email }: AppPageContext & { email: strin
 <button class="button danger" type="submit" data-working="${escapeHtml(text('Deactivating…', language))}">${t('Deactivate account')}</button>
 </form>
 <p class="field-error" id="form-error" role="alert" hidden></p>`;
-  return frame({ language, current: 'account', title: titles.account, body, languageHref: lang => `${APP_PATH}/account?lang=${encodeURIComponent(lang)}` });
+  return frame({ language, linkedExpert, current: 'account', title: titles.account, body, languageHref: lang => `${APP_PATH}/account?lang=${encodeURIComponent(lang)}` });
 }
 
 /** Every /app page of a deactivated account: nothing to manage, only the way out. */

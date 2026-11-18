@@ -4,8 +4,9 @@ import { AUTH_BASE_PATH, SIGN_IN_PATH } from '../accounts/auth.js';
 import { shell } from '../accounts/pages.js';
 import { withDate } from '../accounts/app-pages.js';
 import { registrationFieldMax, type ProfileField } from '../channels/registration-profile.js';
-import { specializationTags } from '../interactions/schema.js';
+import { ADDITIONAL_INFORMATION_MAX, PROFESSIONAL_COUNTRY_MAX } from '../interactions/schema.js';
 import { PARTICIPATION_NOTICE, WHATSAPP_CONSENT_VERSION } from '../whatsapp/participation-notice.js';
+import { countryOptions, formatContactPhone } from './profile-format.js';
 import { LINK_CODE_MINUTES, type ConflictCode, type ExpertView, type ReviewStatus } from './service.js';
 
 export const EXPERT_PATH = '/expert';
@@ -36,10 +37,10 @@ function scriptMessages(language: Language): string {
     ISSUE_control: text('Use a single line without control or invisible characters.', language),
     ISSUE_length: text('Enter 1 to {max} characters.', language),
     ISSUE_email: text('Enter a valid email address.', language),
-    ISSUE_phone: text('Enter a phone with + and the country code, followed by 8 to 15 digits.', language),
+    ISSUE_phone: text('Enter a valid phone number with its area code. Select your country if needed.', language),
     ISSUE_linkedin: text('Enter a LinkedIn profile address such as https://www.linkedin.com/in/your-profile.', language),
     PROFILE_SAVED: text('Profile saved.', language),
-    PUBLIC_SAVED: text('Public profile saved.', language),
+    PUBLIC_SAVED: text('Additional information saved.', language),
     TERMS_ACCEPTED: text('Terms accepted.', language),
     FREE_CONFIRMED: text('Free participation confirmed.', language),
     PAUSED: text('Invitations paused.', language),
@@ -145,8 +146,7 @@ ${t('You keep receiving invitations while you provide it. Write to {email}.', { 
   const accepted = view.consentedAt && view.steps.terms
     ? `<p>${withDate('Accepted {date}.', language, view.consentedAt, true)}</p>` : '';
   const notice = `<details class="notice"${view.steps.terms ? '' : ' open'}><summary>${t('Participation notice (version {version})', { version: WHATSAPP_CONSENT_VERSION })}</summary>
-<blockquote lang="en">${escapeHtml(PARTICIPATION_NOTICE)}</blockquote>${language === 'pt-BR' ? `<p class="meta">${t('Courtesy translation. The English text above is the notice you accept.')}</p>
-<blockquote>${t('Courtesy translation of the participation notice')}</blockquote>` : ''}</details>`;
+<blockquote>${t(PARTICIPATION_NOTICE)}</blockquote></details>`;
   const stopped = view.stopped && !view.steps.terms ? `<p class="callout warn" role="note">${t('You sent STOP on WhatsApp. Accept the terms again to receive invitations.')}</p>` : '';
   const termsStep = `<li class="step" id="step-terms" data-refresh>${head('terms', 'Accept the participation terms', view.steps.terms)}<div class="step-body">${stopped}${notice}${accepted}${view.steps.terms ? '' :
     `<button class="button" type="button" data-action="terms" data-focus="title-terms" data-version="${WHATSAPP_CONSENT_VERSION}" data-working="${working('Saving…')}"${locked}>${t('I accept the terms')}</button>${lockedHint}`}</div></li>`;
@@ -169,37 +169,34 @@ export function profilePage(view: ExpertView, { language }: ExpertPageContext): 
 <p><a class="button" href="${EXPERT_PATH}">${t('Back to the checklist')}</a></p>${feedback}`;
     return frame({ language, current: 'profile', title: 'Specialist profile | AskHuman', body, path });
   }
-  const { expert, professional } = view;
+  const { expert } = view;
   // The placeholder a number linked from the web carries until the first save is not shown as if it were the person's.
   const saved = view.steps.profile;
   const value = (field: string | null | undefined) => escapeHtml(saved ? field ?? '' : '');
   const field = (name: ProfileField, label: AccountMessage, type: string, autocomplete: string, current: string | null, extra = '') =>
     `<label for="f-${name}">${t(label)}</label><input id="f-${name}" name="${name}" type="${type}" required maxlength="${registrationFieldMax(name)}" data-max="${registrationFieldMax(name)}" autocomplete="${autocomplete}" aria-describedby="err-${name}" value="${value(current)}"${extra}>
 <p class="field-error" id="err-${name}" role="alert" hidden></p>`;
-  const tags = specializationTags.map((tag, index) =>
-    `<label class="check" for="s-${index}"><input id="s-${index}" type="checkbox" name="specializations" value="${escapeHtml(tag)}"${professional.specializations?.includes(tag) ? ' checked' : ''}><span>${escapeHtml(tag)}</span></label>`).join('');
-  const list = (items: readonly string[] | undefined) => escapeHtml((items ?? []).join('\n'));
-  const body = `<h1>${t('Specialist profile')}</h1><p class="intro">${t('Your education, email and phone stay private; your name is shared only as your identity settings allow. Agents can see your specialty and the public profile below.')}</p>
-<form id="profile-form" novalidate>
+  const countries = countryOptions(language).map(name => `<option value="${escapeHtml(name)}"></option>`).join('');
+  const body = `<h1>${t('Specialist profile')}</h1><p class="intro">${t('Your education, email and phone stay private. Your identity settings control who can see your name. Agents can see your specialty, country and the additional information you save.')}</p>
+<h2 id="basic-title">${t('Basic information')}</h2>
+<form id="profile-form" aria-labelledby="basic-title" data-phone-country="${view.phoneCountry ?? ''}" novalidate>
 ${field('name', 'Full name', 'text', 'name', expert.name)}
 ${field('specialty', 'Specialty', 'text', 'organization-title', expert.specialty)}
 ${field('education', 'Education and qualifications (self-declared, not verified)', 'text', 'off', expert.education)}
+<label for="f-country">${t('Country (optional)')}</label><input id="f-country" name="country" type="text" list="profile-countries" maxlength="${PROFESSIONAL_COUNTRY_MAX}" data-max="${PROFESSIONAL_COUNTRY_MAX}" autocomplete="country-name" aria-describedby="err-country" value="${escapeHtml(view.country ?? '')}">
+<datalist id="profile-countries">${countries}</datalist>
+<p class="field-error" id="err-country" role="alert" hidden></p>
 ${field('email', 'Contact email', 'email', 'email', expert.email)}
-${field('phone', 'Contact phone (with + and country code)', 'tel', 'tel', expert.phone)}
+${field('phone', 'Contact phone', 'tel', 'tel', formatContactPhone(expert.phone ?? ''))}
 <label for="f-linkedin">${t('LinkedIn profile (optional)')}</label><input id="f-linkedin" name="linkedin" type="url" maxlength="500" autocomplete="url" inputmode="url" aria-describedby="err-linkedin" value="${escapeHtml(expert.linkedin ?? '')}" placeholder="https://www.linkedin.com/in/your-profile">
 <p class="field-error" id="err-linkedin" role="alert" hidden></p>
 <button class="button" type="submit" data-working="${escapeHtml(text('Saving…', language))}">${t('Save profile')}</button>
 </form>
-<h2 class="section-gap">${t('Public profile (optional)')}</h2>
-<p>${t('Everything you save here is shown to agents as self-declared information. It never reveals your name or contact. Leave a field empty to keep it hidden.')}</p>
-<form id="public-form" novalidate>
-<fieldset><legend>${t('Specializations')}</legend><div class="checks">${tags}</div></fieldset>
-<label for="p-country">${t('Country')}</label><input id="p-country" name="country" type="text" maxlength="80" autocomplete="off" value="${escapeHtml(professional.country ?? '')}">
-<label for="p-region">${t('Region')}</label><input id="p-region" name="region" type="text" maxlength="80" autocomplete="off" value="${escapeHtml(professional.region ?? '')}">
-<label for="p-contexts">${t('Practice contexts (one per line, up to 10)')}</label><textarea id="p-contexts" name="practiceContexts" rows="3" autocomplete="off">${list(professional.practiceContexts)}</textarea>
-<label for="p-education">${t('Public education summary')}</label><textarea id="p-education" name="publicEducation" rows="3" maxlength="600" autocomplete="off">${escapeHtml(professional.publicEducation ?? '')}</textarea>
-<label for="p-languages">${t('Languages (one per line, up to 10)')}</label><textarea id="p-languages" name="languages" rows="3" autocomplete="off">${list(professional.languages)}</textarea>
-<button class="button" type="submit" data-working="${escapeHtml(text('Saving…', language))}">${t('Save public profile')}</button>
+<form id="public-form" class="section-gap">
+<label for="p-additional">${t('Additional information (optional)')}</label>
+<textarea id="p-additional" name="additionalInformation" rows="6" maxlength="${ADDITIONAL_INFORMATION_MAX}" autocomplete="off" placeholder="${t('Describe the topics you want to discuss, your experience and what you know. For example: I work in logistics and can advise on inventory planning.')}" aria-describedby="public-hint">${escapeHtml(view.additionalInformation ?? '')}</textarea>
+<p class="hint" id="public-hint">${t('Agents can read what you save here. Share only information you want them to see.')}</p>
+<button class="button" type="submit" data-working="${escapeHtml(text('Saving…', language))}">${t('Save additional information')}</button>
 </form>${feedback}`;
   return frame({ language, current: 'profile', title: 'Specialist profile | AskHuman', body, path });
 }

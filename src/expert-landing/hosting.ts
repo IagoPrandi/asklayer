@@ -9,13 +9,11 @@ import { loadLandingConfig } from './config.js';
 import { prunePreRegistrations } from './operations.js';
 import { createReportStore, saveDailyReport } from './reports.js';
 import { registerLandingRoutes } from './routes.js';
+import { vercelPreviewOrigin } from '../runtime/vercel-preview.js';
 
 export function hostedEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  if (env.VERCEL_ENV !== 'preview') return env;
-  if (!env.VERCEL_URL || !/^[a-z0-9-]+\.vercel\.app$/.test(env.VERCEL_URL))
-    throw new Error('A Vercel-provided preview hostname is required');
-  const origin = `https://${env.VERCEL_URL}`;
-  return { ...env, EXPERT_LANDING_ORIGIN: origin, EXPERT_LANDING_PRIVACY_URL: `${origin}/experts/privacy` };
+  const origin = vercelPreviewOrigin(env);
+  return origin ? { ...env, EXPERT_LANDING_ORIGIN: origin, EXPERT_LANDING_PRIVACY_URL: `${origin}/experts/privacy` } : env;
 }
 
 export function configureHostedLanding(app: FastifyInstance, environment: NodeJS.ProcessEnv = process.env): void {
@@ -42,7 +40,8 @@ export function configureHostedLanding(app: FastifyInstance, environment: NodeJS
     }
   });
   app.addHook('onClose', () => pool.end());
-  registerLandingRoutes(app, pool, config, pathToFileURL(resolve('dist/expert-landing/assets') + sep));
+  registerLandingRoutes(app, pool, { ...config, webAnalytics: env.VERCEL_ENV === 'production' },
+    pathToFileURL(resolve('dist/expert-landing/assets') + sep));
   app.get('/internal/maintenance', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     const supplied = Buffer.from(request.headers.authorization ?? '');
