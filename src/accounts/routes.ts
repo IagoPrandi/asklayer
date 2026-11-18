@@ -9,7 +9,7 @@ import { ASSET_PATH, consentPage, noticePage, queryErrorMessage, signInPage } fr
 import { safeNextPath } from './redirect.js';
 
 export const AUTH_BODY_LIMIT = 64 * 1024;
-const CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+export const CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const HOP_BY_HOP = new Set(['host', 'connection', 'keep-alive', 'transfer-encoding', 'content-length']);
 /**
  * OAuth endpoints called server to server by MCP clients (Claude, ChatGPT, Codex, the SDK). Those calls never carry
@@ -63,16 +63,30 @@ export function portalResponders(secure: boolean) {
   return { negotiate, html };
 }
 
+/** Response headers every portal page carries: strict CSP, no caching, no framing, no referrer. */
+export function setSecurityHeaders(reply: FastifyReply, secure: boolean): void {
+  reply.header('Cache-Control', 'no-store').header('X-Content-Type-Options', 'nosniff')
+    .header('Referrer-Policy', 'no-referrer').header('X-Frame-Options', 'DENY')
+    .header('Content-Security-Policy', CONTENT_SECURITY_POLICY)
+    .header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (secure) reply.header('Strict-Transport-Security', 'max-age=31536000');
+}
+
+const ASSET_FILES = [['sign-in.js', 'application/javascript'], ['consent.js', 'application/javascript'], ['app.js', 'application/javascript'],
+  ['expert.js', 'application/javascript'], ['admin.js', 'application/javascript'], ['accounts.css', 'text/css']] as const;
+
+/** Serves the bundled scripts and the stylesheet under /portal-assets (the portal and /admin each serve them). */
+export function registerAssetRoutes(app: FastifyInstance, assets: URL): void {
+  for (const [file, type] of ASSET_FILES)
+    app.get(`${ASSET_PATH}/${file}`, async (_request, reply) => reply.type(`${type}; charset=utf-8`).send(await readFile(new URL(file, assets))));
+}
+
 export type PortalRouteOptions = { auth: Auth; origin: string; secret: string; assets: URL };
 
 export function registerPortalRoutes(app: FastifyInstance, { auth, origin, secret, assets }: PortalRouteOptions): void {
   const secure = origin.startsWith('https:');
   app.addHook('onRequest', async (request, reply) => {
-    reply.header('Cache-Control', 'no-store').header('X-Content-Type-Options', 'nosniff')
-      .header('Referrer-Policy', 'no-referrer').header('X-Frame-Options', 'DENY')
-      .header('Content-Security-Policy', CONTENT_SECURITY_POLICY)
-      .header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    if (secure) reply.header('Strict-Transport-Security', 'max-age=31536000');
+    setSecurityHeaders(reply, secure);
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       const fetchSite = request.headers['sec-fetch-site'];
       // A browser always sends Origin or Sec-Fetch-Site on a POST: only a request with neither is a server call.
@@ -146,7 +160,5 @@ export function registerPortalRoutes(app: FastifyInstance, { auth, origin, secre
     return html(reply, language, consentPage({ language, oauthQuery, clientName: client.client_name || undefined, redirectHost, scopes, email: session.user.email }));
   });
 
-  for (const [file, type] of [['sign-in.js', 'application/javascript'], ['consent.js', 'application/javascript'], ['app.js', 'application/javascript'], ['expert.js', 'application/javascript'], ['accounts.css', 'text/css']] as const) {
-    app.get(`${ASSET_PATH}/${file}`, async (_request, reply) => reply.type(`${type}; charset=utf-8`).send(await readFile(new URL(file, assets))));
-  }
+  registerAssetRoutes(app, assets);
 }

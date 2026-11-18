@@ -24,6 +24,28 @@ export function portalOrigin(value: string): string {
   return value;
 }
 
+/** Configuration of the /admin function (PRD-21 §5.2). Every value but the runbook address is required; a missing one stops startup. */
+export type AdminConfig = { origin: string; secret: string; databaseUrl: string; runbookUrl?: string };
+
+export function loadAdminConfig(env: NodeJS.ProcessEnv = process.env): AdminConfig {
+  const secret = required(env, 'BETTER_AUTH_SECRET');
+  if (secret.length < 32) throw new Error('BETTER_AUTH_SECRET must have at least 32 characters');
+  const databaseUrl = required(env, 'ADMIN_DATABASE_URL');
+  let database: URL;
+  try { database = new URL(databaseUrl); } catch { throw new Error('ADMIN_DATABASE_URL must be a PostgreSQL URL'); }
+  if (!['postgres:', 'postgresql:'].includes(database.protocol)) throw new Error('ADMIN_DATABASE_URL must be a PostgreSQL URL');
+  const config: AdminConfig = { origin: portalOrigin(required(env, 'PORTAL_ORIGIN')), secret, databaseUrl };
+  // The address of the published runbook of the pre-registrations; without it the page names the file in the repository.
+  const runbook = env.ADMIN_RUNBOOK_URL?.trim();
+  if (runbook) {
+    let target: URL;
+    try { target = new URL(runbook); } catch { throw new Error('ADMIN_RUNBOOK_URL must be an absolute HTTPS URL'); }
+    if (target.protocol !== 'https:') throw new Error('ADMIN_RUNBOOK_URL must be an absolute HTTPS URL');
+    config.runbookUrl = runbook;
+  }
+  return config;
+}
+
 export function loadPortalConfig(env: NodeJS.ProcessEnv = process.env): PortalConfig {
   const secret = required(env, 'BETTER_AUTH_SECRET');
   if (secret.length < 32) throw new Error('BETTER_AUTH_SECRET must have at least 32 characters');

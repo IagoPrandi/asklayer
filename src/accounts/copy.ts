@@ -1,4 +1,5 @@
 import type { Language } from '../expert-landing/i18n.js';
+import { adminPortuguese } from '../admin/copy.js';
 import { expertPortuguese } from '../expert-portal/copy.js';
 
 /** Account pages and e-mails are keyed by their English text, like the landing copy; Portuguese stays aligned. */
@@ -147,8 +148,8 @@ const accountPortuguese = {
   'This account is deactivated. Its keys and connected apps were revoked.': 'Esta conta está desativada. Suas chaves e apps conectados foram revogados.',
 } as const;
 
-/** The /expert pages share this table: one key space, one `text` function. */
-const portuguese = { ...accountPortuguese, ...expertPortuguese } as const;
+/** The /expert and /admin pages share this table: one key space, one `text` function. */
+const portuguese = { ...accountPortuguese, ...expertPortuguese, ...adminPortuguese } as const;
 
 export type AccountMessage = keyof typeof portuguese;
 

@@ -1,4 +1,4 @@
-import { withTransaction, type DatabasePool } from '../db/pool.js';
+import { withTransaction, type DatabaseClient, type DatabasePool } from '../db/pool.js';
 import { validateAccount, type BaileysAccount } from './baileys/identity.js';
 
 /** Private operator surface. Returns counts/codes, never destinations, content or keys. */
@@ -24,13 +24,15 @@ export class WhatsAppOperations {
       WHERE i.business_account_id=$1 AND w.blocked_reason IS NOT NULL GROUP BY w.blocked_reason ORDER BY w.blocked_reason`,[this.account.namespace])).rows;
     return {...row,noticeBlocks,safeToStop:!row.accepting_work && [row.open_calls,row.active_invitations,row.pending_input,row.pending_output,row.uncertain_output,row.financial_rounds,row.blocked_notices].every(n=>n===0)};
   }
-  async admission(accepting: boolean) {
+  /** `within` runs in the same transaction as the change (the admin portal records its audit event there, so either both happen or neither). */
+  async admission(accepting: boolean, within?: (client: DatabaseClient) => Promise<void>) {
     await withTransaction(this.pool,async client=>{
       // Same expert locks as invitation creation; a pause serializes with admitted work.
       await client.query(`SELECT e.id FROM experts e JOIN expert_channel_identities i ON i.expert_id=e.id
         WHERE i.business_account_id=$1 ORDER BY e.id FOR UPDATE OF e`,[this.account.namespace]);
       await client.query(`INSERT INTO whatsapp_operations(business_account_id,accepting_work) VALUES($1,$2)
         ON CONFLICT(business_account_id) DO UPDATE SET accepting_work=$2,changed_at=clock_timestamp()`,[this.account.namespace,accepting]);
+      await within?.(client);
     });
     return this.status();
   }

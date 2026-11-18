@@ -19,7 +19,7 @@ const allRows = { select: '*', insert: '*', update: '*', delete: true } as const
  * M21.4 added the self-service keys, the connected apps (consent deletion) and the activity list, each limited to the
  * columns it needs. M21.5 adds the specialist portal: the specialist's own columns, the participation and preference
  * events it records, the link challenge (the code is write-only, never read back) and the activity counts (no message text).
- * Admin tables arrive with M21.6.
+ * M21.6 gives `askhuman_admin_web` the review, audit, account-revocation and operation-count grants of /admin.
  */
 export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
   [PORTAL_ROLE]: {
@@ -77,10 +77,50 @@ export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
     calls: { select: ['id', 'expert_id'] },
     messages: { select: ['call_id', 'author'] },
   },
-  // Reads identities to authorize /admin; its tables (audit, review) arrive with M21.6.
+  // /admin (M21.6). It reads identities to authorize the administrator, reviews specialists, searches accounts and revokes
+  // their access, records every action in the audit and reads the counts of the WhatsApp operation. Each list is the
+  // minimum that code needs, by column wherever it can be. `user.role` is read, never written: only the CLI grants it.
   [ADMIN_WEB_ROLE]: {
     user: { select: '*' },
-    session: { select: '*' },
+    // Reading the session is how /admin knows who is signed in; deleting it is how a deactivated account is signed out
+    // everywhere and how the administrator signs out.
+    session: { select: '*', delete: true },
+    // Deactivating an account and revoking its keys and apps: the same effects as the person's own page, by the administrator.
+    // The owner capability (domain_token) and the key digest are never readable.
+    public_owners: { select: ['id', 'user_id', 'created_at', 'disabled_at'], update: ['disabled_at'] },
+    public_credentials: { select: ['id', 'owner_id', 'label', 'token_prefix', 'created_at', 'expires_at', 'revoked_at', 'last_used_at'],
+      update: ['revoked_at'] },
+    oauthConsent: { select: ['id', 'clientId', 'userId', 'scopes', 'createdAt'], delete: true },
+    oauthClient: { select: ['clientId', 'name', 'redirectUris'] },
+    // Deleting a token needs only the columns the WHERE reads; the token itself is never readable.
+    oauthRefreshToken: { select: ['userId', 'clientId'], delete: true },
+    oauthAccessToken: { select: ['userId', 'clientId'], delete: true },
+    // Review: the profile the checklist is computed from (and the eligibility function reads), plus the two columns the
+    // administrator writes. No wallet, alias or Telegram column.
+    experts: {
+      select: ['id', 'name', 'specialty', 'education', 'email', 'phone', 'linkedin_url', 'profile_updated_at', 'charges',
+        'preferred_channel', 'review_status', 'review_note', 'self_paused_at'],
+      update: ['review_status', 'review_note'],
+    },
+    expert_accounts: { select: ['id', 'user_id', 'expert_id'] },
+    expert_channel_identities: {
+      select: ['id', 'expert_id', 'channel', 'business_account_id', 'external_user_id', 'active', 'invitation_consent_at', 'consent_version'],
+    },
+    expert_review_events: { select: '*', insert: ['expert_id', 'kind', 'actor', 'from_status', 'to_status', 'note'] },
+    admin_audit_events: { select: '*', insert: ['actor_user_id', 'action', 'target_type', 'target_id', 'justification', 'metadata'] },
+    // Operation: the counts WhatsAppOperations.status() computes, by column, and the global intake switch. Nothing here
+    // reads a destination, a message or a key.
+    baileys_accounts: { select: ['namespace', 'account_jid'] },
+    whatsapp_operations: { select: ['business_account_id', 'accepting_work', 'changed_at'], insert: ['business_account_id', 'accepting_work'],
+      update: ['accepting_work', 'changed_at'] },
+    calls: { select: ['id', 'status', 'channel_identity_id'] },
+    whatsapp_invitations: { select: ['identity_id', 'state'] },
+    channel_inbox_events: { select: ['business_account_id', 'state', 'received_at'] },
+    channel_outbox: { select: ['identity_id', 'state'] },
+    whatsapp_control_notices: { select: ['business_account_id', 'state'] },
+    call_escrows: { select: ['id', 'call_id', 'status'] },
+    budget_rounds: { select: ['escrow_id', 'state'] },
+    whatsapp_consultation_outputs: { select: ['call_id', 'blocked_reason'] },
   },
   [ACCOUNT_OPERATOR_ROLE]: {
     user: { select: ['id', 'email', 'role'], update: ['role', 'updatedAt'] },
@@ -90,7 +130,7 @@ export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
 /** Functions a role may call (EXECUTE is revoked from PUBLIC by the migration that creates them). */
 export const ROLE_FUNCTIONS: Readonly<Record<AccountRole, readonly string[]>> = {
   [PORTAL_ROLE]: ['expert_is_eligible(uuid, text)', 'expert_can_participate(uuid, text)'],
-  [ADMIN_WEB_ROLE]: [],
+  [ADMIN_WEB_ROLE]: ['expert_is_eligible(uuid, text)', 'expert_can_participate(uuid, text)'],
   [ACCOUNT_OPERATOR_ROLE]: [],
 };
 
@@ -135,7 +175,9 @@ export async function installAccountDatabaseRoles(pool: Pick<DatabasePool, 'quer
   await pool.query(`REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM ${list}`);
   await pool.query(`REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM ${list}`);
   await pool.query(`GRANT USAGE ON SCHEMA public TO ${list}`);
-  for (const role of roles) for (const statement of grantStatements(role)) await pool.query(statement);
+  // One round trip per role: the statements run as one implicit transaction (a failure leaves the role as it was), and the install
+  // stays fast as the grant lists grow (the portal tests install the roles before each test).
+  for (const role of roles) await pool.query(grantStatements(role).join(';\n'));
 }
 
 function allowed(role: AccountRole, table: string, column: string | null, privilege: string): boolean {

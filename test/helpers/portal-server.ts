@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ClientMetadataResourceFetch } from '@better-auth/oauth-provider';
 import type { DatabasePool } from '../../src/db/pool.js';
 import { buildPortalApp } from '../../src/accounts/app.js';
+import { buildAdminApp } from '../../src/admin/app.js';
 import type { Mailer, OutgoingEmail } from '../../src/accounts/mailer.js';
 
 export const TEST_SECRET = 'test-only-secret-with-at-least-32-characters-0';
@@ -45,6 +46,16 @@ export async function startPortal(options: { pool: DatabasePool; mailer: Mailer;
     config: { origin, secret: TEST_SECRET, google: { clientId: 'test-google-client-id', clientSecret: 'test-google-client-secret' },
       whatsappNumber: TEST_WHATSAPP_NUMBER, supportEmail: TEST_SUPPORT_EMAIL },
     ...(options.fetchClientMetadata ? { fetchClientMetadata: options.fetchClientMetadata } : {}), ...(options.assets ? { assets: options.assets } : {}) });
+  await app.listen({ port, host: '127.0.0.1' });
+  return { origin, app, close: () => app.close() };
+}
+
+/** The real /admin app on its own loopback port, reading the session the portal's sign-in created (same secret, same cookie). */
+export async function startAdmin(options: { pool: DatabasePool; runbookUrl?: string; assets?: URL }): Promise<RunningPortal> {
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
+  const app = await buildAdminApp({ pool: options.pool, logger: false, config: { origin, secret: TEST_SECRET },
+    ...(options.runbookUrl ? { runbookUrl: options.runbookUrl } : {}), ...(options.assets ? { assets: options.assets } : {}) });
   await app.listen({ port, host: '127.0.0.1' });
   return { origin, app, close: () => app.close() };
 }

@@ -128,7 +128,8 @@ describe('M21.2.1 migration 031 against a scratch database', () => {
     await expect(scratch.query(down)).rejects.toThrow('ACCOUNTS_ROLLBACK_REQUIRES_EXPLICIT_DATA_PLAN');
     expect((await scratch.query(`SELECT 1 FROM information_schema.tables WHERE table_name='user'`)).rowCount).toBe(1);
     await scratch.query('DELETE FROM "user"');
-    // Migration 032 refers to the accounts: it is rolled back first, as the order of the migrations requires.
+    // Migrations 032 and 033 refer to the accounts: they are rolled back first, as the order of the migrations requires.
+    await scratch.query(await readFile(new URL('../src/db/migrations/033_admin_audit.down.sql', import.meta.url), 'utf8'));
     await scratch.query(await readFile(new URL('../src/db/migrations/032_expert_portal.down.sql', import.meta.url), 'utf8'));
     await scratch.query(down);
     expect((await scratch.query(`SELECT 1 FROM information_schema.tables WHERE table_name IN ('user','session','jwks','rateLimit')`)).rowCount).toBe(0);

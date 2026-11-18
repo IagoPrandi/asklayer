@@ -32,6 +32,14 @@ export const OAUTH_GRANT_TYPES = ['authorization_code', 'refresh_token'] as cons
 
 const CALLBACK_FIELDS = ['callbackURL', 'newUserCallbackURL', 'errorCallbackURL'] as const;
 
+/** Session lifetime and cookie settings, shared by the portal and by /admin, so both read the same cookie. */
+const SESSION_OPTIONS = { expiresIn: 60 * 60 * 24 * 14, updateAge: 60 * 60 * 24 } as const;
+const cookieOptions = (origin: string) => {
+  const secure = origin.startsWith('https://');
+  return { useSecureCookies: secure, cookiePrefix: 'askhuman',
+    defaultCookieAttributes: { httpOnly: true, sameSite: 'lax', secure, path: '/' } } as const;
+};
+
 export type AuthDependencies = {
   pool: DatabasePool;
   config: Pick<PortalConfig, 'origin' | 'secret' | 'google'>;
@@ -40,8 +48,27 @@ export type AuthDependencies = {
   fetchClientMetadata?: ClientMetadataResourceFetch;
 };
 
+/**
+ * The session reader of /admin (PRD-21 M21.6): the same secret, cookie and session settings as the portal, but no sign-in
+ * method, no OAuth provider and no handler, because the admin role neither signs anyone in nor writes OAuth tables.
+ * It never refreshes a session (the admin role cannot write one): the administrator's 12 hour limit counts from sign-in.
+ */
+export function createSessionAuth({ pool, config }: { pool: DatabasePool; config: Pick<PortalConfig, 'origin' | 'secret'> }) {
+  return betterAuth({
+    appName: 'AskHuman',
+    baseURL: config.origin,
+    basePath: AUTH_BASE_PATH,
+    secret: config.secret,
+    database: pool,
+    trustedOrigins: [config.origin],
+    emailAndPassword: { enabled: false },
+    session: { ...SESSION_OPTIONS, disableSessionRefresh: true },
+    advanced: { ...cookieOptions(config.origin) },
+  });
+}
+export type SessionAuth = ReturnType<typeof createSessionAuth>;
+
 export function createAuth({ pool, config, mailer, fetchClientMetadata }: AuthDependencies) {
-  const secure = config.origin.startsWith('https://');
   return betterAuth({
     appName: 'AskHuman',
     baseURL: config.origin,
@@ -63,12 +90,10 @@ export function createAuth({ pool, config, mailer, fetchClientMetadata }: AuthDe
       },
       deleteUser: { enabled: false },
     },
-    session: { expiresIn: 60 * 60 * 24 * 14, updateAge: 60 * 60 * 24 },
+    session: { ...SESSION_OPTIONS },
     rateLimit: { enabled: true, storage: 'database', window: 60, max: 60 },
     advanced: {
-      useSecureCookies: secure,
-      cookiePrefix: 'askhuman',
-      defaultCookieAttributes: { httpOnly: true, sameSite: 'lax', secure, path: '/' },
+      ...cookieOptions(config.origin),
       ipAddress: { ipAddressHeaders: ['x-real-ip', 'x-forwarded-for'] },
     },
     hooks: {

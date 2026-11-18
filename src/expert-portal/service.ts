@@ -43,7 +43,8 @@ export type ExpertView = {
   counts: { invitations: number; answered: number };
 };
 
-const mask = (externalUserId: string): string | undefined => {
+/** `••••1234` for a WhatsApp number; undefined when the destination is not a phone number. */
+export const maskDestination = (externalUserId: string): string | undefined => {
   const phone = /^([0-9]+)@s\.whatsapp\.net$/.exec(externalUserId)?.[1];
   return phone ? `••••${phone.slice(-4)}` : undefined;
 };
@@ -88,7 +89,7 @@ export async function loadExpertView(pool: DatabasePool, userId: string): Promis
   const counts = (await pool.query<{ invitations: string; answered: string }>(`SELECT
     (SELECT count(*) FROM whatsapp_invitations WHERE expert_id=$1) AS invitations,
     (SELECT count(DISTINCT c.id) FROM calls c JOIN messages m ON m.call_id=c.id AND m.author='expert' WHERE c.expert_id=$1) AS answered`, [expert.id])).rows[0]!;
-  const number = identity && mask(identity.external_user_id);
+  const number = identity && maskDestination(identity.external_user_id);
   return {
     link: { kind: 'linked' },
     steps: { link: true, profile: profileComplete(expert), terms: consentGiven(identity), free: !expert.charges },

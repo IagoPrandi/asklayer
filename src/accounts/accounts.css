@@ -118,3 +118,21 @@ label.check input { width: 24px; height: 24px; min-height: 0; margin: 0; flex: 0
 input[aria-invalid="true"] { border-color: var(--error); border-width: 2px; }
 .section-gap { margin-top: 40px; }
 .step-body .hint, #status-section .hint { margin: 8px 0 16px; }
+
+/* Admin portal (/admin) */
+#admin-root { max-width: 960px; }
+select { display: block; width: 100%; min-height: 48px; padding: 10px 12px; margin-bottom: 16px; border: 1px solid var(--brown); border-radius: 6px; background: #fff; color: var(--brown); font: inherit; }
+.filters { max-width: 520px; margin-bottom: 24px; }
+.filters .button, .decision .button { width: auto; display: inline-flex; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.note { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
+.decision-box { margin: 0 0 20px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; }
+.decision-box h3 { margin: 0 0 8px; font-size: 18px; }
+.decision { max-width: 560px; }
+.decision-box .hint { margin: 0 0 12px; }
+.inline-action { flex: 1 1 100%; }
+.inline-action summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--link); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.inline-action .hint { margin: 0 0 12px; }
+.row-value { overflow-wrap: anywhere; }
+#status:focus { outline: none; }
+textarea[aria-invalid="true"] { border-color: var(--error); border-width: 2px; }
