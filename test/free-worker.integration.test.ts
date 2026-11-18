@@ -72,7 +72,7 @@ async function start() {
 }
 describe('M3 real worker role, lock and lease (synthetic WhatsApp socket)', () => {
   it('cancels an unsent question from yesterday before authorization or external send', async () => {
-    const expert = (await owner.query<{ id: string }>("INSERT INTO experts(name,specialty,charges,preferred_channel) VALUES('Synthetic Hours Specialist','Research',false,'whatsapp') RETURNING id")).rows[0]!;
+    const expert = (await owner.query<{ id: string }>("INSERT INTO experts(name,specialty,charges,preferred_channel,education,email,phone,profile_updated_at) VALUES('Synthetic Hours Specialist','Research',false,'whatsapp','Synthetic education','specialist@example.test','+15550000010',clock_timestamp()) RETURNING id")).rows[0]!;
     const identity = (await owner.query<{ id: string }>(`INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id,invitation_consent_at,consent_version)
       VALUES($1,'whatsapp',$2,'15550000002@s.whatsapp.net',clock_timestamp(),'whatsapp-participation-1') RETURNING id`, [expert.id, account.namespace])).rows[0]!;
     await owner.query(`INSERT INTO channel_outbox(identity_id,operation_key,source_key,purpose,content,envelope_digest,inspection_id,inspection_policy,created_at)

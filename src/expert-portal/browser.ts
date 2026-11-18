@@ -1,0 +1,226 @@
+/** Behavior of the /expert pages. Bundled to dist/accounts/assets/expert.js; the pages never carry inline script. */
+type Reply = {
+  ok: boolean; status: number;
+  body: { error?: { code?: string }; fields?: Record<string, string>; message?: string; url?: string; expiresAt?: string };
+};
+
+const root = document.querySelector<HTMLElement>('#expert-root');
+if (!root) throw new Error('EXPERT_ROOT_MISSING');
+const messages = JSON.parse(root.dataset.messages ?? '{}') as Record<string, string>;
+const { signIn = '/sign-in', auth = '/api/auth' } = root.dataset;
+const failure = document.querySelector<HTMLElement>('#form-error');
+const status = document.querySelector<HTMLElement>('#status');
+const POLL_MILLISECONDS = 4000;
+
+const message = (code: string): string => messages[code] ?? messages.GENERIC ?? code;
+function showError(text: string): void {
+  if (!failure) throw new Error(text);
+  failure.textContent = text;
+  failure.hidden = false;
+}
+function clearMessages(): void {
+  if (failure) { failure.textContent = ''; failure.hidden = true; }
+  if (status) status.textContent = '';
+}
+
+async function send(path: string, payload: unknown): Promise<Reply> {
+  const response = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+  const body = await response.json().catch(() => ({})) as Reply['body'];
+  return { ok: response.ok, status: response.status, body };
+}
+
+/** Every server answer maps to a visible message; none is swallowed. A lost session goes back to sign-in. */
+function failureMessage(reply: Reply): string | undefined {
+  if (reply.status === 401) { location.assign(`${signIn}?next=${encodeURIComponent(location.pathname)}`); return undefined; }
+  const code = reply.body.error?.code;
+  return code && messages[code] ? messages[code] : message('GENERIC');
+}
+
+/** Runs an action on a button: the label shows progress, an error is shown, the button is always restored. */
+async function run(button: HTMLButtonElement, action: () => Promise<void>): Promise<void> {
+  clearMessages();
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = button.dataset.working ?? label;
+  try {
+    await action();
+  } catch {
+    showError(message('NETWORK'));
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
+/** Re-reads the page from the server and swaps the regions that change after an action. */
+async function refresh(): Promise<void> {
+  const response = await fetch(location.href, { credentials: 'same-origin' });
+  if (response.redirected || !response.ok) { location.reload(); return; }
+  const next = new DOMParser().parseFromString(await response.text(), 'text/html');
+  for (const region of document.querySelectorAll<HTMLElement>('[data-refresh]')) {
+    const replacement = next.getElementById(region.id);
+    if (replacement) region.replaceWith(document.importNode(replacement, true));
+  }
+}
+
+async function copy(button: HTMLButtonElement): Promise<void> {
+  const source = document.getElementById(button.dataset.copy ?? '');
+  clearMessages();
+  try {
+    if (!source) throw new Error('COPY_SOURCE_MISSING');
+    await navigator.clipboard.writeText(source.textContent ?? '');
+    if (status) status.textContent = message('COPIED');
+    const label = button.textContent;
+    button.textContent = message('COPIED');
+    setTimeout(() => { button.textContent = label; }, 2000);
+  } catch {
+    showError(message('COPY_FAILED'));
+  }
+}
+
+// ---------------------------------------------------------------- the link: wait for the message from WhatsApp
+let poll: ReturnType<typeof setInterval> | undefined;
+const linkState = () => document.querySelector<HTMLElement>('#link-region')?.dataset.link;
+
+/** Refreshes the page while a code is waiting: the worker links the number when the message arrives, with no action here. */
+function watchLink(expiresAt: number): void {
+  if (poll !== undefined) clearInterval(poll);
+  poll = setInterval(() => {
+    void (async () => {
+      try {
+        await refresh();
+        if (failure && failure.textContent === message('NETWORK')) { failure.textContent = ''; failure.hidden = true; }
+      } catch {
+        showError(message('NETWORK'));
+        return;
+      }
+      if (linkState() !== 'waiting' || Date.now() > expiresAt + POLL_MILLISECONDS) {
+        clearInterval(poll);
+        poll = undefined;
+        const panel = document.querySelector<HTMLElement>('#link-code');
+        if (panel) panel.hidden = true;
+        // One last read after the expiry makes the page say what happened (expired, linked or in conflict).
+        if (linkState() === 'waiting') await refresh().catch(() => showError(message('NETWORK')));
+      }
+    })();
+  }, POLL_MILLISECONDS);
+}
+
+async function startLink(button: HTMLButtonElement): Promise<void> {
+  await run(button, async () => {
+    const reply = await send('/expert/link', {});
+    if (!reply.ok || typeof reply.body.message !== 'string' || typeof reply.body.url !== 'string' || typeof reply.body.expiresAt !== 'string') {
+      const text = failureMessage(reply);
+      if (text) showError(text);
+      return;
+    }
+    const panel = document.querySelector<HTMLElement>('#link-code')!;
+    panel.querySelector('code')!.textContent = reply.body.message;
+    panel.querySelector<HTMLAnchorElement>('#link-open')!.href = reply.body.url;
+    panel.hidden = false;
+    panel.focus();
+    if (status) status.textContent = message('CODE_READY');
+    await refresh();
+    watchLink(Date.parse(reply.body.expiresAt));
+  });
+}
+
+// ---------------------------------------------------------------- the other steps
+const done: Record<string, string> = { terms: 'TERMS_ACCEPTED', free: 'FREE_CONFIRMED', pause: 'PAUSED', resume: 'RESUMED' };
+
+async function act(button: HTMLButtonElement): Promise<void> {
+  const action = button.dataset.action ?? '';
+  await run(button, async () => {
+    const reply = await send(`/expert/${action}`, action === 'terms' ? { version: button.dataset.version } : {});
+    if (!reply.ok) { const text = failureMessage(reply); if (text) showError(text); return; }
+    await refresh();
+    if (status) status.textContent = message(done[action] ?? 'GENERIC');
+    document.getElementById(button.dataset.focus ?? '')?.focus();
+  });
+}
+
+function showFieldIssues(form: HTMLFormElement, fields: Record<string, string>): void {
+  let first: HTMLInputElement | undefined;
+  for (const [name, issue] of Object.entries(fields)) {
+    const input = form.querySelector<HTMLInputElement>(`[name="${name}"]`);
+    const error = document.getElementById(`err-${name}`);
+    if (!input || !error) continue;
+    error.textContent = message(`ISSUE_${issue}`).replace('{max}', input.dataset.max ?? '');
+    error.hidden = false;
+    input.setAttribute('aria-invalid', 'true');
+    first ??= input;
+  }
+  first?.focus();
+}
+function clearFieldIssues(form: HTMLFormElement): void {
+  for (const input of form.querySelectorAll<HTMLInputElement>('[aria-invalid]')) input.removeAttribute('aria-invalid');
+  for (const error of form.querySelectorAll<HTMLElement>('.field-error')) { error.textContent = ''; error.hidden = true; }
+}
+
+const field = (data: FormData, name: string): string => { const entry = data.get(name); return typeof entry === 'string' ? entry : ''; };
+
+async function saveProfile(form: HTMLFormElement): Promise<void> {
+  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  await run(submit, async () => {
+    clearFieldIssues(form);
+    const data = new FormData(form);
+    const payload = Object.fromEntries(['name', 'specialty', 'education', 'email', 'phone', 'linkedin'].map(name => [name, field(data, name)]));
+    const reply = await send('/expert/profile', payload);
+    if (reply.status === 400 && reply.body.error?.code === 'PROFILE_INVALID' && reply.body.fields) {
+      showFieldIssues(form, reply.body.fields);
+      showError(message('PROFILE_INVALID'));
+      return;
+    }
+    if (!reply.ok) { const text = failureMessage(reply); if (text) showError(text); return; }
+    if (status) status.textContent = message('PROFILE_SAVED');
+  });
+}
+
+async function savePublic(form: HTMLFormElement): Promise<void> {
+  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  await run(submit, async () => {
+    const data = new FormData(form);
+    const lines = (name: string) => field(data, name).split('\n').map(line => line.trim()).filter(line => line !== '');
+    const payload = {
+      specializations: data.getAll('specializations').filter((entry): entry is string => typeof entry === 'string'),
+      country: field(data, 'country'), region: field(data, 'region'),
+      practiceContexts: lines('practiceContexts'), publicEducation: field(data, 'publicEducation'), languages: lines('languages'),
+    };
+    const reply = await send('/expert/professional', payload);
+    if (!reply.ok) { const text = failureMessage(reply); if (text) showError(text); return; }
+    if (status) status.textContent = message('PUBLIC_SAVED');
+  });
+}
+
+async function signOut(button: HTMLButtonElement): Promise<void> {
+  clearMessages();
+  button.disabled = true;
+  try {
+    const reply = await send(`${auth}/sign-out`, {});
+    if (!reply.ok) { showError(message('SIGN_OUT')); return; }
+    location.assign(signIn);
+  } catch {
+    showError(message('NETWORK'));
+  } finally {
+    button.disabled = false;
+  }
+}
+
+document.addEventListener('click', event => {
+  const target = event.target instanceof Element ? event.target : undefined;
+  const button = target?.closest<HTMLButtonElement>('button');
+  if (!button) return;
+  if (button.dataset.copy) void copy(button);
+  else if (button.id === 'link-start') void startLink(button);
+  else if (button.dataset.action) void act(button);
+  else if (button.id === 'sign-out') void signOut(button);
+});
+document.addEventListener('submit', event => {
+  const form = event.target instanceof HTMLFormElement ? event.target : undefined;
+  if (form?.id === 'profile-form') { event.preventDefault(); void saveProfile(form); }
+  else if (form?.id === 'public-form') { event.preventDefault(); void savePublic(form); }
+});
+
+// A page opened while a code is waiting (a reload, another tab) keeps following it.
+const waiting = document.querySelector<HTMLElement>('#link-region[data-link="waiting"]');
+if (waiting?.dataset.expires) watchLink(Date.parse(waiting.dataset.expires));

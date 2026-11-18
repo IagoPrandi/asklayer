@@ -6,21 +6,34 @@ export type SpecialistProfile = Record<ProfileField, string | null>;
 type Field = ProfileField;
 type Profile = SpecialistProfile;
 
-/** Validate before trimming so control characters cannot silently disappear. */
-export function validateRegistrationField(field: Field, raw: string): { value: string } | { error: string } {
-  if (/[\p{Cc}\p{Cf}]/u.test(raw)) return { error: 'Send a single line without control or invisible characters.' };
+export type FieldIssue = 'control' | 'length' | 'email' | 'phone';
+export const registrationFieldMax = (field: Field): number => field === 'education' ? 1000 : field === 'email' ? 200 : field === 'phone' ? 50 : 120;
+
+/** The rule, as a machine-readable issue: the chat words it in English, the web portal words it in both languages. */
+export function checkRegistrationField(field: Field, raw: string): { value: string } | { issue: FieldIssue } {
+  // Validate before trimming so control characters cannot silently disappear.
+  if (/[\p{Cc}\p{Cf}]/u.test(raw)) return { issue: 'control' };
   const value = raw.trim();
-  const max = field === 'education' ? 1000 : field === 'email' ? 200 : field === 'phone' ? 50 : 120;
-  if (!value || [...value].length > max) return { error: `This field requires 1 to ${max.toLocaleString('en-US')} characters.` };
-  if (field === 'email' && !z.email().safeParse(value).success)
-    return { error: 'Invalid email. Send an address such as name@example.com.' };
+  if (!value || [...value].length > registrationFieldMax(field)) return { issue: 'length' };
+  if (field === 'email' && !z.email().safeParse(value).success) return { issue: 'email' };
   if (field === 'phone') {
-    if (!/^\+[0-9 ().-]+$/.test(value)) return { error: 'Invalid phone. Include + and the country code, followed by 8 to 15 digits.' };
+    if (!/^\+[0-9 ().-]+$/.test(value)) return { issue: 'phone' };
     const phone = value.replace(/[ ().-]/g, '');
-    if (!/^\+[1-9][0-9]{7,14}$/.test(phone)) return { error: 'Invalid phone. Include + and the country code, followed by 8 to 15 digits.' };
+    if (!/^\+[1-9][0-9]{7,14}$/.test(phone)) return { issue: 'phone' };
     return { value: phone };
   }
   return { value };
+}
+
+export function validateRegistrationField(field: Field, raw: string): { value: string } | { error: string } {
+  const checked = checkRegistrationField(field, raw);
+  if ('value' in checked) return checked;
+  switch (checked.issue) {
+    case 'control': return { error: 'Send a single line without control or invisible characters.' };
+    case 'length': return { error: `This field requires 1 to ${registrationFieldMax(field).toLocaleString('en-US')} characters.` };
+    case 'email': return { error: 'Invalid email. Send an address such as name@example.com.' };
+    case 'phone': return { error: 'Invalid phone. Include + and the country code, followed by 8 to 15 digits.' };
+  }
 }
 
 export function profileSummary(profile: Profile): string {

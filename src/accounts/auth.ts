@@ -20,7 +20,11 @@ export const CONSENT_PATH = '/consent';
 
 /** D-E21-10: clients enter only by registration (DCR) or metadata document (CIMD); a signed-in person cannot manage clients. */
 export const DISABLED_OAUTH_PATHS = ['/oauth2/create-client', '/oauth2/update-client', '/oauth2/delete-client',
-  '/oauth2/client/rotate-secret', '/oauth2/get-clients', '/oauth2/get-client'] as const;
+  '/oauth2/client/rotate-secret', '/oauth2/get-clients', '/oauth2/get-client',
+  // D-E21-12: `delete-consent` would drop the consent and leave the tokens alive, so revocation is only the portal's (/app/apps).
+  '/oauth2/delete-consent', '/oauth2/update-consent'] as const;
+/** D-E21-13: a revoked application keeps a token it already holds only until it expires, so the lifetime is short (15 minutes). */
+export const ACCESS_TOKEN_LIFETIME_SECONDS = 15 * 60;
 /** D-E21-9: the per-address limits of the OAuth endpoints agents call from shared provider addresses (30 and 120 per minute). */
 export const OAUTH_RATE_LIMIT = { register: { window: 60, max: 30 }, token: { window: 60, max: 120 } } as const;
 /** D-E21-11: a token without a user cannot resolve an owner, so client credentials are neither offered nor accepted. */
@@ -111,7 +115,7 @@ export function createAuth({ pool, config, mailer, fetchClientMetadata }: AuthDe
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
         clientRegistrationDefaultApplicationType: 'infer',
-        accessTokenExpiresIn: 60 * 60,
+        accessTokenExpiresIn: ACCESS_TOKEN_LIFETIME_SECONDS,
         grantTypes: [...OAUTH_GRANT_TYPES],
         rateLimit: OAUTH_RATE_LIMIT,
       }),

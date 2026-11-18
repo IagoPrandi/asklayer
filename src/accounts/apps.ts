@@ -27,7 +27,7 @@ export async function listConnectedApps(pool: DatabasePool, userId: string): Pro
 /**
  * Removes the person's consent to an application and every refresh and access token that application holds for
  * this person, in one transaction: the next refresh fails and the application must ask for consent again. A JWT
- * access token already issued is stateless and stays valid until its own expiry (at most one hour, see PRD-21 M21.4).
+ * access token already issued is stateless and stays valid until its own expiry (at most 15 minutes, see PRD-21 D-E21-13).
  */
 export async function revokeConnectedApp(pool: DatabasePool, userId: string, consentId: string): Promise<void> {
   await withTransaction(pool, async client => {

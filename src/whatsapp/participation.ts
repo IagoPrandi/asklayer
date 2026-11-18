@@ -9,9 +9,10 @@ import { queueControlNotice } from './control-notices.js';
 import type { WhatsAppConsultationService } from './consultations.js';
 import type { WhatsAppInvitationService } from './invitations.js';
 import { PreferenceService } from '../preferences/service.js';
+import { PARTICIPATION_NOTICE, WHATSAPP_CONSENT_VERSION } from './participation-notice.js';
 
-export const WHATSAPP_CONSENT_VERSION = 'whatsapp-participation-1';
-const terms = 'AskHuman participation notice (whatsapp-participation-1): Messages pass through WhatsApp/Meta and the locally linked AskHuman session. Your authorized consultation answers may be shared with the requesting agent and its user. External copies cannot be recalled. Your transport identifiers, education, email and phone stay private. Name and separately configured contact sharing follow your identity settings. You may receive generic consultation invitations. Use STOP to pause invitations and pending dispatches. START requires a new review and confirmation. Consent does not turn charging off.';
+export { WHATSAPP_CONSENT_VERSION };
+const terms = PARTICIPATION_NOTICE;
 const help = 'AskHuman specialist commands: REGISTER, REGISTER RESTART, PROFILE, BACK, CANCEL, SETTINGS, CHARGE OFF, CHARGE ON, WALLET <address>, START, STOP and HELP. Reply CONFIRM to the exact current review to save a profile, opt in or choose free participation. Reply to each registration prompt with its field value. LINK <code> claims a link started in your authenticated Telegram account; review and confirm there. No Telegram account is needed to register here. Send ACCEPT or DECLINE for a session invitation. Send your answer normally during a session, then YES to confirm or NO to edit it.';
 const prompts = ['Send your full name (1 to 120 characters).', 'Send your specialty (1 to 120 characters). Agents can see it.',
   'Send your education and qualifications (1 to 1,000 characters). These are self-declared, not verified.',

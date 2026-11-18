@@ -146,7 +146,7 @@ export function registerPortalRoutes(app: FastifyInstance, { auth, origin, secre
     return html(reply, language, consentPage({ language, oauthQuery, clientName: client.client_name || undefined, redirectHost, scopes, email: session.user.email }));
   });
 
-  for (const [file, type] of [['sign-in.js', 'application/javascript'], ['consent.js', 'application/javascript'], ['app.js', 'application/javascript'], ['accounts.css', 'text/css']] as const) {
+  for (const [file, type] of [['sign-in.js', 'application/javascript'], ['consent.js', 'application/javascript'], ['app.js', 'application/javascript'], ['expert.js', 'application/javascript'], ['accounts.css', 'text/css']] as const) {
     app.get(`${ASSET_PATH}/${file}`, async (_request, reply) => reply.type(`${type}; charset=utf-8`).send(await readFile(new URL(file, assets))));
   }
 }

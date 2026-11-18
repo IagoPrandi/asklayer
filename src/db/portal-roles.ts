@@ -7,7 +7,8 @@ export const ACCOUNT_OPERATOR_ROLE = 'askhuman_account_operator';
 export type AccountRole = typeof PORTAL_ROLE | typeof ADMIN_WEB_ROLE | typeof ACCOUNT_OPERATOR_ROLE;
 
 type Columns = '*' | readonly string[];
-type TableAccess = { select?: Columns; insert?: Columns; update?: Columns; delete?: true };
+/** `usage` is for the sequence of a serial column (`<table>_id_seq`): without it an INSERT into the table fails. An identity column needs none. */
+type TableAccess = { select?: Columns; insert?: Columns; update?: Columns; delete?: true; usage?: true };
 type RoleGrants = Readonly<Record<string, TableAccess>>;
 
 const allRows = { select: '*', insert: '*', update: '*', delete: true } as const;
@@ -15,8 +16,10 @@ const allRows = { select: '*', insert: '*', update: '*', delete: true } as const
 /**
  * Single source for installation and startup verification, so the grants and the check cannot drift.
  * `user.role` is deliberately absent from every write list except the operator's: only the CLI changes it.
- * Specialist and admin tables are added by M21.5/M21.6. M21.4 adds the self-service keys, the connected apps (consent
- * deletion) and the activity list, each limited to the columns it needs.
+ * M21.4 added the self-service keys, the connected apps (consent deletion) and the activity list, each limited to the
+ * columns it needs. M21.5 adds the specialist portal: the specialist's own columns, the participation and preference
+ * events it records, the link challenge (the code is write-only, never read back) and the activity counts (no message text).
+ * Admin tables arrive with M21.6.
  */
 export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
   [PORTAL_ROLE]: {
@@ -45,6 +48,34 @@ export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
     // Activity (M21.4.3): the owner's own investigations, summarised; the dossier and the owner capability stay unread
     // except for the hash that scopes the list.
     investigations: { select: ['id', 'owner_hash', 'objective', 'state', 'created_at'] },
+    // Specialist portal (M21.5.2). The profile and the free-mode and pause switches are the specialist's to change;
+    // review_status and review_note are read-only here (the admin portal writes them in M21.6), and so are the
+    // wallet, the alias and the identity settings, which the portal never reads.
+    experts: {
+      select: ['id', 'name', 'specialty', 'education', 'email', 'phone', 'linkedin_url', 'profile_updated_at', 'charges',
+        'preferred_channel', 'review_status', 'review_note', 'self_paused_at'],
+      update: ['name', 'specialty', 'education', 'email', 'phone', 'linkedin_url', 'profile_updated_at', 'charges',
+        'preferences_updated_at', 'self_paused_at'],
+    },
+    // The destination of the identity is the specialist's own number (shown masked); only consent is writable.
+    expert_channel_identities: {
+      select: ['id', 'expert_id', 'channel', 'business_account_id', 'external_user_id', 'active', 'invitation_consent_at', 'consent_version'],
+      update: ['invitation_consent_at', 'consent_version'],
+    },
+    expert_accounts: { select: ['id', 'user_id', 'expert_id'] },
+    expert_review_events: { select: ['expert_id', 'kind', 'created_at'], insert: ['expert_id', 'kind', 'actor', 'from_status', 'to_status', 'note'] },
+    // `code_hash` is write-only: the page shows the code once, at creation, and never reads it back.
+    expert_web_link_challenges: { select: ['id', 'user_id', 'state', 'expires_at', 'attempts', 'outcome', 'conflict_code', 'created_at', 'resolved_at'],
+      insert: ['user_id', 'code_hash', 'account_hint'], update: ['state', 'resolved_at'] },
+    whatsapp_participation_events: { select: ['id', 'identity_id', 'kind', 'created_at'], insert: ['identity_id', 'kind', 'policy', 'origin'] },
+    expert_preference_events: { insert: ['expert_id', 'setting', 'old_value', 'new_value', 'origin'] },
+    expert_professional_profiles: { select: ['expert_id', 'draft', 'published', 'version'], insert: ['expert_id'],
+      update: ['draft', 'published', 'version', 'previewed_version', 'updated_at'] },
+    professional_profile_events: { insert: ['expert_id', 'version', 'action', 'fields'], usage: true },
+    // Activity counts: how many invitations and how many consultations the specialist answered, never their text.
+    whatsapp_invitations: { select: ['expert_id', 'state'] },
+    calls: { select: ['id', 'expert_id'] },
+    messages: { select: ['call_id', 'author'] },
   },
   // Reads identities to authorize /admin; its tables (audit, review) arrive with M21.6.
   [ADMIN_WEB_ROLE]: {
@@ -54,6 +85,13 @@ export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
   [ACCOUNT_OPERATOR_ROLE]: {
     user: { select: ['id', 'email', 'role'], update: ['role', 'updatedAt'] },
   },
+};
+
+/** Functions a role may call (EXECUTE is revoked from PUBLIC by the migration that creates them). */
+export const ROLE_FUNCTIONS: Readonly<Record<AccountRole, readonly string[]>> = {
+  [PORTAL_ROLE]: ['expert_is_eligible(uuid, text)', 'expert_can_participate(uuid, text)'],
+  [ADMIN_WEB_ROLE]: [],
+  [ACCOUNT_OPERATOR_ROLE]: [],
 };
 
 const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -73,7 +111,9 @@ function grantStatements(role: AccountRole): string[] {
         : `GRANT ${privilege}${columns(scope)} ON ${quote(table)} TO ${role}`);
     }
     if (access.delete) statements.push(`GRANT DELETE ON ${quote(table)} TO ${role}`);
+    if (access.usage) statements.push(`GRANT USAGE ON SEQUENCE ${quote(`${table}_id_seq`)} TO ${role}`);
   }
+  for (const signature of ROLE_FUNCTIONS[role]) statements.push(`GRANT EXECUTE ON FUNCTION ${signature} TO ${role}`);
   return statements;
 }
 
@@ -93,11 +133,14 @@ export async function installAccountDatabaseRoles(pool: Pick<DatabasePool, 'quer
   await pool.query(`REVOKE CREATE ON SCHEMA public FROM ${list}`);
   await pool.query(`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ${list}`);
   await pool.query(`REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM ${list}`);
+  await pool.query(`REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM ${list}`);
   await pool.query(`GRANT USAGE ON SCHEMA public TO ${list}`);
   for (const role of roles) for (const statement of grantStatements(role)) await pool.query(statement);
 }
 
 function allowed(role: AccountRole, table: string, column: string | null, privilege: string): boolean {
+  // A sequence is allowed only as the identity sequence of a table granted `usage`.
+  if (privilege === 'USAGE') return Object.entries(ROLE_GRANTS[role]).some(([name, grants]) => grants.usage === true && `${name}_id_seq` === table);
   const access = ROLE_GRANTS[role][table];
   if (!access) return false;
   if (column === null) return privilege === 'DELETE' && access.delete === true;

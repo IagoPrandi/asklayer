@@ -25,7 +25,8 @@ if (!url || !['localhost', '127.0.0.1'].includes(new URL(url).hostname) || !new 
 const ORIGIN = 'http://127.0.0.1:3101';
 const SECURE_ORIGIN = 'https://portal.example';
 const authConfig = (origin = ORIGIN) => ({ origin, secret: 'test-only-secret-with-at-least-32-characters-0',
-  google: { clientId: 'test-google-client-id', clientSecret: 'test-google-client-secret' } });
+  google: { clientId: 'test-google-client-id', clientSecret: 'test-google-client-secret' },
+  whatsappNumber: '+15550000009', supportEmail: 'support@askhuman.test' });
 
 class CapturingMailer implements Mailer {
   readonly sent: OutgoingEmail[] = [];
@@ -127,6 +128,8 @@ describe('M21.2.1 migration 031 against a scratch database', () => {
     await expect(scratch.query(down)).rejects.toThrow('ACCOUNTS_ROLLBACK_REQUIRES_EXPLICIT_DATA_PLAN');
     expect((await scratch.query(`SELECT 1 FROM information_schema.tables WHERE table_name='user'`)).rowCount).toBe(1);
     await scratch.query('DELETE FROM "user"');
+    // Migration 032 refers to the accounts: it is rolled back first, as the order of the migrations requires.
+    await scratch.query(await readFile(new URL('../src/db/migrations/032_expert_portal.down.sql', import.meta.url), 'utf8'));
     await scratch.query(down);
     expect((await scratch.query(`SELECT 1 FROM information_schema.tables WHERE table_name IN ('user','session','jwks','rateLimit')`)).rowCount).toBe(0);
     expect((await scratch.query(`SELECT 1 FROM information_schema.columns WHERE table_name='public_owners' AND column_name='user_id'`)).rowCount).toBe(0);
@@ -140,7 +143,8 @@ describe('M21.2.4 account roles and startup verification', () => {
     await owner.query(`INSERT INTO "user"(id,name,email,"emailVerified") VALUES('u1','n','a@example.org',true)`);
     await expect(portal.query(`UPDATE "user" SET role='admin'`)).rejects.toMatchObject({ code: '42501' });
     await expect(portal.query(`INSERT INTO "user"(id,name,email,"emailVerified",role) VALUES('u2','n','b@example.org',true,'admin')`)).rejects.toMatchObject({ code: '42501' });
-    await expect(portal.query('SELECT 1 FROM experts')).rejects.toMatchObject({ code: '42501' });
+    // The specialist portal reads some columns of experts (M21.5); everything else stays closed.
+    await expect(portal.query('SELECT wallet_address FROM experts')).rejects.toMatchObject({ code: '42501' });
     await expect(portal.query('DELETE FROM public_owners')).rejects.toMatchObject({ code: '42501' });
     await expect(portal.query('SELECT token_digest FROM public_credentials')).rejects.toMatchObject({ code: '42501' });
     await expect(portal.query('UPDATE public_credentials SET expires_at=expires_at')).rejects.toMatchObject({ code: '42501' });

@@ -27,6 +27,14 @@ interface Invitation {
   state: 'pending' | 'accepted' | 'consumed' | 'expired' | 'cancelled' | 'invalidated'; expires_at: Date;
 }
 const source = (id: string) => `whatsapp-invitation:${id}`;
+/**
+ * The specialist's eligibility is decided once, in the database (migration 032): suspended, paused, without current consent,
+ * with an incomplete profile, off the pinned account, or (free invitations) charging. A paid invitation applies the same rule
+ * without the charges condition, because its billing mode is matched separately. Used at creation, at every later gate
+ * (acceptance, dispatch, consumption) and by the sweep, so none of them restates the rule.
+ */
+const eligible = (expert: string, namespace: string, paid: string) =>
+  `(CASE WHEN ${paid} THEN expert_can_participate(${expert}, ${namespace}) ELSE expert_is_eligible(${expert}, ${namespace}) END)`;
 /** Invitations reserve availability, never create calls, question messages or escrow. */
 export class WhatsAppInvitationService {
   constructor(private readonly pool: DatabasePool, private readonly privacy: PrivacyService,
@@ -55,9 +63,10 @@ export class WhatsAppInvitationService {
         JOIN experts e ON e.id=i.expert_id JOIN LATERAL(SELECT id FROM whatsapp_participation_events
           WHERE identity_id=i.id AND kind='opt_in' AND policy=$3 ORDER BY created_at DESC,id DESC LIMIT 1) p ON true
         WHERE e.id=$1 AND e.preferred_channel='whatsapp' AND e.charges=$4 AND i.active AND i.channel='whatsapp'
-        AND i.business_account_id=$2 AND i.consent_version=$3 AND i.invitation_consent_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM whatsapp_operations p WHERE p.business_account_id=i.business_account_id AND NOT p.accepting_work) FOR UPDATE OF i`,
+        AND i.business_account_id=$2 AND i.consent_version=$3 AND i.invitation_consent_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM whatsapp_operations p WHERE p.business_account_id=i.business_account_id AND NOT p.accepting_work)
+        AND ${eligible('e.id', 'i.business_account_id', '$4::boolean')} FOR UPDATE OF i`,
       [input.expertId, transport.account.namespace, WHATSAPP_CONSENT_VERSION, billing === 'paid'])).rows[0];
-      if (!identity) throw new ConflictError('WHATSAPP_PARTICIPATION_REQUIRED', 'The specialist must confirm the selected billing mode and current invitation consent on the selected WhatsApp account');
+      if (!identity) throw new ConflictError('WHATSAPP_PARTICIPATION_REQUIRED', 'The specialist must be eligible: not suspended or paused, with a complete profile, the selected billing mode and current invitation consent on the selected WhatsApp account');
       const expiry = (await client.query<{ expires: Date }>(`SELECT LEAST(wait_until,clock_timestamp()+interval '10 minutes') expires
         FROM investigations WHERE id=$1 AND wait_until>clock_timestamp()`, [investigationId])).rows[0];
       if (!expiry) throw new ConflictError('INVESTIGATION_EXPIRED', 'The investigation wait deadline has passed');
@@ -185,6 +194,7 @@ export class WhatsAppInvitationService {
       WHERE a.state IN ('pending','accepted') AND (a.expires_at<=clock_timestamp() OR v.wait_until<=clock_timestamp()
         OR v.state<>'active' OR v.version<>a.investigation_version OR e.charges<>(a.billing='paid') OR e.preferred_channel<>'whatsapp'
         OR NOT i.active OR i.consent_version IS DISTINCT FROM 'whatsapp-participation-1' OR i.invitation_consent_at IS NULL
+        OR NOT ${eligible('e.id', 'i.business_account_id', "a.billing='paid'")}
         OR EXISTS(SELECT 1 FROM whatsapp_participation_events newer JOIN whatsapp_participation_events original
           ON original.id=a.consent_event_id WHERE newer.identity_id=i.id AND newer.kind IN ('opt_in','stop')
           AND newer.created_at>original.created_at))
@@ -208,6 +218,7 @@ export class WhatsAppInvitationService {
       AND $9::timestamptz>clock_timestamp() AND i.active AND i.channel='whatsapp' AND i.consent_version=$6
       AND i.invitation_consent_at IS NOT NULL AND e.charges=($10='paid') AND e.preferred_channel='whatsapp'
       AND NOT EXISTS(SELECT 1 FROM whatsapp_operations p WHERE p.business_account_id=i.business_account_id AND NOT p.accepting_work)
+      AND ${eligible('e.id', 'i.business_account_id', "$10='paid'")}
       AND NOT EXISTS(SELECT 1 FROM whatsapp_participation_events newer WHERE newer.identity_id=i.id
         AND newer.kind IN ('opt_in','stop') AND newer.created_at>p.created_at)
       AND NOT EXISTS(SELECT 1 FROM calls WHERE expert_id=e.id AND status<>'closed')

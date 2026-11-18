@@ -3,7 +3,7 @@ import { accountPage, activityPage, appsPage, connectPage, deactivatedPage, keys
 import { summarize } from '../src/accounts/activity.js';
 import { confirmsEmail } from '../src/accounts/deactivation.js';
 import { MAX_ACTIVE_KEYS, keyLabel } from '../src/accounts/keys.js';
-import { DISABLED_OAUTH_PATHS, OAUTH_GRANT_TYPES, OAUTH_RATE_LIMIT } from '../src/accounts/auth.js';
+import { ACCESS_TOKEN_LIFETIME_SECONDS, DISABLED_OAUTH_PATHS, OAUTH_GRANT_TYPES, OAUTH_RATE_LIMIT } from '../src/accounts/auth.js';
 import { PORTAL_ROLE, ROLE_GRANTS } from '../src/db/portal-roles.js';
 import type { Language } from '../src/expert-landing/i18n.js';
 
@@ -135,6 +135,8 @@ describe('D-E21-9, D-E21-10 and D-E21-11 settings', () => {
     expect(OAUTH_RATE_LIMIT).toEqual({ register: { window: 60, max: 30 }, token: { window: 60, max: 120 } });
     expect(OAUTH_GRANT_TYPES).toEqual(['authorization_code', 'refresh_token']);
     expect([...DISABLED_OAUTH_PATHS]).toEqual(expect.arrayContaining(['/oauth2/create-client', '/oauth2/update-client', '/oauth2/delete-client',
-      '/oauth2/client/rotate-secret', '/oauth2/get-clients']));
+      '/oauth2/client/rotate-secret', '/oauth2/get-clients', '/oauth2/delete-consent', '/oauth2/update-consent']));
+    expect([...DISABLED_OAUTH_PATHS]).not.toContain('/oauth2/get-consents');
+    expect(ACCESS_TOKEN_LIFETIME_SECONDS).toBe(900);
   });
 });

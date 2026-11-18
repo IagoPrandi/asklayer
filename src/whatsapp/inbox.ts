@@ -4,6 +4,7 @@ import { ChannelIdentityService } from '../channels/identities.js';
 import type { WhatsAppEvent } from './events.js';
 import { digest } from '../interactions/privacy.js';
 import { validateAccount, type BaileysAccount } from './baileys/identity.js';
+import { resolveWebLink } from './web-link.js';
 export interface InboxRow {
     id: string;
     kind: 'text' | 'status';
@@ -59,11 +60,15 @@ export class WhatsAppInbox {
                       AND business_account_id=$1 AND external_user_id=$2 AND active AND invitation_consent_at IS NOT NULL`,
                     [this.phoneNumberId, event.userId]);
                     if (!identity.rowCount) {
-                        // Admit only an existing, unexpired linking capability. Never import arbitrary
-                        // personal traffic or store a plaintext capability, even from a consented sender.
+                        // Admit only an existing, unexpired linking capability: one that Telegram started, or one that the
+                        // web portal started (a consumed web code stays admitted so a repeat from the same number is
+                        // answered, not dropped). Never import arbitrary personal traffic or store a plaintext
+                        // capability, even from a consented sender.
                         const challenge = link && await client.query(`SELECT 1 FROM channel_link_challenges
                           WHERE code_hash=$1 AND target_channel='whatsapp' AND state IN ('pending','claimed')
-                          AND expires_at>clock_timestamp() AND attempts<5`, [digest(link[1]!)]);
+                          AND expires_at>clock_timestamp() AND attempts<5
+                          UNION ALL SELECT 1 FROM expert_web_link_challenges
+                          WHERE code_hash=$1 AND state IN ('pending','consumed') AND expires_at>clock_timestamp() AND attempts<5`, [digest(link[1]!)]);
                         if (!challenge || !challenge.rowCount) { ignored++; continue; }
                     }
                 }
@@ -156,8 +161,11 @@ export class WhatsAppInbox {
         await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [JSON.stringify(['whatsapp-link-attempt', row.business_account_id, row.external_user_id])]);
         const attempts = await client.query(`SELECT 1 FROM channel_inbox_events WHERE business_account_id=$1 AND external_user_id=$2
           AND reason IN ('link_claimed','link_rejected') AND processed_at>clock_timestamp()-interval '10 minutes'`, [row.business_account_id, row.external_user_id]);
-        const outcome = (attempts.rowCount ?? 0) >= 5 ? 'rejected' : await this.identities.claimLinkHash(client,
-            { channel: 'whatsapp', businessAccountId: row.business_account_id, externalUserId: row.external_user_id }, row.link_code_hash!);
+        // A code the web portal created is resolved by the web link (which answers the sender); any other code is the
+        // Telegram-started challenge.
+        const outcome = (attempts.rowCount ?? 0) >= 5 ? 'rejected'
+            : await resolveWebLink(client, row) ?? await this.identities.claimLinkHash(client,
+                { channel: 'whatsapp', businessAccountId: row.business_account_id, externalUserId: row.external_user_id }, row.link_code_hash!);
         await this.finish(client, row.id, 'processed', `link_${outcome}`);
     }
     private async processStatus(client: DatabaseClient, row: InboxRow): Promise<boolean> {

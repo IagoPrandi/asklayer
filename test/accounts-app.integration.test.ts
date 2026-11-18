@@ -13,6 +13,7 @@ import { bindBaileysAccount } from '../src/whatsapp/baileys/identity.js';
 import { CREDENTIAL_LIFETIME_DAYS, issuePublicCredential } from '../src/runtime/public-identity.js';
 import { createPublicMcpFunction } from '../src/runtime/public-mcp.js';
 import { MAX_ACTIVE_KEYS, issueAccountKey } from '../src/accounts/keys.js';
+import { ACCESS_TOKEN_LIFETIME_SECONDS } from '../src/accounts/auth.js';
 import { CapturingMailer, approveInBrowser, freshAddress, navigate, pkce, postJson, signInWithLink, startPortal, type RunningPortal } from './helpers/portal-server.js';
 
 // This fixture migrates and truncates. It must never select a hosted or existing product database.
@@ -472,9 +473,10 @@ describe('M21.4.3 connected apps', () => {
     const alice = await person('alice@example.org');
     const app = await connectApp(alice.email, 'Claude Desktop');
     const payload = JSON.parse(Buffer.from(app.accessToken.split('.')[1]!, 'base64url').toString('utf8')) as { exp: number; iat: number };
-    expect(payload.exp - payload.iat).toBeLessThanOrEqual(3600);
+    expect(payload.exp - payload.iat).toBe(ACCESS_TOKEN_LIFETIME_SECONDS);
+    expect(ACCESS_TOKEN_LIFETIME_SECONDS).toBe(900);
     await act(`/app/apps/${(await consentFor(alice))[0]!.id}/revoke`, alice.cookie);
-    // The JWT is stateless (verified against the JWKS only): it keeps working until exp, at most one hour (PRD-21 M21.4 refinement).
+    // The JWT is stateless (verified against the JWKS only): it keeps working until exp, which is at most 15 minutes away (PRD-21 D-E21-13).
     expect(await mcpStatus(app.accessToken)).toBe(200);
     expect((await refresh(app.clientId, app.refreshToken)).status).toBe(400);
   });
@@ -645,6 +647,23 @@ describe('D-E21-10 client management by session is closed, registration stays op
     }
     expect(await count('SELECT count(*) AS n FROM "oauthClient"')).toBe(1);
     expect(await count(`SELECT count(*) AS n FROM "oauthClient" WHERE "name"='Session'`)).toBe(0);
+  });
+});
+
+describe('D-E21-12 the library consent endpoints are closed, the portal revocation is the only one', () => {
+  it('answers 404 to delete-consent and update-consent while the consent stays listed and revocable through /app', async () => {
+    const alice = await person('alice@example.org');
+    const connected = await connectApp(alice.email, 'Claude Desktop');
+    const consent = (await consentFor(alice))[0]!;
+    for (const path of ['/oauth2/delete-consent', '/oauth2/update-consent']) {
+      const response = await postJson(portal.origin, `/api/auth${path}`, { id: consent.id, update: { scopes: ['openid'] } }, { cookie: alice.cookie });
+      expect(response.status, path).toBe(404);
+    }
+    // Nothing was deleted or changed, and the tokens still renew: only the portal routine removes the whole connection.
+    expect(await count('SELECT count(*) AS n FROM "oauthConsent" WHERE "userId"=$1', [alice.userId])).toBe(1);
+    expect((await refresh(connected.clientId, connected.refreshToken)).status).toBe(200);
+    expect((await get('/api/auth/oauth2/get-consents', alice.cookie)).status).toBe(200);
+    expect((await act(`/app/apps/${consent.id}/revoke`, alice.cookie)).status).toBe(200);
   });
 });
 

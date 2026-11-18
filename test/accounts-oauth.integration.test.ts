@@ -319,7 +319,8 @@ describe('M21.3.1 sign-in and consent pages', () => {
     const directory = await mkdtemp(join(tmpdir(), 'askhuman-consent-assets-'));
     await buildAccountAssets(directory);
     const served = await buildPortalApp({ pool: portal, mailer, logger: false, assets: pathToFileURL(`${directory}/`),
-      config: { origin: running.origin, secret: 'test-only-secret-with-at-least-32-characters-0', google: { clientId: 'a', clientSecret: 'b' } } });
+      config: { origin: running.origin, secret: 'test-only-secret-with-at-least-32-characters-0', google: { clientId: 'a', clientSecret: 'b' },
+        whatsappNumber: '+15550000009', supportEmail: 'support@askhuman.test' } });
     try {
       const script = await served.inject({ method: 'GET', url: '/portal-assets/consent.js' });
       expect(script.statusCode).toBe(200);

@@ -41,8 +41,8 @@ async function post(value: unknown, secret = config.appSecret) {
 async function expert(telegram: string | null = '12345') {
     return (await pool.query<{
         id: string;
-    }>(`INSERT INTO experts(name,specialty,telegram_user_id,charges,preferred_channel)
-    VALUES('Synthetic Specialist','Research',$1,false,$2) RETURNING id`, [telegram, telegram ? 'telegram' : 'whatsapp'])).rows[0]!.id;
+    }>(`INSERT INTO experts(name,specialty,telegram_user_id,charges,preferred_channel,education,email,phone,profile_updated_at)
+    VALUES('Synthetic Specialist','Research',$1,false,$2,'Synthetic education','specialist@example.test','+15550000010',clock_timestamp()) RETURNING id`, [telegram, telegram ? 'telegram' : 'whatsapp'])).rows[0]!.id;
 }
 async function whatsappIdentity() {
     const id = await expert(null);

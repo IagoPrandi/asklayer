@@ -57,7 +57,7 @@ beforeEach(async()=>{
   transport.send.mockImplementation(input=>Promise.resolve({state:'accepted',externalMessageId:input.externalMessageId!}));
   await pool.query('TRUNCATE experts,channel_inbox_events,baileys_accounts,investigations,budget_accounts CASCADE');
   await withTransaction(pool,client=>bindBaileysAccount(client,account,account.accountJid));
-  expertId=(await pool.query<{id:string}>(`INSERT INTO experts(name,specialty,charges,preferred_channel,wallet_address) VALUES('Synthetic Specialist','Research',false,'whatsapp',$1) RETURNING id`,[wallet])).rows[0]!.id;
+  expertId=(await pool.query<{id:string}>(`INSERT INTO experts(name,specialty,charges,preferred_channel,wallet_address,education,email,phone,profile_updated_at) VALUES('Synthetic Specialist','Research',false,'whatsapp',$1,'Synthetic education','specialist@example.test','+15550000010',clock_timestamp()) RETURNING id`,[wallet])).rows[0]!.id;
   identityId=(await pool.query<{id:string}>(`INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id,invitation_consent_at,consent_version)
     VALUES($1,'whatsapp',$2,$3,clock_timestamp(),$4) RETURNING id`,[expertId,account.namespace,user,WHATSAPP_CONSENT_VERSION])).rows[0]!.id;
   const input=(await pool.query<{id:string}>(`INSERT INTO channel_inbox_events(business_account_id,event_key,kind,external_message_id,external_user_id,state,processed_at)

@@ -17,7 +17,7 @@ export async function createFreeApiDomain(pool: DatabasePool, binding: BaileysAc
   assertOperatingHours(now());
   const account = Object.freeze({ ...binding });
   validateAccount(account);
-  const schema = await pool.query("SELECT 1 FROM schema_migrations WHERE name='029_api_control_cancellation.up.sql'");
+  const schema = await pool.query("SELECT 1 FROM schema_migrations WHERE name='032_expert_portal.up.sql'");
   if (schema.rowCount !== 1) throw new Error('FREE_API_MIGRATIONS_REQUIRED');
   const pinned = await pool.query(`SELECT 1 FROM baileys_accounts WHERE namespace=$1 AND account_jid=$2`,
     [account.namespace, account.accountJid]);
@@ -42,11 +42,10 @@ export async function createFreeApiDomain(pool: DatabasePool, binding: BaileysAc
         getConsultationContext: filters => {
           assertOperatingHours(now());
           return api.getConsultationContext(filters).then(async context => {
-            const eligible = new Set((await pool.query<{ id: string }>(`SELECT DISTINCT e.id FROM experts e
-            JOIN expert_channel_identities i ON i.expert_id=e.id
-            WHERE e.preferred_channel='whatsapp' AND NOT e.charges AND i.channel='whatsapp'
-              AND i.business_account_id=$1 AND i.active AND i.invitation_consent_at IS NOT NULL
-              AND i.consent_version='whatsapp-participation-1'`, [account.namespace])).rows.map(row => row.id));
+            // The same rule the invitations apply (migration 032): a suspended, paused, unconsented, charging or
+            // incomplete specialist is not offered.
+            const eligible = new Set((await pool.query<{ id: string }>(
+              'SELECT e.id FROM experts e WHERE expert_is_eligible(e.id, $1)', [account.namespace])).rows.map(row => row.id));
             return { ...context, experts: context.experts.filter(expert => eligible.has(expert.id)),
               solCosts: { ...context.solCosts, description: 'This release is free; no wallet, balance, deposit or payment is required.' } };
           });

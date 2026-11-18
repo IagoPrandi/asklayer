@@ -30,7 +30,7 @@ const moment = (language: Language) => new Intl.DateTimeFormat(language, { dateS
 const time = (date: Date, format: Intl.DateTimeFormat, suffix = '') => `<time datetime="${date.toISOString()}">${escapeHtml(format.format(date))}${suffix}</time>`;
 
 /** Fills a message that carries a date: the message is escaped first, then the placeholder becomes a `<time>` element. */
-function withDate(message: AccountMessage, language: Language, date: Date, clock = false): string {
+export function withDate(message: AccountMessage, language: Language, date: Date, clock = false): string {
   return escapeHtml(text(message, language, { date: '%%DATE%%' }))
     .replace('%%DATE%%', time(date, clock ? moment(language) : day(language), clock ? ' UTC' : ''));
 }
@@ -142,7 +142,7 @@ export function appsPage({ language, apps }: AppPageContext & { apps: readonly C
 <button class="button secondary" type="button" data-revoke-app="${escapeHtml(app.consentId)}" data-working="${escapeHtml(text('Revoking…', language))}" aria-label="${t('Revoke {name}', { name })}">${t('Revoke')}</button></li>`;
   }).join('');
   const body = `<h1>${t('Connected apps')}</h1><p class="intro">${t('Applications you allowed to use AskHuman on your behalf.')}</p>
-<p>${t('Revoking an application removes your consent and ends its ability to renew access. Access it already holds stops within one hour.')}</p>
+<p>${t('Revoking an application removes your consent and ends its ability to renew access. Access it already holds stops within 15 minutes.')}</p>
 <p class="field-error" id="form-error" role="alert" hidden></p><p class="status" id="status" role="status" aria-live="polite"></p>
 <div id="app-list" data-refresh>${rows ? `<ul class="rows">${rows}</ul>` : `<p>${t('No application is connected. Applications appear here after you allow them.')}</p>`}</div>`;
   return frame({ language, current: 'apps', title: titles.apps, body, languageHref: lang => `${APP_PATH}/apps?lang=${encodeURIComponent(lang)}` });

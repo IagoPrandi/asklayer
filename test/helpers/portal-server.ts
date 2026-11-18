@@ -8,6 +8,8 @@ import { buildPortalApp } from '../../src/accounts/app.js';
 import type { Mailer, OutgoingEmail } from '../../src/accounts/mailer.js';
 
 export const TEST_SECRET = 'test-only-secret-with-at-least-32-characters-0';
+export const TEST_WHATSAPP_NUMBER = '+15550000009';
+export const TEST_SUPPORT_EMAIL = 'support@askhuman.test';
 
 export class CapturingMailer implements Mailer {
   readonly sent: OutgoingEmail[] = [];
@@ -40,7 +42,8 @@ export async function startPortal(options: { pool: DatabasePool; mailer: Mailer;
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
   const app = await buildPortalApp({ pool: options.pool, mailer: options.mailer, logger: false,
-    config: { origin, secret: TEST_SECRET, google: { clientId: 'test-google-client-id', clientSecret: 'test-google-client-secret' } },
+    config: { origin, secret: TEST_SECRET, google: { clientId: 'test-google-client-id', clientSecret: 'test-google-client-secret' },
+      whatsappNumber: TEST_WHATSAPP_NUMBER, supportEmail: TEST_SUPPORT_EMAIL },
     ...(options.fetchClientMetadata ? { fetchClientMetadata: options.fetchClientMetadata } : {}), ...(options.assets ? { assets: options.assets } : {}) });
   await app.listen({ port, host: '127.0.0.1' });
   return { origin, app, close: () => app.close() };

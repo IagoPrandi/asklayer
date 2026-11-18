@@ -88,3 +88,33 @@ code { font: 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 #key-form, #deactivate-form { max-width: 480px; }
 .actions-row a { display: inline-flex; align-items: center; min-height: 44px; }
 .link-button { font-size: 16px; }
+
+/* Specialist portal (/expert) */
+#expert-root { max-width: 880px; }
+.banner { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--green); border-left-width: 6px; border-radius: 6px; background: var(--beige); }
+.banner.warn { border-color: var(--error); }
+.callout { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--beige); }
+.callout.warn { border-color: var(--error); }
+.row-label { font-weight: 550; }
+.row-value { margin-left: auto; text-align: right; }
+.steps { list-style: none; margin: 0 0 24px; padding: 0; counter-reset: step; border-top: 1px solid var(--line); }
+.step { counter-increment: step; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.step-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
+.step-head h3 { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 18px; font-weight: 650; }
+.step-head h3::before { content: counter(step) '.'; min-width: 1.4em; }
+.badge { display: inline-flex; align-items: center; min-height: 28px; padding: 2px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; }
+.badge.done { border-color: var(--green); background: #e7f1e6; font-weight: 650; }
+.step-body .button, .actions-row .button { width: auto; display: inline-flex; }
+.step-body p, .step-body details { margin-bottom: 16px; }
+.notice summary { display: flex; align-items: center; min-height: 44px; font-weight: 650; cursor: pointer; }
+blockquote { margin: 0 0 16px; padding: 4px 14px; border-left: 3px solid var(--line); max-width: 65ch; font-size: 15px; }
+textarea { display: block; width: 100%; min-height: 96px; padding: 10px 12px; margin-bottom: 16px; border: 1px solid var(--brown); border-radius: 6px; background: #fff; color: var(--brown); font: inherit; resize: vertical; }
+fieldset { border: 0; margin: 0 0 16px; padding: 0; min-width: 0; }
+legend { font-size: 14px; font-weight: 650; padding: 0; margin-bottom: 6px; }
+.checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 16px; }
+label.check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; font-weight: 400; font-size: 16px; cursor: pointer; }
+label.check input { width: 24px; height: 24px; min-height: 0; margin: 0; flex: 0 0 auto; }
+#profile-form, #public-form { max-width: 520px; }
+input[aria-invalid="true"] { border-color: var(--error); border-width: 2px; }
+.section-gap { margin-top: 40px; }
+.step-body .hint, #status-section .hint { margin: 8px 0 16px; }

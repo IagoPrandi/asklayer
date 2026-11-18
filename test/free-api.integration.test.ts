@@ -53,8 +53,8 @@ beforeEach(async () => {
   await owner.query('TRUNCATE experts, investigations, baileys_accounts, channel_inbox_events CASCADE');
   sends.length = 0;
   await withTransaction(owner, client => bindBaileysAccount(client, account, account.accountJid));
-  expertId = (await owner.query<{ id: string }>(`INSERT INTO experts(name,specialty,charges,preferred_channel)
-    VALUES('Synthetic M2 Specialist','Research',false,'whatsapp') RETURNING id`)).rows[0]!.id;
+  expertId = (await owner.query<{ id: string }>(`INSERT INTO experts(name,specialty,charges,preferred_channel,education,email,phone,profile_updated_at)
+    VALUES('Synthetic M2 Specialist','Research',false,'whatsapp','Synthetic education','specialist@example.test','+15550000010',clock_timestamp()) RETURNING id`)).rows[0]!.id;
   const identity = (await owner.query<{ id: string }>(`INSERT INTO expert_channel_identities
     (expert_id,channel,business_account_id,external_user_id,invitation_consent_at,consent_version)
     VALUES($1,'whatsapp',$2,'15550000002@s.whatsapp.net',clock_timestamp(),$3) RETURNING id`,
@@ -108,8 +108,8 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
       expect((await bound.getConsultationContext({})).experts.map(expert => expert.id)).not.toContain(expertId);
     }
     const otherAccountExpert = (await owner.query<{ expert_id: string }>(`WITH e AS (
-      INSERT INTO experts(name,specialty,charges,preferred_channel)
-      VALUES('Other account specialist','Research',false,'whatsapp') RETURNING id
+      INSERT INTO experts(name,specialty,charges,preferred_channel,education,email,phone,profile_updated_at)
+      VALUES('Other account specialist','Research',false,'whatsapp','Synthetic education','other@example.test','+15550000011',clock_timestamp()) RETURNING id
     ) INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id,
       invitation_consent_at,consent_version)
       SELECT id,'whatsapp','another-account','15550000003@s.whatsapp.net',clock_timestamp(),$1 FROM e

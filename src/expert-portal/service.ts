@@ -1,0 +1,277 @@
+import { randomBytes } from 'node:crypto';
+import type { DatabaseClient, DatabasePool } from '../db/pool.js';
+import { withTransaction } from '../db/pool.js';
+import { AppError, ConflictError, InputError } from '../domain/errors.js';
+import { checkRegistrationField, profileFields, type FieldIssue, type ProfileField } from '../channels/registration-profile.js';
+import { professionalFields, professionalProfileSchema, type ProfessionalProfile } from '../interactions/schema.js';
+import { digest } from '../runtime/public-identity.js';
+import { WHATSAPP_CONSENT_VERSION } from '../whatsapp/participation-notice.js';
+
+export const LINK_CODE_MINUTES = 10;
+/** Codes one account may create per hour; each new code revokes the previous one, so this only bounds the rows. */
+const LINK_CODES_PER_HOUR = 10;
+
+export type ReviewStatus = 'pending_review' | 'approved' | 'needs_information' | 'suspended';
+export type ConflictCode = 'number_linked_elsewhere' | 'account_already_linked' | 'identity_inactive';
+/**
+ * Where the link stands. `expired` is a code nobody used in time: the portal cannot see the worker, so a code that expires
+ * unclaimed is the only evidence it has that the WhatsApp service did not answer, and it says so (PRD-21 M21.5.3).
+ */
+export type LinkState =
+  | { kind: 'none' }
+  | { kind: 'waiting'; expiresAt: Date }
+  | { kind: 'expired'; expiredAt: Date }
+  | { kind: 'conflict'; code: ConflictCode }
+  | { kind: 'linked' };
+
+export type Steps = { link: boolean; profile: boolean; terms: boolean; free: boolean };
+export type ExpertView = {
+  link: LinkState;
+  steps: Steps;
+  /** What expert_is_eligible says now: the single rule the catalog and the invitations apply. */
+  eligible: boolean;
+  expert?: {
+    id: string; name: string; specialty: string; education: string | null; email: string | null; phone: string | null;
+    linkedin: string | null; charges: boolean; reviewStatus: ReviewStatus; reviewNote: string | null; pausedAt: Date | null;
+  };
+  /** The linked number, masked; absent when the destination is not a phone number. */
+  number?: string;
+  consentedAt?: Date;
+  /** STOP on WhatsApp withdrew a consent that was given: the terms step is pending again. */
+  stopped: boolean;
+  professional: ProfessionalProfile;
+  counts: { invitations: number; answered: number };
+};
+
+const mask = (externalUserId: string): string | undefined => {
+  const phone = /^([0-9]+)@s\.whatsapp\.net$/.exec(externalUserId)?.[1];
+  return phone ? `••••${phone.slice(-4)}` : undefined;
+};
+export const maskEmail = (email: string): string => {
+  const [local = '', domain = ''] = email.split('@');
+  return `${[...local][0] ?? ''}•••@${domain}`.slice(0, 100);
+};
+
+type ExpertRow = {
+  id: string; name: string; specialty: string; education: string | null; email: string | null; phone: string | null;
+  linkedin_url: string | null; profile_updated_at: Date | null; charges: boolean; review_status: ReviewStatus;
+  review_note: string | null; self_paused_at: Date | null;
+};
+type IdentityRow = { id: string; business_account_id: string; external_user_id: string; invitation_consent_at: Date | null; consent_version: string | null };
+
+const profileComplete = (row: Pick<ExpertRow, ProfileField | 'profile_updated_at'>) =>
+  row.profile_updated_at !== null && profileFields.every(field => (row[field]?.trim().length ?? 0) > 0);
+const consentGiven = (identity: IdentityRow | undefined) =>
+  identity !== undefined && identity.invitation_consent_at !== null && identity.consent_version === WHATSAPP_CONSENT_VERSION;
+
+/** Everything the /expert pages show, read for this account only. */
+export async function loadExpertView(pool: DatabasePool, userId: string): Promise<ExpertView> {
+  const expert = (await pool.query<ExpertRow>(`SELECT e.id,e.name,e.specialty,e.education,e.email,e.phone,e.linkedin_url,e.profile_updated_at,
+    e.charges,e.review_status,e.review_note,e.self_paused_at FROM expert_accounts a JOIN experts e ON e.id=a.expert_id
+    WHERE a.user_id=$1`, [userId])).rows[0];
+  if (!expert) {
+    const latest = (await pool.query<{ state: string; valid: boolean; expires_at: Date; conflict_code: ConflictCode | null }>(`SELECT state,
+      expires_at>clock_timestamp() AS valid,expires_at,conflict_code FROM expert_web_link_challenges WHERE user_id=$1
+      ORDER BY created_at DESC LIMIT 1`, [userId])).rows[0];
+    let link: LinkState = { kind: 'none' };
+    if (latest?.conflict_code) link = { kind: 'conflict', code: latest.conflict_code };
+    else if (latest?.state === 'pending') link = latest.valid ? { kind: 'waiting', expiresAt: latest.expires_at } : { kind: 'expired', expiredAt: latest.expires_at };
+    return { link, steps: { link: false, profile: false, terms: false, free: false }, eligible: false, stopped: false, professional: {},
+      counts: { invitations: 0, answered: 0 } };
+  }
+  const identity = (await pool.query<IdentityRow>(`SELECT id,business_account_id,external_user_id,invitation_consent_at,consent_version
+    FROM expert_channel_identities WHERE expert_id=$1 AND channel='whatsapp' AND active`, [expert.id])).rows[0];
+  const last = identity && (await pool.query<{ kind: string }>(`SELECT kind FROM whatsapp_participation_events
+    WHERE identity_id=$1 AND kind IN ('opt_in','stop') ORDER BY created_at DESC,id DESC LIMIT 1`, [identity.id])).rows[0];
+  const eligible = identity ? (await pool.query<{ eligible: boolean }>('SELECT expert_is_eligible($1,$2) AS eligible', [expert.id, identity.business_account_id])).rows[0]!.eligible : false;
+  const profile = (await pool.query<{ draft: ProfessionalProfile }>('SELECT draft FROM expert_professional_profiles WHERE expert_id=$1', [expert.id])).rows[0];
+  const counts = (await pool.query<{ invitations: string; answered: string }>(`SELECT
+    (SELECT count(*) FROM whatsapp_invitations WHERE expert_id=$1) AS invitations,
+    (SELECT count(DISTINCT c.id) FROM calls c JOIN messages m ON m.call_id=c.id AND m.author='expert' WHERE c.expert_id=$1) AS answered`, [expert.id])).rows[0]!;
+  const number = identity && mask(identity.external_user_id);
+  return {
+    link: { kind: 'linked' },
+    steps: { link: true, profile: profileComplete(expert), terms: consentGiven(identity), free: !expert.charges },
+    eligible,
+    expert: { id: expert.id, name: expert.name, specialty: expert.specialty, education: expert.education, email: expert.email, phone: expert.phone,
+      linkedin: expert.linkedin_url, charges: expert.charges, reviewStatus: expert.review_status, reviewNote: expert.review_note, pausedAt: expert.self_paused_at },
+    ...(number ? { number } : {}),
+    ...(identity?.invitation_consent_at ? { consentedAt: identity.invitation_consent_at } : {}),
+    stopped: last?.kind === 'stop',
+    professional: profile?.draft ?? {},
+    counts: { invitations: Number(counts.invitations), answered: Number(counts.answered) },
+  };
+}
+
+// ---------------------------------------------------------------- the link
+
+/** Creates the code the person sends from WhatsApp. Only its hash is stored; the code is returned once. */
+export async function beginWebLink(pool: DatabasePool, userId: string, email: string): Promise<{ code: string; expiresAt: Date }> {
+  const code = randomBytes(24).toString('base64url');
+  try {
+    return await withTransaction(pool, async client => {
+      if ((await client.query('SELECT 1 FROM expert_accounts WHERE user_id=$1', [userId])).rowCount)
+        throw new ConflictError('EXPERT_ALREADY_LINKED', 'This account is already linked to a specialist.');
+      const recent = Number((await client.query<{ n: string }>(`SELECT count(*) AS n FROM expert_web_link_challenges
+        WHERE user_id=$1 AND created_at>clock_timestamp()-interval '1 hour'`, [userId])).rows[0]!.n);
+      if (recent >= LINK_CODES_PER_HOUR) throw new AppError('LINK_RATE_LIMITED', 'Too many link codes. Try again later.', 429);
+      await client.query(`UPDATE expert_web_link_challenges SET state='revoked',resolved_at=clock_timestamp()
+        WHERE user_id=$1 AND state IN ('pending','claimed')`, [userId]);
+      const row = (await client.query<{ expires_at: Date }>(`INSERT INTO expert_web_link_challenges(user_id,code_hash,account_hint)
+        VALUES($1,$2,$3) RETURNING expires_at`, [userId, digest(code), maskEmail(email)])).rows[0]!;
+      return { code, expiresAt: row.expires_at };
+    });
+  } catch (error) {
+    // Two requests at once: the unique index lets one code stand and refuses the other.
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505')
+      throw new ConflictError('LINK_IN_PROGRESS', 'A link code is already being created. Try again.');
+    throw error;
+  }
+}
+
+// ---------------------------------------------------------------- the actions of a linked specialist
+
+async function ownExpert(client: DatabaseClient, userId: string): Promise<string> {
+  const row = (await client.query<{ id: string }>(`SELECT e.id FROM expert_accounts a JOIN experts e ON e.id=a.expert_id
+    WHERE a.user_id=$1 FOR UPDATE OF e`, [userId])).rows[0];
+  if (!row) throw new ConflictError('EXPERT_LINK_REQUIRED', 'Link your WhatsApp number first.');
+  return row.id;
+}
+async function ownIdentity(client: DatabaseClient, expertId: string): Promise<IdentityRow> {
+  const row = (await client.query<IdentityRow>(`SELECT id,business_account_id,external_user_id,invitation_consent_at,consent_version
+    FROM expert_channel_identities WHERE expert_id=$1 AND channel='whatsapp' AND active FOR UPDATE`, [expertId])).rows[0];
+  if (!row) throw new ConflictError('EXPERT_LINK_REQUIRED', 'Link your WhatsApp number first.');
+  return row;
+}
+
+/** Marks the first time the whole checklist is complete: the entry of the specialist into the review queue. */
+async function recordSubmission(client: DatabaseClient, expertId: string): Promise<void> {
+  const row = (await client.query<ExpertRow>(`SELECT id,name,specialty,education,email,phone,linkedin_url,profile_updated_at,charges,review_status,
+    review_note,self_paused_at FROM experts WHERE id=$1`, [expertId])).rows[0]!;
+  const identity = (await client.query<IdentityRow>(`SELECT id,business_account_id,external_user_id,invitation_consent_at,consent_version
+    FROM expert_channel_identities WHERE expert_id=$1 AND channel='whatsapp' AND active`, [expertId])).rows[0];
+  if (!profileComplete(row) || !consentGiven(identity) || row.charges) return;
+  await client.query(`INSERT INTO expert_review_events(expert_id,kind,actor,to_status) SELECT $1,'submitted','expert',e.review_status
+    FROM experts e WHERE e.id=$1 AND NOT EXISTS(SELECT 1 FROM expert_review_events WHERE expert_id=$1 AND kind='submitted')`, [expertId]);
+}
+
+const LINKEDIN_PATH = /^\/in\/[^/\s]+\/?$/;
+/** Same rule as the landing pre-registration: an https profile address of linkedin.com, nothing else. */
+export function linkedinAddress(raw: string): string | null | undefined {
+  const value = raw.trim();
+  if (value === '') return null;
+  if (value.length > 500) return undefined;
+  try {
+    const url = new URL(value);
+    const valid = url.protocol === 'https:' && ['linkedin.com', 'www.linkedin.com'].includes(url.hostname) && !url.username && !url.password
+      && !url.port && !url.search && !url.hash && LINKEDIN_PATH.test(url.pathname);
+    return valid ? `https://${url.hostname}${url.pathname}` : undefined;
+  } catch { return undefined; }
+}
+
+export type ProfileFieldIssue = FieldIssue | 'linkedin';
+export type ProfileResult = { saved: true } | { saved: false; fields: Partial<Record<ProfileField | 'linkedin', ProfileFieldIssue>> };
+
+/** The five chat fields plus the optional LinkedIn address, validated by the same rule as the chat registration. */
+export async function saveProfile(pool: DatabasePool, userId: string, input: Record<string, unknown>): Promise<ProfileResult> {
+  const values: Partial<Record<ProfileField, string>> = {};
+  const issues: Partial<Record<ProfileField | 'linkedin', ProfileFieldIssue>> = {};
+  for (const field of profileFields) {
+    const raw = input[field];
+    const checked = checkRegistrationField(field, typeof raw === 'string' ? raw : '');
+    if ('value' in checked) values[field] = checked.value; else issues[field] = checked.issue;
+  }
+  const linkedin = linkedinAddress(typeof input.linkedin === 'string' ? input.linkedin : '');
+  if (linkedin === undefined) issues.linkedin = 'linkedin';
+  if (Object.keys(issues).length > 0) return { saved: false, fields: issues };
+  await withTransaction(pool, async client => {
+    const expertId = await ownExpert(client, userId);
+    const identity = await ownIdentity(client, expertId);
+    await client.query(`UPDATE experts SET name=$2,specialty=$3,education=$4,email=$5,phone=$6,linkedin_url=$7,profile_updated_at=clock_timestamp()
+      WHERE id=$1`, [expertId, values.name, values.specialty, values.education, values.email, values.phone, linkedin]);
+    await client.query(`INSERT INTO whatsapp_participation_events(identity_id,kind,policy,origin) VALUES($1,'profile_updated',$2,'web')`,
+      [identity.id, WHATSAPP_CONSENT_VERSION]);
+    await recordSubmission(client, expertId);
+  });
+  return { saved: true };
+}
+
+const CONTROL = /[\p{Cc}\p{Cf}]/u;
+const LISTS = ['specializations', 'practiceContexts', 'languages'] as const;
+/** Cleans and validates the optional public profile; undefined when a value breaks the schema or holds control characters. */
+export function parseProfessional(input: Record<string, unknown>): ProfessionalProfile | undefined {
+  const cleaned: Record<string, unknown> = {};
+  for (const field of professionalFields) {
+    const raw = input[field];
+    if ((LISTS as readonly string[]).includes(field)) {
+      if (raw === undefined) continue;
+      if (!Array.isArray(raw) || raw.some(item => typeof item !== 'string')) return undefined;
+      const items = (raw as string[]).map(item => item.trim()).filter(item => item !== '');
+      if (items.length > 0) cleaned[field] = items;
+    } else {
+      if (raw === undefined) continue;
+      if (typeof raw !== 'string') return undefined;
+      if (raw.trim() !== '') cleaned[field] = raw.trim();
+    }
+  }
+  if (Object.values(cleaned).flat().some(value => CONTROL.test(String(value)))) return undefined;
+  const parsed = professionalProfileSchema.safeParse(cleaned);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/**
+ * Saves the optional public profile. Saving is the authorization to publish what is on the form: the page says so, and
+ * the version moves like every other change of the profile, so a reader of the catalog sees the new values only now.
+ */
+export async function saveProfessional(pool: DatabasePool, userId: string, input: Record<string, unknown>): Promise<void> {
+  const profile = parseProfessional(input);
+  if (!profile) throw new InputError('PROFESSIONAL_INVALID', 'The public profile has an invalid value.');
+  await withTransaction(pool, async client => {
+    const expertId = await ownExpert(client, userId);
+    await client.query('INSERT INTO expert_professional_profiles(expert_id) VALUES($1) ON CONFLICT DO NOTHING', [expertId]);
+    const { version } = (await client.query<{ version: number }>('SELECT version FROM expert_professional_profiles WHERE expert_id=$1 FOR UPDATE', [expertId])).rows[0]!;
+    const json = JSON.stringify(profile);
+    await client.query(`UPDATE expert_professional_profiles SET draft=$2,published=$2,version=version+1,previewed_version=version+1,
+      updated_at=clock_timestamp() WHERE expert_id=$1`, [expertId, json]);
+    const fields = Object.keys(profile);
+    await client.query('INSERT INTO professional_profile_events(expert_id,version,action,fields) VALUES($1,$2,$3,$4)',
+      [expertId, version + 1, fields.length > 0 ? 'publish' : 'hide', fields.length > 0 ? fields : [...professionalFields]]);
+  });
+}
+
+/** Records the consent to the versioned notice. Repeating it changes nothing (a newer opt-in would invalidate open invitations). */
+export async function acceptTerms(pool: DatabasePool, userId: string, version: unknown): Promise<{ changed: boolean }> {
+  if (version !== WHATSAPP_CONSENT_VERSION) throw new ConflictError('TERMS_VERSION_CHANGED', 'The terms changed. Reload the page and review them.');
+  return withTransaction(pool, async client => {
+    const expertId = await ownExpert(client, userId);
+    const identity = await ownIdentity(client, expertId);
+    if (consentGiven(identity)) return { changed: false };
+    await client.query('UPDATE expert_channel_identities SET invitation_consent_at=clock_timestamp(),consent_version=$2 WHERE id=$1', [identity.id, WHATSAPP_CONSENT_VERSION]);
+    await client.query(`INSERT INTO whatsapp_participation_events(identity_id,kind,policy,origin) VALUES($1,'opt_in',$2,'web')`, [identity.id, WHATSAPP_CONSENT_VERSION]);
+    await recordSubmission(client, expertId);
+    return { changed: true };
+  });
+}
+
+/** Free participation: charging off for future work, recorded like the chat's CHARGE OFF. */
+export async function chooseFreeMode(pool: DatabasePool, userId: string): Promise<{ changed: boolean }> {
+  return withTransaction(pool, async client => {
+    const expertId = await ownExpert(client, userId);
+    const changed = (await client.query('UPDATE experts SET charges=false,preferences_updated_at=clock_timestamp() WHERE id=$1 AND charges RETURNING id', [expertId])).rowCount === 1;
+    if (changed) await client.query(`INSERT INTO expert_preference_events(expert_id,setting,old_value,new_value,origin) VALUES($1,'charges','on','off','expert')`, [expertId]);
+    await recordSubmission(client, expertId);
+    return { changed };
+  });
+}
+
+/** Pauses or resumes invitations. Only the specialist's own switch; a suspension is the administrator's and is untouched. */
+export async function setPaused(pool: DatabasePool, userId: string, paused: boolean): Promise<{ changed: boolean }> {
+  return withTransaction(pool, async client => {
+    const expertId = await ownExpert(client, userId);
+    const changed = (await client.query(paused
+      ? 'UPDATE experts SET self_paused_at=clock_timestamp() WHERE id=$1 AND self_paused_at IS NULL RETURNING id'
+      : 'UPDATE experts SET self_paused_at=NULL WHERE id=$1 AND self_paused_at IS NOT NULL RETURNING id', [expertId])).rowCount === 1;
+    if (changed) await client.query(`INSERT INTO expert_review_events(expert_id,kind,actor) VALUES($1,$2,'expert')`, [expertId, paused ? 'paused' : 'resumed']);
+    return { changed };
+  });
+}

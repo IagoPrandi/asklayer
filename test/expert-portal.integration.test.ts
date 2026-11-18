@@ -1,0 +1,848 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPool, withTransaction, type DatabasePool } from '../src/db/pool.js';
+import { runMigrations } from '../src/db/migrate.js';
+import { FREE_API_ROLE, FREE_IDENTITY_ROLE, FREE_WORKER_ROLE, installFreeDatabaseRoles } from '../src/db/free-roles.js';
+import { PORTAL_ROLE, assertAccountDatabaseRole, installAccountDatabaseRoles } from '../src/db/portal-roles.js';
+import { buildAccountAssets } from '../src/accounts/build.js';
+import { ChannelOutbox } from '../src/channels/outbox.js';
+import { createFreeApiDomain } from '../src/runtime/free-api.js';
+import { bindBaileysAccount } from '../src/whatsapp/baileys/identity.js';
+import { normalizeBaileysMessages } from '../src/whatsapp/baileys/events.js';
+import { WhatsAppConsultationService } from '../src/whatsapp/consultations.js';
+import { WhatsAppControlNotices } from '../src/whatsapp/control-notices.js';
+import { WhatsAppInbox } from '../src/whatsapp/inbox.js';
+import { WhatsAppInvitationService } from '../src/whatsapp/invitations.js';
+import { WHATSAPP_CONSENT_VERSION, WhatsAppParticipationService } from '../src/whatsapp/participation.js';
+import { digest } from '../src/interactions/privacy.js';
+import type { ChannelSend } from '../src/channels/transport.js';
+import { syntheticPrivacy } from './helpers/privacy.js';
+import { CapturingMailer, TEST_SUPPORT_EMAIL, TEST_WHATSAPP_NUMBER, freshAddress, postJson, signInWithLink, startPortal, type RunningPortal } from './helpers/portal-server.js';
+
+// This fixture migrates and truncates. It must never select a hosted or existing product database.
+const url = process.env.TEST_DATABASE_URL;
+if (!url || !['localhost', '127.0.0.1'].includes(new URL(url).hostname) || !new URL(url).pathname.endsWith('_test'))
+  throw new Error('Explicit loopback EXPERT PORTAL TEST_DATABASE_URL ending in _test required');
+
+const account = { namespace: `baileys:${randomUUID()}`, accountJid: '15550000001@s.whatsapp.net' };
+const token = 'synthetic_m215_owner_token_01234567890123456789012';
+const operatingClock = () => new Date('2026-11-12T15:00:00Z');
+const NUMBER = '5511999991234@s.whatsapp.net', OTHER_NUMBER = '5511988885678@s.whatsapp.net', CHAT_NUMBER = '771@lid';
+const profile = { name: 'Dr. Synthetic Specialist', specialty: 'Research methods', education: 'PhD in synthetic studies (self-declared)',
+  email: 'specialist@example.test', phone: '+55 11 99999-1234', linkedin: 'https://www.linkedin.com/in/synthetic-specialist/' };
+
+let owner: DatabasePool, portalPool: DatabasePool, apiPool: DatabasePool, workerPool: DatabasePool;
+let portal: RunningPortal;
+let mailer: CapturingMailer;
+let assetsDirectory: string;
+const sends: ChannelSend[] = [];
+const transport = { prepareMessageId: () => `AHB${randomBytes(16).toString('hex').toUpperCase()}`,
+  send: vi.fn((input: ChannelSend) => { sends.push(input); return Promise.resolve({ state: 'accepted' as const, externalMessageId: input.externalMessageId! }); }) };
+let inbox: WhatsAppInbox, controls: WhatsAppControlNotices, outbox: ChannelOutbox, invitations: WhatsAppInvitationService;
+
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+const roleUrl = async (role: string) => {
+  const password = randomBytes(32).toString('hex');
+  await owner.query(`ALTER ROLE ${role} LOGIN PASSWORD '${password}'`);
+  const connection = new URL(url); connection.username = role; connection.password = password;
+  return connection.toString();
+};
+// A pool error (a dropped connection at shutdown) must never reach the output: it can carry the connection string.
+const track = (pool: DatabasePool): DatabasePool => { pool.on('error', () => undefined); return pool; };
+
+beforeAll(async () => {
+  owner = track(createPool(url));
+  await runMigrations(owner);
+  await installAccountDatabaseRoles(owner);
+  await installFreeDatabaseRoles(owner);
+  portalPool = track(createPool(await roleUrl(PORTAL_ROLE)));
+  apiPool = track(createPool(await roleUrl(FREE_API_ROLE)));
+  workerPool = track(createPool(await roleUrl(FREE_WORKER_ROLE)));
+  assetsDirectory = await mkdtemp(join(tmpdir(), 'askhuman-expert-assets-'));
+  await buildAccountAssets(assetsDirectory);
+  mailer = new CapturingMailer();
+  await owner.query('TRUNCATE "user","verification","jwks","rateLimit","oauthResource" CASCADE');
+  portal = await startPortal({ pool: portalPool, mailer, assets: pathToFileURL(`${assetsDirectory}/`) });
+}, 120_000);
+afterAll(async () => {
+  await portal?.close();
+  await Promise.all([portalPool?.end(), apiPool?.end(), workerPool?.end(), owner?.end()]);
+  if (assetsDirectory) await rm(assetsDirectory, { recursive: true, force: true });
+});
+beforeEach(async () => {
+  await owner.query('TRUNCATE "user","verification","rateLimit",public_request_limits,experts,investigations,baileys_accounts,channel_inbox_events CASCADE');
+  await withTransaction(owner, client => bindBaileysAccount(client, account, account.accountJid));
+  sends.length = 0; transport.send.mockClear();
+  invitations = new WhatsAppInvitationService(workerPool, syntheticPrivacy, () => ({ outbox, account }));
+  const consultations: WhatsAppConsultationService = new WhatsAppConsultationService(workerPool, account, invitations, () => outbox, syntheticPrivacy);
+  outbox = new ChannelOutbox(workerPool, transport, syntheticPrivacy, (client, key, terms) => key.startsWith('whatsapp-invitation:')
+    ? invitations.authorize(client, key, terms) : consultations.authorize(client, key, terms), account,
+  (client, key) => consultations.claimed(client, key), (client, key) => consultations.lockOutput(client, key));
+  inbox = new WhatsAppInbox(workerPool, account.namespace, account, new WhatsAppParticipationService(workerPool, account, invitations));
+  controls = new WhatsAppControlNotices(workerPool, account, transport);
+}, 60_000);
+
+// ---------------------------------------------------------------- the worker side: authenticated WhatsApp events
+async function drain() { for (let n = 0; n < 100; n++) if (!await inbox.processOne()) return; throw new Error('Inbox did not drain'); }
+function waEvent(sender: string, text: string, reply?: string) {
+  return normalizeBaileysMessages(account, account.accountJid, { type: 'notify', messages: [{
+    key: { id: randomUUID(), remoteJid: sender, fromMe: false }, messageTimestamp: Math.floor(Date.now() / 1000),
+    message: reply ? { extendedTextMessage: { text, contextInfo: { stanzaId: reply, participant: account.accountJid, remoteJid: sender } } } : { conversation: text },
+  }] });
+}
+/** What the real socket does for an inbound message: persist the authenticated event, then the worker processes it. */
+async function arrive(sender: string, text: string, reply?: string) {
+  const result = await inbox.persist(waEvent(sender, text, reply)); await drain();
+  for (let n = 0; n < 20; n++) if (!await controls.dispatchNext()) break;
+  return result;
+}
+const lastReply = (sender: string): string => transport.send.mock.calls.filter(call => call[0].destination.externalUserId === sender).at(-1)?.[0].content ?? '';
+
+// ---------------------------------------------------------------- the web side: a signed-in person
+type Person = { email: string; cookie: string; userId: string };
+async function person(email: string): Promise<Person> {
+  const { cookie } = await signInWithLink(portal, mailer, email, '/expert');
+  const userId = (await owner.query<{ id: string }>('SELECT id FROM "user" WHERE email=$1', [email])).rows[0]!.id;
+  return { email, cookie, userId };
+}
+const get = (path: string, cookie?: string) => fetch(`${portal.origin}${path}`, { redirect: 'manual', headers: { 'x-real-ip': freshAddress(), ...(cookie ? { cookie } : {}) } });
+const act = (path: string, who: Person, payload: unknown = {}) => postJson(portal.origin, path, payload, { cookie: who.cookie });
+const page = async (path: string, who: Person) => (await get(path, who.cookie)).text();
+async function requestCode(who: Person): Promise<string> {
+  const response = await act('/expert/link', who);
+  expect(response.status).toBe(201);
+  return ((await response.json()) as { message: string }).message;
+}
+/** The whole link as a person lives it: the portal gives a code, the number sends it on WhatsApp, the worker links it. */
+async function link(who: Person, sender = NUMBER) {
+  const message = await requestCode(who);
+  expect(await arrive(sender, message)).toMatchObject({ received: 1 });
+  return message;
+}
+const expertOf = async (who: Person) => (await owner.query<{ id: string; name: string; review_status: string; charges: boolean; preferred_channel: string }>(
+  `SELECT e.* FROM experts e JOIN expert_accounts a ON a.expert_id=e.id WHERE a.user_id=$1`, [who.userId])).rows[0];
+const count = async (sql: string, parameters: unknown[] = []) => Number((await owner.query<{ n: string }>(sql, parameters)).rows[0]!.n);
+const eligible = async (expertId: string) => (await owner.query<{ ok: boolean }>('SELECT expert_is_eligible($1,$2) AS ok', [expertId, account.namespace])).rows[0]!.ok;
+
+/** A fully onboarded specialist through the portal: link, profile, terms and free mode. */
+async function onboard(who: Person, sender = NUMBER) {
+  await link(who, sender);
+  expect((await act('/expert/profile', who, profile)).status).toBe(200);
+  expect((await act('/expert/terms', who, { version: WHATSAPP_CONSENT_VERSION })).status).toBe(200);
+  expect((await act('/expert/free', who)).status).toBe(200);
+  return (await expertOf(who))!;
+}
+
+/** A specialist already complete in the database, for the eligibility matrix (no web account involved). */
+async function seedEligible(jid = '15550000002@s.whatsapp.net', namespace = account.namespace) {
+  const expert = (await owner.query<{ id: string }>(`INSERT INTO experts(name,specialty,charges,preferred_channel,education,email,phone,profile_updated_at)
+    VALUES('Synthetic Specialist','Research',false,'whatsapp','Synthetic education','specialist@example.test','+15550000010',clock_timestamp()) RETURNING id`)).rows[0]!.id;
+  const identity = (await owner.query<{ id: string }>(`INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id,invitation_consent_at,consent_version)
+    VALUES($1,'whatsapp',$2,$3,clock_timestamp(),$4) RETURNING id`, [expert, namespace, jid, WHATSAPP_CONSENT_VERSION])).rows[0]!.id;
+  await owner.query(`INSERT INTO whatsapp_participation_events(identity_id,kind,policy,origin) VALUES($1,'opt_in',$2,'web')`, [identity, WHATSAPP_CONSENT_VERSION]);
+  return { expert, identity };
+}
+
+describe('M21.5.1 migration 032 and the eligibility function', () => {
+  it('lets only the roles that need it execute the eligibility functions', async () => {
+    const may = async (role: string, fn: string) => (await owner.query<{ ok: boolean }>('SELECT has_function_privilege($1,$2,$3) AS ok', [role, fn, 'EXECUTE'])).rows[0]!.ok;
+    for (const fn of ['expert_is_eligible(uuid,text)', 'expert_can_participate(uuid,text)']) {
+      expect(await may(PORTAL_ROLE, fn)).toBe(true);
+      expect(await may(FREE_API_ROLE, fn)).toBe(true);
+      expect(await may(FREE_WORKER_ROLE, fn)).toBe(true);
+      expect(await may(FREE_IDENTITY_ROLE, fn)).toBe(false);
+      expect(await may('public', fn)).toBe(false);
+    }
+  });
+
+  it('keeps review events append-only: no update and no delete, even for the table owner', async () => {
+    const { expert } = await seedEligible();
+    await owner.query(`INSERT INTO expert_review_events(expert_id,kind,actor) VALUES($1,'submitted','expert')`, [expert]);
+    await expect(owner.query(`UPDATE expert_review_events SET kind='approved'`)).rejects.toThrow('append-only');
+    await expect(owner.query('DELETE FROM expert_review_events')).rejects.toThrow('append-only');
+    expect(await count('SELECT count(*) AS n FROM expert_review_events')).toBe(1);
+  });
+
+  it('gives every specialist, including one registered through the chat, the status pending_review and no pause', async () => {
+    const { expert } = await seedEligible();
+    expect((await owner.query('SELECT review_status,review_note,self_paused_at FROM experts WHERE id=$1', [expert])).rows[0])
+      .toEqual({ review_status: 'pending_review', review_note: null, self_paused_at: null });
+    await expect(owner.query(`UPDATE experts SET review_status='archived' WHERE id=$1`, [expert])).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('bounds the link challenge: one open code per account, a hash only, five attempts, consistent outcomes', async () => {
+    const alice = await person('alice@example.org');
+    const hash = sha256('a-code');
+    await owner.query(`INSERT INTO expert_web_link_challenges(user_id,code_hash,account_hint) VALUES($1,$2,'a•••@example.org')`, [alice.userId, hash]);
+    await expect(owner.query(`INSERT INTO expert_web_link_challenges(user_id,code_hash,account_hint) VALUES($1,$2,'x')`, [alice.userId, sha256('second')]))
+      .rejects.toMatchObject({ code: '23505' });
+    await expect(owner.query(`INSERT INTO expert_web_link_challenges(user_id,code_hash,account_hint,state) VALUES($1,'plain-code','x','revoked')`, [alice.userId]))
+      .rejects.toMatchObject({ code: '23514' });
+    await expect(owner.query('UPDATE expert_web_link_challenges SET attempts=6')).rejects.toMatchObject({ code: '23514' });
+    await expect(owner.query(`UPDATE expert_web_link_challenges SET state='consumed'`)).rejects.toMatchObject({ code: '23514' });
+    expect((await owner.query<{ minutes: number }>(`SELECT round(extract(epoch FROM expires_at-created_at)/60)::int AS minutes FROM expert_web_link_challenges`)).rows[0]!.minutes).toBe(10);
+  });
+});
+
+describe('M21.5.3 linking the WhatsApp number from the web', () => {
+  it('creates the specialist and the identity when the number has no registration, and tells the sender', async () => {
+    const alice = await person('alice@example.org');
+    const issued = await act('/expert/link', alice);
+    expect(issued.status).toBe(201);
+    const { message, url: whatsapp, expiresAt } = await issued.json() as { message: string; url: string; expiresAt: string };
+    expect(message).toMatch(/^LINK [A-Za-z0-9_-]{32}$/);
+    // The portal opens WhatsApp on the configured number with the code already typed, and the code lives ten minutes.
+    expect(whatsapp).toBe(`https://wa.me/${TEST_WHATSAPP_NUMBER.slice(1)}?text=LINK%20${message.slice(5)}`);
+    expect(Date.parse(expiresAt) - Date.now()).toBeGreaterThan(9 * 60_000);
+    expect(Date.parse(expiresAt) - Date.now()).toBeLessThanOrEqual(10 * 60_000);
+    const pending = await page('/expert', alice);
+    expect(pending).toContain('Waiting for your message');
+    expect(pending).toContain(`data-number="${TEST_WHATSAPP_NUMBER}"`);
+    expect(pending).not.toContain(message.slice(5));
+    expect(await owner.query('SELECT 1 FROM experts')).toHaveProperty('rowCount', 0);
+
+    expect(await arrive(NUMBER, message)).toMatchObject({ received: 1 });
+    const created = (await expertOf(alice))!;
+    expect(created).toMatchObject({ review_status: 'pending_review', charges: true, preferred_channel: 'whatsapp' });
+    expect((await owner.query('SELECT channel,business_account_id,external_user_id,active,invitation_consent_at FROM expert_channel_identities WHERE expert_id=$1', [created.id])).rows)
+      .toEqual([{ channel: 'whatsapp', business_account_id: account.namespace, external_user_id: NUMBER, active: true, invitation_consent_at: null }]);
+    expect((await owner.query('SELECT state,outcome,expert_id,attempts,destination_user_id FROM expert_web_link_challenges')).rows)
+      .toEqual([{ state: 'consumed', outcome: 'linked', expert_id: created.id, attempts: 1, destination_user_id: NUMBER }]);
+    expect((await owner.query('SELECT kind,actor FROM expert_review_events WHERE expert_id=$1', [created.id])).rows).toEqual([{ kind: 'linked', actor: 'expert' }]);
+    expect(lastReply(NUMBER)).toContain('now linked to the AskHuman web account a•••@example.org');
+    expect(await eligible(created.id)).toBe(false);
+    const linked = await page('/expert', alice);
+    expect(linked).toContain('Linked: ••••1234.');
+    expect(linked).not.toContain(NUMBER);
+    // Nothing in the database keeps the code, only its hash.
+    expect(JSON.stringify((await owner.query('SELECT * FROM expert_web_link_challenges')).rows)).not.toContain(message.slice(5));
+    expect(JSON.stringify((await owner.query('SELECT content,link_code_hash FROM channel_inbox_events')).rows)).not.toContain(message.slice(5));
+    expect((await owner.query<{ code_hash: string }>('SELECT code_hash FROM expert_web_link_challenges')).rows[0]!.code_hash).toBe(digest(message.slice(5)));
+  });
+
+  it('claims the registration the person already made on the chat, without merging or changing it', async () => {
+    const { expert } = await seedEligible(NUMBER);
+    await owner.query(`UPDATE experts SET name='Chat Name',education='Chat education',phone='+5511999991234' WHERE id=$1`, [expert]);
+    const alice = await person('alice@example.org');
+    await link(alice, NUMBER);
+    expect((await owner.query('SELECT expert_id FROM expert_accounts WHERE user_id=$1', [alice.userId])).rows).toEqual([{ expert_id: expert }]);
+    expect(await count('SELECT count(*) AS n FROM experts')).toBe(1);
+    expect((await owner.query('SELECT name,education,charges,review_status FROM experts WHERE id=$1', [expert])).rows[0])
+      .toEqual({ name: 'Chat Name', education: 'Chat education', charges: false, review_status: 'pending_review' });
+    expect((await owner.query('SELECT outcome FROM expert_web_link_challenges')).rows).toEqual([{ outcome: 'claimed' }]);
+    expect((await owner.query('SELECT kind FROM expert_review_events WHERE expert_id=$1', [expert])).rows).toEqual([{ kind: 'claimed' }]);
+    expect(lastReply(NUMBER)).toContain('existing AskHuman specialist registration is now linked');
+    expect(lastReply(NUMBER)).toContain('were not changed');
+    // The profile, the terms and the free mode were already done on the chat: the checklist shows them as done.
+    const html = await page('/expert', alice);
+    expect(html.match(/<span class="badge done">Done<\/span>/g)).toHaveLength(4);
+    expect(html).toContain('You are eligible');
+    expect(await eligible(expert)).toBe(true);
+  });
+
+  it('refuses a number that is already linked to another web account, says so and changes nothing', async () => {
+    const bob = await person('bob@example.org');
+    await link(bob, NUMBER);
+    const bobExpert = (await expertOf(bob))!;
+    const alice = await person('alice@example.org');
+    const message = await requestCode(alice);
+    expect(await arrive(NUMBER, message)).toMatchObject({ received: 1 });
+    expect(await expertOf(alice)).toBeUndefined();
+    expect((await owner.query('SELECT state,outcome,conflict_code FROM expert_web_link_challenges WHERE user_id=$1', [alice.userId])).rows)
+      .toEqual([{ state: 'revoked', outcome: 'conflict', conflict_code: 'number_linked_elsewhere' }]);
+    expect(lastReply(NUMBER)).toContain('already linked to another AskHuman web account. Nothing was changed.');
+    expect((await owner.query('SELECT user_id FROM expert_accounts WHERE expert_id=$1', [bobExpert.id])).rows).toEqual([{ user_id: bob.userId }]);
+    expect(await count('SELECT count(*) AS n FROM expert_accounts')).toBe(1);
+    const html = await page('/expert', alice);
+    expect(html).toContain('already linked to another AskHuman account');
+    expect(html).toContain('role="alert"');
+    // The refused code is spent: it cannot be tried again from another number either.
+    expect(await arrive(OTHER_NUMBER, message)).toMatchObject({ received: 0, ignored: 1 });
+    expect(await count('SELECT count(*) AS n FROM expert_channel_identities')).toBe(1);
+  });
+
+  it('refuses a destination whose saved identity is inactive and an account that is already linked', async () => {
+    const { expert, identity } = await seedEligible(CHAT_NUMBER);
+    await owner.query('UPDATE expert_channel_identities SET active=false WHERE id=$1', [identity]);
+    const alice = await person('alice@example.org');
+    await arrive(CHAT_NUMBER, await requestCode(alice));
+    expect((await owner.query('SELECT conflict_code FROM expert_web_link_challenges')).rows).toEqual([{ conflict_code: 'identity_inactive' }]);
+    expect(lastReply(CHAT_NUMBER)).toContain('inactive saved identity');
+    expect(await count('SELECT count(*) AS n FROM expert_accounts')).toBe(0);
+    expect(await count('SELECT count(*) AS n FROM experts')).toBe(1);
+
+    // A code that outlived the link of its own account (a race the portal itself refuses) is refused by the worker.
+    const bob = await person('bob@example.org');
+    await link(bob, NUMBER);
+    await owner.query(`INSERT INTO expert_web_link_challenges(user_id,code_hash,account_hint) VALUES($1,$2,'b•••@example.org')`, [bob.userId, digest('b'.repeat(32))]);
+    await arrive(OTHER_NUMBER, `LINK ${'b'.repeat(32)}`);
+    expect((await owner.query(`SELECT conflict_code FROM expert_web_link_challenges WHERE user_id=$1 AND state='revoked'`, [bob.userId])).rows).toEqual([{ conflict_code: 'account_already_linked' }]);
+    expect(lastReply(OTHER_NUMBER)).toContain('already linked to a specialist');
+    expect(await count('SELECT count(*) AS n FROM expert_accounts')).toBe(1);
+    expect(expert).toBeTruthy();
+  });
+
+  it('shows an explicit unavailability when the code expires unclaimed or the worker is absent', async () => {
+    const alice = await person('alice@example.org');
+    const message = await requestCode(alice);
+    // The worker is absent: nothing arrives, and the code simply runs out.
+    await owner.query(`UPDATE expert_web_link_challenges SET expires_at=clock_timestamp()-interval '1 second'`);
+    const html = await page('/expert', alice);
+    expect(html).toContain('We did not receive your code before it expired');
+    expect(html).toContain('may be unavailable right now');
+    expect(html).toContain(`mailto:${TEST_SUPPORT_EMAIL}`);
+    expect(html).toMatch(/<p class="callout warn" role="alert">We did not receive your code/);
+    expect(html).toContain('Get a new code');
+    // A late message with the expired code is not imported and links nothing.
+    expect(await arrive(NUMBER, message)).toMatchObject({ received: 0, ignored: 1 });
+    expect(await count('SELECT count(*) AS n FROM expert_accounts')).toBe(0);
+    expect(await count('SELECT count(*) AS n FROM experts')).toBe(0);
+    // Asking again works: the expired code is revoked and a new one waits.
+    const second = await requestCode(alice);
+    expect(second).not.toBe(message);
+    expect(await page('/expert', alice)).toContain('Waiting for your message');
+    expect((await owner.query('SELECT state FROM expert_web_link_challenges ORDER BY created_at')).rows).toEqual([{ state: 'revoked' }, { state: 'pending' }]);
+  });
+
+  it('refuses a code that expires between its arrival and its processing, and links nothing', async () => {
+    const alice = await person('alice@example.org');
+    const message = await requestCode(alice);
+    expect(await inbox.persist(waEvent(NUMBER, message))).toMatchObject({ received: 1 });
+    await owner.query(`UPDATE expert_web_link_challenges SET expires_at=clock_timestamp()-interval '1 second'`);
+    await drain();
+    expect((await owner.query('SELECT state FROM expert_web_link_challenges')).rows).toEqual([{ state: 'pending' }]);
+    expect((await owner.query('SELECT reason FROM channel_inbox_events')).rows).toEqual([{ reason: 'link_rejected' }]);
+    expect(await count('SELECT count(*) AS n FROM expert_accounts')).toBe(0);
+    expect(await count('SELECT count(*) AS n FROM experts')).toBe(0);
+    expect((await owner.query<{ content: string }>('SELECT content FROM whatsapp_control_notices')).rows[0]!.content).toContain('invalid, expired or already used');
+  });
+
+  it('uses a code once: a repeat from the same number is answered without changes, any other use is refused', async () => {
+    const alice = await person('alice@example.org');
+    const message = await link(alice, NUMBER);
+    const linked = (await expertOf(alice))!;
+    expect(await arrive(NUMBER, message)).toMatchObject({ received: 1 });
+    expect(lastReply(NUMBER)).toContain('already linked to the AskHuman web account a•••@example.org');
+    expect(await count('SELECT count(*) AS n FROM expert_accounts')).toBe(1);
+    expect(await count('SELECT count(*) AS n FROM experts')).toBe(1);
+    expect(await count('SELECT count(*) AS n FROM expert_review_events')).toBe(1);
+    expect((await expertOf(alice))!.id).toBe(linked.id);
+    // The same code from another number links nothing and the sender is told why.
+    expect(await arrive(OTHER_NUMBER, message)).toMatchObject({ received: 1 });
+    expect(lastReply(OTHER_NUMBER)).toContain('invalid, expired or already used');
+    expect(await count('SELECT count(*) AS n FROM expert_channel_identities')).toBe(1);
+    expect(await count('SELECT count(*) AS n FROM expert_accounts')).toBe(1);
+  });
+
+  it('counts the attempts on a code and stops answering after five', async () => {
+    const alice = await person('alice@example.org');
+    const message = await link(alice, NUMBER);
+    // Every replay from the same number is answered (attempts 2 to 4), and the code stops being admitted at five.
+    for (let attempt = 2; attempt <= 5; attempt++) expect(await arrive(NUMBER, message)).toMatchObject({ received: 1 });
+    expect((await owner.query('SELECT attempts FROM expert_web_link_challenges')).rows).toEqual([{ attempts: 5 }]);
+    expect(await arrive(NUMBER, message)).toMatchObject({ received: 0, ignored: 1 });
+  });
+
+  it('keeps the old Telegram-started link working next to the web link', async () => {
+    const { expert, identity } = await seedEligible(NUMBER);
+    expect(expert).toBeTruthy();
+    const challenge = { code: 'T'.repeat(32) };
+    await owner.query(`INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id) VALUES($1,'telegram','legacy','900001')`, [expert]);
+    const source = (await owner.query<{ id: string }>(`SELECT id FROM expert_channel_identities WHERE channel='telegram' AND expert_id=$1`, [expert])).rows[0]!.id;
+    await owner.query(`INSERT INTO channel_link_challenges(source_identity_id,code_hash,target_channel) VALUES($1,$2,'whatsapp')`, [source, digest(challenge.code)]);
+    expect(identity).toBeTruthy();
+    expect(await arrive(CHAT_NUMBER, `LINK ${challenge.code}`)).toMatchObject({ received: 1 });
+    expect((await owner.query('SELECT state,destination_user_id FROM channel_link_challenges')).rows).toEqual([{ state: 'claimed', destination_user_id: CHAT_NUMBER }]);
+    expect(await count('SELECT count(*) AS n FROM expert_web_link_challenges')).toBe(0);
+  });
+});
+
+describe('M21.5.2 profile, terms and free mode', () => {
+  it('refuses every action before the number is linked', async () => {
+    const alice = await person('alice@example.org');
+    for (const [path, payload] of [['/expert/profile', profile], ['/expert/professional', {}], ['/expert/terms', { version: WHATSAPP_CONSENT_VERSION }],
+      ['/expert/free', {}], ['/expert/pause', {}], ['/expert/resume', {}]] as const) {
+      const response = await act(path, alice, payload);
+      expect(response.status, path).toBe(409);
+      expect(await response.json()).toMatchObject({ error: { code: 'EXPERT_LINK_REQUIRED' } });
+    }
+    expect(await count('SELECT count(*) AS n FROM experts')).toBe(0);
+    const html = await page('/expert/profile', alice);
+    expect(html).toContain('Link your WhatsApp number first.');
+    expect(html).not.toContain('<form id="profile-form"');
+  });
+
+  it('validates the profile with the rules of the chat registration and saves LinkedIn only when it is a profile address', async () => {
+    const alice = await person('alice@example.org');
+    await link(alice);
+    const invalid = await act('/expert/profile', alice, { name: '', specialty: 'x'.repeat(121), education: 'ok', email: 'not-an-email', phone: '12345', linkedin: 'https://example.com/in/someone' });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({ error: { code: 'PROFILE_INVALID' },
+      fields: { name: 'length', specialty: 'length', email: 'email', phone: 'phone', linkedin: 'linkedin' } });
+    expect((await act('/expert/profile', alice, { ...profile, name: 'Line\nbreak' })).status).toBe(400);
+    expect((await expertOf(alice))!.name).toBe('Pending profile');
+
+    const saved = await act('/expert/profile', alice, profile);
+    expect(saved.status).toBe(200);
+    expect((await owner.query('SELECT name,specialty,education,email,phone,linkedin_url,profile_updated_at IS NOT NULL AS saved FROM experts WHERE id=$1', [(await expertOf(alice))!.id])).rows[0])
+      .toEqual({ name: profile.name, specialty: profile.specialty, education: profile.education, email: profile.email,
+        phone: '+5511999991234', linkedin_url: 'https://www.linkedin.com/in/synthetic-specialist/', saved: true });
+    expect((await owner.query(`SELECT kind,origin,input_event_id FROM whatsapp_participation_events WHERE kind='profile_updated'`)).rows)
+      .toEqual([{ kind: 'profile_updated', origin: 'web', input_event_id: null }]);
+    // LinkedIn is optional: emptying it clears the address.
+    expect((await act('/expert/profile', alice, { ...profile, linkedin: '' })).status).toBe(200);
+    expect((await owner.query('SELECT linkedin_url FROM experts')).rows).toEqual([{ linkedin_url: null }]);
+    // The form is prefilled with the saved values, escaped.
+    await owner.query(`UPDATE experts SET name='A "quoted" <b>name</b>'`);
+    const html = await page('/expert/profile', alice);
+    expect(html).toContain('value="A &quot;quoted&quot; &lt;b&gt;name&lt;/b&gt;"');
+    expect(html).not.toContain('<b>name</b>');
+  });
+
+  it('saves the optional public profile in the existing schema and publishes exactly what was saved', async () => {
+    const alice = await person('alice@example.org');
+    await link(alice);
+    const expert = (await expertOf(alice))!;
+    const bad = await act('/expert/professional', alice, { specializations: ['Astrology'], country: 'Brazil' });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ error: { code: 'PROFESSIONAL_INVALID' } });
+    expect(await act('/expert/professional', alice, { country: 'Bra\u0007zil' })).toHaveProperty('status', 400);
+    expect(await count('SELECT count(*) AS n FROM expert_professional_profiles')).toBe(0);
+    const input = { specializations: ['Operations', 'Security'], country: 'Brazil', region: ' São Paulo ', practiceContexts: ['Consulting', ''],
+      publicEducation: 'Doctorate in a technical field', languages: ['Portuguese', 'English'] };
+    expect((await act('/expert/professional', alice, input)).status).toBe(200);
+    const row = (await owner.query<{ draft: unknown; published: unknown; version: number }>('SELECT draft,published,version FROM expert_professional_profiles WHERE expert_id=$1', [expert.id])).rows[0]!;
+    const expected = { specializations: ['Operations', 'Security'], country: 'Brazil', region: 'São Paulo', practiceContexts: ['Consulting'],
+      publicEducation: 'Doctorate in a technical field', languages: ['Portuguese', 'English'] };
+    expect(row).toEqual({ draft: expected, published: expected, version: 2 });
+    expect((await owner.query('SELECT version,action,fields FROM professional_profile_events WHERE expert_id=$1', [expert.id])).rows)
+      .toEqual([{ version: 2, action: 'publish', fields: Object.keys(expected) }]);
+    expect(await page('/expert/profile', alice)).toContain('value="São Paulo"');
+    // Emptying the form hides everything again and the version moves.
+    expect((await act('/expert/professional', alice, {})).status).toBe(200);
+    expect((await owner.query('SELECT published,version FROM expert_professional_profiles')).rows).toEqual([{ published: {}, version: 3 }]);
+  });
+
+  it('records the terms with the web origin, once, and refuses another version', async () => {
+    const alice = await person('alice@example.org');
+    await link(alice);
+    const expert = (await expertOf(alice))!;
+    const html = await page('/expert', alice);
+    expect(html).toContain('AskHuman participation notice (whatsapp-participation-1)');
+    expect(html).toContain('Consent does not turn charging off.');
+    const refused = await act('/expert/terms', alice, { version: 'web-participation-1' });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: { code: 'TERMS_VERSION_CHANGED' } });
+    expect(await count('SELECT count(*) AS n FROM whatsapp_participation_events')).toBe(0);
+
+    expect(await (await act('/expert/terms', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ accepted: true, changed: true });
+    expect((await owner.query('SELECT consent_version,invitation_consent_at IS NOT NULL AS at FROM expert_channel_identities WHERE expert_id=$1', [expert.id])).rows)
+      .toEqual([{ consent_version: WHATSAPP_CONSENT_VERSION, at: true }]);
+    expect((await owner.query('SELECT kind,policy,origin,input_event_id FROM whatsapp_participation_events')).rows)
+      .toEqual([{ kind: 'opt_in', policy: WHATSAPP_CONSENT_VERSION, origin: 'web', input_event_id: null }]);
+    // Repeating the confirmation is a no-op: a second opt-in would invalidate invitations already open.
+    expect(await (await act('/expert/terms', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ changed: false });
+    expect(await count(`SELECT count(*) AS n FROM whatsapp_participation_events WHERE kind='opt_in'`)).toBe(1);
+  });
+
+  it('shows the courtesy translation of the notice in Portuguese, next to the English text that is accepted', async () => {
+    const alice = await person('alice@example.org');
+    await link(alice);
+    const html = await (await get('/expert?lang=pt-BR', alice.cookie)).text();
+    expect(html).toContain('lang="pt-BR"');
+    expect(html).toContain('Aceite os termos de participação');
+    expect(html).toContain('AskHuman participation notice (whatsapp-participation-1)');
+    expect(html).toContain('Aviso de participação do AskHuman (whatsapp-participation-1)');
+    expect(html).toContain('Tradução de cortesia');
+  });
+
+  it('turns charging off once and records it as a preference event', async () => {
+    const alice = await person('alice@example.org');
+    await link(alice);
+    const expert = (await expertOf(alice))!;
+    expect(expert.charges).toBe(true);
+    expect(await (await act('/expert/free', alice)).json()).toMatchObject({ free: true, changed: true });
+    expect((await owner.query('SELECT charges FROM experts WHERE id=$1', [expert.id])).rows).toEqual([{ charges: false }]);
+    expect((await owner.query('SELECT setting,old_value,new_value,origin,telegram_update_id FROM expert_preference_events WHERE expert_id=$1', [expert.id])).rows)
+      .toEqual([{ setting: 'charges', old_value: 'on', new_value: 'off', origin: 'expert', telegram_update_id: null }]);
+    expect(await (await act('/expert/free', alice)).json()).toMatchObject({ changed: false });
+    expect(await count('SELECT count(*) AS n FROM expert_preference_events')).toBe(1);
+  });
+});
+
+describe('M21.5.4 status, review note, pause and the activity', () => {
+  it('turns the finished checklist into an eligible specialist pending review, and marks the submission once', async () => {
+    const alice = await person('alice@example.org');
+    await link(alice);
+    const expert = (await expertOf(alice))!;
+    expect(await eligible(expert.id)).toBe(false);
+    expect(await page('/expert', alice)).toContain('Complete the steps below to start receiving invitations.');
+    await act('/expert/profile', alice, profile);
+    await act('/expert/terms', alice, { version: WHATSAPP_CONSENT_VERSION });
+    expect(await eligible(expert.id)).toBe(false);
+    expect(await count(`SELECT count(*) AS n FROM expert_review_events WHERE kind='submitted'`)).toBe(0);
+    await act('/expert/free', alice);
+    expect(await eligible(expert.id)).toBe(true);
+    expect((await expertOf(alice))!.review_status).toBe('pending_review');
+    expect((await owner.query(`SELECT actor,to_status FROM expert_review_events WHERE kind='submitted'`)).rows).toEqual([{ actor: 'expert', to_status: 'pending_review' }]);
+    // Editing the profile later does not queue the specialist again.
+    await act('/expert/profile', alice, { ...profile, specialty: 'Another specialty' });
+    expect(await count(`SELECT count(*) AS n FROM expert_review_events WHERE kind='submitted'`)).toBe(1);
+    const html = await page('/expert', alice);
+    expect(html).toContain('You are eligible: agents can invite you to consultations.');
+    expect(html).toContain('Pending review');
+    expect(html.match(/<span class="badge done">Done<\/span>/g)).toHaveLength(4);
+  });
+
+  it('keeps a specialist who needs to give more information eligible, with the note visible; only suspension removes them', async () => {
+    const alice = await person('alice@example.org');
+    const expert = await onboard(alice);
+    await owner.query(`UPDATE experts SET review_status='needs_information',review_note='Please add your <b>license</b> number.' WHERE id=$1`, [expert.id]);
+    expect(await eligible(expert.id)).toBe(true);
+    const html = await page('/expert', alice);
+    expect(html).toContain('More information requested');
+    expect(html).toContain('Message from AskHuman: Please add your &lt;b&gt;license&lt;/b&gt; number.');
+    expect(html).not.toContain('<b>license</b>');
+    expect(html).toContain('You keep receiving invitations while you provide it.');
+    expect(html).toContain('You are eligible');
+    await owner.query(`UPDATE experts SET review_status='approved',review_note=NULL WHERE id=$1`, [expert.id]);
+    expect(await eligible(expert.id)).toBe(true);
+    expect(await page('/expert', alice)).toContain('Approved');
+    await owner.query(`UPDATE experts SET review_status='suspended' WHERE id=$1`, [expert.id]);
+    expect(await eligible(expert.id)).toBe(false);
+    const suspended = await page('/expert', alice);
+    expect(suspended).toContain('Your participation is suspended by AskHuman.');
+    expect(suspended).not.toContain('You are eligible');
+  });
+
+  it('pauses and resumes invitations, records both, and never touches a suspension', async () => {
+    const alice = await person('alice@example.org');
+    const expert = await onboard(alice);
+    expect(await (await act('/expert/pause', alice)).json()).toMatchObject({ paused: true, changed: true });
+    expect(await eligible(expert.id)).toBe(false);
+    expect(await page('/expert', alice)).toContain('You paused invitations.');
+    expect(await page('/expert', alice)).toContain('Resume invitations');
+    expect(await (await act('/expert/pause', alice)).json()).toMatchObject({ changed: false });
+    expect(await (await act('/expert/resume', alice)).json()).toMatchObject({ paused: false, changed: true });
+    expect(await eligible(expert.id)).toBe(true);
+    expect((await owner.query(`SELECT kind FROM expert_review_events WHERE kind IN ('paused','resumed') ORDER BY created_at,id`)).rows).toEqual([{ kind: 'paused' }, { kind: 'resumed' }]);
+    await owner.query(`UPDATE experts SET review_status='suspended' WHERE id=$1`, [expert.id]);
+    await act('/expert/resume', alice);
+    expect((await owner.query('SELECT review_status FROM experts WHERE id=$1', [expert.id])).rows).toEqual([{ review_status: 'suspended' }]);
+    expect(await eligible(expert.id)).toBe(false);
+  });
+
+  it('shows the STOP sent on WhatsApp as a pending step and resumes after the terms are accepted again', async () => {
+    const alice = await person('alice@example.org');
+    const expert = await onboard(alice);
+    expect(await eligible(expert.id)).toBe(true);
+    await arrive(NUMBER, 'STOP');
+    expect(await eligible(expert.id)).toBe(false);
+    const html = await page('/expert', alice);
+    expect(html).toContain('You sent STOP on WhatsApp, so invitations are off. Accept the terms again to resume.');
+    expect(html).toContain('You sent STOP on WhatsApp. Accept the terms again to receive invitations.');
+    expect(html.match(/<span class="badge done">Done<\/span>/g)).toHaveLength(3);
+    expect(html).toContain('data-action="terms"');
+    expect(await (await act('/expert/terms', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ changed: true });
+    expect(await eligible(expert.id)).toBe(true);
+    expect(await page('/expert', alice)).toContain('You are eligible');
+    expect(await count(`SELECT count(*) AS n FROM whatsapp_participation_events WHERE kind='opt_in'`)).toBe(2);
+  });
+
+  it('counts the invitations received and the consultations answered, without any text', async () => {
+    const alice = await person('alice@example.org');
+    const expert = await onboard(alice);
+    const investigation = (await owner.query<{ id: string }>(`INSERT INTO investigations(owner_hash,request_id,input_hash,objective,dossier,state,max_rounds,wait_until)
+      VALUES($1,$2,'synthetic','Compare approaches','{}','active',10,clock_timestamp()+interval '1 hour') RETURNING id`, [digest(token), randomUUID()])).rows[0]!.id;
+    const api = (await createFreeApiDomain(apiPool, account, syntheticPrivacy, operatingClock)).api(token);
+    const invited = await api.interaction!('invite_expert', { investigationId: investigation, expertId: expert.id, requestId: randomUUID(), investigationVersion: 1, question: 'Which approach?' }) as { invitationId: string };
+    const identity = (await owner.query<{ id: string }>('SELECT id FROM expert_channel_identities WHERE expert_id=$1', [expert.id])).rows[0]!.id;
+    // A consultation exists only for a consumed invitation (database guard): consume it for the fixture.
+    await owner.query(`UPDATE whatsapp_invitations SET state='consumed' WHERE id=$1`, [invited.invitationId]);
+    const call = randomUUID(), question = randomUUID();
+    await withTransaction(owner, async client => {
+      await client.query(`INSERT INTO calls(id,expert_id,original_question,topic,status,channel_identity_id,investigation_id,whatsapp_invitation_id,original_message_id,pending_message_id)
+        VALUES($1,$2,'Which approach?','t','closed',$3,$4,$5,$6,NULL)`, [call, expert.id, identity, investigation, invited.invitationId, question]);
+      await client.query(`INSERT INTO messages(id,call_id,author,content) VALUES($1,$2,'user','SECRET QUESTION TEXT')`, [question, call]);
+      await client.query(`INSERT INTO messages(call_id,author,content) VALUES($1,'expert','SECRET ANSWER TEXT')`, [call]);
+    });
+    const html = await page('/expert', alice);
+    expect(html).toMatch(/Invitations received<\/span><span class="row-value">1</);
+    expect(html).toMatch(/Consultations answered<\/span><span class="row-value">1</);
+    expect(html).not.toContain('SECRET');
+  });
+});
+
+describe('M21.5 criterion: suspended, paused, without consent or charging, a specialist is neither in the catalog nor invited', () => {
+  const invitationInput = (investigationId: string, expertId: string) => ({ investigationId, expertId, requestId: randomUUID(), investigationVersion: 1, question: 'Which approach should we compare?' });
+  let investigationId: string;
+  beforeEach(async () => {
+    investigationId = (await owner.query<{ id: string }>(`INSERT INTO investigations(owner_hash,request_id,input_hash,objective,dossier,state,max_rounds,wait_until)
+      VALUES($1,$2,'synthetic','Compare approaches','{}','active',10,clock_timestamp()+interval '1 hour') RETURNING id`, [digest(token), randomUUID()])).rows[0]!.id;
+  });
+  const api = async () => (await createFreeApiDomain(apiPool, account, syntheticPrivacy, operatingClock)).api(token);
+  const catalog = async () => (await (await api()).getConsultationContext({})).experts.map(expert => expert.id);
+
+  // [name, statement, whether the new rule is the only gate at the dispatch (the older gates also catch the others)]
+  const mutations: [string, string, boolean][] = [
+    ['suspended', `UPDATE experts SET review_status='suspended' WHERE id=$1`, true],
+    ['paused by the specialist', `UPDATE experts SET self_paused_at=clock_timestamp() WHERE id=$1`, true],
+    ['charging', `UPDATE experts SET charges=true WHERE id=$1`, false],
+    ['with a blank name', `UPDATE experts SET name='   ' WHERE id=$1`, true],
+    ['with a blank specialty', `UPDATE experts SET specialty='   ' WHERE id=$1`, true],
+    ['without education', `UPDATE experts SET education=NULL WHERE id=$1`, true],
+    ['without email', `UPDATE experts SET email=NULL WHERE id=$1`, true],
+    ['without phone', `UPDATE experts SET phone=NULL WHERE id=$1`, true],
+    ['a profile never saved', `UPDATE experts SET profile_updated_at=NULL WHERE id=$1`, true],
+    ['another preferred channel', `UPDATE experts SET preferred_channel='telegram' WHERE id=$1`, false],
+    ['without consent', `UPDATE expert_channel_identities SET invitation_consent_at=NULL,consent_version=NULL WHERE expert_id=$1`, false],
+    ['an outdated consent version', `UPDATE expert_channel_identities SET consent_version='whatsapp-participation-0' WHERE expert_id=$1`, false],
+    ['an inactive identity', `UPDATE expert_channel_identities SET active=false WHERE expert_id=$1`, false],
+  ];
+
+  it('offers and invites an eligible specialist (the control for every case below)', async () => {
+    const { expert } = await seedEligible();
+    expect(await eligible(expert)).toBe(true);
+    expect(await catalog()).toContain(expert);
+    const created = await (await api()).interaction!('invite_expert', invitationInput(investigationId, expert));
+    expect(created).toMatchObject({ status: 'awaiting_expert_acceptance' });
+    expect(await count('SELECT count(*) AS n FROM whatsapp_invitations')).toBe(1);
+  });
+
+  it.each(mutations)('does not list or invite a specialist who is %s', async (_name, statement) => {
+    const { expert } = await seedEligible();
+    await owner.query(statement, [expert]);
+    expect(await eligible(expert)).toBe(false);
+    expect(await catalog()).not.toContain(expert);
+    // Creation point: the invitation is refused and nothing is stored or queued.
+    await expect((await api()).interaction!('invite_expert', invitationInput(investigationId, expert))).rejects.toMatchObject({ code: 'WHATSAPP_PARTICIPATION_REQUIRED' });
+    expect(await count('SELECT count(*) AS n FROM whatsapp_invitations')).toBe(0);
+    expect(await count('SELECT count(*) AS n FROM channel_outbox')).toBe(0);
+  });
+
+  it.each(mutations)('does not dispatch an invitation to a specialist who becomes %s after it was created, and the sweep closes it', async (_name, statement, onlyTheNewRule) => {
+    const { expert } = await seedEligible();
+    await (await api()).interaction!('invite_expert', invitationInput(investigationId, expert));
+    expect(await count(`SELECT count(*) AS n FROM channel_outbox WHERE state='pending'`)).toBe(1);
+    await owner.query(statement, [expert]);
+    // Dispatch point: the worker claims and sends nothing.
+    const attempt = outbox.dispatchNext();
+    await expect(attempt).rejects.toThrow();
+    if (onlyTheNewRule) await expect(attempt).rejects.toMatchObject({ code: 'WHATSAPP_INVITATION_INVALID' });
+    expect(sends).toHaveLength(0);
+    expect(await count(`SELECT count(*) AS n FROM channel_outbox WHERE state IN ('sending','accepted','delivery_unknown')`)).toBe(0);
+    await invitations.sweep();
+    expect(await count(`SELECT count(*) AS n FROM whatsapp_invitations WHERE state IN ('pending','accepted')`)).toBe(0);
+    expect(await count(`SELECT count(*) AS n FROM channel_outbox WHERE state='pending'`)).toBe(0);
+  });
+
+  it('does not list or invite a specialist whose identity belongs to another WhatsApp account', async () => {
+    await owner.query(`INSERT INTO baileys_accounts(namespace,account_jid) VALUES($1,'15550000077@s.whatsapp.net')`, [`baileys:${randomUUID()}`]);
+    const other = (await owner.query<{ namespace: string }>(`SELECT namespace FROM baileys_accounts WHERE namespace<>$1`, [account.namespace])).rows[0]!.namespace;
+    const { expert } = await seedEligible('15550000003@s.whatsapp.net', other);
+    expect(await eligible(expert)).toBe(false);
+    expect((await owner.query<{ ok: boolean }>('SELECT expert_is_eligible($1,$2) AS ok', [expert, other])).rows[0]!.ok).toBe(true);
+    expect(await catalog()).not.toContain(expert);
+    await expect((await api()).interaction!('invite_expert', invitationInput(investigationId, expert))).rejects.toMatchObject({ code: 'WHATSAPP_PARTICIPATION_REQUIRED' });
+  });
+
+  it('removes a specialist from the catalog at once when suspended, and lists them again once reactivated', async () => {
+    const { expert } = await seedEligible();
+    expect(await catalog()).toContain(expert);
+    await owner.query(`UPDATE experts SET review_status='suspended' WHERE id=$1`, [expert]);
+    expect(await catalog()).not.toContain(expert);
+    await owner.query(`UPDATE experts SET review_status='approved' WHERE id=$1`, [expert]);
+    expect(await catalog()).toContain(expert);
+  });
+
+  it('stops an accepted invitation from being consumed once the specialist is paused', async () => {
+    const { expert } = await seedEligible();
+    const created = await (await api()).interaction!('invite_expert', invitationInput(investigationId, expert)) as { invitationId: string };
+    await outbox.dispatchNext();
+    // Explicit synthetic acceptance fixture, as the free-api tests use: this is not a real WhatsApp ACCEPT receipt.
+    await owner.query(`INSERT INTO channel_inbox_events(business_account_id,event_key,kind,external_message_id,external_user_id,state,processed_at)
+      VALUES($1,'accept','text','accept','15550000002@s.whatsapp.net','processed',clock_timestamp())`, [account.namespace]);
+    await owner.query(`UPDATE whatsapp_invitations SET state='accepted',accepted_at=clock_timestamp(),
+      accepted_event_id=(SELECT id FROM channel_inbox_events WHERE event_key='accept') WHERE id=$1`, [created.invitationId]);
+    await owner.query(`UPDATE experts SET self_paused_at=clock_timestamp() WHERE id=$1`, [expert]);
+    await expect((await api()).askExpert('Which approach should we compare?', 'Research', { investigationId, expertId: expert, requestId: randomUUID() })).rejects.toMatchObject({ code: 'WHATSAPP_ACCEPTED_INVITATION_REQUIRED' });
+    expect(await count('SELECT count(*) AS n FROM calls')).toBe(0);
+  });
+});
+
+describe('M21.5 the old chat registration still works and produces specialists the new rule accepts', () => {
+  it('registers, opts in and turns charging off on the chat; the specialist is pending_review and eligible', async () => {
+    const reply = async (text: string, sender = CHAT_NUMBER) => {
+      const prompt = (await owner.query<{ external_message_id: string }>(`SELECT n.external_message_id FROM whatsapp_workflow_sessions s
+        JOIN whatsapp_control_notices n ON n.id=s.prompt_id WHERE s.business_account_id=$1 AND s.external_user_id=$2`, [account.namespace, sender])).rows[0]?.external_message_id;
+      if (!prompt) throw new Error('Current prompt required');
+      return arrive(sender, text, prompt);
+    };
+    await arrive(CHAT_NUMBER, 'REGISTER');
+    for (const field of ['Synthetic Chat Specialist', 'Research', 'Self-declared laboratory experience', 'chat@example.test', '+15550000002']) await reply(field);
+    await reply('CONFIRM');
+    await arrive(CHAT_NUMBER, 'CHARGE OFF'); await reply('CONFIRM');
+    await arrive(CHAT_NUMBER, 'START'); await reply('CONFIRM');
+    const expert = (await owner.query<{ id: string; review_status: string; charges: boolean; profile_updated_at: Date | null }>(
+      `SELECT e.* FROM experts e JOIN expert_channel_identities i ON i.expert_id=e.id WHERE i.external_user_id=$1`, [CHAT_NUMBER])).rows[0]!;
+    expect(expert).toMatchObject({ review_status: 'pending_review', charges: false });
+    expect(expert.profile_updated_at).not.toBeNull();
+    expect(await eligible(expert.id)).toBe(true);
+    expect((await owner.query<{ origin: string }>(`SELECT origin FROM whatsapp_participation_events ORDER BY created_at,id`)).rows.every(row => row.origin === 'whatsapp')).toBe(true);
+    expect(await count('SELECT count(*) AS n FROM expert_accounts')).toBe(0);
+  });
+});
+
+describe('M21.5 every account sees and changes only its own specialist', () => {
+  it('keeps two specialists apart in every page and action', async () => {
+    const alice = await person('alice@example.org');
+    const bob = await person('bob@example.org');
+    const aliceExpert = await onboard(alice, NUMBER);
+    const bobExpert = await onboard(bob, OTHER_NUMBER);
+    expect(aliceExpert.id).not.toBe(bobExpert.id);
+    expect(await act('/expert/profile', bob, { ...profile, name: 'Bob Specialist', email: 'bob@example.test', phone: '+5511988885678' })).toHaveProperty('status', 200);
+    await act('/expert/pause', bob);
+    const aliceRow = (await owner.query<{ name: string }>('SELECT name,email,self_paused_at FROM experts WHERE id=$1', [aliceExpert.id])).rows[0];
+    expect(aliceRow).toMatchObject({ name: profile.name, email: profile.email, self_paused_at: null });
+    const alicePage = await page('/expert/profile', alice), bobPage = await page('/expert/profile', bob);
+    expect(alicePage).toContain(profile.email);
+    expect(alicePage).not.toContain('bob@example.test');
+    expect(bobPage).toContain('bob@example.test');
+    expect(bobPage).not.toContain(profile.email);
+    expect(await page('/expert', alice)).toContain('Linked: ••••1234.');
+    expect(await page('/expert', bob)).toContain('Linked: ••••5678.');
+    expect(await eligible(aliceExpert.id)).toBe(true);
+    expect(await eligible(bobExpert.id)).toBe(false);
+  });
+
+  it('refuses a request without a session, from another origin, that is not JSON, or from a deactivated account', async () => {
+    const alice = await person('alice@example.org');
+    for (const path of ['/expert', '/expert/profile']) {
+      const response = await get(path);
+      expect(response.status, path).toBe(302);
+      expect(response.headers.get('location')).toBe(`/sign-in?next=${encodeURIComponent(path)}`);
+    }
+    for (const path of ['/expert/link', '/expert/profile', '/expert/professional', '/expert/terms', '/expert/free', '/expert/pause', '/expert/resume']) {
+      const anonymous = await postJson(portal.origin, path, {});
+      expect(anonymous.status, `${path} without a session`).toBe(401);
+      const foreign = await postJson(portal.origin, path, {}, { cookie: alice.cookie, origin: 'https://evil.example' });
+      expect(foreign.status, `${path} from another origin`).toBe(403);
+      const plain = await fetch(`${portal.origin}${path}`, { method: 'POST', headers: { 'content-type': 'text/plain', origin: portal.origin, cookie: alice.cookie, 'x-real-ip': freshAddress() }, body: '{}' });
+      expect(plain.status, `${path} as text`).toBe(415);
+    }
+    expect(await count('SELECT count(*) AS n FROM expert_web_link_challenges')).toBe(0);
+    await owner.query('UPDATE public_owners SET disabled_at=clock_timestamp()');
+    expect((await get('/expert', alice.cookie)).status).toBe(403);
+    expect((await act('/expert/link', alice)).status).toBe(403);
+    expect(await count('SELECT count(*) AS n FROM expert_web_link_challenges')).toBe(0);
+  });
+
+  it('renders the pages in English and Portuguese under the strict CSP with one external script', async () => {
+    const alice = await person('alice@example.org');
+    for (const [path, lang, heading] of [['/expert', 'en', 'Specialist portal'], ['/expert', 'pt-BR', 'Portal do especialista'],
+      ['/expert/profile', 'en', 'Specialist profile'], ['/expert/profile', 'pt-BR', 'Perfil do especialista']] as const) {
+      const response = await get(`${path}?lang=${lang}`, alice.cookie);
+      const html = await response.text();
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-security-policy')).toContain("script-src 'self'");
+      expect(response.headers.get('content-security-policy')).not.toContain('unsafe-inline');
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(html).toContain(`<html lang="${lang}">`);
+      expect(html).toContain(`<h1>${heading}</h1>`);
+      expect(html.match(/<script\b[^>]*>/g)).toEqual(['<script src="/portal-assets/expert.js" defer>']);
+      expect(html).not.toMatch(/\son[a-z]+=/i);
+    }
+    const script = await get('/portal-assets/expert.js');
+    expect(script.status).toBe(200);
+    expect(script.headers.get('content-type')).toContain('application/javascript');
+    expect((await script.text()).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('M21.5 the privileges of the three runtime roles', () => {
+  const denied = (pool: DatabasePool, sql: string, parameters: unknown[] = []) => expect(pool.query(sql, parameters)).rejects.toMatchObject({ code: '42501' });
+
+  it('keeps the link code write-only and the review, wallet and message text out of the portal role', async () => {
+    const alice = await person('alice@example.org');
+    await requestCode(alice);
+    await denied(portalPool, 'SELECT code_hash FROM expert_web_link_challenges');
+    await denied(portalPool, 'SELECT * FROM expert_web_link_challenges');
+    await denied(portalPool, 'SELECT wallet_address FROM experts');
+    await denied(portalPool, 'SELECT alias FROM experts');
+    await denied(portalPool, 'SELECT telegram_user_id FROM experts');
+    await denied(portalPool, `UPDATE experts SET review_status='approved'`);
+    await denied(portalPool, `UPDATE experts SET review_note='x'`);
+    await denied(portalPool, 'INSERT INTO experts(name,specialty) VALUES($1,$1)', ['x']);
+    await denied(portalPool, 'DELETE FROM experts');
+    await denied(portalPool, 'INSERT INTO expert_accounts(user_id,expert_id) VALUES($1,$2)', [alice.userId, randomUUID()]);
+    await denied(portalPool, 'SELECT content FROM messages');
+    await denied(portalPool, 'SELECT * FROM channel_outbox');
+    await denied(portalPool, 'UPDATE expert_channel_identities SET external_user_id=$1', ['1@lid']);
+    await denied(portalPool, 'UPDATE expert_channel_identities SET active=false');
+    await denied(portalPool, 'DELETE FROM expert_review_events');
+    await denied(portalPool, `UPDATE expert_review_events SET kind='approved'`);
+    await denied(portalPool, `UPDATE expert_web_link_challenges SET attempts=0`);
+    await denied(portalPool, `INSERT INTO whatsapp_participation_events(identity_id,input_event_id,kind,policy) VALUES($1,$2,'stop','x')`, [randomUUID(), randomUUID()]);
+    expect((await portalPool.query('SELECT state FROM expert_web_link_challenges')).rows).toEqual([{ state: 'pending' }]);
+    await assertAccountDatabaseRole(portalPool, PORTAL_ROLE);
+  });
+
+  it('lets the worker settle a challenge and bind the account, but never create a challenge, and keeps the API role away from the portal tables', async () => {
+    await denied(workerPool, `INSERT INTO expert_web_link_challenges(user_id,code_hash,account_hint) VALUES('u','${sha256('x')}','x')`);
+    await denied(workerPool, 'DELETE FROM expert_accounts');
+    await denied(workerPool, 'UPDATE expert_accounts SET user_id=$1', ['x']);
+    await denied(workerPool, `UPDATE expert_review_events SET kind='approved'`);
+    await denied(apiPool, 'SELECT 1 FROM expert_accounts');
+    await denied(apiPool, 'SELECT 1 FROM expert_review_events');
+    await denied(apiPool, 'SELECT 1 FROM expert_web_link_challenges');
+    await denied(apiPool, `UPDATE experts SET review_status='approved'`);
+    await denied(apiPool, `UPDATE experts SET self_paused_at=NULL`);
+    expect((await apiPool.query('SELECT expert_is_eligible($1,$2) AS ok', [randomUUID(), account.namespace])).rows).toEqual([{ ok: false }]);
+  });
+});
+
+describe('M21.5.1 migration 032 against a scratch database', () => {
+  const scratchName = 'askhuman_expert032_test';
+  let scratch: DatabasePool;
+  const scratchUrl = () => { const target = new URL(url); target.pathname = `/${scratchName}`; return target.toString(); };
+  beforeAll(async () => {
+    await owner.query(`DROP DATABASE IF EXISTS ${scratchName} WITH (FORCE)`);
+    await owner.query(`CREATE DATABASE ${scratchName}`);
+    scratch = createPool(scratchUrl());
+    scratch.on('error', () => undefined);
+    await runMigrations(scratch);
+  }, 120_000);
+  afterAll(async () => { await scratch?.end(); await owner.query(`DROP DATABASE IF EXISTS ${scratchName} WITH (FORCE)`); }, 60_000);
+
+  it('protects the rollback while portal data exists and removes everything when none does', async () => {
+    const down = await readFile(new URL('../src/db/migrations/032_expert_portal.down.sql', import.meta.url), 'utf8');
+    const up = await readFile(new URL('../src/db/migrations/032_expert_portal.up.sql', import.meta.url), 'utf8');
+    const expert = (await scratch.query<{ id: string }>(`INSERT INTO experts(name,specialty,telegram_user_id) VALUES('n','s',1) RETURNING id`)).rows[0]!.id;
+    for (const [name, change, undo] of [
+      ['a suspension', `UPDATE experts SET review_status='suspended'`, `UPDATE experts SET review_status='pending_review'`],
+      ['a pause', `UPDATE experts SET self_paused_at=now()`, `UPDATE experts SET self_paused_at=NULL`],
+      ['a review event', `INSERT INTO expert_review_events(expert_id,kind,actor) SELECT id,'submitted','expert' FROM experts`, null],
+    ] as const) {
+      await scratch.query(change);
+      await expect(scratch.query(down), name).rejects.toThrow('EXPERT_PORTAL_ROLLBACK_REQUIRES_EXPLICIT_DATA_PLAN');
+      if (undo) await scratch.query(undo);
+    }
+    // The event is append-only, so the rollback check is repeated on a clean database for the removal itself.
+    await scratch.query('TRUNCATE experts CASCADE');
+    expect(expert).toBeTruthy();
+    await scratch.query(down);
+    const left = (await scratch.query<{ name: string }>(`SELECT table_name AS name FROM information_schema.tables WHERE table_schema='public'
+      AND table_name IN ('expert_accounts','expert_review_events','expert_web_link_challenges')`)).rows;
+    expect(left).toEqual([]);
+    expect((await scratch.query(`SELECT 1 FROM pg_proc WHERE proname IN ('expert_is_eligible','expert_can_participate')`)).rowCount).toBe(0);
+    expect((await scratch.query(`SELECT 1 FROM information_schema.columns WHERE table_name='experts' AND column_name IN ('review_status','review_note','self_paused_at','linkedin_url')`)).rowCount).toBe(0);
+    expect((await scratch.query(`SELECT is_nullable FROM information_schema.columns WHERE table_name='whatsapp_participation_events' AND column_name='input_event_id'`)).rows).toEqual([{ is_nullable: 'NO' }]);
+    // And the migration applies again on top of the rolled-back schema.
+    await scratch.query(up);
+    expect((await scratch.query(`SELECT 1 FROM information_schema.columns WHERE table_name='experts' AND column_name='review_status'`)).rowCount).toBe(1);
+  });
+});

@@ -1,0 +1,60 @@
+import type { FastifyInstance } from 'fastify';
+import type { Auth } from '../accounts/auth.js';
+import { jsonBody, sessionGuards } from '../accounts/guards.js';
+import type { DatabasePool } from '../db/pool.js';
+import { EXPERT_PATH, overviewPage, profilePage, whatsappLink } from './pages.js';
+import { acceptTerms, beginWebLink, chooseFreeMode, loadExpertView, saveProfessional, saveProfile, setPaused } from './service.js';
+
+/** The profile forms exceed the portal's 4 KiB default (1,000 characters of education alone can take 4 KiB). */
+const FORM_BODY_LIMIT = 16 * 1024;
+
+export type ExpertRouteOptions = { auth: Auth; pool: DatabasePool; origin: string; whatsappNumber: string; supportEmail: string };
+
+/**
+ * The specialist's pages and actions (PRD-21 M21.5). Same guards as /app: a session for every route, JSON-only POSTs with the
+ * portal Origin, and every read and write scoped to the session's account through `expert_accounts`.
+ */
+export function registerExpertRoutes(app: FastifyInstance, { auth, pool, origin, whatsappNumber, supportEmail }: ExpertRouteOptions): void {
+  const { page, action } = sessionGuards(app, { auth, pool, origin });
+  const context = (language: 'en' | 'pt-BR') => ({ language, supportEmail, whatsappNumber });
+
+  page(EXPERT_PATH, async ({ userId }) => {
+    const view = await loadExpertView(pool, userId);
+    return language => overviewPage(view, context(language));
+  });
+  page(`${EXPERT_PATH}/profile`, async ({ userId }) => {
+    const view = await loadExpertView(pool, userId);
+    return language => profilePage(view, context(language));
+  });
+
+  action(`${EXPERT_PATH}/link`, async ({ userId, email }, _request, reply) => {
+    const { code, expiresAt } = await beginWebLink(pool, userId, email);
+    const message = `LINK ${code}`;
+    return reply.code(201).send({ message, url: whatsappLink(whatsappNumber, message), expiresAt: expiresAt.toISOString() });
+  });
+  action(`${EXPERT_PATH}/profile`, async ({ userId }, request, reply) => {
+    const result = await saveProfile(pool, userId, jsonBody(request));
+    if (!result.saved) return reply.code(400).send({ error: { code: 'PROFILE_INVALID', message: 'The profile has invalid fields.' }, fields: result.fields });
+    return reply.code(200).send({ saved: true });
+  }, FORM_BODY_LIMIT);
+  action(`${EXPERT_PATH}/professional`, async ({ userId }, request, reply) => {
+    await saveProfessional(pool, userId, jsonBody(request));
+    return reply.code(200).send({ saved: true });
+  }, FORM_BODY_LIMIT);
+  action(`${EXPERT_PATH}/terms`, async ({ userId }, request, reply) => {
+    const { changed } = await acceptTerms(pool, userId, jsonBody(request).version);
+    return reply.code(200).send({ accepted: true, changed });
+  });
+  action(`${EXPERT_PATH}/free`, async ({ userId }, _request, reply) => {
+    const { changed } = await chooseFreeMode(pool, userId);
+    return reply.code(200).send({ free: true, changed });
+  });
+  action(`${EXPERT_PATH}/pause`, async ({ userId }, _request, reply) => {
+    const { changed } = await setPaused(pool, userId, true);
+    return reply.code(200).send({ paused: true, changed });
+  });
+  action(`${EXPERT_PATH}/resume`, async ({ userId }, _request, reply) => {
+    const { changed } = await setPaused(pool, userId, false);
+    return reply.code(200).send({ paused: false, changed });
+  });
+}

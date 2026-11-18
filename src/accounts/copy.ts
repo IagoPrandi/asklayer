@@ -1,7 +1,8 @@
 import type { Language } from '../expert-landing/i18n.js';
+import { expertPortuguese } from '../expert-portal/copy.js';
 
 /** Account pages and e-mails are keyed by their English text, like the landing copy; Portuguese stays aligned. */
-const portuguese = {
+const accountPortuguese = {
   'Sign in | AskHuman': 'Entrar | AskHuman',
   'Sign in to AskHuman': 'Entrar no AskHuman',
   'Connect your agent, manage your keys and follow your activity.': 'Conecte seu agente, gerencie suas chaves e acompanhe sua atividade.',
@@ -119,7 +120,7 @@ const portuguese = {
   'Key revoked.': 'Chave revogada.',
   'Something went wrong. Please try again.': 'Algo deu errado. Tente novamente.',
   'Applications you allowed to use AskHuman on your behalf.': 'Aplicativos que você permitiu usar o AskHuman em seu nome.',
-  'Revoking an application removes your consent and ends its ability to renew access. Access it already holds stops within one hour.': 'Revogar um aplicativo remove o seu consentimento e encerra a capacidade dele de renovar o acesso. O acesso que ele já tem termina em até uma hora.',
+  'Revoking an application removes your consent and ends its ability to renew access. Access it already holds stops within 15 minutes.': 'Revogar um aplicativo remove o seu consentimento e encerra a capacidade dele de renovar o acesso. O acesso que ele já tem termina em até 15 minutos.',
   'No application is connected. Applications appear here after you allow them.': 'Nenhum aplicativo conectado. Os aplicativos aparecem aqui depois que você os permite.',
   'Unnamed application': 'Aplicativo sem nome',
   'Connected {date}': 'Conectado em {date}',
@@ -145,6 +146,9 @@ const portuguese = {
   'Account deactivated': 'Conta desativada',
   'This account is deactivated. Its keys and connected apps were revoked.': 'Esta conta está desativada. Suas chaves e apps conectados foram revogados.',
 } as const;
+
+/** The /expert pages share this table: one key space, one `text` function. */
+const portuguese = { ...accountPortuguese, ...expertPortuguese } as const;
 
 export type AccountMessage = keyof typeof portuguese;
 

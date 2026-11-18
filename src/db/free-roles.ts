@@ -51,6 +51,18 @@ export async function installFreeDatabaseRoles(pool: Pick<DatabasePool, 'query'>
     expert_registration_drafts, expert_profile_events, professional_profile_events,
     channel_identity_events, channel_message_mappings, channel_link_challenges TO ${FREE_WORKER_ROLE}`);
   await pool.query(`GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ${FREE_WORKER_ROLE}`);
+  // M21.5: the single eligibility rule (catalog, invitations) and the worker side of the web link. The API role reads
+  // nothing of the portal tables: the function runs with its own SELECT on experts and identities.
+  await pool.query(`REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM ${FREE_API_ROLE}, ${FREE_WORKER_ROLE}`);
+  await pool.query(`GRANT EXECUTE ON FUNCTION expert_can_participate(uuid, text), expert_is_eligible(uuid, text)
+    TO ${FREE_API_ROLE}, ${FREE_WORKER_ROLE}`);
+  // The worker resolves a code that arrives from WhatsApp: it reads and settles the challenge, binds the account
+  // to the specialist and records the event. It cannot create a challenge (the portal does).
+  await pool.query(`GRANT SELECT, UPDATE ON expert_web_link_challenges TO ${FREE_WORKER_ROLE}`);
+  // CHARGE OFF on the chat records the preference change; without this the worker role fails on the very command the free
+  // release asks every specialist to send (found by running the chat flow as the real worker role, M21.5).
+  await pool.query(`GRANT SELECT, INSERT ON expert_preference_events TO ${FREE_WORKER_ROLE}`);
+  await pool.query(`GRANT SELECT, INSERT ON expert_accounts, expert_review_events TO ${FREE_WORKER_ROLE}`);
   await pool.query(`DO $$ BEGIN
     IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='${FREE_IDENTITY_ROLE}') THEN
       CREATE ROLE ${FREE_IDENTITY_ROLE} NOLOGIN;
