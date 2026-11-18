@@ -1,5 +1,11 @@
 # Worklog
 
+## 2026-11-18 — E21: verify repository publication
+
+Published source commit `c78729aa8c9762bda7515b59d2aefe7a48024474` to [the GitHub branch](https://github.com/IagoPrandi/asklayer/tree/e21/contas-mcp-portais) by normal push, then verified the exact remote head. The outgoing revision history and objects exclude the private transcript. The working file is still local. The source includes the portal, MCP and landing release work, the specialist profile and notice changes, migration 034 and the sign-in-free visual preview.
+
+All 422 tests across 18 selected suites passed. The runs used two disposable PostgreSQL clusters and covered accounts, profiles, visibility, consultations, database preparation, preview routing, landing and MCP. Removed the temporary clusters. Full build, TypeScript, repository ESLint, PRD inventory and diff checks passed. The visual profile and assets returned 200 after the build. This receipt records Git publication. Deployment of the latest revision and milestone acceptance remain pending.
+
 ## 2026-11-18 — E21: prepare the repository publication
 
 The user requested publication of the repository changes. Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation PRD, the changed PRDs and the portal, public-access and specialist landing guides. Inspected `.claude/skills` and opened the PRD governance and post-change guidance. The root `PRD.md` is absent.
