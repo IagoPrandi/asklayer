@@ -1,4 +1,4 @@
-import { PARTICIPATION_NOTICE, WHATSAPP_CONSENT_VERSION } from '../whatsapp/participation-notice.js';
+export const WEB_PARTICIPATION_NOTICE = 'AskHuman participation notice: Messages pass through WhatsApp/Meta and the locally linked AskHuman session. Your authorized answers may be shared with the agent that requested the consultation and its user. After sharing, external copies cannot be recalled. Your communication identifiers, education, email and phone remain private. Sharing your name and separately configured contact sharing follow your identity settings. You may receive consultation invitations.';
 
 /** Portuguese for the /expert pages, keyed by the English text like the rest of the account copy (merged in accounts/copy.ts). */
 export const expertPortuguese = {
@@ -100,8 +100,8 @@ export const expertPortuguese = {
   'The public profile has an invalid value. Check the fields and try again.': 'O perfil público tem um valor inválido. Verifique os campos e tente novamente.',
   // step 3
   'Accept the participation terms': 'Aceite os termos de participação',
-  'Participation notice (version {version})': 'Aviso de participação (versão {version})',
-  [PARTICIPATION_NOTICE]: `Aviso de participação do AskHuman (${WHATSAPP_CONSENT_VERSION}): As mensagens passam pelo WhatsApp/Meta e pela sessão do AskHuman vinculada localmente. As respostas que você autorizar podem ser compartilhadas com o agente que solicitou a consulta e com o usuário dele. Depois do compartilhamento, não é possível retirar cópias externas. Seus identificadores de comunicação, sua formação, seu e-mail e seu telefone permanecem privados. O compartilhamento do seu nome e o compartilhamento de contato, configurado separadamente, seguem suas configurações de identidade. Você pode receber convites genéricos para consultas. Use STOP para pausar convites e envios pendentes. START exige uma nova revisão e confirmação. O aceite não desativa a cobrança.`,
+  'Participation notice': 'Aviso de participação',
+  [WEB_PARTICIPATION_NOTICE]: 'Aviso de participação do AskHuman: As mensagens passam pelo WhatsApp/Meta e pela sessão do AskHuman vinculada localmente. As respostas que você autorizar podem ser compartilhadas com o agente que solicitou a consulta e com o usuário dele. Depois do compartilhamento, não é possível retirar cópias externas. Seus identificadores de comunicação, sua formação, seu e-mail e seu telefone permanecem privados. O compartilhamento do seu nome e o compartilhamento de contato, configurado separadamente, seguem suas configurações de identidade. Você pode receber convites para consultas.',
   'Accepted {date}.': 'Aceito em {date}.',
   'You sent STOP on WhatsApp. Accept the terms again to receive invitations.': 'Você enviou STOP no WhatsApp. Aceite os termos de novo para receber convites.',
   'I accept the terms': 'Aceito os termos',

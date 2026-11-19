@@ -108,6 +108,7 @@ code { font: 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .step-body p, .step-body details { margin-bottom: 16px; }
 .notice summary { display: flex; align-items: center; min-height: 44px; font-weight: 650; cursor: pointer; }
 blockquote { margin: 0 0 16px; padding: 4px 14px; border-left: 3px solid var(--line); max-width: 65ch; font-size: 15px; }
+.notice blockquote { font-size: 13px; line-height: 1.5; }
 textarea { display: block; width: 100%; min-height: 96px; padding: 10px 12px; margin-bottom: 16px; border: 1px solid var(--brown); border-radius: 6px; background: #fff; color: var(--brown); font: inherit; resize: vertical; }
 fieldset { border: 0; margin: 0 0 16px; padding: 0; min-width: 0; }
 legend { font-size: 14px; font-weight: 650; padding: 0; margin-bottom: 6px; }

@@ -4,7 +4,7 @@ import { checkRegistrationField, validateRegistrationField, registrationFieldMax
 import { PARTICIPATION_NOTICE, WHATSAPP_CONSENT_VERSION } from '../src/whatsapp/participation-notice.js';
 import { WHATSAPP_CONSENT_VERSION as REEXPORTED } from '../src/whatsapp/participation.js';
 import { overviewPage, profilePage, whatsappLink } from '../src/expert-portal/pages.js';
-import { expertPortuguese } from '../src/expert-portal/copy.js';
+import { expertPortuguese, WEB_PARTICIPATION_NOTICE } from '../src/expert-portal/copy.js';
 import { linkedinAddress, maskEmail, parseProfessional, type ExpertView } from '../src/expert-portal/service.js';
 
 const context = (language: 'en' | 'pt-BR') => ({ language, supportEmail: 'support@askhuman.test', whatsappNumber: '+15550000009' });
@@ -21,9 +21,10 @@ describe('the participation notice shared by WhatsApp and the web', () => {
     expect(PARTICIPATION_NOTICE).toContain('(whatsapp-participation-1)');
     for (const language of ['en', 'pt-BR'] as const) {
       const html = overviewPage(linked, context(language));
-      const expected = language === 'en' ? PARTICIPATION_NOTICE : expertPortuguese[PARTICIPATION_NOTICE];
+      const expected = language === 'en' ? WEB_PARTICIPATION_NOTICE : expertPortuguese[WEB_PARTICIPATION_NOTICE];
       expect(html.match(/<blockquote\b[^>]*>.*?<\/blockquote>/g)).toEqual([`<blockquote>${expected}</blockquote>`]);
-      expect(expected).toContain(`(${WHATSAPP_CONSENT_VERSION})`);
+      expect(html).toContain(language === 'en' ? '<summary>Participation notice</summary>' : '<summary>Aviso de participação</summary>');
+      expect(overviewPage(empty, context(language))).toContain(`data-version="${WHATSAPP_CONSENT_VERSION}"`);
     }
   });
 });

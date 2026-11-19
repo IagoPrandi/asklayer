@@ -1,18 +1,18 @@
 # PRD — Landing page de pré-cadastro de especialistas
 
-**Produto:** AskHuman · **Data:** 2026-10-13 · **Status atual (2026-11-01):** landing e captura implementadas; navegação, idiomas e novo contato publicados e verificados em produção. Confirmação dos milestones e comprovações operacionais permanecem pendentes; esta release não repete persistência real.
+**Produto:** AskHuman · **Data:** 2026-10-13 · **Status atual (2026-11-18):** o cadastro pelo portal já foi publicado. A revisão de M2 que explicita a abertura do cadastro foi publicada e verificada em português e inglês no domínio público. Aceite complementar pendente.
 
 **Diretriz de calendário:** não apresentar data, anúncio ou pergunta sobre lançamento na landing, nos metadados ou na confirmação de cadastro, conforme solicitação de 2026-10-15.
 
-**Diretriz editorial:** apresentar a plataforma e os benefícios da participação na rede sem anunciar data de abertura ao público. Todos os pré-cadastros serão avaliados e validados antes da aprovação. Recursos futuros, como remuneração e WhatsApp, devem ser diferenciados da fase inicial.
+**Diretriz editorial vigente:** indicar que o cadastro gratuito está aberto. O especialista cria um perfil no portal e decide se quer receber convites pelo WhatsApp após concluir as etapas de participação. As consultas atuais são voluntárias e sem remuneração. As especificações de formulário, admissão e métricas abaixo descrevem a fase anterior de pré-cadastro.
 
 ## 1. Objetivo
 
-Converter profissionais experientes, pesquisadores, docentes e pessoas com trajetória acadêmica em pré-cadastros qualificados para a rede de especialistas do AskHuman. A página deve tornar evidente, em poucos segundos, quem pode participar, como seu conhecimento pode gerar renda e oportunidades comerciais e como sua contribuição será tratada.
+Orientar profissionais, pesquisadores e docentes a criar seu perfil de especialista no portal e explicar como habilitar convites para consultas.
 
-**Conversão principal:** pré-cadastro persistido com sucesso no servidor. Clique no CTA ou envio do formulário sem confirmação de persistência não contam como conversão.
+**Conversão principal:** perfil salvo no portal. O clique na landing abre o acesso à conta e preserva o idioma escolhido. Os critérios de participação estão no [PRD-21](Lancamento/PRD-Contas-Conexao-MCP-Portais.md).
 
-**Posicionamento:** conhecimento adquirido pela prática profissional, estudo acadêmico, ensino ou pesquisa transformado em respostas úteis para demandas específicas, com praticidade, atribuição e remuneração. O produto conecta agentes de IA à experiência humana; explicar isso em linguagem simples, com benefícios concretos, sem prometer emprego ou renda garantida.
+**Posicionamento:** o especialista usa sua experiência profissional, de ensino ou de pesquisa para responder às perguntas que escolher.
 
 Foram abertos `AGENTS.md`, `.claude/CLAUDE.md`, `PROJETO.md`, `WORKLOG.md`, `PRD-MVP-Mini-app-Telegram.md`, `PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md`, `.claude/skills/askhuman-design/SKILL.md`, `docs/mini-app-m1/README.md` e `docs/mini-app-m1/tokens.css`. A abertura inicial de `PRD.md` foi tentada, mas o arquivo está ausente. A pasta `.claude/skills` foi inspecionada. Este documento não renomeia nem substitui os PRDs existentes.
 
@@ -286,6 +286,8 @@ Testes de implementação devem cobrir fluxo real página → endpoint → banco
 
 - [ ] **M1 — Aprovar proposta e copy:** revisar benefícios, público, segurança, ausência de anúncio de lançamento, avaliação/validação, campos e coerência com os PRDs existentes.
 - [ ] **M2 — Implementar landing e formulário:** layout simples, paleta marrom/branco/bege/verde, responsividade, acessibilidade e todos os estados definidos.
+
+  **Revisão de M2 — cadastro aberto, 18/11/2026.** O convite genérico para entrar na rede passou a informar que o cadastro está aberto, pois o portal já recebe especialistas. Os quatro botões identificam a ação de cadastro em EN/PT. Verificar a chamada inicial e o acesso a `/sign-in` com destino `/expert` no idioma escolhido. A verificação em produção confirmou os quatro botões e a chegada à tela de acesso em EN/PT. Evidências no [WORKLOG](../../WORKLOG.md), “Expert landing registration copy” e “Expert registration landing production release”. Aceite complementar pendente.
 
   **Revisão de escopo M2 — cadastro pelo portal, 18/11/2026.** O CTA do [PRD-21](Lancamento/PRD-Contas-Conexao-MCP-Portais.md) substituiu o formulário de pré-cadastro na edição publicada em 18/11. Abre o login e direciona para `/expert` no idioma escolhido, com checklist gratuito, vínculo WhatsApp e revisão posterior pelo admin. O Aviso de Privacidade explica o fluxo atual e preserva a retenção dos registros históricos. O CTA e os idiomas passaram na verificação pública. O evento sintético do preview local verificou o checklist e o vínculo. Ensaio com participante real e aceite explícito pendentes. Evidência em [WORKLOG](../../WORKLOG.md), “E21: authorized portal release and WhatsApp worker update”.
 

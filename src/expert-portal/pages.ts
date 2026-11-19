@@ -5,7 +5,8 @@ import { shell } from '../accounts/pages.js';
 import { withDate } from '../accounts/app-pages.js';
 import { registrationFieldMax, type ProfileField } from '../channels/registration-profile.js';
 import { ADDITIONAL_INFORMATION_MAX, PROFESSIONAL_COUNTRY_MAX } from '../interactions/schema.js';
-import { PARTICIPATION_NOTICE, WHATSAPP_CONSENT_VERSION } from '../whatsapp/participation-notice.js';
+import { WHATSAPP_CONSENT_VERSION } from '../whatsapp/participation-notice.js';
+import { WEB_PARTICIPATION_NOTICE } from './copy.js';
 import { countryOptions, formatContactPhone } from './profile-format.js';
 import { LINK_CODE_MINUTES, type ConflictCode, type ExpertView, type ReviewStatus } from './service.js';
 
@@ -145,8 +146,8 @@ ${t('You keep receiving invitations while you provide it. Write to {email}.', { 
   // ---- step 3: terms
   const accepted = view.consentedAt && view.steps.terms
     ? `<p>${withDate('Accepted {date}.', language, view.consentedAt, true)}</p>` : '';
-  const notice = `<details class="notice"${view.steps.terms ? '' : ' open'}><summary>${t('Participation notice (version {version})', { version: WHATSAPP_CONSENT_VERSION })}</summary>
-<blockquote>${t(PARTICIPATION_NOTICE)}</blockquote></details>`;
+  const notice = `<details class="notice"${view.steps.terms ? '' : ' open'}><summary>${t('Participation notice')}</summary>
+<blockquote>${t(WEB_PARTICIPATION_NOTICE)}</blockquote></details>`;
   const stopped = view.stopped && !view.steps.terms ? `<p class="callout warn" role="note">${t('You sent STOP on WhatsApp. Accept the terms again to receive invitations.')}</p>` : '';
   const termsStep = `<li class="step" id="step-terms" data-refresh>${head('terms', 'Accept the participation terms', view.steps.terms)}<div class="step-body">${stopped}${notice}${accepted}${view.steps.terms ? '' :
     `<button class="button" type="button" data-action="terms" data-focus="title-terms" data-version="${WHATSAPP_CONSENT_VERSION}" data-working="${working('Saving…')}"${locked}>${t('I accept the terms')}</button>${lockedHint}`}</div></li>`;

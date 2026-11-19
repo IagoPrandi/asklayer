@@ -117,7 +117,7 @@ describe('expert landing call to action', () => {
   it.each(['en', 'pt-BR'] as const)('sends every join call to the expert portal sign-in and has no form or script of its own (%s)', language => {
     const page = landingPage(config, language);
     expect(page.split(`href="/sign-in?next=/expert&amp;lang=${language}"`)).toHaveLength(5); // header, hero, join panel and closing
-    expect(page).toContain(language === 'pt-BR' ? 'Faça parte como especialista' : 'Join as an expert');
+    expect(page).toContain(language === 'pt-BR' ? 'Cadastre-se como especialista' : 'Sign up as an expert');
     expect(page).not.toMatch(/pre-register|pré-cadastro|id="registration"|type="email"|expert-waitlist|landing\.js/i);
     expect(page.match(/<form\b/g)).toHaveLength(1); // the language picker only
     expect(page).toContain('<script src="/experts/assets/language.js" defer></script>');

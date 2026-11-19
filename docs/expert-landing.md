@@ -1,6 +1,8 @@
-# Expert pre-registration landing
+# Expert registration landing
 
-Implements `PRD-Landing-Pre-Cadastro-Especialistas.md` using Fastify, PostgreSQL, TypeScript and esbuild. The page, metadata and registration confirmation omit launch dates and announcements. The landing uses its own brown/white/beige/brand-green styles (`#40854F` primary actions, `#4B965B` hover, black button text, `#30653C` links/focus/form borders); Mini App and identity checkout styles are unchanged.
+The expert landing at `/experts` invites specialists to create a free profile in English or Brazilian Portuguese. Its four sign-up links open the portal with `next=/expert` and the selected language. Specialists can receive WhatsApp invitations after saving their profile, linking their number, accepting the participation notice and enabling free consultations. The [portal guide](portals.md) describes the account flow. The pre-registration procedures below document the earlier intake and its retained records.
+
+Implements `PRD-Landing-Pre-Cadastro-Especialistas.md` using Fastify, PostgreSQL, TypeScript and esbuild. The landing uses its own brown/white/beige/brand-green styles (`#40854F` primary actions, `#4B965B` hover, black button text, `#30653C` links/focus/form borders).
 
 The current landing layout uses [Anthropic](https://www.anthropic.com) as the user-requested composition reference: a paper-colored base, strong system sans-serif headlines, local Georgia for editorial text, balanced hero columns and full-width lists. The hero has the headline on the left and the introduction and CTA on the right. The explanatory panel was removed at the user's request. Audience, privacy/attribution and FAQ sections use a heading column plus a wider content column reaching the container's right edge. All sections stack on mobile, with headline, introduction and CTA in sequence. No Anthropic branding, copy, product claims or image assets are included.
 
@@ -191,10 +193,14 @@ Deployment commands explicitly select the environment: `vercel deploy --target p
 Historical provisioning plan (the 2026-11-01 release verified the existing useaskhuman.com domains without DNS changes): purchase/registrant verification, attach `aiaskhuman.com`, set the actual returned DNS records, then update origin and notice URL together and verify HTTPS. No custom-domain purchase, assignment or DNS change has been performed.
 
 
+## Expert registration copy in production — 2026-11-18
+
+The public expert landing displays open registration and links to sign-in in both languages. Production deployment `dpl_9ZdwVNNPywd6SGgu49DmtvV6i1qj` uses the previous production manifest plus the two landing source files. Source SHA-256: `9f6749c8c412d3fadb5c345341e3e59d4e577885ac770f2fdda03ac100796569`. All 26 HTTP checks passed on protected Preview, staged Production and the public origin. Chromium opened the localized sign-in page from the public landing at 320 and 1440 px. The release used existing configuration and schema. Previous production deployment: `dpl_5ePm8LSJLYi5cmmp2W1yeBp3gVsg`. [Public expert landing](https://www.useaskhuman.com/experts?lang=pt-BR)
+
 ## Portal calls to action — PRD-21 M21.7
 
 The institutional page (`/`) and the expert page (`/experts`) replace their intake forms with portal links. Every "Connect your agent" button
-and the "MCP access" card on `/` lead to `/sign-in?next=/app`; every "Join as an expert" button on `/experts` leads to
+and the "MCP access" card on `/` lead to `/sign-in?next=/app`; every expert sign-up button on `/experts` leads to
 `/sign-in?next=/expert` (both carry the page language). The MCP waitlist form and the expert pre-registration form, and the
 scripts that submitted them (`mcp-waitlist.js`, `landing.js`), are gone from the HTML, the build and the asset routes. `/experts`
 loads the language selector. On Vercel Production, `/experts` and `/experts/privacy` also load a same-origin Vercel Web Analytics

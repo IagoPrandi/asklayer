@@ -1,5 +1,43 @@
 # Worklog
 
+## 2026-11-19 — E21 branch publication and readiness review
+
+Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, the general register, PRD-21, PRD-06, docs/portals.md and docs/expert-landing.md. Inspected .claude/skills and read its PRD governance and post-change instructions. Root PRD.md is absent.
+
+Prepared the revised expert landing, specialist portal notice, tests and release records for the requested push to e21/contas-mcp-portais. The remote started at 0f7c20e92b68807cca3d52b29061215b7e28863c. TypeScript, focused ESLint, 54 unit tests and two consent integration tests on disposable PostgreSQL passed. The 26 production HTTP checks passed again. PRD inventory and diff checks are included in push validation.
+
+Production has the registration CTA and the previously verified Google and magic-link sign-in, WhatsApp specialist eligibility, first admin access, and MCP checks in Claude Code and Codex. The latest specialist profile and web notice revisions still need a separate production release. The profile rollout requires migration 034 and refreshed grants. M21.7 still requires Claude web and ChatGPT tests, an audited admin action, production owner isolation through OAuth and individual keys, the scheduled 24-hour Neon reading and explicit acceptance. This review records the existing deployment and readiness evidence.
+
+## 2026-11-18 — Expert registration landing production release
+
+The user requested production publication of the updated expert landing. Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, the general register, PRD-06, the expert landing guide, the portal release procedure, the project post-change skill and its production reference, PRD governance, and the Vercel deployment and CLI guidance. Inspected .claude/skills. Root PRD.md remains absent.
+
+Confirmed the serving deployment, verified all 295 files against its retained SHA-256 manifest and staged the identical set with only src/expert-landing/page.ts and i18n.ts replaced. Production base receipt: source commit 81939c94cefc6ae371d921d4583713901031f08d plus its previously published delta, digest dc5164021cbc473eb749adbe5d7e17f63f6b853c6d437e836fefe82258d0691c. New manifest digest: 9f6749c8c412d3fadb5c345341e3e59d4e577885ac770f2fdda03ac100796569. The full candidate build, TypeScript, repository lint and 30 focused tests passed. Both hosted builds reported 13 dependency audit findings including one high. Dependency files were identical to the prior production release.
+
+Protected Preview dpl_8ND62py3kzxcuHxRHdvzeAeWTMk9 and staged Production dpl_9ZdwVNNPywd6SGgu49DmtvV6i1qj passed all 26 HTTP checks before promotion. Confirmed www.useaskhuman.com points to that Production deployment and repeated all 26 checks anonymously. Chromium verified four sign-up links, language switching, keyboard navigation through sign-in, and layout at 320 px in Portuguese and 1440 px in English. No user account was created. The release-window Vercel error/fatal query returned zero records. Previous deployment dpl_5ePm8LSJLYi5cmmp2W1yeBp3gVsg remains the rollback candidate. Local evidence: output/expert-registration-release/. No migration, configuration change, Git push or milestone acceptance. Updated the landing guide, PRD-06 M2 and general register.
+
+## 2026-11-18 — Expert landing registration copy
+
+Updated the English and Brazilian Portuguese expert landing to state that registration is open. The four sign-up buttons lead to the existing account flow with the selected language and `/expert` continuation. Updated the metadata, sign-up instructions, landing guide, PRD-06 M2 and general register. Explicit acceptance and publication of this copy are pending.
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation PRD, the expert and institutional landing PRDs, PRD-21, `docs/expert-landing.md` and `docs/portals.md`. Inspected `.claude/skills` and opened its design, PRD governance, post-change and Playwright instructions. Root `PRD.md` is absent.
+
+TypeScript, landing ESLint, the expert asset build, 30 landing/language/privacy tests and the 21-PRD inventory passed. Restarted the integrated local preview at http://localhost:3100. Chromium checked all four link destinations, switched languages, opened the localized sign-in page by keyboard and found no horizontal overflow or page errors at the tested 320, 390 and 1440 px widths. Inspected the mobile PT and desktop EN screenshots under `output/playwright/expert-landing/registration-*.png`. Verification stopped at sign-in. No account was created or production release performed.
+
+## 2026-11-18 — E21: remove visible notice version
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general PRD, PRD-21 and `docs/portals.md`; inspected `.claude/skills` and opened PRD governance and post-change guidance. Root `PRD.md` is absent.
+
+Removed the version identifier from the participation notice heading in both languages, as requested. Consent submission still carries the existing version. Updated PRD-21 and the general register; acceptance and publication remain pending. The portal build, focused lint, 24 portal unit tests and PRD inventory passed. The watched visual preview at http://127.0.0.1:3101/expert?lang=pt-BR returned the revised heading in both languages. Browser visual inspection remains unavailable; the integrated preview on port 3100 remains stale after the previously recorded automatic review rejection. No production deployment.
+
+## 2026-11-18 — E21: revise portal participation notice
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation PRD, PRD-21 and `docs/portals.md`; inspected `.claude/skills` and opened the design, PRD governance and post-change skills. Root `PRD.md` is absent.
+
+Replaced the portal notice with the requested Portuguese wording and equivalent English, reduced its text to 13 px and retained the version in the heading and consent recording. The WhatsApp notice is unchanged. Updated PRD-21 M21.5, the general register and the portal guide; the revision awaits explicit acceptance and production publication.
+
+TypeScript, focused ESLint, the portal build, 24 portal unit tests, the 21-PRD inventory and diff whitespace checks passed. The watched visual preview at http://127.0.0.1:3101/expert?lang=pt-BR returned the new text in both languages and the reduced CSS. Browser inspection was unavailable because the computer-use host was unavailable. Automatic review rejected the combined command to restart the integrated preview on port 3100, so that process remains stale; no production deployment occurred. Integration tests requiring an isolated database were not run.
+
 ## 2026-11-18 — E21: verify repository publication
 
 Published source commit `c78729aa8c9762bda7515b59d2aefe7a48024474` to [the GitHub branch](https://github.com/IagoPrandi/asklayer/tree/e21/contas-mcp-portais) by normal push, then verified the exact remote head. The outgoing revision history and objects exclude the private transcript. The working file is still local. The source includes the portal, MCP and landing release work, the specialist profile and notice changes, migration 034 and the sign-in-free visual preview.

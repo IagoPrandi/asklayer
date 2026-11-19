@@ -461,8 +461,8 @@ describe('M21.5.2 profile, terms and free mode', () => {
     await link(alice);
     const expert = (await expertOf(alice))!;
     const html = await page('/expert', alice);
-    expect(html).toContain('AskHuman participation notice (whatsapp-participation-1)');
-    expect(html).toContain('Consent does not turn charging off.');
+    expect(html).toContain('AskHuman participation notice:');
+    expect(html).toContain('You may receive consultation invitations.');
     const refused = await act('/expert/terms', alice, { version: 'web-participation-1' });
     expect(refused.status).toBe(409);
     expect(await refused.json()).toMatchObject({ error: { code: 'TERMS_VERSION_CHANGED' } });
@@ -485,8 +485,8 @@ describe('M21.5.2 profile, terms and free mode', () => {
     expect(html).toContain('lang="pt-BR"');
     expect(html).toContain('Aceite os termos de participação');
     expect(html.match(/<blockquote\b[^>]*>/g)).toEqual(['<blockquote>']);
-    expect(html).toContain('<blockquote>Aviso de participação do AskHuman (whatsapp-participation-1)');
-    expect(html).toContain('O aceite não desativa a cobrança.</blockquote>');
+    expect(html).toContain('<blockquote>Aviso de participação do AskHuman:');
+    expect(html).toContain('Você pode receber convites para consultas.</blockquote>');
     expect(html).not.toContain('AskHuman participation notice');
     expect(html).toContain(`data-version="${WHATSAPP_CONSENT_VERSION}"`);
   });

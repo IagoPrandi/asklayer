@@ -160,7 +160,7 @@ so the number must be the one the worker is paired with. A specialist becomes el
 participation notice is accepted, the number is linked and free mode is on, unless the admin suspends them or they pause;
 approval by the admin is a later review, not a precondition.
 
-The web portal displays one participation notice in the page language, English or Brazilian Portuguese. Both languages use
+The web portal displays one concise participation notice in the page language, English or Brazilian Portuguese. Its wording differs from the longer WhatsApp notice. Both languages use
 the same consent version as WhatsApp.
 
 Signed-in accounts linked to a specialist can return to `/expert` from any `/app` page. In the specialist's basic information,
