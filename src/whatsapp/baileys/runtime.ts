@@ -20,6 +20,7 @@ import { WhatsAppInvitationService } from '../invitations.js';
 import type { PaymentService } from '../../payments/service.js';
 import { WhatsAppConsultationService } from '../consultations.js';
 import { WhatsAppParticipationService } from '../participation.js';
+import { BaileysLinkInbox } from './link-inbox.js';
 
 type SocketFactory = ConstructorParameters<typeof BaileysSession>[0];
 type Authorize = ConstructorParameters<typeof ChannelOutbox>[3];
@@ -42,7 +43,7 @@ export class BaileysRuntime {
 
   constructor(pool: DatabasePool, binding: BaileysAccount, createSocket: SocketFactory, privacy: PrivacyService,
     private readonly emit: (code: string) => void, authorize: Authorize = workflowUnavailable, extension?: WhatsAppInboxExtension, product = false, payments?: PaymentService,
-    private readonly operating?: BaileysOperatingPolicy) {
+    private readonly operating?: BaileysOperatingPolicy, private readonly linkInbox?: BaileysLinkInbox) {
     validateAccount(binding);
     this.invitations = product ? new WhatsAppInvitationService(pool, privacy, () => ({ outbox: this.outbox, account: binding }),!!payments) : undefined;
     this.consultations = this.invitations ? new WhatsAppConsultationService(pool,binding,this.invitations,()=>this.outbox,privacy,payments) : undefined;
@@ -51,15 +52,23 @@ export class BaileysRuntime {
     this.session = new BaileysSession(createSocket,
       self => withTransaction(pool, client => bindBaileysAccount(client, binding, self)), {
         messages: async (self, event, authenticatedSelfLid) => {
-          if (operating && !operating.open()) return;
-          try { await this.inbox.persist(normalizeBaileysMessages(binding, self, event, authenticatedSelfLid)); emit('BAILEYS_INBOX_PERSISTED'); }
+          const events = normalizeBaileysMessages(binding, self, event, authenticatedSelfLid, !!this.linkInbox);
+          const remaining = this.linkInbox ? await this.linkInbox.stage(events).catch(() => {
+            emit('BAILEYS_LINK_STAGE_FAILED'); throw new Error('BAILEYS_LINK_STAGE_FAILED');
+          }) : events;
+          if (remaining.length < events.length) emit('BAILEYS_LINK_STAGING_COMPLETED');
+          if (!remaining.length || (operating && !operating.open())) return;
+          try {
+            await this.inbox.persist(remaining);
+            emit('BAILEYS_INBOX_PERSISTED');
+          }
           catch { emit('BAILEYS_INBOX_PERSIST_FAILED'); throw new Error('BAILEYS_INBOX_PERSIST_FAILED'); }
         },
         statuses: async (self, event) => {
           try { await this.inbox.persist(normalizeBaileysStatuses(binding, self, event)); emit('BAILEYS_STATUS_PERSISTED'); }
           catch { emit('BAILEYS_STATUS_PERSIST_FAILED'); throw new Error('BAILEYS_STATUS_PERSIST_FAILED'); }
         },
-      });
+      }, !!this.linkInbox);
     const transport = new BaileysTransport(binding, this.session);
     const domainAuthorize: Authorize = this.invitations
       ? (client, key, terms) => key.startsWith('whatsapp-invitation:') ? this.invitations!.authorize(client, key, terms)
@@ -73,7 +82,12 @@ export class BaileysRuntime {
     this.worker = new WhatsAppWorker(this.inbox, code => emit(code ?? 'BAILEYS_WORKER_FAILED'), {
       outbox: this.outbox,
       ...(controls ? {
-        beforeProcessing:async()=>{ operating?.authorize(''); await this.invitations!.sweep();},
+        beforeProcessing: async () => {
+          operating?.authorize('');
+          if (this.session.status().connection === 'connected')
+            await this.linkInbox?.drain(entry => this.inbox.persistStagedLink(entry));
+          await this.invitations!.sweep();
+        },
         afterProcessing:async()=>{await this.consultations!.tick();},
         beforeDispatch: async () => { operating?.authorize(''); await this.consultations!.flushNotices(); await controls.dispatchNext(); },
       } : {}),
@@ -173,6 +187,8 @@ export async function startBaileysRuntime(pool: DatabasePool, config: BaileysCon
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
     if (!hasBaileysPairedCredentials(state.creds)) throw new Error('BAILEYS_PAIRING_REQUIRED');
     if (individualJid(state.creds.me!.id) !== binding.accountJid) throw new Error('BAILEYS_ACCOUNT_CHANGED');
+    const linkInbox = product && operating ? new BaileysLinkInbox(authDir, namespace) : undefined;
+    await linkInbox?.initialize();
     const writeKeys = state.keys.set.bind(state.keys);
     state.keys.set = async data => {
       try { await writeKeys(data); }
@@ -186,7 +202,7 @@ export async function startBaileysRuntime(pool: DatabasePool, config: BaileysCon
       ...baileysSocketOptions,
       });
       return Promise.resolve({ saveCreds, socket: activeSocket });
-    }, privacy, emit, verification?.authorize, verification?.inbox, product,config.paidEnabled ? payments:undefined, operating);
+    }, privacy, emit, verification?.authorize, verification?.inbox, product,config.paidEnabled ? payments:undefined, operating, linkInbox);
     await runtime.start();
     return { stop, healthy: () => runtime!.healthy(), session: runtime.session, outbox: runtime.outbox, account: binding, ...(runtime.consultations ? {consultations:runtime.consultations}:{}),
       // Internal operator verification only; never exposed through HTTP/MCP.

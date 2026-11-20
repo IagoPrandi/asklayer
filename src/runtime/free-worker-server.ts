@@ -27,7 +27,10 @@ try {
     try {
       const channel = await startFreeWorker(pool, config, emit);
       emit('FREE_WORKER_OPERATING_WINDOW_OPEN');
-      return { healthy: () => channel.healthy(), stop: async () => {
+      return { healthy: () => channel.healthy(), restartRequired: () => {
+        const { error } = channel.session.status();
+        return error === 'BAILEYS_DATABASE_LEASE_LOST' || error === 'BAILEYS_INBOX_PERSIST_FAILED';
+      }, stop: async () => {
         try { await channel.stop(); }
         finally { await pool.end(); emit('FREE_WORKER_OPERATING_WINDOW_CLOSED'); }
       } };

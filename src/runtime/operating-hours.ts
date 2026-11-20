@@ -34,7 +34,7 @@ export function assertDispatchFitsWindow(kind: 'invitation' | 'question', create
     throw new ServiceUnavailableError('OPERATING_WINDOW_EXPIRED', 'This unsent request belongs to a previous operating window. Reconcile it before starting new work.');
 }
 
-export interface DailyRuntime { stop(): Promise<void>; healthy(): boolean }
+export interface DailyRuntime { stop(): Promise<void>; healthy(): boolean; restartRequired?(): boolean }
 /** The supervisor stays alive overnight without a database pool or channel socket. */
 export async function runDailyRuntime(options: {
   start: () => Promise<DailyRuntime>;
@@ -46,7 +46,10 @@ export async function runDailyRuntime(options: {
   let runtime: DailyRuntime | undefined;
   try {
     while (!options.signal.aborted) {
-      if (isOperatingHours(now())) {
+      if (runtime?.restartRequired?.()) {
+        const failed = runtime; runtime = undefined; options.onChange(undefined);
+        await failed.stop();
+      } else if (isOperatingHours(now())) {
         if (!runtime) { runtime = await options.start(); options.onChange(runtime); }
       } else if (runtime) {
         const active = runtime; runtime = undefined; options.onChange(undefined);

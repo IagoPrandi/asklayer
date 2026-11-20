@@ -1,4 +1,5 @@
 import { isAddress } from '@solana/kit';
+import type { InteractionLanguage } from '../channels/interaction-language.js';
 
 export const IDENTITY_DISCLOSURES = ['hidden', 'name', 'name_and_contact'] as const;
 export type IdentityDisclosure = (typeof IDENTITY_DISCLOSURES)[number];
@@ -83,6 +84,7 @@ export interface PublicExpert {
   id: string;
   alias: string;
   specialty: string;
+  interactionLanguage?: InteractionLanguage;
   identity: IdentityDisclosure;
   name?: string;
   contact?: string;

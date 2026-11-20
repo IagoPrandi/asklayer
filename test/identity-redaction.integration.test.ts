@@ -140,6 +140,7 @@ function expectedExpert(expert: { id: string; alias: string }, identity: Identit
     id: expert.id,
     alias: expert.alias,
     specialty: SPECIALTY,
+    interactionLanguage: 'en',
     identity,
     ...(identity === 'hidden' ? {} : { name: NAME }),
     ...(identity === 'name_and_contact' ? { contact: CONTACT } : {}),

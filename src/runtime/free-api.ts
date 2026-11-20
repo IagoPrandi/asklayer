@@ -17,7 +17,7 @@ export async function createFreeApiDomain(pool: DatabasePool, binding: BaileysAc
   assertOperatingHours(now());
   const account = Object.freeze({ ...binding });
   validateAccount(account);
-  const schema = await pool.query("SELECT 1 FROM schema_migrations WHERE name='032_expert_portal.up.sql'");
+  const schema = await pool.query("SELECT 1 FROM schema_migrations WHERE name='035_expert_interaction_language.up.sql'");
   if (schema.rowCount !== 1) throw new Error('FREE_API_MIGRATIONS_REQUIRED');
   const pinned = await pool.query(`SELECT 1 FROM baileys_accounts WHERE namespace=$1 AND account_jid=$2`,
     [account.namespace, account.accountJid]);

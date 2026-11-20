@@ -1,5 +1,6 @@
 import { isWhatsAppCall, queueConsultationNotice, type WhatsAppConsultationService } from '../whatsapp/consultations.js';
 import { z } from 'zod';
+import type { InteractionLanguage } from '../channels/interaction-language.js';
 import { telegramCallDestination } from '../channels/legacy-telegram.js';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseClient, DatabasePool } from '../db/pool.js';
@@ -20,6 +21,14 @@ import {
   investigationReportSchema,
   shareFeedbackSchema,
 } from './schema.js';
+
+type FeedbackCriteria = z.infer<typeof feedbackInputSchema>['criteria'];
+const portugueseCriteria: Record<keyof FeedbackCriteria, string> = {
+  relevance: 'Relevância', completeness: 'Completude', clarity: 'Clareza', usefulness: 'Utilidade',
+};
+const portugueseAssessment: Record<FeedbackCriteria[keyof FeedbackCriteria], string> = {
+  met: 'Atendido', partially_met: 'Parcialmente atendido', not_met: 'Não atendido', not_assessed: 'Não avaliado',
+};
 
 export function parseInput<T>(schema: z.ZodType<T>, raw: unknown): T {
   const parsed = schema.safeParse(raw);
@@ -457,9 +466,11 @@ export class InteractionService {
         await client.query<{
           answer_id: string;
           question_id: string;
-          assessment: { criteria: Record<string, string> };
+          assessment: { criteria: FeedbackCriteria };
+          interaction_language: InteractionLanguage;
         }>(
-          'SELECT answer_id,question_id,assessment FROM answer_feedback WHERE id=$1 AND investigation_id=$2',
+          `SELECT f.answer_id,f.question_id,f.assessment,c.interaction_language FROM answer_feedback f
+           JOIN messages m ON m.id=f.answer_id JOIN calls c ON c.id=m.call_id WHERE f.id=$1 AND f.investigation_id=$2`,
           [feedbackId, id],
         )
       ).rows[0];
@@ -485,7 +496,14 @@ export class InteractionService {
       )).rowCount)
         throw new ConflictError('FEEDBACK_RECONCILIATION_REQUIRED', 'Reconcile the existing feedback delivery before authorizing another send');
       const deliveryId = randomUUID();
-      const content = `Feedback on your consultation answer\n${input.dimensions.map((d) => `${d}: ${feedback.assessment.criteria[d]}`).join('\n')}\n${input.comment}\n\nNo response or additional work is requested.`;
+      const pt = feedback.interaction_language === 'pt-BR';
+      const criteria = input.dimensions.map(dimension => {
+        const score = feedback.assessment.criteria[dimension];
+        return pt ? `${portugueseCriteria[dimension]}: ${portugueseAssessment[score]}` : `${dimension}: ${score}`;
+      });
+      const heading = pt ? 'Feedback sobre sua resposta à consulta' : 'Feedback on your consultation answer';
+      const closing = pt ? 'Você não precisa responder nem fazer nenhum trabalho adicional.' : 'No response or additional work is requested.';
+      const content = `${heading}\n${criteria.join('\n')}\n${input.comment}\n\n${closing}`;
       const approval = await this.privacy.approveEnvelope(
         content,
         input.comment,

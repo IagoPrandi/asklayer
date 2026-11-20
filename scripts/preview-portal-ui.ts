@@ -18,7 +18,7 @@ const specialist = {
   expert: {
     id: 'visual-preview', name: 'Marina Exemplo', specialty: 'Software engineering',
     education: 'Computer science', email: 'marina@example.test', phone: '+5511907274827',
-    linkedin: null, charges: false, reviewStatus: 'pending_review', reviewNote: null, pausedAt: null,
+    linkedin: null, interactionLanguage: 'en', charges: false, reviewStatus: 'pending_review', reviewNote: null, pausedAt: null,
   },
   number: '••••4827',
   country: 'Brasil',

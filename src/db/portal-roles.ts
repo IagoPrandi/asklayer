@@ -54,9 +54,9 @@ export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
     // wallet, the alias and the identity settings, which the portal never reads.
     experts: {
       select: ['id', 'name', 'specialty', 'education', 'email', 'phone', 'linkedin_url', 'profile_updated_at', 'charges',
-        'preferred_channel', 'review_status', 'review_note', 'self_paused_at'],
+        'preferred_channel', 'review_status', 'review_note', 'self_paused_at', 'interaction_language'],
       update: ['name', 'specialty', 'education', 'email', 'phone', 'linkedin_url', 'profile_updated_at', 'charges',
-        'preferences_updated_at', 'self_paused_at'],
+        'preferences_updated_at', 'self_paused_at', 'interaction_language'],
     },
     // The destination of the identity is the specialist's own number (shown masked); only consent is writable.
     expert_channel_identities: {
@@ -67,7 +67,7 @@ export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
     expert_review_events: { select: ['expert_id', 'kind', 'created_at'], insert: ['expert_id', 'kind', 'actor', 'from_status', 'to_status', 'note'] },
     // `code_hash` is write-only: the page shows the code once, at creation, and never reads it back.
     expert_web_link_challenges: { select: ['id', 'user_id', 'state', 'expires_at', 'attempts', 'outcome', 'conflict_code', 'created_at', 'resolved_at'],
-      insert: ['user_id', 'code_hash', 'account_hint'], update: ['state', 'resolved_at'] },
+      insert: ['user_id', 'code_hash', 'account_hint', 'interaction_language'], update: ['state', 'resolved_at'] },
     whatsapp_participation_events: { select: ['id', 'identity_id', 'kind', 'created_at'], insert: ['identity_id', 'kind', 'policy', 'origin'] },
     expert_preference_events: { insert: ['expert_id', 'setting', 'old_value', 'new_value', 'origin'] },
     expert_professional_profiles: { select: ['expert_id', 'draft', 'published', 'version', 'additional_information'], insert: ['expert_id'],

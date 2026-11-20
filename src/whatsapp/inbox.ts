@@ -1,8 +1,7 @@
 import type { DatabaseClient, DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
 import { ChannelIdentityService } from '../channels/identities.js';
-import type { WhatsAppEvent } from './events.js';
-import { digest } from '../interactions/privacy.js';
+import { whatsappLinkHash, type WhatsAppEvent } from './events.js';
 import { validateAccount, type BaileysAccount } from './baileys/identity.js';
 import { resolveWebLink } from './web-link.js';
 export interface InboxRow {
@@ -29,6 +28,24 @@ export interface WhatsAppInboxExtension {
     admit(client: DatabaseClient, event: WhatsAppEvent): Promise<'allow' | 'ignore' | 'default'>;
     process(client: DatabaseClient, event: InboxRow): Promise<boolean>;
 }
+export interface StagedWhatsAppLink {
+    key: string;
+    messageId: string;
+    userId: string;
+    timestamp: Date;
+    hash: string;
+}
+
+async function knownLink(client: DatabaseClient, hash: string) {
+    // Recent web codes can receive guidance even after expiry. The resolver still enforces the original deadline.
+    return (await client.query(`SELECT 1 FROM channel_link_challenges
+      WHERE code_hash=$1 AND target_channel='whatsapp' AND state IN ('pending','claimed')
+      AND expires_at>clock_timestamp() AND attempts<5
+      UNION ALL SELECT 1 FROM expert_web_link_challenges
+      WHERE code_hash=$1 AND created_at>clock_timestamp()-interval '24 hours' AND attempts<5
+      AND outcome IS DISTINCT FROM 'conflict'`, [hash])).rowCount;
+}
+
 export class WhatsAppInbox {
     private readonly identities: ChannelIdentityService;
     constructor(private readonly pool: DatabasePool, private readonly phoneNumberId: string, private readonly account?: BaileysAccount,
@@ -51,8 +68,7 @@ export class WhatsAppInbox {
             for (const event of events) {
                 const admission = this.extension ? await this.extension.admit(client, event) : 'default';
                 if (admission === 'ignore') { ignored++; continue; }
-                const link = event.kind === 'text'
-                    ? /^LINK\s+([A-Za-z0-9_-]{32})$/.exec(event.content?.trim() ?? '') : null;
+                const link = event.kind === 'text' ? whatsappLinkHash(event.content) : undefined;
                 if (this.account && link && event.replyTo) { ignored++; continue; }
                 if (admission !== 'allow' && this.account && event.kind === 'text') {
                     // A linked personal account receives unrelated conversations. Do not import them.
@@ -60,27 +76,30 @@ export class WhatsAppInbox {
                       AND business_account_id=$1 AND external_user_id=$2 AND active AND invitation_consent_at IS NOT NULL`,
                     [this.phoneNumberId, event.userId]);
                     if (!identity.rowCount) {
-                        // Admit only an existing, unexpired linking capability: one that Telegram started, or one that the
-                        // web portal started (a consumed web code stays admitted so a repeat from the same number is
-                        // answered, not dropped). Never import arbitrary personal traffic or store a plaintext
-                        // capability, even from a consented sender.
-                        const challenge = link && await client.query(`SELECT 1 FROM channel_link_challenges
-                          WHERE code_hash=$1 AND target_channel='whatsapp' AND state IN ('pending','claimed')
-                          AND expires_at>clock_timestamp() AND attempts<5
-                          UNION ALL SELECT 1 FROM expert_web_link_challenges
-                          WHERE code_hash=$1 AND state IN ('pending','consumed') AND expires_at>clock_timestamp() AND attempts<5`, [digest(link[1]!)]);
-                        if (!challenge || !challenge.rowCount) { ignored++; continue; }
+                        if (!link || !await knownLink(client, link)) { ignored++; continue; }
                     }
                 }
                 const result = await client.query(`INSERT INTO channel_inbox_events(business_account_id,event_key,kind,external_message_id,
           external_user_id,reply_to_external_id,content,provider_status,provider_timestamp,state,reason,link_code_hash,reply_author_jid,reply_chat_jid)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT DO NOTHING RETURNING id`, [this.phoneNumberId, event.key, event.kind, event.messageId ?? null, event.userId ?? null, event.replyTo ?? null,
                     link ? null : event.content ?? null, event.status ?? null, event.timestamp ?? null, event.kind === 'unsupported' ? 'unsupported' : 'pending', event.reason ?? null,
-                    link ? digest(link[1]!) : null, event.replyAuthorJid ?? null, event.replyChatJid ?? null]);
+                    link ?? null, event.replyAuthorJid ?? null, event.replyChatJid ?? null]);
                 received += result.rowCount ?? 0;
             }
             return { received, duplicates: events.length - received - ignored, unsupported: events.filter(e => e.kind === 'unsupported').length,
                 ...(this.account ? { ignored } : {}) };
+        });
+    }
+
+    /** Recheck the database capability after durable local ingress. Unknown codes never create inbox rows. */
+    async persistStagedLink(event: StagedWhatsAppLink): Promise<void> {
+        if (!this.account) throw new Error('BAILEYS_ACCOUNT_REQUIRED');
+        await withTransaction(this.pool, async client => {
+            if (!await knownLink(client, event.hash)) return;
+            await client.query(`INSERT INTO channel_inbox_events(business_account_id,event_key,kind,external_message_id,
+              external_user_id,provider_timestamp,state,link_code_hash)
+              VALUES($1,$2,'text',$3,$4,$5,'pending',$6) ON CONFLICT DO NOTHING`,
+            [this.phoneNumberId, event.key, event.messageId, event.userId, event.timestamp, event.hash]);
         });
     }
     /** DB row lock and domain effects share one transaction; a crash releases the claim. No network I/O. */

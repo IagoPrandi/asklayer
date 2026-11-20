@@ -1,4 +1,5 @@
 import type { QueryResultRow } from 'pg';
+import type { InteractionLanguage } from '../channels/interaction-language.js';
 import type { DatabaseClient } from '../db/pool.js';
 import { NotFoundError } from '../domain/errors.js';
 import { readProfessionalProfile,presentProfessionalProfile } from '../interactions/professional-profile.js';
@@ -19,6 +20,7 @@ interface ExpertIdentityRow extends QueryResultRow {
   alias: string;
   name: string;
   specialty: string;
+  interaction_language: InteractionLanguage;
   contact: string | null;
   identity_disclosure: unknown;
   identity_window_expires_at: Date | null;
@@ -67,6 +69,7 @@ export async function readPublicExpert(
   const row = (
     await client.query<CallIdentityRow>(
       `SELECT ${EXPERT_COLUMNS}, c.status AS call_status, c.identity_override, c.charges_override,
+              COALESCE(c.interaction_language, e.interaction_language) AS interaction_language,
               COALESCE($3::timestamptz, clock_timestamp()) AS now
        FROM experts e
        LEFT JOIN calls c ON c.id = $2::uuid AND c.expert_id = e.id
@@ -80,7 +83,8 @@ export async function readPublicExpert(
       ? null
       : { status: row.call_status, identityOverride: row.identity_override, chargesOverride: row.charges_override };
   const professional = await readProfessionalProfile(client,expertId);
-  return { ...presentExpert(row, preferenceState(row), call, row.now), ...(professional ? { professional } : {}) };
+  return { ...presentExpert(row, preferenceState(row), call, row.now), interactionLanguage: row.interaction_language,
+    ...(professional ? { professional } : {}) };
 }
 
 /** Directory for consultation planning. Ordered by alias so the order never hints at names. */
@@ -93,7 +97,7 @@ export async function listPublicExperts(
   const rows = (
     await client.query<ExpertIdentityRow & { available: boolean; invitation_required:boolean; published:ProfessionalProfile|null; additional_information:string|null; professional_version:number|null;professional_updated_at:Date|null }>(
       `WITH clock AS (SELECT COALESCE($1::timestamptz, clock_timestamp()) AS now)
-       SELECT ${EXPERT_COLUMNS}, clock.now,p.published,p.additional_information,p.version professional_version,p.updated_at professional_updated_at,
+       SELECT ${EXPERT_COLUMNS}, e.interaction_language, clock.now,p.published,p.additional_information,p.version professional_version,p.updated_at professional_updated_at,
               true AS invitation_required,
               ((e.preferred_channel='telegram' AND EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id AND i.channel='telegram' AND i.active))
                 OR (e.preferred_channel='whatsapp' AND ($3::boolean OR NOT e.charges) AND EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id
@@ -115,6 +119,7 @@ export async function listPublicExperts(
       version:row.professional_version,updated_at:row.professional_updated_at});
     return {
       ...presentExpert(row, state, null, row.now),
+      interactionLanguage: row.interaction_language,
       ...(professional ? {professional} : {}),
       available: row.available,
       ...(row.invitation_required ? {invitationRequired:true}:{}),

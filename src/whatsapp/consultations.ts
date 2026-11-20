@@ -1,3 +1,4 @@
+import type { InteractionLanguage } from '../channels/interaction-language.js';
 import { ExpertSessionService, startResponseWindow } from '../consultations/expert-session.js';
 import { withTransaction, type DatabaseClient, type DatabasePool } from '../db/pool.js';
 import { channelTextEnvelope, type ChannelOutboxQueue, type OutboxTerms } from '../channels/outbox.js';
@@ -49,14 +50,14 @@ export class WhatsAppConsultationService {
   }
   async inspectPaidQuote(client: DatabaseClient,round: RoundRow, admission = true) {
     if (!this.payments) throw new ServiceUnavailableError('WHATSAPP_PAID_NOT_ENABLED','Paid WhatsApp capability is disabled');
-    const row=(await client.query<{identity:string;business_account_id:string;external_user_id:string;content:string;approved:string|null}>(`SELECT c.channel_identity_id identity,i.business_account_id,i.external_user_id,m.content,p.content_digest approved
+    const row=(await client.query<{identity:string;business_account_id:string;external_user_id:string;content:string;approved:string|null;interaction_language:InteractionLanguage}>(`SELECT c.channel_identity_id identity,i.business_account_id,i.external_user_id,m.content,p.content_digest approved,c.interaction_language
       FROM calls c JOIN expert_channel_identities i ON i.id=c.channel_identity_id JOIN messages m ON m.call_id=c.id
       JOIN privacy_inspections p ON p.id=$3 AND p.message_id=m.id
       WHERE c.id=$1 AND m.id=$2`,[round.call_id,round.question_message_id,round.privacy_inspection_id])).rows[0];
     if (!row || row.approved !== digest(row.content)) throw new ConflictError('PRIVACY_CONTENT_CHANGED','The paid question changed after quotation');
     await this.ready(client,row.identity,admission);
     for (const attempt of new Set([1,round.max_dispatch_attempts])) {
-      const content=paidQuestionEnvelope(row.content,{...this.payments.config,fundAmount:BigInt(round.fund_amount),maxDispatchAttempts:round.max_dispatch_attempts},attempt);
+      const content=paidQuestionEnvelope(row.content,{...this.payments.config,fundAmount:BigInt(round.fund_amount),maxDispatchAttempts:round.max_dispatch_attempts},attempt,row.interaction_language);
       const envelope=channelTextEnvelope({identityId:row.identity,sourceKey:`whatsapp-paid:${round.id}:${attempt}`,purpose:'question',content},
         {channel:'whatsapp',businessAccountId:row.business_account_id,externalUserId:row.external_user_id});
       const approval=await this.privacy.approveEnvelope(envelope,row.content);
@@ -64,14 +65,14 @@ export class WhatsAppConsultationService {
     }
   }
   async enqueueQuestion(client: DatabaseClient, callId: string, messageId: string, round?: RoundRow) {
-    const row = (await client.query<{ identity: string; content: string; approved: string | null }>(`SELECT c.channel_identity_id identity,m.content,
+    const row = (await client.query<{ identity: string; content: string; approved: string | null; interaction_language:InteractionLanguage }>(`SELECT c.channel_identity_id identity,m.content,c.interaction_language,
       (SELECT p.content_digest FROM privacy_inspections p WHERE p.message_id=m.id AND p.purpose IN ('question','followup') ORDER BY p.created_at LIMIT 1) approved
       FROM calls c JOIN messages m ON m.call_id=c.id WHERE c.id=$1 AND m.id=$2 AND m.author='user'`,[callId,messageId])).rows[0];
     if (!row || row.approved !== digest(row.content)) throw new ConflictError('PRIVACY_CONTENT_CHANGED','The question changed after inspection');
     await this.ready(client,row.identity,!round);
     const attempt = round ? round.dispatch_attempt+1 : undefined;
     const key = round ? `whatsapp-paid:${round.id}:${attempt}` : `whatsapp-question:${messageId}`;
-    const content = round ? paidQuestionEnvelope(row.content,{...this.payments!.config,fundAmount:BigInt(round.fund_amount),maxDispatchAttempts:round.max_dispatch_attempts},attempt!) : freeQuestionEnvelope(row.content);
+    const content = round ? paidQuestionEnvelope(row.content,{...this.payments!.config,fundAmount:BigInt(round.fund_amount),maxDispatchAttempts:round.max_dispatch_attempts},attempt!,row.interaction_language) : freeQuestionEnvelope(row.content,row.interaction_language);
     await client.query(`INSERT INTO whatsapp_consultation_outputs(source_key,call_id,message_id,escrow_id,attempt,content_digest)
       VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,[key,callId,messageId,round?.id ?? null,attempt ?? null,digest(content)]);
     await this.outbox().enqueueText({ identityId:row.identity,sourceKey:key,operationKey:key,purpose:'question',content },client);
@@ -120,8 +121,8 @@ export class WhatsAppConsultationService {
   }
   async authorize(client: DatabaseClient, source: string, terms?: OutboxTerms) {
     const row = (await client.query<{ call_id: string; identity: string; message_id: string | null; escrow_id: string | null;
-      attempt: number | null; content_digest: string; shared_text:string; feedback_id: string | null; status: string; pending_message_id: string | null }>(
-      `SELECT o.*,c.channel_identity_id identity,c.status,c.pending_message_id FROM whatsapp_consultation_outputs o JOIN calls c ON c.id=o.call_id WHERE o.source_key=$1`,[source])).rows[0];
+      attempt: number | null; content_digest: string; shared_text:string; feedback_id: string | null; status: string; pending_message_id: string | null; interaction_language:InteractionLanguage }>(
+      `SELECT o.*,c.channel_identity_id identity,c.status,c.pending_message_id,c.interaction_language FROM whatsapp_consultation_outputs o JOIN calls c ON c.id=o.call_id WHERE o.source_key=$1`,[source])).rows[0];
     if (!row || !terms || row.identity !== terms.identityId || row.content_digest !== digest(terms.content)
       || terms.purpose !== (row.message_id ? 'question':'notice') || !await this.isCall(client,row.call_id))
       throw new ConflictError('WHATSAPP_OUTPUT_INVALID','The output does not match its fixed consultation');
@@ -138,9 +139,9 @@ export class WhatsAppConsultationService {
         // Enqueue runs inside verified deposit processing; claim runs after its commit.
         if (!round || (terms.phase === 'dispatch' ? round.status !== 'funded' || row.attempt !== round.dispatch_attempt : !['awaiting_deposit','funded'].includes(round.status)) || row.attempt! < round.dispatch_attempt
           || row.attempt! > round.dispatch_attempt+1 || round.deadline_at.getTime() < Date.now()+this.payments.config.responseTimeoutMs
-          || terms.content !== paidQuestionEnvelope(question.content,{...this.payments.config,fundAmount:BigInt(round.fund_amount),maxDispatchAttempts:round.max_dispatch_attempts},row.attempt!))
+          || terms.content !== paidQuestionEnvelope(question.content,{...this.payments.config,fundAmount:BigInt(round.fund_amount),maxDispatchAttempts:round.max_dispatch_attempts},row.attempt!,row.interaction_language))
           throw new ConflictError('WHATSAPP_PAID_DISPATCH_INVALID','The paid dispatch is unavailable or outside its original deadline');
-      } else if (terms.content !== freeQuestionEnvelope(question.content)) throw new ConflictError('WHATSAPP_OUTPUT_INVALID','Question envelope changed');
+      } else if (terms.content !== freeQuestionEnvelope(question.content,row.interaction_language)) throw new ConflictError('WHATSAPP_OUTPUT_INVALID','Question envelope changed');
       return {sharedText:question.content};
     }
     if (source.startsWith('whatsapp-notice:session-reminder:')) {

@@ -25,6 +25,11 @@ export interface WhatsAppEvent {
     timestamp?: Date;
     reason?: string;
 }
+
+export function whatsappLinkHash(content?: string): string | undefined {
+    const code = /^LINK\s+([A-Za-z0-9_-]{32})$/.exec(content?.trim() ?? '')?.[1];
+    return code && digest(code);
+}
 /** Validate the entire batch before writing any event. Unknown payloads keep only a digest. */
 export function parseWhatsAppEvents(payload: unknown, config: Pick<WhatsAppWebhookConfig, 'wabaId' | 'phoneNumberId'>): WhatsAppEvent[] {
     const parsed = envelope.safeParse(payload);

@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import type { DatabasePool } from '../src/db/pool.js';
 import { PORTAL_ROLE, ROLE_FUNCTIONS, ROLE_GRANTS } from '../src/db/portal-roles.js';
 import { checkRegistrationField, validateRegistrationField, registrationFieldMax } from '../src/channels/registration-profile.js';
 import { PARTICIPATION_NOTICE, WHATSAPP_CONSENT_VERSION } from '../src/whatsapp/participation-notice.js';
 import { WHATSAPP_CONSENT_VERSION as REEXPORTED } from '../src/whatsapp/participation.js';
 import { overviewPage, profilePage, whatsappLink } from '../src/expert-portal/pages.js';
 import { expertPortuguese, WEB_PARTICIPATION_NOTICE } from '../src/expert-portal/copy.js';
-import { linkedinAddress, maskEmail, parseProfessional, type ExpertView } from '../src/expert-portal/service.js';
+import { linkedinAddress, maskEmail, parseProfessional, saveProfile, type ExpertView } from '../src/expert-portal/service.js';
 
 const context = (language: 'en' | 'pt-BR') => ({ language, supportEmail: 'support@askhuman.test', whatsappNumber: '+15550000009' });
 const empty: ExpertView = { link: { kind: 'none' }, steps: { link: false, profile: false, terms: false, free: false }, eligible: false, stopped: false,
   counts: { invitations: 0, answered: 0 } };
 const linked: ExpertView = { ...empty, link: { kind: 'linked' }, steps: { link: true, profile: true, terms: true, free: true }, eligible: true, number: '••••1234',
-  expert: { id: 'e', name: 'Ana <script>', specialty: 'Research', education: 'PhD', email: 'ana@example.test', phone: '+5511999991234', linkedin: null,
+  expert: { id: 'e', name: 'Ana <script>', specialty: 'Research', education: 'PhD', email: 'ana@example.test', phone: '+5511999991234', linkedin: null, interactionLanguage: 'en',
     charges: false, reviewStatus: 'pending_review', reviewNote: null, pausedAt: null }, counts: { invitations: 3, answered: 2 } };
 
 describe('the participation notice shared by WhatsApp and the web', () => {
@@ -71,6 +72,16 @@ describe('the LinkedIn address and the public profile', () => {
   });
 });
 
+describe('interaction language validation', () => {
+  it('rejects unsupported or malformed choices before writing', async () => {
+    const input = { name: 'Ana', specialty: 'Research', education: 'PhD', email: 'ana@example.test', phone: '+5511999991234' };
+    for (const interactionLanguage of ['pt', '', null, 1]) {
+      const result = await saveProfile({} as DatabasePool, 'user', { ...input, interactionLanguage });
+      expect(result).toEqual({ saved: false, fields: { interactionLanguage: 'language' } });
+    }
+  });
+});
+
 describe('the /expert pages', () => {
   it.each(['en', 'pt-BR'] as const)('render under a strict page contract in %s', language => {
     for (const html of [overviewPage(empty, context(language)), overviewPage(linked, context(language)), profilePage(empty, context(language)), profilePage(linked, context(language))]) {
@@ -81,6 +92,12 @@ describe('the /expert pages', () => {
       expect(html).not.toContain('<script>');
       expect(html).toContain('id="main"');
     }
+  });
+  it('renders the saved interaction language independently of the page language', () => {
+    const portuguese = { ...linked, expert: { ...linked.expert!, interactionLanguage: 'pt-BR' as const } };
+    expect(profilePage(portuguese, context('en'))).toContain('<option value="pt-BR" selected>Portuguese (Brazil)</option>');
+    expect(profilePage(linked, context('pt-BR'))).toContain('<option value="en" selected>Inglês</option>');
+    expect(profilePage(portuguese, context('pt-BR'))).toContain('O AskHuman usará este idioma nas suas interações pelo WhatsApp.');
   });
   it('escapes the specialist data it echoes', () => {
     const html = profilePage(linked, context('en'));

@@ -311,6 +311,8 @@ Objetivo: fechar com fontes oficiais e leitura do código os achados 1–18. Nen
 
 ### M21.5 — Portal do especialista (`/expert`)
 
+**Idioma das interações — 20/11/2026.** O perfil anterior não registrava o idioma das consultas. A revisão adiciona português do Brasil e inglês ao perfil básico, com persistência por especialista na migration 035. Perfis existentes começam em inglês. Um vínculo web novo usa o idioma do portal para a resposta ao código e para preencher a preferência inicial. O catálogo MCP informa a escolha ao agente, que escreve as perguntas no idioma indicado. O convite e a sessão mantêm o idioma definido no início, inclusive se o perfil mudar. Critérios complementares: validar a escolha, recusar outros idiomas, verificar catálogo, vínculo, convites, perguntas, confirmações e feedback localizado em transporte simulado. Implementado e verificado localmente em PostgreSQL isolado. Publicação, prova em WhatsApp real e aceite complementar pendentes. Evidência no [WORKLOG](../../../WORKLOG.md#2026-11-20--specialist-interaction-language).
+
 **Liberação de 20/11/2026.** Publicação autorizada em 20/11/2026, no deployment `dpl_E1hZu1Loxr7mfK66PjbEagni7PKq`. Publicados o perfil simplificado e o aviso web localizado. A migration 034 e os grants da nova coluna foram aplicados em Preview e Produção com uma versão compatível durante a transição. Persistência verificada em ambiente isolado. Aceite da revisão pendente. Evidência em [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-portal-and-landing-updates).
 
 - [x] **M21.5 aprovado** (17/11/2026, por critérios)

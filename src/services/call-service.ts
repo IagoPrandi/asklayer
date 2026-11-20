@@ -1,4 +1,5 @@
-import { ExpertSessionService, SESSION_INVITATION, PAID_SESSION_INVITATION, startResponseWindow } from '../consultations/expert-session.js';
+import type { InteractionLanguage } from '../channels/interaction-language.js';
+import { ExpertSessionService, SESSION_INVITATION, PAID_SESSION_INVITATION, sessionText, startResponseWindow } from '../consultations/expert-session.js';
 import type { WhatsAppConsultationService } from '../whatsapp/consultations.js';
 import { readPaymentSummary } from '../payments/service.js';
 import { telegramCallDestination } from '../channels/legacy-telegram.js';
@@ -27,6 +28,7 @@ interface ExpertRow extends QueryResultRow {
   wallet_address: string | null;
   charges: boolean;
   preferred_channel: string;
+  interaction_language: InteractionLanguage;
   channel_ready: boolean;
 }
 
@@ -124,7 +126,7 @@ export class CallService {
   async createCall(input: CreateCallInput, allowPaid = true): Promise<CallSummary> {
     const question = renderQuestion(input.question);
     const topic = requireText(input.topic, 'topic');
-    const approval = await this.privacyService.approve(`${questionEnvelope(question)}\nRouting topic\n${topic}`);
+    const initialApproval = await this.privacyService.approve(`${questionEnvelope(question)}\nRouting topic\n${topic}`);
     const callId = randomUUID();
     const originalMessageId = randomUUID();
 
@@ -147,24 +149,29 @@ export class CallService {
       const billing = this.billingFor(expert);
       if (expert.preferred_channel === 'whatsapp' && billing.mode === 'paid' && !this.whatsapp?.()?.paidEnabled)
         throw new ServiceUnavailableError('WHATSAPP_PAID_NOT_ENABLED','Paid WhatsApp capability must be explicitly enabled');
-      await this.inspectQuotedTransport(question,billing.mode);
+
       this.requirePaidAccess(billing, allowPaid);
       if (billing.mode === 'paid')
         await this.preparePaidRequest(client, input.buyerWallet, input, ['initial', question, topic, input.expertId ?? null]);
 
       const whatsapp = expert.preferred_channel === 'whatsapp' ? this.whatsapp?.() : undefined;
-      const accepted = whatsapp ? await whatsapp.invitations.consume(client,input.investigationId,expert.id,question,billing.mode) : undefined;
+      const accepted = whatsapp ? await whatsapp.invitations.consume(client,input.investigationId,expert.id,input.question,billing.mode) : undefined;
+      const language = accepted?.interactionLanguage ?? expert.interaction_language;
+      const deliveredQuestion = renderQuestion(input.question,language);
+      const approval = language === 'en' ? initialApproval
+        : await this.privacyService.approve(`${questionEnvelope(deliveredQuestion,language)}\nRouting topic\n${topic}`);
+      await this.inspectQuotedTransport(deliveredQuestion,billing.mode,language);
       let result;
       try {
         result = await client.query<{ id: string; status: CallStatus }>(
           `
             INSERT INTO calls (
-              id, expert_id, original_question, topic, original_message_id, pending_message_id, status, investigation_id, channel_identity_id, whatsapp_invitation_id
+              id, expert_id, original_question, topic, original_message_id, pending_message_id, status, investigation_id, channel_identity_id, whatsapp_invitation_id, interaction_language
             )
-            VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9)
+            VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10)
             RETURNING id, status
           `,
-          [callId, expert.id, question, topic, originalMessageId, billing.mode === 'paid' ? 'awaiting_deposit' : 'open',input.investigationId ?? null,accepted?.identityId ?? null,accepted?.invitationId ?? null],
+          [callId, expert.id, deliveredQuestion, topic, originalMessageId, billing.mode === 'paid' ? 'awaiting_deposit' : 'open',input.investigationId ?? null,accepted?.identityId ?? null,accepted?.invitationId ?? null,language],
         );
       } catch (error) {
         if (isUniqueViolation(error)) {
@@ -185,15 +192,16 @@ export class CallService {
           INSERT INTO messages (id, call_id, author, content)
           VALUES ($1, $2, 'user', $3)
         `,
-        [originalMessageId, call.id, question],
+        [originalMessageId, call.id, deliveredQuestion],
       );
-      await saveInspection(client,approval,'question',input.investigationId,originalMessageId,question);
+      await saveInspection(client,approval,'question',input.investigationId,originalMessageId,deliveredQuestion);
       await this.recordInvestigationOperation(client,input.investigationId,input.requestId,['initial',question,topic,input.expertId ?? null],call.id,originalMessageId);
       if (!whatsapp) {
-        await this.privacyService.approve(billing.mode==='paid' ? PAID_SESSION_INVITATION:SESSION_INVITATION);
+        const invitation = sessionText(billing.mode==='paid' ? PAID_SESSION_INVITATION:SESSION_INVITATION,language);
+        await this.privacyService.approve(invitation);
         await client.query(`UPDATE calls SET invitation_pending=true,invitation_expires_at=LEAST(clock_timestamp()+interval '10 minutes',
           (SELECT wait_until FROM investigations WHERE id=$2)) WHERE id=$1`,[call.id,input.investigationId ?? null]);
-        await this.sessions.notice(client,call.id,`session-invite:${call.id}`,billing.mode==='paid' ? PAID_SESSION_INVITATION:SESSION_INVITATION);
+        await this.sessions.notice(client,call.id,`session-invite:${call.id}`,invitation);
       }
 
       if (billing.mode === 'paid') {
@@ -333,7 +341,7 @@ export class CallService {
     allowPaid = true,
   ): Promise<{ messageId: string; status: CallStatus; billing: 'free' | 'paid'; payment?: PaymentSummary; deliveryStatus?: 'pending' | 'delivered' | 'delivery_unknown' }> {
     const content = renderQuestion(rawContent);
-    const approval = await this.privacyService.approve(questionEnvelope(content));
+    const initialApproval = await this.privacyService.approve(questionEnvelope(content));
 
     const result: { messageId: string; status: CallStatus; billing: 'free' | 'paid'; payment?: PaymentSummary; deliveryStatus?: 'pending' | 'delivered' | 'delivery_unknown' } = await withTransaction(this.pool, async (client) => {
       const investigationId = await authorizeCall(client,callId,options.accessToken);
@@ -355,9 +363,10 @@ export class CallService {
         status: CallStatus;
         expert_id: string;
         charges_override: boolean | null;
+        interaction_language: InteractionLanguage;
       }>(
         `
-          SELECT c.status, c.expert_id, c.charges_override
+          SELECT c.status, c.expert_id, c.charges_override,c.interaction_language
           FROM calls c
           WHERE c.id = $1
           FOR UPDATE OF c
@@ -388,7 +397,10 @@ export class CallService {
       const billing = this.billingFor(expert, call);
       if (billing.mode === 'paid' && this.whatsapp?.() && await this.whatsapp()!.isCall(client,callId) && !this.whatsapp()!.paidEnabled)
         throw new ServiceUnavailableError('WHATSAPP_PAID_NOT_ENABLED','Paid WhatsApp capability must be explicitly enabled');
-      await this.inspectQuotedTransport(content,billing.mode);
+      const deliveredContent = renderQuestion(rawContent,call.interaction_language);
+      const approval = call.interaction_language === 'en' ? initialApproval
+        : await this.privacyService.approve(questionEnvelope(deliveredContent,call.interaction_language));
+      await this.inspectQuotedTransport(deliveredContent,billing.mode,call.interaction_language);
       this.requirePaidAccess(billing, allowPaid);
       const paidRound = (await client.query<RoundRow>(
         `SELECT * FROM call_escrows WHERE call_id=$1 ORDER BY round DESC LIMIT 1${this.payments ? ' FOR UPDATE' : ''}`, [callId],
@@ -426,11 +438,11 @@ export class CallService {
           VALUES ($1, $2, 'user', $3)
           RETURNING id
         `,
-        [messageId, callId, content],
+        [messageId, callId, deliveredContent],
       );
       const message = messageResult.rows[0];
       if (!message) throw new Error('The database did not return the created message');
-      await saveInspection(client,approval,'followup',investigationId ?? undefined,message.id,content);
+      await saveInspection(client,approval,'followup',investigationId ?? undefined,message.id,deliveredContent);
       await this.recordInvestigationOperation(client,investigationId ?? undefined,options.requestId,['followup',callId,content],callId,message.id);
 
       await client.query(
@@ -462,7 +474,7 @@ export class CallService {
       throw new ServiceUnavailableError('EXPERT_CHANNEL_UNAVAILABLE', 'The queued API supports the configured WhatsApp account only');
     if (this.whatsapp?.() && await this.whatsapp()!.isCall(this.pool,callId)) return this.whatsapp()!.delivery(callId,messageId);
     // Privacy reinspection precedes a durable claim and the actual external send.
-    const item = (await this.pool.query<{ message_id:string;state:'pending'|'delivered'|'delivery_unknown';content:string;expert_id:string;call_status:string;content_digest:string|null }>(`SELECT d.message_id,d.state,m.content,c.expert_id,c.status call_status,
+    const item = (await this.pool.query<{ message_id:string;state:'pending'|'delivered'|'delivery_unknown';content:string;expert_id:string;call_status:string;content_digest:string|null;interaction_language:InteractionLanguage }>(`SELECT d.message_id,d.state,m.content,c.expert_id,c.status call_status,c.interaction_language,
       (SELECT p.content_digest FROM privacy_inspections p WHERE p.message_id=m.id AND p.purpose IN ('question','followup') ORDER BY p.created_at LIMIT 1) content_digest FROM free_question_deliveries d
       JOIN messages m ON m.id=d.message_id JOIN calls c ON c.id=m.call_id
       WHERE c.id=$1 AND m.id=COALESCE($2::uuid,c.original_message_id)`,[callId,messageId ?? null])).rows[0];
@@ -472,7 +484,7 @@ export class CallService {
     const destination = await telegramCallDestination(this.pool, callId);
     if(item.call_status==='closed')throw new ConflictError('CALL_CLOSED','The call was stopped before dispatch');
     if(item.content_digest!==digest(item.content))throw new InputError('PRIVACY_CONTENT_CHANGED','Question content changed after inspection; reconcile the saved request instead of sending altered terms');
-    const envelope = formatTelegramQuestion(item.content);
+    const envelope = freeQuestionEnvelope(item.content,item.interaction_language);
     const approval = await this.privacyService.approve(envelope);
     const claimed = await withTransaction(this.pool,async client=>{
       const claim = await client.query(`UPDATE free_question_deliveries SET state='delivery_unknown',claimed_at=clock_timestamp()
@@ -493,11 +505,11 @@ export class CallService {
     });
     return 'delivered';
   }
-  private async inspectQuotedTransport(content:string,mode:'free'|'paid') {
-    if(mode==='free') {await this.privacyService.approve(freeQuestionEnvelope(content));return;}
+  private async inspectQuotedTransport(content:string,mode:'free'|'paid',language:InteractionLanguage = 'en') {
+    if(mode==='free') {await this.privacyService.approve(freeQuestionEnvelope(content,language));return;}
     const config=this.payments!.config;
-    await this.privacyService.approveEnvelope(paidQuestionEnvelope(content,config,1),content);
-    if(config.maxDispatchAttempts>1) await this.privacyService.approveEnvelope(paidQuestionEnvelope(content,config,config.maxDispatchAttempts),content);
+    await this.privacyService.approveEnvelope(paidQuestionEnvelope(content,config,1,language),content);
+    if(config.maxDispatchAttempts>1) await this.privacyService.approveEnvelope(paidQuestionEnvelope(content,config,config.maxDispatchAttempts,language),content);
   }
 
   async hasTelegramAnswerDraft(userId:string):Promise<boolean> {
@@ -717,7 +729,7 @@ export class CallService {
 
   private async lockExpertById(client: DatabaseClient, expertId: string, callId?: string): Promise<ExpertRow> {
     const result = await client.query<ExpertRow>(
-      `SELECT e.id,e.wallet_address,e.charges,e.preferred_channel,
+      `SELECT e.id,e.wallet_address,e.charges,e.preferred_channel,e.interaction_language,
         EXISTS(SELECT 1 FROM expert_channel_identities i WHERE i.expert_id=e.id AND (i.channel='telegram' AND i.business_account_id='legacy' OR i.channel='whatsapp' AND i.business_account_id=$3 AND i.invitation_consent_at IS NOT NULL AND i.consent_version='whatsapp-participation-1') AND i.active
           AND ($2::uuid IS NULL OR i.id=(SELECT channel_identity_id FROM calls WHERE id=$2 AND expert_id=e.id))) channel_ready
         FROM experts e WHERE e.id=$1 FOR UPDATE`,
@@ -744,7 +756,7 @@ export class CallService {
       throw new InputError('EXPERT_SELECTION_REQUIRED', 'Select the WhatsApp specialist with an accepted invitation');
     const result = await client.query<ExpertRow>(
       `
-        SELECT e.id, e.wallet_address, e.charges,e.preferred_channel,true channel_ready
+        SELECT e.id, e.wallet_address, e.charges,e.preferred_channel,e.interaction_language,true channel_ready
         FROM experts e
         WHERE lower(e.specialty) = lower($1)
           AND e.preferred_channel='telegram'
@@ -792,10 +804,6 @@ function requireText(value: string, field: string): string {
   const normalized = value.trim();
   if (!normalized) throw new InputError('VALIDATION_ERROR', `${field} must not be blank`);
   return normalized;
-}
-
-function formatTelegramQuestion(content: string): string {
-  return freeQuestionEnvelope(content);
 }
 
 function isUniqueViolation(error: unknown): error is { code: '23505' } {

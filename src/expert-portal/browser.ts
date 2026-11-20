@@ -110,7 +110,7 @@ function watchLink(expiresAt: number): void {
 
 async function startLink(button: HTMLButtonElement): Promise<void> {
   await run(button, async () => {
-    const reply = await send('/expert/link', {});
+    const reply = await send(`/expert/link?lang=${encodeURIComponent(document.documentElement.lang)}`, {});
     if (!reply.ok || typeof reply.body.message !== 'string' || typeof reply.body.url !== 'string' || typeof reply.body.expiresAt !== 'string') {
       const text = failureMessage(reply);
       if (text) showError(text);
@@ -187,7 +187,7 @@ async function saveProfile(form: HTMLFormElement): Promise<void> {
     updatePhone();
     if (linkedin) linkedin.value = completeLinkedinAddress(linkedin.value);
     const data = new FormData(form);
-    const payload = Object.fromEntries(['name', 'specialty', 'education', 'country', 'email', 'phone', 'linkedin'].map(name => [name, field(data, name)]));
+    const payload = Object.fromEntries(['name', 'specialty', 'education', 'country', 'email', 'phone', 'linkedin', 'interactionLanguage'].map(name => [name, field(data, name)]));
     const reply = await send('/expert/profile', payload);
     if (reply.status === 400 && reply.body.error?.code === 'PROFILE_INVALID' && reply.body.fields) {
       showFieldIssues(form, reply.body.fields);

@@ -303,6 +303,8 @@ Todos os itens permanecem desmarcados até entrega, verificação e confirmaçã
 
 ### M6 — Integração, instruções e ensaio externo completo
 
+**Idioma da consulta — 20/11/2026 (M6.2/M6.3).** O catálogo passa a expor a preferência do perfil (inglês ou português do Brasil) definida em M21.5. O agente escreve pergunta, follow-up e feedback no idioma indicado. Os avisos, rótulos da pergunta estruturada, confirmações e lembretes usam o idioma fixado no convite e na chamada. As palavras de comando continuam conforme a instrução exibida. A consulta sintética com troca de preferência durante o convite verificou que ainda é possível responder e receber feedback no idioma original. Jornada externa, publicação e aceite seguem pendentes. Evidência no [WORKLOG](../../../WORKLOG.md#2026-11-20--specialist-interaction-language).
+
 **Objetivo:** provar a conexão gratuita usuário–agente–especialista fora do computador do desenvolvedor. **Dependências:** M1/M2/M3 integrados, canal ativo e participantes autorizados. M4/M5 são posteriores.
 
 - [ ] **M6.1** — Publicar URL/acesso/cliente/canal e declarar a política sem revisão/avaliação/pagamentos.

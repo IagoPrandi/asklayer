@@ -1,6 +1,6 @@
 import { proto, type BaileysEventMap, type WAMessageKey } from '@whiskeysockets/baileys';
 import { digest } from '../../interactions/privacy.js';
-import type { WhatsAppEvent } from '../events.js';
+import { whatsappLinkHash, type WhatsAppEvent } from '../events.js';
 import { baileysAddress, individualJid, type BaileysAccount } from './identity.js';
 
 const opaque = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 256;
@@ -19,18 +19,19 @@ function chatKey(key: WAMessageKey, fromMe: boolean): string | undefined {
 }
 
 /** Called only by a verified live socket; deliberately does not unwrap media/edits/history. */
-export function normalizeBaileysMessages(binding: BaileysAccount, self: string, batch: BaileysEventMap['messages.upsert'], authenticatedSelfLid?: string): WhatsAppEvent[] {
+export function normalizeBaileysMessages(binding: BaileysAccount, self: string, batch: BaileysEventMap['messages.upsert'], authenticatedSelfLid?: string, recoverLinks = false): WhatsAppEvent[] {
   baileysAddress(binding, self, binding.accountJid);
   const selfLid = authenticatedSelfLid ? individualJid(authenticatedSelfLid) : undefined;
   if (selfLid && !selfLid.endsWith('@lid')) throw new Error('BAILEYS_ACCOUNT_LID_INVALID');
-  if (batch.type !== 'notify' || batch.requestId) return [];
+  const offline = batch.type === 'append' && recoverLinks;
+  if ((!offline && batch.type !== 'notify') || batch.requestId) return [];
   if (batch.messages.length > 1000) throw new Error('BAILEYS_BATCH_TOO_LARGE');
   const events: WhatsAppEvent[] = [];
   for (const message of batch.messages) {
     const chat = chatKey(message.key, false);
     if (!chat) continue;
     const key = `message:${digest(JSON.stringify([chat, message.key.id]))}`;
-    const reject = (reason: string) => events.push({ key, kind: 'unsupported', reason });
+    const reject = (reason: string) => { if (!offline) events.push({ key, kind: 'unsupported', reason }); };
     const body = message.message;
     const timestamp = time(message.messageTimestamp);
     if (!timestamp) { reject('invalid_timestamp'); continue; }
@@ -51,7 +52,8 @@ export function normalizeBaileysMessages(binding: BaileysAccount, self: string, 
         reply = { replyTo: context.stanzaId, replyAuthorJid: binding.accountJid, replyChatJid: chat };
       } catch { reject('invalid_reply_context'); continue; }
     }
-    events.push({ key, kind: 'text', messageId: message.key.id!, userId: chat, content, timestamp, ...reply });
+    if (!offline || (!reply.replyTo && whatsappLinkHash(content)))
+      events.push({ key, kind: 'text', messageId: message.key.id!, userId: chat, content, timestamp, ...reply });
   }
   return events;
 }

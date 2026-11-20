@@ -176,6 +176,25 @@ describe('Baileys transport certainty and session boundaries', () => {
     sockets[0]!.ev.emit('messages.upsert', batch()); sockets[1]!.ev.emit('messages.upsert', batch());
     await session.flushIngress(); expect(messages).toHaveBeenCalledTimes(1); await session.stop();
   });
+  it('passes an offline batch to recovery only after socket verification and ignores explicit history requests', async () => {
+    let verify!: () => void;
+    const account = new Promise<void>(resolve => { verify = resolve; });
+    const messages = vi.fn().mockResolvedValue(undefined);
+    const ev = new EventEmitter();
+    const socket = { ev, user: { id: binding.accountJid }, end: vi.fn().mockResolvedValue(undefined) } as unknown as WASocket;
+    const session = new BaileysTestSession(() => Promise.resolve({ socket, saveCreds: async () => {} }), () => account,
+      { messages, statuses: async () => {} }, true);
+    await session.start();
+    ev.emit('connection.update', { connection: 'open' });
+    const offline = { ...batch(), type: 'append' };
+    ev.emit('messages.upsert', offline);
+    ev.emit('messages.upsert', { ...offline, requestId: 'explicit-history' });
+    expect(messages).not.toHaveBeenCalled();
+    verify();
+    await session.flushIngress();
+    expect(messages.mock.calls).toEqual([[binding.accountJid, offline, undefined]]);
+    await session.stop();
+  });
   it('closes the current socket if an earlier account check fails during reconnection', async () => {
     vi.useFakeTimers();
     let fail!: () => void;

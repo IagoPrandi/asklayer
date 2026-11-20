@@ -52,4 +52,24 @@ describe('Daily operating window in America/Sao_Paulo', () => {
       .rejects.toThrow('BAILEYS_SESSION_LOCK_UNAVAILABLE');
     expect(start).toHaveBeenCalledTimes(1);
   });
+  it('releases the failed owner before restarting within the operating window', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-12T12:00:00Z'));
+    let failed = false;
+    const stop = vi.fn().mockResolvedValue(undefined);
+    const start = vi.fn().mockResolvedValueOnce({ stop, healthy: () => !failed, restartRequired: () => failed })
+      .mockResolvedValue({ stop, healthy: () => true });
+    const onChange = vi.fn();
+    const controller = new AbortController();
+    const task = runDailyRuntime({ start, onChange, signal: controller.signal });
+    await vi.advanceTimersByTimeAsync(0);
+    failed = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+    expect(start).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(start).toHaveBeenCalledTimes(2);
+    controller.abort();
+    await task;
+  });
 });

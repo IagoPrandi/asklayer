@@ -1,3 +1,4 @@
+import type { InteractionLanguage } from '../channels/interaction-language.js';
 import { randomUUID } from 'node:crypto';
 import { withTransaction, type DatabaseClient, type DatabasePool } from '../db/pool.js';
 import type { PaymentService, RoundRow } from '../payments/service.js';
@@ -6,9 +7,34 @@ import { TelegramNoticeService } from '../telegram/notices.js';
 import { queueConsultationNotice } from '../whatsapp/consultations.js';
 
 export const SESSION_INVITATION = 'A new AskHuman consultation is available. Would you like to start a session? Send ACCEPT to start or DECLINE to decline.';
-export const PAID_SESSION_INVITATION=SESSION_INVITATION.replace('A new AskHuman consultation','A new paid AskHuman consultation');
+export const PAID_SESSION_INVITATION = 'A new paid AskHuman consultation is available. Would you like to start a session? Send ACCEPT to start or DECLINE to decline.';
 export const ANSWER_REVIEW = 'Your answer has not been sent. Are you sure you want to send it? Send YES to send it, or NO to edit it. Send DECLINE if you cannot answer this consultation.';
 export const SESSION_GUIDANCE = 'Send your answer here. You will be asked to confirm before it is sent. Send DECLINE if you cannot answer this consultation.';
+const PORTUGUESE_SESSION_TEXT = {
+  [SESSION_INVITATION]: "Uma nova consulta do AskHuman está disponível. Deseja iniciar uma sessão? Envie ACCEPT para iniciar ou DECLINE para recusar.",
+  [PAID_SESSION_INVITATION]: "Uma nova consulta remunerada do AskHuman está disponível. Deseja iniciar uma sessão? Envie ACCEPT para iniciar ou DECLINE para recusar.",
+  [ANSWER_REVIEW]: "Sua resposta ainda não foi enviada. Deseja enviá-la? Envie YES para enviar ou NO para editá-la. Envie DECLINE se não puder responder a esta consulta.",
+  [SESSION_GUIDANCE]: "Envie sua resposta aqui. Você deverá confirmá-la antes do envio. Envie DECLINE se não puder responder a esta consulta.",
+  "The session has ended. You can receive new consultation requests.": "A sessão terminou. Você pode receber novas solicitações de consulta.",
+  "The requester ended this session. You can receive new consultation requests.": "A pessoa solicitante encerrou esta sessão. Você pode receber novas solicitações de consulta.",
+  "This invitation is unavailable. Wait for a new consultation request.": "Este convite não está disponível. Aguarde uma nova solicitação de consulta.",
+  "The response window is not open. Your message has not been sent.": "O prazo de resposta não está aberto. Sua mensagem não foi enviada.",
+  "Your answer has not been sent. Send your revised answer here.": "Sua resposta não foi enviada. Envie sua resposta revisada aqui.",
+  "Wait for the confirmation prompt before confirming your answer.": "Aguarde a solicitação de confirmação antes de confirmar sua resposta.",
+  "The response window has ended. Your answer has not been sent.": "O prazo de resposta terminou. Sua resposta não foi enviada.",
+  "This question is no longer accepting answers. Your answer has not been sent.": "Esta pergunta não está mais aceitando respostas. Sua resposta não foi enviada.",
+  "Your answer has been submitted.": "Sua resposta foi enviada.",
+  "There is no answer awaiting confirmation. Send your answer here first.": "Não há resposta aguardando confirmação. Envie sua resposta aqui primeiro.",
+  "Please shorten your answer to 4,000 characters before sending it. Your message has not been sent.": "Reduza sua resposta para 4.000 caracteres antes de enviá-la. Sua mensagem não foi enviada.",
+  "The invitation has expired. You can receive new consultation requests.": "O convite expirou. Você pode receber novas solicitações de consulta.",
+  "The response window has ended. You can receive new consultation requests.": "O prazo de resposta terminou. Você pode receber novas solicitações de consulta.",
+  "Half of your response time has passed. Please send and confirm your answer before the response window ends. Send DECLINE if you cannot answer.": "Metade do seu prazo de resposta já passou. Envie e confirme sua resposta antes do fim do prazo. Envie DECLINE se não puder responder.",
+  "Only 20% of your response time remains. Please send and confirm your answer before the response window ends. Send DECLINE if you cannot answer.": "Restam apenas 20% do seu prazo de resposta. Envie e confirme sua resposta antes do fim do prazo. Envie DECLINE se não puder responder."
+};
+type SessionMessage = keyof typeof PORTUGUESE_SESSION_TEXT;
+export function sessionText(content: SessionMessage, language: InteractionLanguage) {
+  return language === 'pt-BR' ? PORTUGUESE_SESSION_TEXT[content] : content;
+}
 export const DEFAULT_RESPONSE_TIMEOUT_MS = 15 * 60_000;
 
 /** Start once, at the durable dispatch claim. Recovery never extends the window. */
@@ -29,7 +55,7 @@ export async function discardAnswerDraft(client: DatabaseClient,callId:string) {
 }
 
 interface Session {
-  id: string; channel_identity_id: string; status: string; invitation_pending: boolean;
+  id: string; channel_identity_id: string; status: string; invitation_pending: boolean; interaction_language: InteractionLanguage;
   pending_message_id: string | null; original_message_id: string; invitation_expires_at: Date | null;
 }
 export interface SessionInput {
@@ -66,12 +92,12 @@ export class ExpertSessionService {
         LEFT JOIN investigations v ON v.id=c.investigation_id
         WHERE c.id=$1 AND c.invitation_expires_at>clock_timestamp() AND date_trunc('milliseconds',n.claimed_at)<=$2
           AND n.status IN ('sending','sent','uncertain') AND (v.id IS NULL OR v.state='active' AND v.wait_until>clock_timestamp())`,[call.id,input.receivedAt])).rowCount;
-      if (!live) { await input.notice('This invitation is unavailable. Wait for a new consultation request.'); return {handled:true}; }
-      if (command !== 'ACCEPT') { await input.notice(SESSION_INVITATION); return {handled:true}; }
+      if (!live) { await input.notice(sessionText('This invitation is unavailable. Wait for a new consultation request.',call.interaction_language)); return {handled:true}; }
+      if (command !== 'ACCEPT') { await input.notice(sessionText(SESSION_INVITATION,call.interaction_language)); return {handled:true}; }
       await client.query('UPDATE calls SET invitation_pending=false WHERE id=$1',[call.id]);
       return {handled:true,dispatch:call.id};
     }
-    if (command === 'ACCEPT') {await input.notice(SESSION_GUIDANCE);return {handled:true};}
+    if (command === 'ACCEPT') {await input.notice(sessionText(SESSION_GUIDANCE,call.interaction_language));return {handled:true};}
     const draft = (await client.query<{question_id:string;content:string;review_key:string}>(
       'SELECT * FROM expert_answer_drafts WHERE call_id=$1 AND identity_id=$2',[call.id,input.identityId])).rows[0];
     const questionId = (draft && ['YES','NO'].includes(command) ? draft.question_id:input.questionId) ?? call.pending_message_id ?? (await client.query<{id:string}>(
@@ -79,22 +105,22 @@ export class ExpertSessionService {
     const live = questionId && (await client.query(`SELECT 1 FROM consultation_response_windows w JOIN messages m ON m.id=w.question_id
       WHERE m.id=$1 AND m.call_id=$2 AND m.author='user' AND date_trunc('milliseconds',w.started_at)<=$3 AND w.deadline_at>=$3`,
     [questionId,call.id,input.receivedAt])).rowCount;
-    if (!live) { await input.notice('The response window is not open. Your message has not been sent.'); return {handled:true}; }
+    if (!live) { await input.notice(sessionText('The response window is not open. Your message has not been sent.',call.interaction_language)); return {handled:true}; }
     if (draft && command === 'NO') {
       await discardAnswerDraft(client,call.id);
-      await input.notice('Your answer has not been sent. Send your revised answer here.'); return {handled:true};
+      await input.notice(sessionText('Your answer has not been sent. Send your revised answer here.',call.interaction_language)); return {handled:true};
     }
     if (draft && command === 'YES') {
       if (input.questionId && input.questionId !== draft.question_id || !await input.reviewClaimed(draft.review_key)) {
-        await input.notice('Wait for the confirmation prompt before confirming your answer.'); return {handled:true};
+        await input.notice(sessionText('Wait for the confirmation prompt before confirming your answer.',call.interaction_language)); return {handled:true};
       }
       // Confirmation uses the original draft question, even if a newer question exists.
       const valid = (await client.query('SELECT 1 FROM consultation_response_windows WHERE question_id=$1 AND deadline_at>=$2',
         [draft.question_id,input.receivedAt])).rowCount;
-      if (!valid) { await input.notice('The response window has ended. Your answer has not been sent.'); return {handled:true}; }
+      if (!valid) { await input.notice(sessionText('The response window has ended. Your answer has not been sent.',call.interaction_language)); return {handled:true}; }
       const round = (await client.query<RoundRow>(`SELECT * FROM call_escrows WHERE call_id=$1 AND question_message_id=$2${this.payments ? ' FOR UPDATE' : ''}`,[call.id,draft.question_id])).rows[0];
       if (round && (!this.payments || !await this.payments.acceptReply(client,round,draft.question_id,input.receivedAt))) {
-        await input.notice('This question is no longer accepting answers. Your answer has not been sent.'); return {handled:true};
+        await input.notice(sessionText('This question is no longer accepting answers. Your answer has not been sent.',call.interaction_language)); return {handled:true};
       }
       const answer = (await client.query<{id:string}>(`INSERT INTO messages(call_id,author,content,reply_to_message_id,release_status)
         VALUES($1,'expert',$2,$3,$4) RETURNING id`,[call.id,draft.content,draft.question_id,round ? 'held':'not_required'])).rows[0]!;
@@ -105,18 +131,18 @@ export class ExpertSessionService {
         WHERE state='pending' AND source_key LIKE $1`,[`whatsapp-notice:session-reminder:${draft.question_id}:%`]);
       await client.query(`UPDATE whatsapp_consultation_outputs SET blocked_reason=NULL WHERE source_key LIKE $1`,
         [`whatsapp-notice:session-reminder:${draft.question_id}:%`]);
-      await input.notice('Your answer has been submitted.');
+      await input.notice(sessionText('Your answer has been submitted.',call.interaction_language));
       return {handled:true,accepted:answer.id};
     }
     if (!draft && ['YES','NO'].includes(command) && (call.pending_message_id === null
       || (await client.query("SELECT 1 FROM messages WHERE reply_to_message_id=$1 AND author='expert'",[questionId])).rowCount)) {
-      await input.notice('There is no answer awaiting confirmation. Send your answer here first.'); return {handled:true};
+      await input.notice(sessionText('There is no answer awaiting confirmation. Send your answer here first.',call.interaction_language)); return {handled:true};
     }
     if (input.content.length>4000) {
-      await input.notice('Please shorten your answer to 4,000 characters before sending it. Your message has not been sent.');return {handled:true};
+      await input.notice(sessionText('Please shorten your answer to 4,000 characters before sending it. Your message has not been sent.',call.interaction_language));return {handled:true};
     }
     if (draft) await discardAnswerDraft(client,call.id);
-    const reviewKey = await input.notice(ANSWER_REVIEW);
+    const reviewKey = await input.notice(sessionText(ANSWER_REVIEW,call.interaction_language));
     await client.query(`INSERT INTO expert_answer_drafts(call_id,question_id,identity_id,content,review_key)
       VALUES($1,$2,$3,$4,$5) ON CONFLICT(call_id) DO UPDATE SET question_id=EXCLUDED.question_id,
       identity_id=EXCLUDED.identity_id,content=EXCLUDED.content,review_key=EXCLUDED.review_key,created_at=clock_timestamp()`,
@@ -124,8 +150,10 @@ export class ExpertSessionService {
     return {handled:true};
   }
 
-  async close(client: DatabaseClient, callId: string, content: string) {
-    if ((await client.query<{status:string}>('SELECT status FROM calls WHERE id=$1',[callId])).rows[0]?.status === 'closed') return;
+  async close(client: DatabaseClient, callId: string, content: SessionMessage) {
+    const call = (await client.query<{status:string; interaction_language:InteractionLanguage}>(
+      'SELECT status,interaction_language FROM calls WHERE id=$1',[callId])).rows[0]!;
+    if (call.status === 'closed') return;
     const round = (await client.query<RoundRow>(`SELECT * FROM call_escrows WHERE call_id=$1 ORDER BY round DESC LIMIT 1${this.payments ? ' FOR UPDATE' : ''}`,[callId])).rows[0];
     if (round && ['awaiting_deposit','funded'].includes(round.status)) {
       if (!this.payments) throw new Error('PAYMENTS_REQUIRED_TO_END_SESSION');
@@ -137,7 +165,7 @@ export class ExpertSessionService {
       WHERE o.source_key=w.source_key AND w.call_id=$1 AND o.state='pending' AND (o.purpose='question' OR w.source_key LIKE 'whatsapp-notice:session-reminder:%')`,[callId]);
     await client.query(`UPDATE whatsapp_consultation_outputs SET blocked_reason=NULL WHERE call_id=$1
       AND source_key LIKE 'whatsapp-notice:session-reminder:%'`,[callId]);
-    await this.notice(client,callId,`session-ended:${callId}`,content);
+    await this.notice(client,callId,`session-ended:${callId}`,sessionText(content,call.interaction_language));
   }
 
   async notice(client: DatabaseClient, callId: string, key: string, content: string) {
@@ -182,12 +210,12 @@ export class ExpertSessionService {
         if (Number(window.elapsed)*100<percentage) continue;
         const inserted = await client.query(`INSERT INTO consultation_reminders(question_id,percentage) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING question_id`,[window.question_id,percentage]);
         if (inserted.rowCount) await this.notice(client,call.id,`session-reminder:${window.question_id}:${percentage}`,
-          percentage === 50 ? 'Half of your response time has passed. Please send and confirm your answer before the response window ends. Send DECLINE if you cannot answer.'
-            : 'Only 20% of your response time remains. Please send and confirm your answer before the response window ends. Send DECLINE if you cannot answer.');
+          sessionText(percentage === 50 ? 'Half of your response time has passed. Please send and confirm your answer before the response window ends. Send DECLINE if you cannot answer.'
+            : 'Only 20% of your response time remains. Please send and confirm your answer before the response window ends. Send DECLINE if you cannot answer.',call.interaction_language));
       }
     });
     await this.notices?.flush();
   }
 
-  reviewKey(content: string) { return `${content === ANSWER_REVIEW ? 'answer-review':'session-message'}:${randomUUID()}`; }
+  reviewKey(content: string) { return `${(content === ANSWER_REVIEW || content === sessionText(ANSWER_REVIEW,'pt-BR')) ? 'answer-review':'session-message'}:${randomUUID()}`; }
 }

@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,6 +13,7 @@ import { ChannelOutbox } from '../src/channels/outbox.js';
 import { createFreeApiDomain } from '../src/runtime/free-api.js';
 import { bindBaileysAccount } from '../src/whatsapp/baileys/identity.js';
 import { normalizeBaileysMessages } from '../src/whatsapp/baileys/events.js';
+import { BaileysLinkInbox } from '../src/whatsapp/baileys/link-inbox.js';
 import { WhatsAppConsultationService } from '../src/whatsapp/consultations.js';
 import { WhatsAppControlNotices } from '../src/whatsapp/control-notices.js';
 import { WhatsAppInbox } from '../src/whatsapp/inbox.js';
@@ -43,6 +44,7 @@ const sends: ChannelSend[] = [];
 const transport = { prepareMessageId: () => `AHB${randomBytes(16).toString('hex').toUpperCase()}`,
   send: vi.fn((input: ChannelSend) => { sends.push(input); return Promise.resolve({ state: 'accepted' as const, externalMessageId: input.externalMessageId! }); }) };
 let inbox: WhatsAppInbox, controls: WhatsAppControlNotices, outbox: ChannelOutbox, invitations: WhatsAppInvitationService;
+let consultations: WhatsAppConsultationService;
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 const roleUrl = async (role: string) => {
@@ -78,7 +80,7 @@ beforeEach(async () => {
   await withTransaction(owner, client => bindBaileysAccount(client, account, account.accountJid));
   sends.length = 0; transport.send.mockClear();
   invitations = new WhatsAppInvitationService(workerPool, syntheticPrivacy, () => ({ outbox, account }));
-  const consultations: WhatsAppConsultationService = new WhatsAppConsultationService(workerPool, account, invitations, () => outbox, syntheticPrivacy);
+  consultations = new WhatsAppConsultationService(workerPool, account, invitations, () => outbox, syntheticPrivacy);
   outbox = new ChannelOutbox(workerPool, transport, syntheticPrivacy, (client, key, terms) => key.startsWith('whatsapp-invitation:')
     ? invitations.authorize(client, key, terms) : consultations.authorize(client, key, terms), account,
   (client, key) => consultations.claimed(client, key), (client, key) => consultations.lockOutput(client, key));
@@ -297,8 +299,8 @@ describe('M21.5.3 linking the WhatsApp number from the web', () => {
     expect(html).toContain(`mailto:${TEST_SUPPORT_EMAIL}`);
     expect(html).toMatch(/<p class="callout warn" role="alert">We did not receive your code/);
     expect(html).toContain('Get a new code');
-    // A late message with the expired code is not imported and links nothing.
-    expect(await arrive(NUMBER, message)).toMatchObject({ received: 0, ignored: 1 });
+    expect(await arrive(NUMBER, message)).toMatchObject({ received: 1 });
+    expect(lastReply(NUMBER)).toContain('generate a new code between 09:00 and 21:00');
     expect(await count('SELECT count(*) AS n FROM expert_accounts')).toBe(0);
     expect(await count('SELECT count(*) AS n FROM experts')).toBe(0);
     // Asking again works: the expired code is revoked and a new one waits.
@@ -306,6 +308,50 @@ describe('M21.5.3 linking the WhatsApp number from the web', () => {
     expect(second).not.toBe(message);
     expect(await page('/expert', alice)).toContain('Waiting for your message');
     expect((await owner.query('SELECT state FROM expert_web_link_challenges ORDER BY created_at')).rows).toEqual([{ state: 'revoked' }, { state: 'pending' }]);
+  });
+
+  it('recovers an offline LINK after failed persistence and restart, gives guidance once, and keeps the code expired', async () => {
+    const alice = await person('alice@example.org');
+    const message = await requestCode(alice);
+    const timestamp = Math.floor(Date.now() / 1000);
+    const offline = (id: string, content: string) => ({ key: { id, remoteJid: NUMBER, fromMe: false },
+      messageTimestamp: timestamp, message: { conversation: content } });
+    const events = normalizeBaileysMessages(account, account.accountJid, { type: 'append', messages: [
+      offline('real-link', message), offline('unrelated', 'Private message'), offline('unknown-link', `LINK ${'A'.repeat(32)}`),
+    ] }, undefined, true);
+    expect(events.map(event => event.messageId)).toEqual(['real-link', 'unknown-link']);
+    const dir = await mkdtemp(join(tmpdir(), 'askhuman-link-recovery-'));
+    try {
+      const original = new BaileysLinkInbox(dir, account.namespace);
+      await original.initialize();
+      await original.stage(events);
+      const [folder] = await readdir(dir);
+      const files = await readdir(join(dir, folder!));
+      expect(files).toHaveLength(2);
+      for (const file of files) expect(await readFile(join(dir, folder!, file), 'utf8')).not.toContain(message.slice(5));
+      await expect(original.drain(() => Promise.reject(new Error('Database unavailable')))).rejects.toThrow('Database unavailable');
+      expect(await readdir(join(dir, folder!))).toEqual(files);
+      await owner.query(`UPDATE expert_web_link_challenges SET expires_at=clock_timestamp()-interval '1 second'`);
+      const restarted = new BaileysLinkInbox(dir, account.namespace);
+      await restarted.initialize();
+      await restarted.drain(entry => inbox.persistStagedLink(entry));
+      await restarted.stage(events);
+      await restarted.drain(entry => inbox.persistStagedLink(entry));
+      await drain();
+      expect(await controls.dispatchNext()).toBe(true);
+      expect(await controls.dispatchNext()).toBe(false);
+      expect(lastReply(NUMBER)).toContain('send the full LINK message within 10 minutes');
+      expect((await owner.query('SELECT reason,content FROM channel_inbox_events')).rows).toEqual([{ reason: 'link_rejected', content: null }]);
+      expect(await expertOf(alice)).toBeUndefined();
+      expect(await readdir(join(dir, folder!))).toEqual([]);
+      const fresh = await requestCode(alice);
+      await restarted.stage(waEvent(NUMBER, fresh));
+      await restarted.drain(entry => inbox.persistStagedLink(entry));
+      await drain();
+      expect(await controls.dispatchNext()).toBe(true);
+      expect(lastReply(NUMBER)).toContain('Return to the portal to finish your profile');
+      expect(await expertOf(alice)).toBeDefined();
+    } finally { await rm(dir, { recursive: true, force: true }); }
   });
 
   it('refuses a code that expires between its arrival and its processing, and links nothing', async () => {
@@ -362,6 +408,19 @@ describe('M21.5.3 linking the WhatsApp number from the web', () => {
 });
 
 describe('M21.5.2 profile, terms and free mode', () => {
+  it('uses the Portuguese portal language for a new WhatsApp link and subsequent management replies', async () => {
+    const who = await person('portuguese@example.org');
+    const response = await act('/expert/link?lang=pt-BR', who);
+    expect(response.status).toBe(201);
+    const { message } = await response.json() as { message: string };
+    await arrive(NUMBER, message);
+    expect(lastReply(NUMBER)).toContain('Seu número do WhatsApp agora está vinculado');
+    expect(await page('/expert/profile?lang=en', who)).toMatch(/<option value="pt-BR" selected/);
+    await arrive(NUMBER, 'HELP');
+    expect(lastReply(NUMBER)).toMatch(/comandos|use|envie/i);
+    expect(lastReply(NUMBER)).toContain('REGISTER');
+  });
+
   it('refuses every action before the number is linked', async () => {
     const alice = await person('alice@example.org');
     for (const [path, payload] of [['/expert/profile', profile], ['/expert/professional', {}], ['/expert/terms', { version: WHATSAPP_CONSENT_VERSION }],
@@ -640,6 +699,58 @@ describe('M21.5 criterion: suspended, paused, without consent or charging, a spe
     const created = await (await api()).interaction!('invite_expert', invitationInput(investigationId, expert));
     expect(created).toMatchObject({ status: 'awaiting_expert_acceptance' });
     expect(await count('SELECT count(*) AS n FROM whatsapp_invitations')).toBe(1);
+  });
+
+  it('uses the saved interaction language through a full WhatsApp consultation, even if the profile changes', async () => {
+    inbox = new WhatsAppInbox(workerPool, account.namespace, account,
+      new WhatsAppParticipationService(workerPool, account, invitations, consultations));
+    const specialist = await person('language@example.org');
+    const { id: expertId } = await onboard(specialist);
+    expect((await act('/expert/profile', specialist, { ...profile, interactionLanguage: 'es' })).status).toBe(400);
+    expect((await act('/expert/profile', specialist, { ...profile, interactionLanguage: 'pt-BR' })).status).toBe(200);
+    expect(await page('/expert/profile?lang=en', specialist)).toMatch(/<option value="pt-BR" selected/);
+    const service = await api();
+    expect((await service.getConsultationContext({})).experts).toMatchObject([{ id: expertId, interactionLanguage: 'pt-BR' }]);
+
+    const question = { version: 1 as const, objective: 'Comparar métodos.', questions: ['Qual método você recomenda?'] };
+    const invitation = { ...invitationInput(investigationId, expertId), question };
+    const invited = await service.interaction!('invite_expert', invitation);
+    expect(invited).toMatchObject({ interactionLanguage: 'pt-BR' });
+    expect((await act('/expert/profile', specialist, { ...profile, interactionLanguage: 'en' })).status).toBe(200);
+    expect(await service.interaction!('invite_expert', invitation)).toEqual(invited);
+    expect(await outbox.dispatchNext()).toBe(true);
+    expect(lastReply(NUMBER)).toMatch(/consulta.*ACCEPT/s);
+    await arrive(NUMBER, 'ACCEPT');
+    expect(lastReply(NUMBER)).toMatch(/convite aceit|sessão reserv/i);
+
+    const options = { investigationId, expertId, requestId: randomUUID() };
+    const call = await service.askExpert(question, profile.specialty, options);
+    expect(call.expert.interactionLanguage).toBe('pt-BR');
+    expect((await service.askExpert(question, profile.specialty, options)).callId).toBe(call.callId);
+    expect(await outbox.dispatchNext()).toBe(true);
+    expect(lastReply(NUMBER)).toContain(question.questions[0]);
+    expect(lastReply(NUMBER)).toContain('Objetivo');
+    expect(lastReply(NUMBER)).toContain('Perguntas');
+    expect(lastReply(NUMBER)).toMatch(/resposta.*DECLINE/s);
+    await arrive(NUMBER, 'Recomendo comparar os dois métodos.');
+    expect(lastReply(NUMBER)).toMatch(/resposta.*YES/s);
+    await arrive(NUMBER, 'YES');
+    const { messages } = await service.getAnswer(call.callId);
+    expect(messages).toMatchObject([{ content: 'Recomendo comparar os dois métodos.' }]);
+    const feedback = await service.interaction!('record_answer_feedback', { investigationId, requestId: randomUUID(),
+      answerId: messages[0]!.id, answerVersion: 1, origin: 'agent',
+      criteria: { clarity: 'met', completeness: 'met', relevance: 'met', usefulness: 'met' }, comment: 'A explicação foi clara.' }) as { feedbackId: string };
+    await service.interaction!('share_answer_feedback', { investigationId, feedbackId: feedback.feedbackId,
+      requestId: randomUUID(), consent: true, dimensions: ['clarity'], comment: 'A explicação foi clara.' });
+    expect(await outbox.dispatchNext()).toBe(true);
+    expect(lastReply(NUMBER)).toContain('Clareza: Atendido');
+    expect(lastReply(NUMBER)).toContain('A explicação foi clara.');
+
+    const followup = { version: 1 as const, objective: 'Detalhar a comparação.', questions: ['Por onde começar?'] };
+    await service.sendFollowup(call.callId, followup, { requestId: randomUUID(), investigationId });
+    expect(await outbox.dispatchNext()).toBe(true);
+    expect(lastReply(NUMBER)).toContain('Perguntas\n1. Por onde começar?');
+    expect(lastReply(NUMBER)).toContain('Envie sua resposta aqui.');
   });
 
   it.each(mutations)('does not list or invite a specialist who is %s', async (_name, statement) => {

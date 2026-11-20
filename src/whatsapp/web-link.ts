@@ -1,3 +1,4 @@
+import type { InteractionLanguage } from '../channels/interaction-language.js';
 import type { DatabaseClient } from '../db/pool.js';
 import type { InboxRow } from './inbox.js';
 import { queueControlNotice } from './control-notices.js';
@@ -9,7 +10,7 @@ export const PENDING_PROFILE = 'Pending profile';
 
 type ConflictCode = 'number_linked_elsewhere' | 'account_already_linked' | 'identity_inactive';
 type Challenge = {
-  id: string; user_id: string; state: string; attempts: number; valid: boolean; account_hint: string;
+  interaction_language: InteractionLanguage; id: string; user_id: string; state: string; attempts: number; valid: boolean; account_hint: string;
   destination_account_id: string | null; destination_user_id: string | null;
 };
 
@@ -18,7 +19,13 @@ const refusals: Record<ConflictCode, string> = {
   account_already_linked: 'That AskHuman web account is already linked to a specialist. Nothing was changed.',
   identity_inactive: 'This WhatsApp destination has an inactive saved identity. A link cannot replace or reactivate it. Nothing was changed.',
 };
-const INVALID = 'This link code is invalid, expired or already used. Generate a new code in the AskHuman portal.';
+const refusalsPt: Record<ConflictCode, string> = {
+  number_linked_elsewhere: 'Este número do WhatsApp já está vinculado a outra conta web do AskHuman. Nada foi alterado.',
+  account_already_linked: 'Essa conta web do AskHuman já está vinculada a um especialista. Nada foi alterado.',
+  identity_inactive: 'Este destino do WhatsApp possui uma identidade salva inativa. O vínculo não pode substituí-la nem reativá-la. Nada foi alterado.',
+};
+const INVALID_PT = 'Este código de vínculo é inválido, expirou ou já foi usado. Abra o portal de especialistas do AskHuman, gere um novo código entre 09:00 e 21:00 (America/Sao_Paulo) e envie a mensagem LINK completa em até 10 minutos.';
+const INVALID = 'This link code is invalid, expired or already used. Open the AskHuman specialist portal, generate a new code between 09:00 and 21:00 (America/Sao_Paulo), and send the full LINK message within 10 minutes.';
 
 /**
  * Resolves `LINK <code>` for a code that the portal created (`expert_web_link_challenges`). Runs inside the transaction of the
@@ -28,24 +35,26 @@ const INVALID = 'This link code is invalid, expired or already used. Generate a 
  * changes nothing; every other reuse, an expired code or a conflict is refused and says so.
  */
 export async function resolveWebLink(client: DatabaseClient, row: InboxRow): Promise<'claimed' | 'rejected' | undefined> {
-  const challenge = (await client.query<Challenge>(`SELECT id,user_id,state,attempts,account_hint,destination_account_id,destination_user_id,
+  const challenge = (await client.query<Challenge>(`SELECT id,user_id,state,attempts,account_hint,destination_account_id,destination_user_id,interaction_language,
     expires_at>clock_timestamp() AS valid FROM expert_web_link_challenges WHERE code_hash=$1 FOR UPDATE`, [row.link_code_hash])).rows[0];
   if (!challenge) return undefined;
+  const pt = challenge.interaction_language === 'pt-BR';
   const reply = (content: string) => queueControlNotice(client, row, content);
   // Lock order shared with the Telegram claim and the chat commands: challenge, then destination.
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
     [JSON.stringify(['whatsapp', row.business_account_id, row.external_user_id])]);
-  if (!challenge.valid || challenge.attempts >= WEB_LINK_ATTEMPTS || !['pending', 'consumed'].includes(challenge.state)) {
-    await reply(INVALID);
+  if (challenge.attempts >= WEB_LINK_ATTEMPTS) return 'rejected';
+  await client.query('UPDATE expert_web_link_challenges SET attempts=attempts+1 WHERE id=$1', [challenge.id]);
+  if (!challenge.valid || !['pending', 'consumed'].includes(challenge.state)) {
+    await reply(pt ? INVALID_PT : INVALID);
     return 'rejected';
   }
-  await client.query('UPDATE expert_web_link_challenges SET attempts=attempts+1 WHERE id=$1', [challenge.id]);
   if (challenge.state === 'consumed') {
     if (challenge.destination_account_id !== row.business_account_id || challenge.destination_user_id !== row.external_user_id) {
-      await reply(INVALID);
+      await reply(pt ? INVALID_PT : INVALID);
       return 'rejected';
     }
-    await reply(`This WhatsApp number is already linked to the AskHuman web account ${challenge.account_hint}.`);
+    await reply(pt ? `Este número do WhatsApp já está vinculado à conta web do AskHuman ${challenge.account_hint}.` : `This WhatsApp number is already linked to the AskHuman web account ${challenge.account_hint}.`);
     return 'claimed';
   }
 
@@ -53,7 +62,7 @@ export async function resolveWebLink(client: DatabaseClient, row: InboxRow): Pro
     await client.query(`UPDATE expert_web_link_challenges SET state='revoked',outcome='conflict',conflict_code=$2,
       destination_account_id=$3,destination_user_id=$4,resolved_at=clock_timestamp() WHERE id=$1`,
     [challenge.id, code, row.business_account_id, row.external_user_id]);
-    await reply(refusals[code]);
+    await reply(pt ? refusalsPt[code] : refusals[code]);
     return 'rejected' as const;
   };
   if ((await client.query('SELECT 1 FROM expert_accounts WHERE user_id=$1', [challenge.user_id])).rowCount) return refuse('account_already_linked');
@@ -76,8 +85,8 @@ export async function resolveWebLink(client: DatabaseClient, row: InboxRow): Pro
   } else {
     // NOT NULL since the first migration: the name and specialty stay a placeholder until the profile is saved, and a
     // specialist with no saved profile is never eligible (expert_can_participate reads profile_updated_at).
-    expertId = (await client.query<{ id: string }>(`INSERT INTO experts(name,specialty,preferred_channel)
-      VALUES($1,$1,'whatsapp') RETURNING id`, [PENDING_PROFILE])).rows[0]!.id;
+    expertId = (await client.query<{ id: string }>(`INSERT INTO experts(name,specialty,preferred_channel,interaction_language)
+      VALUES($1,$1,'whatsapp',$2) RETURNING id`, [PENDING_PROFILE, challenge.interaction_language])).rows[0]!.id;
     await client.query(`INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id)
       VALUES($1,'whatsapp',$2,$3)`, [expertId, row.business_account_id, row.external_user_id]);
     outcome = 'linked';
@@ -87,7 +96,9 @@ export async function resolveWebLink(client: DatabaseClient, row: InboxRow): Pro
   await client.query(`UPDATE expert_web_link_challenges SET state='consumed',outcome=$2,expert_id=$3,
     destination_account_id=$4,destination_user_id=$5,resolved_at=clock_timestamp() WHERE id=$1`,
   [challenge.id, outcome, expertId, row.business_account_id, row.external_user_id]);
-  await reply(outcome === 'linked'
+  await reply(pt ? (outcome === 'linked'
+    ? `Seu número do WhatsApp agora está vinculado à conta web do AskHuman ${challenge.account_hint}. Volte ao portal para concluir seu perfil e os termos de participação. Se não foi você, entre em contato com o suporte do AskHuman.`
+    : `Seu cadastro de especialista no AskHuman agora está vinculado à conta web ${challenge.account_hint}. Seu perfil e suas configurações de cobrança e consentimento não foram alterados. Volte ao portal para revisar sua lista de etapas. Se não foi você, entre em contato com o suporte do AskHuman.`) : outcome === 'linked'
     ? `Your WhatsApp number is now linked to the AskHuman web account ${challenge.account_hint}. Return to the portal to finish your profile and the participation terms. If this was not you, contact AskHuman support.`
     : `Your existing AskHuman specialist registration is now linked to the web account ${challenge.account_hint}. Your profile, charging and consent settings were not changed. Return to the portal to review your checklist. If this was not you, contact AskHuman support.`);
   return 'claimed';

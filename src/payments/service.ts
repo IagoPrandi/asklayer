@@ -1,3 +1,4 @@
+import type { InteractionLanguage } from '../channels/interaction-language.js';
 import { ExpertSessionService, discardAnswerDraft, startResponseWindow } from '../consultations/expert-session.js';
 import { isWhatsAppCall, queueConsultationNotice, type WhatsAppConsultationService } from '../whatsapp/consultations.js';
 import { isAddress } from '@solana/kit';
@@ -791,7 +792,8 @@ export class PaymentService {
       if(inspection?.content_digest!==digest(row.content))throw new InputError('PRIVACY_CONTENT_CHANGED','Question content changed after quotation; reconcile the original round before proceeding');
     }
     const attempt = round.dispatch_attempt + 1;
-    const envelope = paidQuestionEnvelope(row.content,{...this.config,fundAmount:BigInt(round.fund_amount),maxDispatchAttempts:round.max_dispatch_attempts},attempt);
+    const language = (await client.query<{interaction_language:InteractionLanguage}>('SELECT interaction_language FROM calls WHERE id=$1',[round.call_id])).rows[0]!.interaction_language;
+    const envelope = paidQuestionEnvelope(row.content,{...this.config,fundAmount:BigInt(round.fund_amount),maxDispatchAttempts:round.max_dispatch_attempts},attempt,language);
     const approval = await this.privacy.approveEnvelope(envelope,row.content);
     await saveInspection(client,approval,'paid_dispatch',undefined,round.question_message_id);
     const claimed = await this.journalPool.query(
@@ -870,6 +872,15 @@ export class PaymentService {
     kind: 'settled' | 'expired' | 'refunded' | 'stopped',
     content: string,
   ): Promise<void> {
+    const language = (await client.query<{interaction_language:InteractionLanguage}>('SELECT interaction_language FROM calls WHERE id=$1',[round.call_id])).rows[0]!.interaction_language;
+    if (language === 'pt-BR') {
+      switch (kind) {
+        case 'settled': content = `Pagamento finalizado: ${formatTestTokens(BigInt(round.fund_amount))} tokens de teste recebidos.`; break;
+        case 'refunded': content = 'O pagamento da consulta foi reembolsado à pessoa solicitante. Nenhum pagamento foi feito à pessoa especialista.'; break;
+        case 'expired': content = 'O prazo de resposta expirou. Esta rodada não aceita mais respostas. Um reembolso está pendente e ainda não foi confirmado.'; break;
+        case 'stopped': content = 'A pessoa solicitante encerrou o prazo de resposta antecipadamente. Esta rodada não aceita mais respostas nem lembretes. Nenhum pagamento foi feito à pessoa especialista; qualquer depósito permanece sujeito à reconciliação do reembolso.'; break;
+      }
+    }
     if (await isWhatsAppCall(client,round.call_id)) {
       await queueConsultationNotice(client,round.call_id,`round:${round.id}:${kind}`,content,undefined,'');
       return;

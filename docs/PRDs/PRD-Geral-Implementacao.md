@@ -140,6 +140,8 @@ Somente confirmação explícita do usuário permite marcar milestones. Esta con
 
 ## PRD-07 — Interação especialista–agente
 
+**Idioma de M10:** a revisão do critério 7 passa de inglês fixo para português do Brasil ou inglês conforme o idioma registrado na consulta. Implementação e jornada sintética verificadas localmente. Publicação, transporte real e aceite do ajuste pendentes. Evidência no [WORKLOG](../../WORKLOG.md#2026-11-20--specialist-interaction-language).
+
 **Perfil profissional:** o recorte web do M2 passa a publicar a descrição opcional de temas, experiência e conhecimentos em `professional.additionalInformation`. Implementado e verificado localmente com leitura e ocultação no catálogo e preservação dos dados estruturados e rascunhos existentes. Fonte publicada no GitHub no commit `c78729a` em `e21/contas-mcp-portais`. Implantação e aceite da revisão pendentes. Evidência em [PRD-07, critérios de perfil](PRD-Melhoria-Interacao-Especialista-Agente.md#a-perfil-profissional) e WORKLOG, “E21: simplify specialist profile and portal navigation”.
 
 **Current objective and scope (M10):** invitation-first ordinary chat, private answer confirmation, one non-closed session per specialist and exactly two persisted threshold reminders. Local implementation introduces migration 026 and a shared session service; historical M1-M4/MTEST/M7/M8 acceptance remains valid for its original scope. Technical status: revised M10 is locally implemented and verified, with revised real-channel validation and explicit user acceptance pending. Evidence: [M10 requirements and implementation](PRD-Melhoria-Interacao-Especialista-Agente.md#m10--ordinary-chat-specialist-sessions), [session service](../../src/consultations/expert-session.ts), [integration coverage](../../test/expert-sessions.integration.test.ts) and WORKLOG, "Improve specialist session conversation". No publication or production acceptance is implied.
@@ -275,6 +277,8 @@ The paragraphs below retain the original assisted-flow and publication evidence.
 
 ## PRD-19 — Lançamento da interação gratuita
 
+**Idioma da consulta (M6.2/M6.3):** o catálogo orienta o agente pelo idioma do especialista, e as mensagens da sessão usam o idioma salvo no convite ou na chamada. A jornada sintética verificou o fluxo em português mesmo após editar o perfil. Validação externa, publicação e aceite desta revisão pendentes. Evidência no [WORKLOG](../../WORKLOG.md#2026-11-20--specialist-interaction-language).
+
 **Objetivo:** conectar pessoas externas e especialistas pelo fluxo gratuito já existente localmente, com MCP individual, canal WhatsApp e sessão M10, sem pagamento. Revisão contextual, avaliação automática de respostas e credenciamento formal adicional ficam posteriores ao primeiro lançamento.
 
 **Escopo implementado e status técnico:** runtime/API/worker preservam cadastro/prova de canal, consentimento, cobrança desligada, disponibilidade, propriedade, convite/aceite, rascunho/YES, atribuição, prazos, follow-up, histórico e encerramento. Nova política `free-connection-unreviewed-1` informa ausência de revisão/avaliação e vincula conteúdo por digest; não gera pareceres fictícios. Catálogo público filtra especialistas WhatsApp gratuitos/consentidos e ferramentas financeiras não são descobertas. PRD-20 entrega a separação Neon/AWS; a nova composição foi verificada localmente com 85 testes/11 suítes, incluindo fluxo sintético completo sem registros financeiros.
@@ -312,6 +316,8 @@ The paragraphs below retain the original assisted-flow and publication evidence.
 **Evidência:** [PRD-20](Lancamento/PRD-Infraestrutura-Neon-AWS-M1-M2.md), [PRD-19](Lancamento/PRD-Lancamento-Interacao-Gratuita.md), [setup oficial](https://raw.githubusercontent.com/aws/agent-toolkit-for-aws/refs/heads/main/setup-instructions/setup.md), [MCP do Codex](https://developers.openai.com/codex/mcp) e WORKLOG, “Create hybrid launch PRD and configure AWS Agent Toolkit”.
 
 ## PRD-21 — Contas, conexão MCP self-service e portais
+
+**Preferência de idioma (M21.5):** português do Brasil ou inglês para configurar como o especialista recebe mensagens e consultas. Migration 035, persistência no perfil, vínculo web localizado e orientação ao agente entregues localmente. PostgreSQL isolado e transporte simulado verificaram o recorte. Publicação, teste com WhatsApp real e aceite da revisão pendentes. Evidência no [WORKLOG](../../WORKLOG.md#2026-11-20--specialist-interaction-language).
 
 **Revisão do aviso M21.5:** produção exibe o texto web conciso, a tradução equivalente e a fonte reduzida. A versão é preservada no registro de consentimento. Aceite da revisão pendente. Evidência em PRD-21 e WORKLOG, “E21: revise portal participation notice” e “E21 branch publication and readiness review”.
 

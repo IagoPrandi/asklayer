@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Auth } from '../accounts/auth.js';
 import { jsonBody, sessionGuards } from '../accounts/guards.js';
+import { requestLanguage } from '../expert-landing/i18n.js';
 import type { DatabasePool } from '../db/pool.js';
 import { EXPERT_PATH, overviewPage, profilePage, whatsappLink } from './pages.js';
 import { acceptTerms, beginWebLink, chooseFreeMode, loadExpertView, saveProfessional, saveProfile, setPaused } from './service.js';
@@ -27,8 +28,9 @@ export function registerExpertRoutes(app: FastifyInstance, { auth, pool, origin,
     return language => profilePage(view, context(language));
   });
 
-  action(`${EXPERT_PATH}/link`, async ({ userId, email }, _request, reply) => {
-    const { code, expiresAt } = await beginWebLink(pool, userId, email);
+  action(`${EXPERT_PATH}/link`, async ({ userId, email }, request, reply) => {
+    const language = requestLanguage(request.query as Record<string, unknown>, request.headers.cookie, request.headers['accept-language']);
+    const { code, expiresAt } = await beginWebLink(pool, userId, email, language);
     const message = `LINK ${code}`;
     return reply.code(201).send({ message, url: whatsappLink(whatsappNumber, message), expiresAt: expiresAt.toISOString() });
   });

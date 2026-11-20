@@ -39,6 +39,7 @@ function scriptMessages(language: Language): string {
     ISSUE_length: text('Enter 1 to {max} characters.', language),
     ISSUE_email: text('Enter a valid email address.', language),
     ISSUE_phone: text('Enter a valid phone number with its area code. Select your country if needed.', language),
+    ISSUE_language: text('Select a supported language.', language),
     ISSUE_linkedin: text('Enter a LinkedIn profile address such as https://www.linkedin.com/in/your-profile.', language),
     PROFILE_SAVED: text('Profile saved.', language),
     PUBLIC_SAVED: text('Additional information saved.', language),
@@ -189,6 +190,13 @@ ${field('education', 'Education and qualifications (self-declared, not verified)
 <p class="field-error" id="err-country" role="alert" hidden></p>
 ${field('email', 'Contact email', 'email', 'email', expert.email)}
 ${field('phone', 'Contact phone', 'tel', 'tel', formatContactPhone(expert.phone ?? ''))}
+<label for="f-interactionLanguage">${t('Preferred interaction language')}</label>
+<select id="f-interactionLanguage" name="interactionLanguage" aria-describedby="interaction-language-hint err-interactionLanguage">
+<option value="en"${expert.interactionLanguage === 'en' ? ' selected' : ''}>${t('English')}</option>
+<option value="pt-BR"${expert.interactionLanguage === 'pt-BR' ? ' selected' : ''}>${t('Portuguese (Brazil)')}</option>
+</select>
+<p class="hint" id="interaction-language-hint">${t('AskHuman will use this language for your WhatsApp interactions.')}</p>
+<p class="field-error" id="err-interactionLanguage" role="alert" hidden></p>
 <label for="f-linkedin">${t('LinkedIn profile (optional)')}</label><input id="f-linkedin" name="linkedin" type="url" maxlength="500" autocomplete="url" inputmode="url" aria-describedby="err-linkedin" value="${escapeHtml(expert.linkedin ?? '')}" placeholder="https://www.linkedin.com/in/your-profile">
 <p class="field-error" id="err-linkedin" role="alert" hidden></p>
 <button class="button" type="submit" data-working="${escapeHtml(text('Saving…', language))}">${t('Save profile')}</button>

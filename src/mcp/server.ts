@@ -36,7 +36,7 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
     catch (error) { return publicToolError(error); }
   });
   const operations = [
-    {name:'invite_expert',description:'Send a generic WhatsApp invitation for an exact investigation question and billing mode. No consultation, deposit or question dispatch occurs until exact authenticated ACCEPT and ask_expert. Requires explicit expertId and owner access.',schema:invitationInputSchema.extend(idInput)},
+    {name:'invite_expert',description:'Send a generic WhatsApp invitation for an exact investigation question and billing mode. Write the question in the selected specialist’s interactionLanguage. No consultation, deposit or question dispatch occurs until exact authenticated ACCEPT and ask_expert. Requires explicit expertId and owner access.',schema:invitationInputSchema.extend(idInput)},
     {name:'get_expert_invitation',description:'Read owned invitation acceptance, expiry and resulting call reference. Transport receipts do not mean acceptance.',schema:z.object({...idInput,invitationId:z.string().uuid()})},
     {name:'cancel_expert_invitation',description:'Cancel an unconsumed owned invitation. A consumed invitation keeps its consultation; use stop_responses for that call.',schema:z.object({...idInput,invitationId:z.string().uuid()})},
     { name:'create_investigation', description:'Create a private, persistent dossier. This grants no spending permission. Requires the configured owner access token.', schema:investigationInputSchema },
@@ -149,7 +149,7 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
         ...(financialTools ? { sessionId: z.string().uuid().optional().describe('Required for this separately paid follow-up round') } : {}),
         requestId: z.string().uuid().optional().describe(financialTools ? 'Stable paid operation UUID; reuse on retries with identical terms' : 'Stable operation UUID; reuse on retries only with identical terms'),
         investigationId:z.string().uuid().optional(),
-        message: questionSchema.describe('A focused, sanitized follow-up with numbered questions rendered on separate lines'),
+        message: questionSchema.describe('A focused, sanitized follow-up in the call’s specialist interactionLanguage, with numbered questions rendered on separate lines'),
       },
       outputSchema: {
         deliveryStatus:z.enum(['pending','delivered','delivery_unknown']).optional(),

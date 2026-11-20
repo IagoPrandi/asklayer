@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { INTERACTION_LANGUAGES } from '../channels/interaction-language.js';
 import { IDENTITY_DISCLOSURES } from '../preferences/domain.js';
 import { publicProfessionalSchema } from '../interactions/schema.js';
 
@@ -6,6 +7,8 @@ const expertFields = {
   id: z.string().uuid(),
   alias: z.string().describe('Stable anonymous alias; the complete identity when identity is hidden'),
   specialty: z.string(),
+  interactionLanguage: z.enum(INTERACTION_LANGUAGES).optional()
+    .describe('Write questions and feedback to this specialist in this language. A call reports the language fixed for its session.'),
   professional: publicProfessionalSchema.optional(),
   identity: z.enum(IDENTITY_DISCLOSURES).describe('What the expert discloses at this read; it can return to hidden at any later read'),
   name: z.string().optional().describe('Present only when the expert currently discloses a name'),

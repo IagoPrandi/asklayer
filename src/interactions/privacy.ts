@@ -1,3 +1,4 @@
+import type { InteractionLanguage } from '../channels/interaction-language.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { InputError, ServiceUnavailableError } from '../domain/errors.js';
@@ -42,7 +43,7 @@ export function digest(text: string): string {
   return createHash('sha256').update(text).digest('hex');
 }
 
-export function renderQuestion(input: QuestionInput): string {
+export function renderQuestion(input: QuestionInput, language: InteractionLanguage = 'en'): string {
   if (typeof input === 'string') {
     if (!input.trim())
       throw new InputError(
@@ -59,32 +60,34 @@ export function renderQuestion(input: QuestionInput): string {
       'Provide a valid structured question',
     );
   const q = parsed.data;
+  const labels = language === 'pt-BR' ? ['Objetivo','Contexto','Fatos conhecidos','Hipóteses','Perguntas','Restrições','Resposta esperada'] : ['Objective','Context','Known facts','Hypotheses','Questions','Constraints','Expected response'];
   return [
-    `Objective\n${q.objective}`,
-    q.context && `Context\n${q.context}`,
+    `${labels[0]}\n${q.objective}`,
+    q.context && `${labels[1]}\n${q.context}`,
     q.facts?.length &&
-      `Known facts\n${q.facts.map((v) => `- ${v}`).join('\n')}`,
+      `${labels[2]}\n${q.facts.map((v) => `- ${v}`).join('\n')}`,
     q.hypotheses?.length &&
-      `Hypotheses\n${q.hypotheses.map((v) => `- ${v}`).join('\n')}`,
-    `Questions\n${q.questions.map((v, i) => `${i + 1}. ${v}`).join('\n')}`,
-    q.constraints && `Constraints\n${q.constraints}`,
-    q.expectedResponse && `Expected response\n${q.expectedResponse}`,
+      `${labels[3]}\n${q.hypotheses.map((v) => `- ${v}`).join('\n')}`,
+    `${labels[4]}\n${q.questions.map((v, i) => `${i + 1}. ${v}`).join('\n')}`,
+    q.constraints && `${labels[5]}\n${q.constraints}`,
+    q.expectedResponse && `${labels[6]}\n${q.expectedResponse}`,
   ]
     .filter(Boolean)
     .join('\n\n');
 }
 export const QUESTION_TRANSPORT_SUFFIX =
   '\n\nSend your answer here. You will confirm it before sending. Send DECLINE if you cannot answer. Do not request information that could identify the user or anyone else.';
-export function questionEnvelope(content: string): string {
+export function questionEnvelope(content: string, language: InteractionLanguage = 'en'): string {
+  const suffix = language === 'pt-BR' ? '\n\nEnvie sua resposta aqui. Você deverá confirmá-la antes do envio. Envie DECLINE se não puder responder. Não solicite informações que possam identificar a pessoa usuária ou qualquer outra pessoa.' : QUESTION_TRANSPORT_SUFFIX;
   if (
     content.length > 4000 ||
-    content.length + QUESTION_TRANSPORT_SUFFIX.length > 4096
+    content.length + suffix.length > 4096
   )
     throw new InputError(
       'QUESTION_TOO_LONG',
       'The rendered question exceeds the transport limit; shorten it before requesting a quote',
     );
-  return content + QUESTION_TRANSPORT_SUFFIX;
+  return content + suffix;
 }
 function transportLimit(envelope: string): string {
   if (envelope.length > 4096)
@@ -94,9 +97,9 @@ function transportLimit(envelope: string): string {
     );
   return envelope;
 }
-export function freeQuestionEnvelope(content: string): string {
+export function freeQuestionEnvelope(content: string, language: InteractionLanguage = 'en'): string {
   return transportLimit(
-    `${questionEnvelope(content)}\n\nThis question is unpaid, according to your settings.`,
+    `${questionEnvelope(content, language)}\n\n${language === 'pt-BR' ? 'Esta pergunta não é remunerada, conforme suas configurações.' : 'This question is unpaid, according to your settings.'}`,
   );
 }
 export function paidQuestionEnvelope(
@@ -107,6 +110,7 @@ export function paidQuestionEnvelope(
     maxDispatchAttempts: number;
   },
   attempt: number,
+  language: InteractionLanguage = 'en',
 ): string {
   if (!Number.isSafeInteger(attempt) || attempt<1 || attempt>terms.maxDispatchAttempts)
     throw new InputError('DISPATCH_ATTEMPT_INVALID','The dispatch attempt is outside the configured limit');
@@ -114,7 +118,9 @@ export function paidQuestionEnvelope(
   const duration=seconds%60===0 ? `${seconds/60} ${seconds===60 ? 'minute':'minutes'}` : `${seconds} ${seconds===1 ? 'second':'seconds'}`;
   const reward = `${terms.fundAmount / 1_000_000n}.${(terms.fundAmount % 1_000_000n).toString().padStart(6, '0')}`;
   return transportLimit(
-    `Reward: ${reward} test tokens\nResponse time: ${duration}\n\n${questionEnvelope(content)}`,
+    language === 'pt-BR'
+      ? `Recompensa: ${reward} tokens de teste\nTempo de resposta: ${seconds%60===0 ? `${seconds/60} ${seconds===60 ? 'minuto':'minutos'}` : `${seconds} ${seconds===1 ? 'segundo':'segundos'}`}\n\n${questionEnvelope(content, language)}`
+      : `Reward: ${reward} test tokens\nResponse time: ${duration}\n\n${questionEnvelope(content, language)}`,
   );
 }
 

@@ -35,7 +35,8 @@ export class BaileysSession {
   private pendingEvents = 0;
 
   constructor(private readonly createSocket: () => Promise<{ socket: Socket; saveCreds: () => Promise<void> }>,
-    private readonly verifyAccount?: (selfJid: string) => Promise<unknown>, private readonly ingress?: BaileysIngress) {}
+    private readonly verifyAccount?: (selfJid: string) => Promise<unknown>, private readonly ingress?: BaileysIngress,
+    private readonly recoverLinks = false) {}
 
   status() {
     return { connection: this.state, error: this.error ?? null, qrAvailable: Boolean(this.qr),
@@ -107,7 +108,8 @@ export class BaileysSession {
         }
       });
       socket.ev.on('messages.upsert', event => {
-        if (this.stopped || this.socket !== socket || event.type !== 'notify' || event.requestId) return;
+        if (this.stopped || this.socket !== socket || event.requestId ||
+            (event.type !== 'notify' && !(this.recoverLinks && event.type === 'append'))) return;
         if (this.ingress) this.queueEvent(socket, self => this.ingress!.messages(self, event, this.verifiedSelfLids.get(socket)));
         // Count only; do not import chats, contacts or message bodies into the product.
         this.incomingCount += event.messages.filter(message => !message.key.fromMe &&
@@ -139,13 +141,16 @@ export class BaileysSession {
       if (!this.verifiedSockets.has(socket)) throw new Error('BAILEYS_INGRESS_NOT_READY');
       if (!this.accountJid || individualJid(self) !== this.accountJid) throw new Error('BAILEYS_ACCOUNT_CHANGED');
       await persist(self);
-    }).catch(async () => {
-      await this.failPersistence('BAILEYS_INBOX_PERSIST_FAILED');
+    }).catch(async (error: unknown) => {
+      const code = error instanceof Error && ['BAILEYS_LINK_STAGE_FAILED', 'BAILEYS_ACCOUNT_CHANGED', 'BAILEYS_INGRESS_NOT_READY'].includes(error.message)
+        ? error.message : 'BAILEYS_INBOX_PERSIST_FAILED';
+      await this.failPersistence(code);
     }).finally(() => { this.pendingEvents--; });
   }
 
   /** A failed durable boundary closes the socket; no domain work or blind replay is fabricated. */
   async failPersistence(code = 'BAILEYS_AUTH_SAVE_FAILED'): Promise<void> {
+    if (this.stopped) return;
     this.error = code; this.state = 'error'; this.stopped = true; this.qr = undefined;
     clearTimeout(this.timer);
     await this.socket?.end(undefined).catch(() => { this.error = 'BAILEYS_PERSIST_AND_CLOSE_FAILED'; });

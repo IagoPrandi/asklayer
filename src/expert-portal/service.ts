@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { DatabaseClient, DatabasePool } from '../db/pool.js';
 import { withTransaction } from '../db/pool.js';
 import { AppError, ConflictError, InputError } from '../domain/errors.js';
+import { isInteractionLanguage, type InteractionLanguage } from '../channels/interaction-language.js';
 import { checkRegistrationField, profileFields, type FieldIssue, type ProfileField } from '../channels/registration-profile.js';
 import { additionalInformationSchema, professionalFields, professionalProfileSchema, type ProfessionalProfile } from '../interactions/schema.js';
 import { digest } from '../runtime/public-identity.js';
@@ -33,7 +34,7 @@ export type ExpertView = {
   eligible: boolean;
   expert?: {
     id: string; name: string; specialty: string; education: string | null; email: string | null; phone: string | null;
-    linkedin: string | null; charges: boolean; reviewStatus: ReviewStatus; reviewNote: string | null; pausedAt: Date | null;
+    linkedin: string | null; interactionLanguage: InteractionLanguage; charges: boolean; reviewStatus: ReviewStatus; reviewNote: string | null; pausedAt: Date | null;
   };
   /** The linked number, masked; absent when the destination is not a phone number. */
   number?: string;
@@ -59,7 +60,7 @@ export const maskEmail = (email: string): string => {
 type ExpertRow = {
   id: string; name: string; specialty: string; education: string | null; email: string | null; phone: string | null;
   linkedin_url: string | null; profile_updated_at: Date | null; charges: boolean; review_status: ReviewStatus;
-  review_note: string | null; self_paused_at: Date | null;
+  review_note: string | null; self_paused_at: Date | null; interaction_language: InteractionLanguage;
 };
 type IdentityRow = { id: string; business_account_id: string; external_user_id: string; invitation_consent_at: Date | null; consent_version: string | null };
 
@@ -71,7 +72,7 @@ const consentGiven = (identity: IdentityRow | undefined) =>
 /** Everything the /expert pages show, read for this account only. */
 export async function loadExpertView(pool: DatabasePool, userId: string): Promise<ExpertView> {
   const expert = (await pool.query<ExpertRow>(`SELECT e.id,e.name,e.specialty,e.education,e.email,e.phone,e.linkedin_url,e.profile_updated_at,
-    e.charges,e.review_status,e.review_note,e.self_paused_at FROM expert_accounts a JOIN experts e ON e.id=a.expert_id
+    e.charges,e.review_status,e.review_note,e.self_paused_at,e.interaction_language FROM expert_accounts a JOIN experts e ON e.id=a.expert_id
     WHERE a.user_id=$1`, [userId])).rows[0];
   if (!expert) {
     const latest = (await pool.query<{ state: string; valid: boolean; expires_at: Date; conflict_code: ConflictCode | null }>(`SELECT state,
@@ -101,7 +102,7 @@ export async function loadExpertView(pool: DatabasePool, userId: string): Promis
     steps: { link: true, profile: profileComplete(expert), terms: consentGiven(identity), free: !expert.charges },
     eligible,
     expert: { id: expert.id, name: expert.name, specialty: expert.specialty, education: expert.education, email: expert.email, phone: expert.phone,
-      linkedin: expert.linkedin_url, charges: expert.charges, reviewStatus: expert.review_status, reviewNote: expert.review_note, pausedAt: expert.self_paused_at },
+      linkedin: expert.linkedin_url, interactionLanguage: expert.interaction_language, charges: expert.charges, reviewStatus: expert.review_status, reviewNote: expert.review_note, pausedAt: expert.self_paused_at },
     ...(number ? { number } : {}),
     ...(phoneCountry ? { phoneCountry } : {}),
     ...(country ? { country } : {}),
@@ -115,7 +116,7 @@ export async function loadExpertView(pool: DatabasePool, userId: string): Promis
 // ---------------------------------------------------------------- the link
 
 /** Creates the code the person sends from WhatsApp. Only its hash is stored; the code is returned once. */
-export async function beginWebLink(pool: DatabasePool, userId: string, email: string): Promise<{ code: string; expiresAt: Date }> {
+export async function beginWebLink(pool: DatabasePool, userId: string, email: string, language: InteractionLanguage = 'en'): Promise<{ code: string; expiresAt: Date }> {
   const code = randomBytes(24).toString('base64url');
   try {
     return await withTransaction(pool, async client => {
@@ -126,8 +127,8 @@ export async function beginWebLink(pool: DatabasePool, userId: string, email: st
       if (recent >= LINK_CODES_PER_HOUR) throw new AppError('LINK_RATE_LIMITED', 'Too many link codes. Try again later.', 429);
       await client.query(`UPDATE expert_web_link_challenges SET state='revoked',resolved_at=clock_timestamp()
         WHERE user_id=$1 AND state IN ('pending','claimed')`, [userId]);
-      const row = (await client.query<{ expires_at: Date }>(`INSERT INTO expert_web_link_challenges(user_id,code_hash,account_hint)
-        VALUES($1,$2,$3) RETURNING expires_at`, [userId, digest(code), maskEmail(email)])).rows[0]!;
+      const row = (await client.query<{ expires_at: Date }>(`INSERT INTO expert_web_link_challenges(user_id,code_hash,account_hint,interaction_language)
+        VALUES($1,$2,$3,$4) RETURNING expires_at`, [userId, digest(code), maskEmail(email), language])).rows[0]!;
       return { code, expiresAt: row.expires_at };
     });
   } catch (error) {
@@ -178,14 +179,16 @@ export function linkedinAddress(raw: string): string | null | undefined {
   } catch { return undefined; }
 }
 
-export type ProfileFieldIssue = FieldIssue | 'linkedin';
-type ProfileIssues = Partial<Record<ProfileField | 'linkedin' | 'country', ProfileFieldIssue>>;
+export type ProfileFieldIssue = FieldIssue | 'linkedin' | 'language';
+type ProfileIssues = Partial<Record<ProfileField | 'linkedin' | 'country' | 'interactionLanguage', ProfileFieldIssue>>;
 export type ProfileResult = { saved: true } | { saved: false; fields: ProfileIssues };
 
 /** The five chat fields plus the optional LinkedIn address, validated by the same rule as the chat registration. */
 export async function saveProfile(pool: DatabasePool, userId: string, input: Record<string, unknown>): Promise<ProfileResult> {
   const values: Partial<Record<ProfileField, string>> = {};
   const issues: ProfileIssues = {};
+  const interactionLanguage = input.interactionLanguage;
+  if (interactionLanguage !== undefined && !isInteractionLanguage(interactionLanguage)) issues.interactionLanguage = 'language';
   const countryInput = input.country;
   const country = typeof countryInput === 'string' ? countryInput.trim() : '';
   if (countryInput !== undefined) {
@@ -212,8 +215,8 @@ export async function saveProfile(pool: DatabasePool, userId: string, input: Rec
       if ('value' in checked) { values.phone = checked.value; delete issues.phone; }
     }
     if (Object.keys(issues).length > 0) return { saved: false, fields: issues };
-    await client.query(`UPDATE experts SET name=$2,specialty=$3,education=$4,email=$5,phone=$6,linkedin_url=$7,profile_updated_at=clock_timestamp()
-      WHERE id=$1`, [expertId, values.name, values.specialty, values.education, values.email, values.phone, linkedin]);
+    await client.query(`UPDATE experts SET name=$2,specialty=$3,education=$4,email=$5,phone=$6,linkedin_url=$7,interaction_language=COALESCE($8,interaction_language),profile_updated_at=clock_timestamp()
+      WHERE id=$1`, [expertId, values.name, values.specialty, values.education, values.email, values.phone, linkedin, interactionLanguage ?? null]);
     if (countryInput !== undefined) {
       const existing = (await client.query<{ country: string | null }>(
         "SELECT published->>'country' AS country FROM expert_professional_profiles WHERE expert_id=$1", [expertId])).rows[0];

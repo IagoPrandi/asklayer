@@ -154,6 +154,15 @@ administrator's `/admin` session lasts at most 12 hours, and an administrator ac
 
 ## Specialist link and worker
 
+The profile also allows each specialist to choose English or Brazilian Portuguese for interactions. The directory reports
+`interactionLanguage` to the agent, which writes the question in that language. The invitation and call keep the language
+they started with. WhatsApp management replies use the current saved choice. A new web link uses the page language for its
+reply and the initial preference of a new specialist. Existing profiles use English until edited.
+
+Migration 035 must precede the profile, MCP and worker updates. Coordinate the portal role grants with a deployment
+whose startup allowlist includes the new columns. Workers that dispatch previously localized invitations or questions
+must support the language snapshots. The down migration refuses to remove Portuguese preferences or localized history.
+
 The portal creates `LINK <code>` (valid 10 minutes, one open code per account) and shows the WhatsApp number from
 `PORTAL_WHATSAPP_NUMBER`. The worker resolves the code inside the transaction that receives the message and answers on WhatsApp,
 so the number must be the one the worker is paired with. A specialist becomes eligible when the profile is saved, the
