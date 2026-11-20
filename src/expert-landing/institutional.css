@@ -43,7 +43,7 @@
 /* The user’s draft wraps across lines, with the caret following its last character. */
 .institutional .composer-text { flex: 1; min-width: 0; padding-block: 6px; line-height: 1.5; overflow-wrap: anywhere; }
 .institutional .composer-text::after { content: ''; display: inline-block; width: 1px; height: 1.2em; margin-left: 1px; background: var(--brown); vertical-align: text-bottom; animation: caret 1s steps(1) infinite; }
-.institutional .composer-send { display: inline-flex; justify-content: center; align-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--green); color: #000; font-weight: 700; }
+.institutional .composer-send { display: inline-flex; justify-content: center; align-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--button-fill); color: var(--white); font-weight: 700; }
 /* Reduced motion keeps the conversation sequence but removes sliding, fading and bouncing. */
 @media (prefers-reduced-motion: reduce) {
   .institutional [data-state=shown], .institutional .dots i, .institutional .composer-text::after { animation: none; }

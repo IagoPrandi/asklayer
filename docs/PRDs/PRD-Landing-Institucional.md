@@ -107,6 +107,8 @@ As notas de escopo registram o estado na data de cada alteração. A verificaç�
 
 **Publicação M1/M2 (20/11/2026).** Build, testes e Preview protegido aprovados. A produção verificada inclui as duas línguas, os destinos dos CTAs e os assets do release em [www.useaskhuman.com](https://www.useaskhuman.com). Chromium verificou 12 casos de idioma e viewport em produção, a navegação e a conversa de seis mensagens. Aceite explícito pendente. Evidência em [WORKLOG](../../WORKLOG.md#2026-11-20--publish-portal-and-landing-updates).
 
+**Ajuste visual de M1 (20/11/2026).** A seta de envio na conversa ilustrada passa de preta sobre verde para branca sobre o verde dos CTAs. A mudança aplica a regra solicitada para elementos com aparência de botão e fundo escuro. Publicado em 20/11/2026. Aceite complementar pendente. Evidência em [WORKLOG](../../WORKLOG.md#2026-11-20--publish-the-remaining-button-contrast-updates).
+
 **Componente compartilhado em 19/11/2026.** O cabeçalho e os estilos dos botões da landing institucional passaram a ser reutilizados na landing do PRD-06. A verificação local cobre os dois caminhos, nos dois idiomas. Evidências no [WORKLOG](../../WORKLOG.md), “Shared landing header and buttons”. Publicação da revisão de código e aceite complementares pendentes.
 
 - [ ] TypeScript, lint afetado, build completo e testes de rota/idioma/privacidade aprovados.

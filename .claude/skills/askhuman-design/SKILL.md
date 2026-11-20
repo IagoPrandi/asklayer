@@ -1,11 +1,15 @@
 ---
 name: askhuman-design
-description: Maintain AskHuman's editorial design across the institutional and specialist landings, the specialist Mini App, and identity checkout. Use the shared landing typography and controls for public pages, and the prototype tokens for Mini App and checkout work.
+description: Maintain AskHuman's editorial design across the public landings, account and portal pages, specialist Mini App, and identity checkout. Follow the shared typography and button contrast rules and the relevant surface tokens.
 ---
 
 # AskHuman visual consistency
 
 Resolve project paths from the active AskHuman checkout. Read the general implementation register and the relevant PRD before changing its design. User feedback takes precedence over this baseline.
+
+## Button contrast
+
+Use white (`#fff`) for labels and foreground icons on dark-filled buttons, including links styled as buttons. Keep the foreground white while the fill stays dark in hover, focus, pressed and disabled states. Pair each fill with a foreground in the same variant so light and transparent buttons retain dark text. Check the computed colors in the browser and use a fill that provides at least 4.5:1 contrast with white for enabled labels. The public landings use `src/expert-landing/landing.css`, and account and portal pages share `src/accounts/accounts.css`.
 
 ## Public landings
 

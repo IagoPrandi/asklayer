@@ -32,7 +32,9 @@ Production at [www.useaskhuman.com](https://www.useaskhuman.com) previously serv
 
 Production at [www.useaskhuman.com](https://www.useaskhuman.com) served deployment on 2026-11-19 `dpl_92fGttQTG9vBAskRGbrSohhZhiqV`. The release replaced four institutional source files against the previously serving deployment `dpl_9ZdwVNNPywd6SGgu49DmtvV6i1qj`. Preview `dpl_A6KS6noz5h546AWbpUBYxpSwTWgQ`, staged Production and the public domain each passed 33 HTTP checks. Source manifest and verification reports are in `output/institutional-chat-release/`. See [PRD-09](PRDs/PRD-Landing-Institucional.md) and [WORKLOG](../WORKLOG.md#2026-11-19--institutional-landing-production-release) for scope and acceptance.
 
-The 2026-11-20 specialist language release now serves the same landings through deployment `dpl_65kh4WYgv3vWDBY75xdgeXKE6iyE`. Both landing languages passed public checks. See [WORKLOG](../WORKLOG.md#2026-11-20--publish-specialist-interaction-language).
+The 2026-11-20 specialist language release served the same landings through deployment `dpl_65kh4WYgv3vWDBY75xdgeXKE6iyE`. Both landing languages passed public checks. See [WORKLOG](../WORKLOG.md#2026-11-20--publish-specialist-interaction-language).
+
+The remaining button contrast changes were published in `dpl_AfnEzWoh33wdXoGzxHMb2awt37fg` on 2026-11-20. The public landings and specialist portal serve the updated stylesheets. See [WORKLOG](../WORKLOG.md#2026-11-20--publish-the-remaining-button-contrast-updates).
 
 ### Original institutional production release, 2026-11-01
 
