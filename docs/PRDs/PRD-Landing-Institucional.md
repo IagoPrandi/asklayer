@@ -1,6 +1,6 @@
 # PRD-09 — Landing institucional do AskHuman
 
-**Revisão publicada em 2026-11-19.** Cabeçalho em linha única com menu em telas pequenas e botões atualizados em EN/PT. O hero tem novo título, dois parágrafos de apoio e uma conversa ilustrativa em que uma especialista corrige a recomendação inicial da IA. A página rola com o cursor sobre a animação. A seção de confiança deixa de afirmar que especialistas confirmam as próprias respostas. A revisão está em [www.useaskhuman.com](https://www.useaskhuman.com) no deployment `dpl_92fGttQTG9vBAskRGbrSohhZhiqV`. O aceite explícito de M1/M2 está pendente.
+**Revisão em produção (2026-11-20).** A raiz EN/PT usa a tipografia e o cabeçalho compartilhados com a landing de especialistas. “Torne-se especialista” abre o cadastro com o idioma escolhido. A conversa de seis mensagens e a rolagem foram preservadas. Publicação autorizada em 20/11/2026, no deployment `dpl_E1hZu1Loxr7mfK66PjbEagni7PKq`. Aceite de M1/M2 pendente.
 
 **Data:** 2026-10-31 (America/Sao_Paulo). **Status técnico atual (2026-11-01):** implementado, verificado localmente e em produção; aceite de M1/M2 pendente. **Publicação:** release expressamente autorizada pelo usuário, integrada à main no commit `6597712bf06e2cf3215580339b0f4970f5315973` e publicada em [www.useaskhuman.com](https://www.useaskhuman.com), deployment `dpl_9n2qv3F9hbeBD568yXiFjueCvrZB`. Publicações anteriores em branch permanecem históricas. A lista de espera do MCP (revisão de 2026-11-01 abaixo) foi publicada em produção por solicitação expressa em 2026-11-01: merge `125974c` na main, deployment `dpl_HXmqDvA7jMUeUq2s1FEoA5fv6faE`, migration 027 aplicada isoladamente e origem pública corrigida para `https://www.useaskhuman.com`.
 
@@ -104,6 +104,8 @@ As notas de escopo registram o estado na data de cada alteração. A verificaç�
 **Revisão de escopo M1 — acesso direto ao cadastro de especialista, 19/11/2026.** A pedido do usuário, “Torne-se especialista” passa de `/experts` para `/sign-in?next=/expert` no cabeçalho de desktop, no menu mobile e no encerramento, preservando o idioma selecionado. M2 verifica o destino direto em EN/PT e o acesso à landing pelos links de apresentação. Evidência em [WORKLOG](../../WORKLOG.md), “Direct expert registration from the institutional page”. Publicação e aceite pendentes.
 
 ### M2 — Verificação e preview local
+
+**Publicação M1/M2 (20/11/2026).** Build, testes e Preview protegido aprovados. A produção verificada inclui as duas línguas, os destinos dos CTAs e os assets do release em [www.useaskhuman.com](https://www.useaskhuman.com). Chromium verificou 12 casos de idioma e viewport em produção, a navegação e a conversa de seis mensagens. Aceite explícito pendente. Evidência em [WORKLOG](../../WORKLOG.md#2026-11-20--publish-portal-and-landing-updates).
 
 **Componente compartilhado em 19/11/2026.** O cabeçalho e os estilos dos botões da landing institucional passaram a ser reutilizados na landing do PRD-06. A verificação local cobre os dois caminhos, nos dois idiomas. Evidências no [WORKLOG](../../WORKLOG.md), “Shared landing header and buttons”. Publicação da revisão de código e aceite complementares pendentes.
 

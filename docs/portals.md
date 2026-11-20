@@ -169,7 +169,7 @@ the optional country is published when saved and helps format a national phone n
 international form. In the separate Additional information field, saving publishes the text to the specialist directory and
 saving it empty hides it. Existing structured profile values retain their draft and publication state.
 
-Apply migration 034 and refresh the account role grants with the existing `--install` step before releasing this revision.
+The 2026-11-20 release (`dpl_E1hZu1Loxr7mfK66PjbEagni7PKq`) applied migration 034 and refreshed the account role grants with `--install` on isolated Preview and Production. The previous function rejected grants on columns outside its allowlist. The compatible deployment `dpl_2WdHpGgQMyGz6Z7fKmekQQFAzNDM` served production before the grants changed and is the rollback candidate with the new schema. Evidence is in [WORKLOG](../WORKLOG.md#2026-11-20--publish-portal-and-landing-updates).
 The optional description lives outside the structured profile JSON so deployed catalogue readers using the older JSON schema
 can continue serving their previous fields during rollout.
 
