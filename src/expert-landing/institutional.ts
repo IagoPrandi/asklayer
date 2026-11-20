@@ -1,5 +1,6 @@
 import type { LandingConfig } from './config.js';
-import { copyAttribute, copyText, escapeCopy, languagePicker, translate, type Language, type Message } from './i18n.js';
+import { copyAttribute, copyText, escapeCopy, translate, type Language, type Message } from './i18n.js';
+import { connectAgentLink, landingHeader } from './navigation.js';
 
 type Entry = readonly [Message, Message];
 type Icon = keyof typeof glyphs;
@@ -18,31 +19,20 @@ const glyphs = {
   privacy: 'M17 23h14v12H17zM20 23v-4a4 4 0 0 1 8 0v4M24 27v4',
   authorship: 'M13 30c3-6 5-6 6-2s3 4 5-1s3-5 4 0s3 3 7 1M13 35h22',
   payments: 'M15 17a9 3.5 0 1 0 18 0a9 3.5 0 1 0-18 0M15 17v6c0 2 4 3.5 9 3.5s9-1.5 9-3.5v-6M15 23v6c0 2 4 3.5 9 3.5s9-1.5 9-3.5v-6',
-  evaluated: 'M13 21a8 8 0 1 0 16 0a8 8 0 1 0-16 0M27 27l8 8M17.5 21l2.5 2.5 4.5-5',
 } as const;
 
 const medallion = (icon: Icon): string => `<svg class="medallion" viewBox="0 0 48 48" width="56" height="56" aria-hidden="true" focusable="false"><circle class="medallion-ring" cx="24" cy="24" r="23"/><circle class="medallion-stipple" cx="24" cy="24" r="20"/><path d="${glyphs[icon]}"/></svg>`;
 
 export function institutionalPage(config: LandingConfig, language: Language = 'en'): string {
   const text = (message: Message): string => copyText(message, language);
-  const expertLink = (label: Message, button = false): string => `<a data-language-link href="/experts?lang=${language}"${button ? ' class="button institutional-secondary"' : ''}>${text(label)}<span aria-hidden="true">↗</span></a>`;
-  const connect = (): string => `<a class="button" data-language-link href="/sign-in?next=/app&amp;lang=${language}">${text('Connect your agent')}<span aria-hidden="true">↗</span></a>`;
+  const expertLink = (label: Message, button = true): string => `<a data-language-link href="/experts?lang=${language}"${button ? ' class="button button-secondary"' : ''}>${text(label)}</a>`;
+  const becomeExpert = `<a class="button button-secondary" data-language-link href="/sign-in?next=/expert&amp;lang=${language}">${text('Become an expert')}</a>`;
+  const connect = (): string => connectAgentLink(language);
   const heading = (eyebrow: Message, title: Message): string => `<div class="section-heading"><p class="eyebrow">${text(eyebrow)}</p><h2>${text(title)}</h2></div>`;
   const items = (entries: readonly (readonly [Icon, Message, Message])[]): string => entries.map(([icon, title, body]) => `<article>${medallion(icon)}<div><h3>${text(title)}</h3><p>${text(body)}</p></div></article>`).join('');
-  const brand = `<img class="brand-monogram" src="/experts/assets/askhuman-monogram.svg" alt="" width="27" height="27"><img src="/experts/assets/askhuman-wordmark.svg" alt="AskHuman" width="182" height="30">`;
   const dots = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
-  type Scene = readonly [question: Message, field: Message, expert: Message, answer: Message, closing: Message, contact?: Message];
-  const scenes: Scene[] = [
-    ['My creatinine went from 0.9 to 1.5 mg/dL between two tests. The lab only flagged the result as abnormal. Should I be worried?', 'Consulting an expert · Clinical medicine', 'Jéssica · General practitioner · 12 years of experience',
-      'The increase compared with the previous result deserves attention, even if you feel well. I need to know the interval between the tests, your glomerular filtration rate, whether you were dehydrated and whether you recently took anti-inflammatory drugs. This information can change the interpretation considerably. I recommend talking to your doctor without waiting for your next routine appointment.',
-      'The doctor identified points that need clarification. I can organize this information for a new consultation. You can also talk to your own doctor or contact Dr. Jéssica directly:', 'authorized professional contact'],
-    ['Our software vendor breached the SLA for six weeks, but the contract sets a penalty of 12 monthly fees for cancellation. Can we terminate without paying?', 'Consulting an expert · Contract law', 'Miguel · Contract lawyer · 9 years of experience',
-      'The main question is whether the vendor’s breach justifies termination and whether you followed the procedure set out in the contract. I would examine the severity of the failures, the notices sent, the deadline given for correction and the exceptions to the penalty. A hasty termination can weaken a favorable legal position. There are possible arguments, but I would need to analyze these clauses before recommending cancellation.',
-      'Miguel pointed out the conditions that may determine whether the penalty applies. I can organize the clauses and the history of breaches to deepen the analysis. You can also contact him directly:', 'Miguel’s authorized professional contact'],
-    ['Our backup storage was public for 47 minutes. We found no suspicious downloads in the application logs. Can we conclude there was no leak?', 'Consulting an expert · Information security', 'Hidden · Information security specialist · 10 years of experience',
-      'No. Application logs may not record access made directly to the storage. I would reconstruct the permissions for that period, identify which files were accessible and cross-check the provider’s records with other available evidence. Without this analysis, the absence of recorded access does not mean the absence of exposure. If personal data is involved, the incident must also be assessed with those responsible for privacy.',
-      'The specialist identified a gap in the investigation. I will add it to the analysis and organize the next steps to assess the scope of the exposure.'],
-  ];
+  const userTurn = (message: Message): string => `<div class="turn-user" data-step><p class="speaker">${text('You')}</p><p data-compose>${text(message)}</p></div>`;
+  const agentTurn = (message: Message, field?: Message): string => `<div class="turn-agent" data-step data-typing="630">${dots}<p class="speaker">${text('Your agent')}</p><p>${text(message)}</p>${field ? `<p class="consulting"><span class="pulse" aria-hidden="true"></span>${text(field)}</p>` : ''}</div>`;
   const steps: [Icon, Message, Message][] = [
     ['connect', 'Connect your agent', 'Add AskHuman to your AI app via MCP so your agent can request consultations with participating specialists.'],
     ['ask', 'Ask naturally', 'Talk to your agent as usual. When a question calls for specialized knowledge, your agent can find a participating specialist and help you prepare the question and the context to share.'],
@@ -57,7 +47,6 @@ export function institutionalPage(config: LandingConfig, language: Language = 'e
     ['privacy', 'Privacy comes first', 'You choose which question and context to share with the specialist.'],
     ['authorship', 'Authorship preserved', 'Each answer stays linked to its author, respecting the expert’s identification choices.'],
     ['payments', 'Free consultations', 'Consultations are free during the pilot. Paid consultations and Solana settlement are planned for a later phase.'],
-    ['evaluated', 'Replies confirmed by specialists', 'Specialists review and confirm their replies before AskHuman forwards them to the requesting agent.'],
   ];
   const expertBenefits: Entry[] = [
     ['Build your reputation and visibility', 'Your answers can demonstrate your expertise and create new professional connections.'],
@@ -68,28 +57,31 @@ export function institutionalPage(config: LandingConfig, language: Language = 'e
     ['Which AI apps can I connect?', 'You can connect apps that support remote MCP. Sign in for instructions for your client.'],
     ['Do I need to talk directly to the expert?', 'No. Your agent conducts the consultation and presents the answer in your conversation.'],
     ['Do consultations cost anything?', 'Consultations in the pilot are free.'],
-    ['Can I trust the answers?', 'Specialists confirm their own answers. Consider the answer in context and verify important information before acting on it.'],
+    ['Can I trust the answers?', 'Consider the answer in context and verify important information before acting on it.'],
   ];
+  const heroTitle = 'Is AI always right?';
+  const heroIntro = 'Today, we can ask AI practically anything and get a convincing answer. The problem is that even a wrong answer can sound right.';
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title data-copy="Wisdom, a prompt away.">${escapeCopy(translate('Wisdom, a prompt away.', language))}</title>
-  <meta name="description" ${copyAttribute('content', 'Artificial intelligence has access to a wealth of information. With AskHuman, it also has access to people who truly understand the subject.', language)}>
+  <title data-copy="${escapeCopy(heroTitle)}">${escapeCopy(translate(heroTitle, language))}</title>
+  <meta name="description" ${copyAttribute('content', heroIntro, language)}>
   <link rel="stylesheet" href="/experts/assets/landing.css"><link rel="stylesheet" href="/experts/assets/institutional.css"><script src="/experts/assets/language.js" defer></script><script src="/experts/assets/institutional.js" defer></script></head>
   <body class="institutional"><a class="skip" href="#main">${text('Skip to content')}</a>
-  <header class="container institutional-header"><a class="brand" data-language-link href="/?lang=${language}" ${copyAttribute('aria-label', 'AskHuman home', language)}>${brand}</a>
-    <nav ${copyAttribute('aria-label', 'Main navigation', language)}><a href="#how-it-works">${text('How it works')}</a><a href="#applications">${text('Who it is for')}</a><a href="#for-experts">${text('For experts')}</a><a href="#faq">${text('Frequently asked questions')}</a></nav>
-    <div class="header-actions">${connect()}${languagePicker(language)}</div>
-  </header>
+  ${landingHeader(language, [connect(), becomeExpert])}
   <main id="main"><section class="hero" aria-labelledby="hero-title">
     <div class="hero-art" aria-hidden="true"><img class="painting hero-backdrop" src="/experts/assets/athens-hero-backdrop-1280.webp" srcset="/experts/assets/athens-hero-backdrop-640.webp 640w, /experts/assets/athens-hero-backdrop-1280.webp 1280w, /experts/assets/athens-hero-backdrop-2560.webp 2560w" sizes="100vw" alt="" width="2560" height="2004" decoding="async"><img class="painting hero-figures" src="/experts/assets/athens-band-trimmed-1280.webp" srcset="/experts/assets/athens-band-trimmed-640.webp 640w, /experts/assets/athens-band-trimmed-1280.webp 1280w, /experts/assets/athens-band-trimmed-2560.webp 2560w, /experts/assets/athens-band-trimmed-3840.webp 3840w" sizes="104vw" alt="" width="1350" height="455" decoding="async"></div>
-    <div class="container hero-inner"><div class="hero-copy"><div class="hero-heading"><p class="eyebrow">${text('Artificial intelligence, human knowledge.')}</p><h1 id="hero-title">${text('Wisdom, a prompt away.')}</h1></div>
-    <p class="intro">${text('Artificial intelligence has access to a wealth of information. With AskHuman, it also has access to people who truly understand the subject.')} ${text('Consultations in the pilot are free.')}</p></div>
+    <div class="container hero-inner"><div class="hero-copy"><h1 class="hero-heading" id="hero-title">${text(heroTitle)}</h1>
+    <div class="intro"><p>${text(heroIntro)}</p>
+    <p>${text('With ')}<strong>AskHuman</strong>${text(', your AI agent can consult human experts to clarify questions, challenge conclusions, and hear from people who truly know the subject.')}</p></div></div>
     <div class="hero-side"><figure class="conversation">
       <div class="conversation-bar"><img src="/experts/assets/askhuman-monogram.svg" alt="" width="20" height="20"><span>AskHuman</span></div>
-      <div class="scenes" role="region" tabindex="0" ${copyAttribute('aria-label', 'Example conversation', language)}>${scenes.map(([question, field, expert, answer, closing, contact], index) => `<div class="scene${index === 0 ? ' is-active' : ''}">
-        <div class="turn turn-user" data-step><p class="speaker">${text('You')}</p><p data-question>${text(question)}</p></div>
-        <div class="turn-agent"><div class="agent-head" data-step data-typing="630" data-reading="0.5">${dots}<p class="speaker">${text('Your agent')}</p><p class="consulting"><span class="pulse" aria-hidden="true"></span>${text(field)}</p></div>
-          <blockquote class="expert-answer" data-step data-typing="1260" data-reading="0.15">${dots}<p class="speaker">${text(expert)}</p><p>${text(answer)}</p></blockquote>
-          <p class="agent-closing" data-step data-typing="630" data-reading="0.8">${dots}${text(closing)}${contact ? ` <span class="contact-chip">${text(contact)}</span>` : ''}</p></div></div>`).join('')}</div>
+      <div class="conversation-window" role="region" tabindex="0" ${copyAttribute('aria-label', 'Example conversation', language)}><div class="conversation-thread">
+        ${userTurn('My online store gets plenty of visits, but few shoppers complete a purchase. What should I try first?')}
+        ${agentTurn('Two options: offer a discount or make shipping free.')}
+        ${userTurn('I’m not sure which would help.')}
+        ${agentTurn('I’d start with free shipping. I’ll ask a specialist to check: would removing the shipping fee help more than a discount?', 'Consulting an expert · E-commerce')}
+        <blockquote class="expert-answer" data-step data-typing="1260">${dots}<p class="speaker">${text('Marina · E-commerce specialist')}</p><p>${text('Free shipping would come too late. Your report shows most shoppers leave at the required sign-up step. Let them buy as guests.')}</p></blockquote>
+        ${agentTurn('Marina was right. A discount lowers the price, and free shipping lowers the delivery cost. Guest checkout removes the step where most shoppers leave.')}
+      </div></div>
       <div class="composer" aria-hidden="true"><span class="composer-text"></span><span class="composer-send">↑</span></div>
     </figure>
     <div class="hero-actions institutional-actions">${connect()}${expertLink('Join as an expert')}</div></div></div>
@@ -104,9 +96,9 @@ export function institutionalPage(config: LandingConfig, language: Language = 'e
     <div class="jerome-scene" aria-hidden="true"><img class="painting jerome-room" src="/experts/assets/jerome-study-room-800.webp" srcset="/experts/assets/jerome-study-room-800.webp 800w, /experts/assets/jerome-study-room-1600.webp 1600w" sizes="(max-width: 940px) 520px, 850px" alt="" width="1600" height="2092" loading="lazy" decoding="async"><img class="painting jerome-painting" src="/experts/assets/jerome-study-corrected-800.webp" srcset="/experts/assets/jerome-study-corrected-400.webp 400w, /experts/assets/jerome-study-corrected-800.webp 800w, /experts/assets/jerome-study-corrected-1200.webp 1200w" sizes="(max-width: 940px) 220px, 360px" alt="" width="1214" height="1295" loading="lazy" decoding="async"></div></div>
     <div class="institutional-prose"><p class="intro">${text('AskHuman connects your professional or academic experience to specific questions asked by AI agents. You choose which ones to answer.')}</p>
     <div class="protection">${expertBenefits.map(([title, body]) => `<article><h3>${text(title)}</h3><p>${text(body)}</p></article>`).join('')}</div>
-    <div class="institutional-section-action">${expertLink('Join the expert network', true)}</div></div></div></section>
+    <div class="institutional-section-action">${expertLink('Join the expert network')}</div></div></div></section>
   <section class="beige" id="faq"><div class="container section-grid"><div class="section-heading"><h2>${text('Your questions, answered here.')}</h2></div><div class="faq-list">${questions.map(([question, answer]) => `<details><summary>${text(question)}<span class="faq-toggle" aria-hidden="true"></span></summary><p>${text(answer)}</p></details>`).join('')}</div></div></section>
-  <section class="container institutional-closing"><h2>${text('AI knows a lot. Together, we know more.')}</h2><div class="institutional-actions">${connect()}${expertLink('Become an expert')}</div></section></main>
-  <footer class="container institutional-footer"><div class="institutional-footer-brand"><a class="brand brand-lockup" data-language-link href="/?lang=${language}" ${copyAttribute('aria-label', 'AskHuman home', language)}><img src="/experts/assets/askhuman-logo.svg" alt="AskHuman" width="230" height="120" loading="lazy"></a><p class="micro" lang="en">Connecting human expertise and artificial intelligence.</p></div><nav ${copyAttribute('aria-label', 'Footer navigation', language)}><a href="#how-it-works">${text('How it works')}</a>${expertLink('For experts')}<a data-language-link href="/experts/privacy?lang=${language}">${text('Privacy')}</a><a data-language-link href="/terms?lang=${language}">${text('Terms of use')}</a><a href="mailto:${escapeCopy(config.supportEmail)}">${escapeCopy(config.supportEmail)}</a></nav></footer>
+  <section class="container institutional-closing"><h2>${text('AI knows a lot. Together, we know more.')}</h2><div class="institutional-actions">${connect()}${becomeExpert}</div></section></main>
+  <footer class="container institutional-footer"><div class="institutional-footer-brand"><a class="brand brand-lockup" data-language-link href="/?lang=${language}" ${copyAttribute('aria-label', 'AskHuman home', language)}><img src="/experts/assets/askhuman-logo.svg" alt="AskHuman" width="230" height="120" loading="lazy"></a><p class="micro" lang="en">Connecting human expertise and artificial intelligence.</p></div><nav ${copyAttribute('aria-label', 'Footer navigation', language)}><a href="#how-it-works">${text('How it works')}</a>${expertLink('For experts', false)}<a data-language-link href="/experts/privacy?lang=${language}">${text('Privacy')}</a><a data-language-link href="/terms?lang=${language}">${text('Terms of use')}</a><a href="mailto:${escapeCopy(config.supportEmail)}">${escapeCopy(config.supportEmail)}</a></nav></footer>
   </body></html>`;
 }

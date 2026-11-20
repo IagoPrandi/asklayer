@@ -163,7 +163,8 @@ approval by the admin is a later review, not a precondition.
 The web portal displays one concise participation notice in the page language, English or Brazilian Portuguese. Its wording differs from the longer WhatsApp notice. Both languages use
 the same consent version as WhatsApp.
 
-Signed-in accounts linked to a specialist can return to `/expert` from any `/app` page. In the specialist's basic information,
+Every signed-in account can open `/expert` from the **Specialist portal** link on any `/app` page, including before linking
+WhatsApp. In the specialist's basic information,
 the optional country is published when saved and helps format a national phone number. The contact number is stored in
 international form. In the separate Additional information field, saving publishes the text to the specialist directory and
 saving it empty hides it. Existing structured profile values retain their draft and publication state.
@@ -174,7 +175,8 @@ can continue serving their previous fields during rollout.
 
 ## Visual portal preview
 
-Run `npm run preview:portal-ui` and open [the specialist profile](http://127.0.0.1:3101/expert/profile?lang=pt-BR).
+Run `npm run preview:portal-ui` and open [the specialist profile](http://127.0.0.1:3101/expert/profile?lang=pt-BR)
+or [the MCP connection guide](http://127.0.0.1:3101/app?lang=pt-BR).
 The local server uses the portal's templates and browser assets. It opens the specialist profile, participation checklist and
 user portal directly with fictional data. The form fields can be edited to check formatting and layout. Actions that change data
 are disabled and the server accepts only reads. The visual preview starts without OAuth, e-mail or a database.

@@ -44,29 +44,25 @@ A landing apresenta a plataforma e convida especialistas a se pré-cadastrarem p
 
 Por solicitação do usuário em 2026-10-16, a landing e o aviso de privacidade oferecem inglês e português brasileiro em UTF-8, incluindo validação, estados, opções, acessibilidade e metadados públicos. Essa solicitação substitui a diretriz anterior de interface exclusivamente em inglês para estas páginas. O texto em inglês abaixo é a referência editorial; as traduções estão em `src/expert-landing/i18n.ts`. As afirmações de segurança seguem os critérios de publicação da seção 7.
 
-O cabeçalho apresenta um seletor compacto `EN` / `PT` na extremidade direita, depois do CTA (ou do link de retorno no aviso de privacidade), inclusive em celular. Os nomes completos dos idiomas permanecem nos rótulos acessíveis. No primeiro acesso, detectar a preferência do navegador (`Accept-Language` no servidor e `navigator.languages` no cliente), respeitando ordem e pesos; variantes `pt-*` usam português brasileiro e `en-*` usam inglês. Para idiomas não atendidos, usar inglês. A escolha explícita por `?lang=en` ou `?lang=pt-BR` tem prioridade sobre a preferência salva e a detecção. Salvar a escolha em cookie próprio `askhuman_language`, compartilhado no site (`Path=/`), por até um ano, com SameSite=Lax e Secure em HTTPS. Ao salvar uma escolha explícita, remover antes a versão legada limitada a `/experts`, conforme ajuste M2 de 2026-10-31 e PRD-09. Informar esse uso no aviso de privacidade. O seletor troca o conteúdo sem recarregar nem apagar campos, área, experiência, consentimento ou estado do envio. Preservar códigos internos, URLs de API, idempotência e política de aprovação. Sem JavaScript, a navegação e o seletor por GET continuam disponíveis; o envio mantém o requisito existente de JavaScript.
+O cabeçalho apresenta um seletor compacto `EN` / `PT` à direita. Na landing, ele fica depois dos botões em telas maiores e ao lado do ícone de menu em telas de até 768 px. No aviso de privacidade, ele fica depois do link de retorno. Os nomes completos dos idiomas permanecem nos rótulos acessíveis. No primeiro acesso, detectar a preferência do navegador (`Accept-Language` no servidor e `navigator.languages` no cliente), respeitando ordem e pesos; variantes `pt-*` usam português brasileiro e `en-*` usam inglês. Para idiomas não atendidos, usar inglês. A escolha explícita por `?lang=en` ou `?lang=pt-BR` tem prioridade sobre a preferência salva e a detecção. Salvar a escolha em cookie próprio `askhuman_language`, compartilhado no site (`Path=/`), por até um ano, com SameSite=Lax e Secure em HTTPS. Ao salvar uma escolha explícita, remover antes a versão legada limitada a `/experts`, conforme ajuste M2 de 2026-10-31 e PRD-09. Informar esse uso no aviso de privacidade. O seletor troca o conteúdo sem recarregar nem apagar campos, área, experiência, consentimento ou estado do envio. Preservar códigos internos, URLs de API, idempotência e política de aprovação. Sem JavaScript, a navegação e o seletor por GET continuam disponíveis; o envio mantém o requisito existente de JavaScript.
 
 ### 4.1 Header
 
 - Marca: `AskHuman`.
-- Âncoras secundárias: `How it works` e `Your expertise, protected`.
-- CTA: `Pre-register as an expert`.
+- Ação principal: `Sign up as an expert`, com acesso ao portal do especialista.
+- Ação secundária: `Connect your agent`, com acesso ao portal do usuário.
 
-Não incluir navegação para compradores, links comerciais de carteira ou menus que desviem da conversão principal.
+As duas ações ficam na lista suspensa em telas de até 768 px. O seletor `EN` / `PT` permanece ao lado do menu.
 
 ### 4.2 Hero
 
-**Eyebrow:** `For professionals, researchers, and academics`
+Na revisão local, “Cadastro aberto para especialistas” acompanha o título “Trabalhe com a IA. Não seja substituído por ela.”.
 
-**Headline:** `Turn years of study and experience into new opportunities.`
+A inteligência artificial responde a quase tudo. Mas nem sempre oferece a profundidade, o contexto e o julgamento de quem realmente domina um assunto.
 
-**Subheadline:** `AskHuman connects your expertise with focused questions from businesses and their AI agents. Share what you know, earn from home, and access a qualified channel for opportunities in your field.`
+A AskHuman conecta agentes de IA a especialistas como você. Coloque seu conhecimento à disposição de quem precisa dele e faça parte dessa nova forma de trabalhar com a inteligência artificial.
 
-**CTA principal:** `Pre-register as an expert`
-
-**Microcopy:** `Free pre-registration. No payment or wallet required. Every application is reviewed and validated.`
-
-Hero deve mostrar proposta, público, CTA e natureza de pré-cadastro antes de qualquer explicação técnica. Não usar vídeo obrigatório nem imagem que empurre o CTA para fora da primeira tela em celular.
+“Cadastre-se como especialista” abre o acesso ao portal. A versão em inglês segue o mesmo conteúdo. No celular, a ação aparece depois do texto de apoio.
 
 ### 4.3 Identificação com o público
 
@@ -114,6 +110,8 @@ O crédito identifica a origem da resposta; não significa divulgação automát
 
 ### 4.7 Pré-cadastro
 
+Na revisão local de 19/11/2026, esta seção da landing convida a criar um perfil e apresenta o botão de cadastro. Os passos de acesso por Google ou e-mail são descritos em “Como funciona”. O formulário abaixo documenta a fase anterior.
+
 **Título:** `Bring your expertise to AskHuman.`
 
 **Texto:** `Pre-register and tell us where your expertise can make a difference. Every application is evaluated and validated before approval.`
@@ -130,7 +128,7 @@ A AskHuman é a responsável identificada no aviso, conforme informação do usu
 
 ### 4.8 FAQ
 
-Current phase, clarified by the product owner on October 15, 2026: registration and membership are free; paid answers are a future feature. In this initial phase, specialists benefit from targeted visibility and client opportunities through Telegram; WhatsApp follows later. This phase-specific direction supersedes earlier paid-answer FAQ wording and the general instruction not to mention future implementation. Application review includes public-source checks, identity verification and KYC. Answer validation is a quality safeguard, not a guarantee of error-free answers.
+Historical FAQ and participation assumptions recorded on October 15, 2026. The portal flow described in M2 supersedes the Telegram-first onboarding and pre-approval requirements. The current landing uses WhatsApp and the eligibility checklist. The local revision of November 19 removes the FAQ item about steps before delivery to the requesting agent.
 
 | Pergunta | Resposta |
 |---|---|
@@ -245,8 +243,8 @@ Adotar um layout simples, com paleta de **marrom, branco, bege e verde da logo**
 | Branco | `#FFFFFF` | Campos do formulário e feedback de envio |
 | Papel claro | `#FAF7F0` | Fundo principal inspirado na referência editorial |
 | Bege | `#F5EBDD` | Fundos alternados de seções e destaque suave para o formulário |
-| Verde da logo | `#40854F` | CTA principal com texto preto; hover `#4B965B` |
-| Verde escuro | `#30653C` | Links, foco visível e bordas essenciais dos campos |
+| Verde dos botões | `#3A7547` | Ações principais com texto branco |
+| Verde escuro | `#30653C` | Links, foco visível, bordas essenciais dos campos e hover das ações principais |
 
 Usar papel claro, branco e bege como base predominante, marrom para leitura e verde para conduzir às ações. Usar verde escuro nos links para preservar contraste. Erros precisam de mensagem explícita e ícone, sem depender apenas de cor. Validar contraste em estados normal, hover, foco e erro.
 
@@ -288,6 +286,12 @@ Testes de implementação devem cobrir fluxo real página → endpoint → banco
 - [ ] **M2 — Implementar landing e formulário:** layout simples, paleta marrom/branco/bege/verde, responsividade, acessibilidade e todos os estados definidos.
 
   **Revisão de M2 — cadastro aberto, 18/11/2026.** O convite genérico para entrar na rede passou a informar que o cadastro está aberto, pois o portal já recebe especialistas. Os quatro botões identificam a ação de cadastro em EN/PT. Verificar a chamada inicial e o acesso a `/sign-in` com destino `/expert` no idioma escolhido. A verificação em produção confirmou os quatro botões e a chegada à tela de acesso em EN/PT. Evidências no [WORKLOG](../../WORKLOG.md), “Expert landing registration copy” e “Expert registration landing production release”. Aceite complementar pendente.
+
+  **Revisão de M2 — padrão do cabeçalho e dos botões, 19/11/2026.** O cabeçalho anterior exibia links para seções, um botão de cadastro com seta e o seletor de idioma com moldura. A pedido do usuário, `/experts` adota o mesmo componente e os mesmos estilos da página institucional. “Cadastre-se como especialista” abre o login para `/expert` e “Conecte seu agente” abre o login para `/app`. Em telas de até 768 px, logo, seletor de idioma e ícone do menu ocupam uma linha, com as duas ações na lista suspensa. Os botões de cadastro usam texto branco, bordas translúcidas e rótulos sem setas. A verificação de M2 inclui o menu, foco, idiomas e destinos. Evidência em [WORKLOG](../../WORKLOG.md), “Shared landing header and buttons”. Aceite complementar e publicação pendentes.
+
+  **Revisão de M2 — texto e tipografia da abertura, 19/11/2026.** A pedido do usuário, o título “Responda a perguntas da sua área.” e a introdução anterior dão lugar ao texto da seção 4.2. Foram removidas as duas frases marcadas em azul abaixo do botão. A abertura usa a escala compartilhada entre as duas landings, com título de 32–48 px e apoio de 16–20 px no tamanho padrão do navegador. A verificação inclui os dois idiomas, escala calculada pelo navegador e CTA de cadastro. Evidência em [WORKLOG](../../WORKLOG.md), “Landing hero copy and typography”. Aceite e publicação pendentes.
+
+  **Revisão de M2 — chamada do perfil e FAQ, 19/11/2026.** A pedido do usuário, foram retirados da landing em EN/PT a frase de acesso por Google ou e-mail abaixo do botão da seção de perfil e o item do FAQ sobre o que acontece antes da entrega da resposta. A validação cobre os oito itens restantes, a navegação ao portal e a comparação com o texto público. Evidência em [WORKLOG](../../WORKLOG.md), “Expert landing removals and public copy review”. Aceite e publicação pendentes.
 
   **Revisão de escopo M2 — cadastro pelo portal, 18/11/2026.** O CTA do [PRD-21](Lancamento/PRD-Contas-Conexao-MCP-Portais.md) substituiu o formulário de pré-cadastro na edição publicada em 18/11. Abre o login e direciona para `/expert` no idioma escolhido, com checklist gratuito, vínculo WhatsApp e revisão posterior pelo admin. O Aviso de Privacidade explica o fluxo atual e preserva a retenção dos registros históricos. O CTA e os idiomas passaram na verificação pública. O evento sintético do preview local verificou o checklist e o vínculo. Ensaio com participante real e aceite explícito pendentes. Evidência em [WORKLOG](../../WORKLOG.md), “E21: authorized portal release and WhatsApp worker update”.
 

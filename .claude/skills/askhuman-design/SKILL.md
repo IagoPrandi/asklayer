@@ -1,11 +1,19 @@
 ---
 name: askhuman-design
-description: Maintain AskHuman's approved editorial visual design when creating or changing its specialist Mini App, local prototypes, or identity checkout. Apply the shared tokens, compact lists, ornamental borders and irregular fading without altering product or payment contracts.
+description: Maintain AskHuman's editorial design across the institutional and specialist landings, the specialist Mini App, and identity checkout. Use the shared landing typography and controls for public pages, and the prototype tokens for Mini App and checkout work.
 ---
 
 # AskHuman visual consistency
 
-Locate the AskHuman repository using `PRD.md` and `docs/mini-app-m1/`. Read the PRD first. Resolve all paths below from that repository root, even when this skill is installed in a personal skills directory. User feedback takes precedence over this baseline.
+Resolve project paths from the active AskHuman checkout. Read the general implementation register and the relevant PRD before changing its design. User feedback takes precedence over this baseline.
+
+## Public landings
+
+Use `src/expert-landing/landing.css` as the source of truth for typography on `/` and `/experts`. Both hero titles use `--landing-hero-title-size` (32–48 px) and both supporting text blocks use `--landing-hero-intro-size` (16–20 px at the default root size). Keep this scale shared across the two pages. Adjust line length and spacing for new copy using the shared scale. Retain the shared header, button hierarchy and mobile menu.
+
+For hero changes, verify computed sizes on both pages at the same viewport widths. Run `scripts/verify-institutional-landing.mjs` and inspect the Portuguese and English layouts at mobile and desktop sizes.
+
+## Mini App and identity checkout
 
 Use `docs/mini-app-m1/tokens.css` as the visual source of truth and `docs/mini-app-m1/README.md` for component behavior, provenance and limitations. Inspect affected screens in `prototype.js`; reuse styles before creating a variant. For reference-driven changes, open the relevant PNGs in `docs/design-references/`.
 
@@ -26,8 +34,10 @@ Fading is spatially uneven. Use `--wear-wash` and `--wear-mask` for irregular pa
 
 References 01/07 inform acanthus and scroll borders, 06 informs floral colors/shapes, 02/08 inform initials and typography, and 05 supplies the local prototype pattern. Use original SVG interpretations for marked references; preserve their original pixels/watermarks. The original 05 bitmap is local-review material, not evidence of commercial licensing. Do not claim the prototype meets the production 300 KB/4G target.
 
-## Verification and scope
+## Mini App verification
 
 After a visual change, use the documented official-container `verify.mjs` workflow and inspect affected screenshots in light/dark at mobile widths. Check overflow, long names, focus, contrast over worn fills, semantic actions and status/error states. If wear colors change, update contrast bounds to include the actual wash endpoints. The local prototype is fictional and has no real authentication, persistence, wallet or payment integration; M1 approval does not complete M2–M5.
 
-Update the PRD, M1 README and WORKLOG when the baseline changes. Tick milestones only with user confirmation. This design skill does not authorize external publication, messages, deployments or transactions; use the current task's explicit authorization.
+## Project records
+
+Update the corresponding PRD and WORKLOG when a baseline changes. For Mini App changes, update its M1 README as well. Tick milestones only with user confirmation. Publication, messages, deployments and transactions require authorization for the current task.

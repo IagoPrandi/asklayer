@@ -61,12 +61,53 @@ input { display: block; width: 100%; min-height: 48px; padding: 10px 12px; margi
 .app-nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--brown); text-decoration: none; padding-inline: 4px; border-bottom: 2px solid transparent; }
 .app-nav a:hover { border-bottom-color: var(--line); }
 .app-nav a[aria-current] { font-weight: 650; border-bottom-color: var(--link); }
-.app-nav li:last-child { margin-left: auto; }
-.client { border-top: 1px solid var(--line); }
-.client:last-of-type { border-bottom: 1px solid var(--line); }
-.client summary { display: flex; align-items: center; min-height: 48px; font-weight: 650; cursor: pointer; }
-.client-body { padding: 4px 0 12px; }
-.client-body ol { margin: 0 0 16px; padding-left: 22px; max-width: 65ch; }
+.app-nav-expert { margin-left: auto; }
+.app-nav-expert a { color: var(--link); font-weight: 650; }
+#app-root:has(.connect-page) { max-width: none; }
+.connect-hero { padding: clamp(48px, 7vw, 104px) 0 clamp(28px, 4vw, 48px); text-align: center; }
+.connect-page .connect-hero h1 {
+  margin: 0 0 16px;
+  font: 400 clamp(38px, 5vw, 64px)/1.04 var(--serif);
+  letter-spacing: -.04em;
+  text-wrap: balance;
+}
+.connect-hero p { max-width: 46ch; margin: 0 auto; font-size: clamp(16px, 1.3vw, 19px); text-wrap: pretty; }
+.connect-clients { border-bottom: 1px solid var(--line); }
+.connect-clients ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; margin: 0; padding: 0; list-style: none; }
+.connect-clients a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--link);
+  font-size: 15px;
+  text-decoration: none;
+}
+.connect-clients a:hover { border-bottom-color: var(--line); }
+.connect-clients a[aria-current] { border-bottom-color: var(--link); color: var(--brown); font-weight: 650; }
+.connect-guide { width: min(625px, 100%); margin-inline: auto; padding-top: clamp(32px, 5vw, 64px); }
+.connect-guide h2 { margin: 0 0 20px; font-size: clamp(23px, 2.5vw, 32px); line-height: 1.2; }
+.connect-steps { margin: 0 0 20px; padding-inline-start: 1.4em; }
+.connect-steps li { padding-inline-start: .4em; }
+.connect-steps li + li { margin-top: 16px; }
+.connect-steps li::marker { color: var(--link); font-weight: 650; }
+.connect-steps p { margin: 0; }
+.connect-steps .code { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; margin: 8px 0 0; padding: 4px; }
+.connect-steps .code pre { flex: 1 1 max-content; min-width: 0; }
+.connect-steps .code .button { min-width: 84px; margin: 0 0 0 auto; padding-inline: 10px; }
+.connect-note { margin-bottom: 8px; font-size: 14px; }
+.connect-action { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 8px; font-weight: 650; }
+.connect-primary { display: inline-flex; width: auto; gap: 8px; margin-bottom: 24px; }
+.connect-help summary { min-height: 44px; align-content: center; color: var(--link); cursor: pointer; }
+.connect-help > p { margin-bottom: 8px; }
+@media (max-width: 599px) {
+  .app-nav ul { gap: 0 10px; }
+  .app-nav-expert { margin-left: 0; }
+  .connect-clients ul { gap: 0 4px; }
+  .connect-clients a { padding-inline: 8px; }
+  .connect-guide { width: calc(100% - 16px); }
+}
 .code { margin: 0 0 20px; border: 1px solid var(--line); border-radius: 6px; background: var(--beige); }
 .code pre { margin: 0; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .code .button { width: auto; min-height: 44px; margin: 0 8px 8px 14px; padding-block: 8px; }

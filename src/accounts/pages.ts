@@ -81,7 +81,7 @@ export function signInPage({ language, next, error, signedInAs, oauthQuery, goog
     : `${failure}<p id="signed-in">${escapeHtml(text('You are signed in as {email}.', language, { email: signedInAs }))}</p>
     <p class="actions"><a class="button" href="${escapeHtml(next)}">${t('Continue')}</a>
     <button class="link-button" type="button" id="sign-out">${t('Sign out')}</button></p>`;
-  const main = `<h1>${t('Sign in to AskHuman')}</h1><p class="intro">${t('Connect your agent, manage your keys and follow your activity.')}</p>
+  const main = `<h1>${t('Sign in to AskHuman')}</h1><p class="intro">${t('Connect your agent, manage connected apps and follow your activity.')}</p>
 <div id="panel" data-next="${escapeHtml(next)}" data-language="${language}" data-auth="${AUTH_BASE_PATH}" data-sign-in="${SIGN_IN_PATH}" data-messages="${escapeHtml(messages)}">
 ${body}
 <p class="field-error" id="form-error" role="alert" hidden></p></div>

@@ -29,14 +29,16 @@ and the remaining client checks are recorded in [portals.md](portals.md).
 
 | Client | How it connects |
 | --- | --- |
-| Claude (claude.ai and Desktop) | Open Plugins in the sidebar or Customize > Connectors if your app shows the earlier menu. Add a custom connector with the address and sign in to AskHuman. [Connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp), [Plugins rollout](https://support.claude.com/en/articles/17740565-manage-plugins-skills-and-connectors-from-one-plugins-page) |
-| ChatGPT | Add a custom MCP server with the address and OAuth authentication; ChatGPT does not accept a static key |
+| Claude (claude.ai and Desktop) | **Add AskHuman to Claude** in `/app` opens the custom connector dialog with its name and address filled in. Review it and sign in to AskHuman. Manual setup is available in the guide. [Install links](https://claude.com/docs/connectors/building/directory-vs-custom#share-an-install-link) |
+| ChatGPT | Enable developer mode, create a custom app using the address and OAuth in Settings → Apps, and sign in during Scan Tools. Availability depends on the plan and workspace permissions. [Custom app setup](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) |
 | Claude Code | `claude mcp add --transport http askhuman https://www.useaskhuman.com/mcp`, then authenticate inside Claude Code |
-| Codex | `codex mcp add askhuman --url https://www.useaskhuman.com/mcp`, then `codex mcp login askhuman`; or a key in an environment variable named by `bearer_token_env_var` |
+| Codex CLI | `codex mcp add askhuman --url https://www.useaskhuman.com/mcp` adds the server and starts OAuth in the browser. Use `codex mcp login askhuman` to retry an interrupted sign-in. |
 
-The portal explains each client at `/app` (English and Portuguese). A person signs in at `/sign-in` with Google or an e-mail link
-(valid 10 minutes, one use), and manages the account at `/app`: connection steps, **API keys** (`/app/keys`: up to five active,
-30 days each, shown once, only a digest stored), **connected apps** (`/app/apps`, with revocation), activity and deactivation.
+The portal shows a guide for the selected client at `/app` in English and Brazilian Portuguese. A person signs in at
+`/sign-in` with Google or a single-use e-mail link valid for 10 minutes. **Connected apps** (`/app/apps`) lists OAuth
+connections and allows revocation. Activity and deactivation are also available from the portal.
+For scripts that authenticate with a bearer token, **Account → Manage API keys for scripts** opens `/app/keys`.
+An account can have up to five active keys. Each lasts 30 days and is shown once. The server stores its digest.
 Specialists join at `/expert` and the administrator regulates at `/admin` ([portals.md](portals.md)).
 
 **OAuth contract.** Authorization code with PKCE `S256`; clients enter by dynamic registration (`/api/auth/oauth2/register`) or a

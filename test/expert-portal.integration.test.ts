@@ -430,12 +430,10 @@ describe('M21.5.2 profile, terms and free mode', () => {
 
   it('publishes and clears the multiline description independently of the existing professional fields', async () => {
     const alice = await person('alice@example.org');
-    const bob = await person('bob@example.org');
-    expect(await page('/app', alice)).not.toContain('Back to the specialist portal');
-    const expert = await onboard(alice);
     for (const path of ['/app', '/app/keys', '/app/apps', '/app/activity', '/app/account'])
-      expect(await page(path, alice)).toContain('href="/expert">Back to the specialist portal');
-    expect(await page('/app', bob)).not.toContain('Back to the specialist portal');
+      expect(await page(path, alice)).toContain('href="/expert?lang=en">Specialist portal');
+    const expert = await onboard(alice);
+    expect(await page('/app', alice)).toContain('href="/expert?lang=en">Specialist portal');
     expect((await act('/expert/professional', alice, { country: 'Brazil', publicEducation: 'Original public education' })).status).toBe(200);
     await owner.query(`UPDATE expert_professional_profiles SET draft=draft || '{"region":"Unpublished region"}' WHERE expert_id=$1`, [expert.id]);
 

@@ -1,5 +1,111 @@
 # Worklog
 
+## 2026-11-20 — E21: direct Claude installation and Codex sign-in
+
+Opened the same project Markdown and skills listed in the 19/11 entry below, plus the OpenAI docs skill. Compared the live Higgsfield install link with Anthropic's documented custom connector link, the ChatGPT plugin submission requirements and the Codex CLI 0.160.0 implementation of MCP OAuth discovery.
+
+After the user's production-flow question, added **Add AskHuman to Claude** with the configured MCP URL and connector name prefilled. The user still confirms and authorizes in Claude. Manual Claude setup is available when needed. The Codex CLI guide shows one setup command and places the retry command under **Open sign-in again**. The ChatGPT guide uses its custom-app workflow. A directory install link needs a published plugin. The visual-only preview now displays the real public MCP URL. Updated PRD-21 M21.4, the register and the public access guide.
+
+Read-only production requests verified the `/mcp` 401 discovery header, resource and issuer URLs, dynamic registration metadata and PKCE S256. The public sign-in still serves the previous copy. TypeScript, scoped ESLint, `build:portal`, 134 unit and routing tests and the focused signed-in integration checks passed. The earlier full integration run passed all 99 tests and recorded a 60-second teardown timeout in the scratch migration suite. The focused rerun passed all three selected tests against a new PostgreSQL container. Chromium repeated all 40 client, language and width combinations and checked the Claude link parameters, the single visible Codex command, the optional copy controls and the specialist link. Reviewed the final desktop and mobile captures. Live client authorization for the revised flow, approval and production publication are pending. No production changes or plugin submission.
+
+## 2026-11-19 — E21: simplify MCP connection and specialist navigation
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-21, `docs/portals.md` and `docs/public-access.md`. Inspected `.claude/skills` and followed AskHuman design, post-change, PRD governance and Playwright guidance. Root `PRD.md` is absent. Reviewed the public AskHuman page, the Higgsfield MCP selector, Anthropic's layout at mobile and desktop widths, and the client connection documentation.
+
+Replaced the expandable MCP instructions at `/app` with a guide per client. Each guide uses OAuth and puts the copy control beside the address or command. Applied a centered title, generous section spacing and a 625 px reading column on desktop. The **Specialist portal** link opens `/expert` before or after WhatsApp linking and preserves the page language. Moved API key management to **Account** for scripts. Existing key issuance, authentication and revocation were retained. Updated M21.4, the general register and the two portal guides. Acceptance and production publication of the revision are pending.
+
+TypeScript, scoped ESLint, `build:portal`, 134 unit and routing tests, the 21-PRD inventory checker and `git diff --check` passed. The running visual preview at `http://127.0.0.1:3101/app?lang=pt-BR` reloaded via its watcher. Chromium verified 40 client, language and viewport combinations at 320, 390, 768 and 1440 px, including clipboard values, visible keyboard focus, touch targets, language switching, navigation and absence of horizontal overflow or browser errors. The selector and specialist link also worked with JavaScript disabled. Reviewed the desktop and mobile captures in `output/playwright/portal-connect/`. The preview uses sample data. The process restart command for the separate port 3100 preview was blocked by execution policy. No production mutation, commit or push.
+
+## 2026-11-19 — Direct expert registration from the institutional page
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-09 and `docs/expert-landing.md`. Inspected `.claude/skills` and used the AskHuman post-change and PRD governance instructions. Root `PRD.md` is absent.
+
+Changed “Become an expert” and “Torne-se especialista” to link to `/sign-in?next=/expert` in the selected language from the desktop header, mobile menu and closing section. Updated the institutional browser check, PRD-09 M1, the general register and landing guide. The hero and editorial links still open the specialist landing. Publication and acceptance remain pending.
+
+`build:experts`, TypeScript, scoped ESLint, 30 landing tests and the 21-PRD inventory check passed. Restarted the integration preview at `http://localhost:3100`. Confirmed HTTP 200 for the home and specialist sign-in in both languages. Chromium followed the updated buttons at 390 and 1440 px in EN/PT, including after changing languages. The connected browser inventory was unavailable. No production deployment or account creation.
+
+## 2026-11-19 — Expert landing removals and public copy review
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-06, the portal guide and `docs/expert-landing.md`. Inspected `.claude/skills` and used the AskHuman post-change and PRD governance instructions. Root `PRD.md` is absent.
+
+Removed the sign-in note under the profile section CTA and the FAQ item about steps before answer delivery in EN/PT. Updated PRD-06 M2, the general register, the landing guide and the existing assertions. `build:experts`, TypeScript, scoped ESLint, 30 landing tests and the 21-PRD inventory check passed. Restarted the isolated integration preview at `http://localhost:3100`. HTTP verified both languages, CSS and the updated language script. Chromium verified the profile CTA destination, eight FAQ items, keyboard interaction, language switching and no horizontal overflow at 390 and 1440 px. Reviewed the mobile captures `expert-copy-join-pt-390.png` and `expert-copy-faq-pt-390.png` in `output/playwright/institutional-landing/`. The connected browser inventory was unavailable.
+
+Read-only requests returned 200 for public `/experts` in EN/PT, the Portuguese Privacy Notice and sign-in with `next=/expert`. The public landing still serves the previous hero and both marked items. The expert sign-in intro describes agent connection and API keys. The fixed-schedule FAQ omits the daily 09:00–21:00 consultation window and the registration privacy FAQ uses “potential clients” where the notice specifies what can be shared with the requesting application. The public Privacy Notice also describes historical pre-registration and the MCP waitlist in the present tense. The remaining editorial findings were reported for review. No production deployment, account creation or consultation. Acceptance and publication of the local revision remain pending.
+
+## 2026-11-19 — Landing hero copy and typography
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-06, PRD-09 and `docs/expert-landing.md`. Inspected `.claude/skills` and used the AskHuman design, post-change, PRD governance, Playwright and skill-creator instructions. Opened both copies of `askhuman-design`. Root `PRD.md` is absent.
+
+Applied the supplied expert-facing headline and two paragraphs to `/experts` in Portuguese and English. Removed the two notes below the specialist hero CTA marked in blue. Reduced the institutional headline and support text marked in yellow and moved the responsive sizing to shared CSS. Both pages now use 32–48 px for the title and 16–20 px for support at the default browser text size. Updated the repository and installed design skills with the shared tokens and browser verification. Synchronized PRD-06 M2, PRD-09 M1, the general register and landing guide. Public release and acceptance remain pending.
+
+`build:experts`, TypeScript, scoped ESLint, 30 landing tests, the 21-PRD checker and the skill validator for both copies passed. Restarted the isolated integration preview at `http://localhost:3100`. Chromium verified the exact specialist Portuguese paragraphs, absence of the two notes, shared computed sizes at matched widths, registration link and bilingual navigation. Reviewed captures at 390 and 1440 px with the artwork decoded. Evidence is in `output/playwright/institutional-landing/verification.json` and the `typography-*.png` captures. The connected browser inventory was unavailable, so an existing tab could not be reloaded.
+
+## 2026-11-19 — Shared landing header and buttons
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-06, PRD-09 and `docs/expert-landing.md`. Inspected `.claude/skills` and used the AskHuman design, post-change, PRD governance and Playwright instructions. Root `PRD.md` is absent.
+
+Both landings now render the same header component and use the same primary and secondary button styles. On `/experts`, the primary action opens sign-in for `/expert` and the secondary action opens sign-in for `/app`. The header uses a native menu at widths of 768 px or less, with the language picker next to it. The specialist sign-up buttons use white text, translucent borders and labels without arrows. Synchronized PRD-06 M2, PRD-09 M2, the general register and the landing guide. Publication and explicit acceptance remain pending.
+
+`build:experts`, TypeScript, scoped ESLint, 30 landing tests and the 21-PRD inventory check passed. Restarted the existing integration preview on `http://localhost:3100` and verified the HTML and shared CSS. Chromium in the official Playwright container passed 12 institutional and 10 specialist language/width combinations, keyboard menu activation, localized destinations, and the specialist menu without JavaScript. The institutional chat and 200% zoom regressions also passed. Reviewed the expert mobile and desktop captures in `output/playwright/institutional-landing/`. The connected browser inventory was unavailable, so an existing tab could not be reloaded.
+
+## 2026-11-19 — Institutional landing production release
+
+The user requested publication of the institutional revision. Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-09, the institutional editorial source, the landing guide, `vercel.json`, `.vercelignore` and the preceding release receipt. Inspected `.claude/skills` and used its post-change, production, PRD governance and Playwright guidance, plus the Vercel deployment, CLI and protected-access guidance. Root `PRD.md` is absent.
+
+Confirmed the public domain was serving `dpl_9ZdwVNNPywd6SGgu49DmtvV6i1qj`. Verified its 295-file source manifest and replaced `institutional.ts`, `institutional-copy.ts`, `institutional.css` and `conversation.ts` under `src/expert-landing/`. The base receipt records commit `81939c94cefc6ae371d921d4583713901031f08d` with its published changes and digest `9f6749c8c412d3fadb5c345341e3e59d4e577885ac770f2fdda03ac100796569`. The new manifest digest is `3f4c960832749cd07a29891276b919ef91dd03a502bb4554879ec9a0c6cc7f8b`. This release includes the bilingual headline and header, the six-turn chat and the page scrolling fix. The prior production deployment is the rollback candidate.
+
+The isolated candidate passed the full build and TypeScript. Repository lint and 30 landing tests passed. Both hosted builds reported the same 13 dependency audit findings as the prior release, including one high. Package and lock files matched the prior deployed manifest. Protected Preview `dpl_A6KS6noz5h546AWbpUBYxpSwTWgQ` and staged Production `dpl_92fGttQTG9vBAskRGbrSohhZhiqV` passed 33 HTTP checks each before promotion. The Vercel connector lacked team access, so the existing authenticated CLI performed the release and verification.
+
+Verified the new deployment on `www.useaskhuman.com` and the existing project alias. All 33 public HTTP checks passed without Vercel authentication. Chromium verified 12 language and viewport layouts, the complete conversation in both languages, wheel scrolling with the pointer over the chat, language switching, keyboard navigation and the static transcript. Reviewed the desktop and mobile conclusion captures. The browser run had zero page errors, failed responses or POST requests. The production runtime query returned zero error or fatal records in the release window. Evidence is in `output/institutional-chat-release/`. Updated PRD-09 and the general register. M1/M2 still await explicit acceptance.
+
+## 2026-11-19 — Page scrolling over the hero chat
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-09 and `docs/expert-landing.md`. Inspected `.claude/skills` and followed the AskHuman post-change, PRD governance and Playwright guidance. Root `PRD.md` is absent.
+
+Reproduced the blocked mouse wheel in Chromium. The animated chat window now lets vertical wheel input scroll the page while keeping its automatic message scrolling. The static transcript retains its own scrolling. Added a two-direction wheel check to the institutional browser script and updated PRD-09 M1/M2 and the general register.
+
+The expert asset build, script syntax check, 30 landing tests, PRD inventory and diff checks passed. The existing `http://localhost:3100` preview read the rebuilt CSS on request, and the served bytes matched the build. Chromium verified wheel scrolling in both directions with the pointer over the chat, the six-turn conversation and the static transcript. The browser inventory was unavailable for reloading the existing tab. Publication and acceptance remain pending.
+
+## 2026-11-19 — Institutional hero conversation
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-09, the institutional editorial source, `docs/expert-landing.md` and the design token and prototype guides. Inspected `.claude/skills` and opened the AskHuman design, post-change, PRD governance, Playwright and Computer Use guidance. Root `PRD.md` is absent.
+
+Replaced the three direct-consultation scenes with one fictional online-store conversation in both languages. The agent offers a discount and free shipping, recommends free shipping after the user expresses uncertainty, and asks a specialist to confirm. She identifies mandatory registration as the point where shoppers leave and recommends guest checkout. The agent compares all three options and credits her correction. Both user turns are typed in the composer. Updated the editorial source, landing guide, PRD-09 M1/M2 and general register. Publication and explicit acceptance are pending.
+
+The full build, TypeScript, scoped ESLint, 30 tests in three landing suites, the 21-PRD inventory and diff checks passed. Restarted `scripts/preview-site.ts` at `http://localhost:3100` using its existing isolated configuration and confirmed both transcripts and byte-for-byte matches for the served JS and CSS. Chromium verified the six-turn order in Portuguese at 1440 px and English at 390 px, the loop, the language restart, reduced motion, the scrollable transcript without JavaScript and 12 language and viewport layouts. Reviewed both conclusion captures in `output/playwright/institutional-landing/`. Browser inventory was unavailable for reloading an existing tab.
+
+## 2026-11-19 — Institutional hero headline
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-09, the institutional editorial source and `docs/expert-landing.md`. Inspected `.claude/skills` and used the AskHuman post-change and PRD governance instructions. Root `PRD.md` is absent.
+
+Changed the institutional hero headline and localized page title to “Será que a IA está sempre certa?” and “Is AI always right?”. Updated the editorial source, landing guide, PRD-09, general register and existing assertions. Acceptance and publication remain pending.
+
+`build:experts`, TypeScript, scoped ESLint, 30 landing tests and the 21-PRD inventory check passed. Restarted the integration preview at `http://localhost:3100`. Both languages and the rebuilt translation asset returned HTTP 200. Chromium verified both titles at 390 and 1440 px, switching to English, both supporting paragraphs, bold AskHuman and no horizontal overflow. Reviewed `output/playwright/institutional-landing/headline-pt-390.png` and `headline-pt-1440.png`. The connected browser inventory was unavailable, so an existing tab could not be reloaded.
+
+## 2026-11-19 — Institutional hero copy
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-09, the institutional editorial source, `docs/expert-landing.md` and the design token and prototype guides. Root `PRD.md` is absent. Inspected `.claude/skills` and used the AskHuman design, post-change, PRD governance and Playwright instructions.
+
+Replaced the institutional hero eyebrow, headline and paragraph with the supplied Portuguese headline and two supporting paragraphs. Added the English translation and semantic emphasis on AskHuman in both languages. The localized page title and description reuse the headline and first paragraph. Synchronized the editorial source, landing guide, PRD-09 M1/M2 and general register. Acceptance and publication remain pending.
+
+`build:experts`, TypeScript, scoped ESLint, 30 tests across three landing suites and the 21-PRD inventory check passed. Restarted the integration preview on `http://localhost:3100` and verified EN/PT HTML and the rebuilt translation asset. Playwright passed 12 language/width combinations, 200% zoom, exact Portuguese copy against the editorial source, localized metadata, emphasis after changing language and native navigation with JavaScript disabled. Reviewed the mobile and desktop captures. Evidence is in `output/playwright/institutional-landing/verification.json` and the associated PNGs. The connected browser inventory was unavailable, so an existing tab could not be reloaded.
+
+## 2026-11-19 — Compact institutional header
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-09, the editorial source, `docs/expert-landing.md` and the design token and prototype guides. Root `PRD.md` is absent. Inspected `.claude/skills` and used the AskHuman design, post-change, PRD governance and Playwright instructions.
+
+At widths of 768 px or less, the institutional header groups the logo, language picker and three-line menu icon in one row. The native disclosure opens a vertical list with the two localized actions without moving the header. The desktop actions and the mobile list render from the same link definitions. Updated the editorial source, landing guide, PRD-09 M1/M2 and general register. M1/M2 acceptance and publication remain pending.
+
+`build:experts`, TypeScript, scoped ESLint, 30 tests across three suites and the 21-PRD inventory check passed. Restarted the existing local site integration preview on `http://localhost:3100` with its isolated configuration. Verified the served EN/PT HTML and updated stylesheet. Playwright in the official container checked 12 language/width combinations from 320 to 1440 px including the 768/769 px transition, 200% zoom, keyboard and pointer activation, the localized link destinations, and mobile menu and language selection with JavaScript disabled. Captures and results are in `output/playwright/institutional-landing/`. The connected browser inventory was unavailable, so an existing user tab could not be reloaded.
+
+## 2026-11-19 — Institutional landing feedback
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-09, the PRD-06 and PRD-21 contracts for specialist registration and agent connection, the editorial source, `docs/expert-landing.md`, `docs/portals.md` and the design token and prototype guides. Root `PRD.md` is absent. Inspected `.claude/skills` and opened the AskHuman design, post-change, PRD governance and Playwright instructions, along with the Computer Use skill for the tab inventory.
+
+Removed the four header navigation links and added the localized specialist CTA to `/experts`. The hero specialist link is now a button. Site-root button styles use translucent borders, white labels on dark green and no diagonal arrows. The language picker is transparent and borderless, with its native dropdown indicator. Removed the free-pilot line from the hero, the reply-confirmation trust item and the equivalent FAQ claim in both languages. The price information remains in the trust section and the FAQ. Updated the institutional editorial source, PRD-09 M1/M2, general register and landing guide.
+
+Full build, TypeScript, scoped ESLint, 30 tests in three landing suites and the 21-PRD inventory check passed. Restarted `scripts/preview-site.ts` at `http://localhost:3100` using its existing isolated local configuration. Both languages and all three checked assets returned HTTP 200. Chromium in the official Playwright container passed both languages at five viewport widths and 200% zoom, with visible keyboard focus, FAQ activation, decoded artwork, localized sign-in destinations, legacy cookie migration, and native language switching without JavaScript. Reviewed the desktop and mobile captures. The browser check recorded no page errors, HTTP failures or POSTs. Evidence is in `output/playwright/institutional-landing/verification.json` and the associated PNGs. The connected browser inventory was unavailable, so no existing user tab was reloaded. This revision remains local and awaits explicit acceptance of M1/M2.
+
 ## 2026-11-19 — E21 branch publication and readiness review
 
 Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, the general register, PRD-21, PRD-06, docs/portals.md and docs/expert-landing.md. Inspected .claude/skills and read its PRD governance and post-change instructions. Root PRD.md is absent.

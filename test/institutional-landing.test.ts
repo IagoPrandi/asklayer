@@ -13,13 +13,14 @@ const config: LandingConfig = {
 };
 
 describe('institutional landing', () => {
-  it.each(['en', 'pt-BR'] as const)('states the free pilot and how participation and responses work (%s)', language => {
+  it.each(['en', 'pt-BR'] as const)('describes the free pilot and profile review without claiming confirmation of replies (%s)', language => {
     const page = institutionalPage(config, language);
     const expected = language === 'en'
-      ? ['Consultations in the pilot are free.', 'AskHuman can review profiles and request more information afterward.', 'Specialists review and confirm their replies']
-      : ['As consultas no piloto são gratuitas.', 'O AskHuman pode avaliar os perfis e pedir mais informações depois.', 'Os especialistas revisam e confirmam suas respostas'];
+      ? ['Consultations in the pilot are free.', 'AskHuman can review profiles and request more information afterward.', 'Consider the answer in context']
+      : ['As consultas no piloto são gratuitas.', 'O AskHuman pode avaliar os perfis e pedir mais informações depois.', 'Considere a resposta no seu contexto'];
     for (const text of expected) expect(page).toContain(text);
     expect(page).not.toMatch(/review and validation before joining|checked for relevance|offer free or paid answers|WhatsApp or Telegram/);
+    expect(page).not.toMatch(/Replies confirmed by specialists|Respostas confirmadas pelos especialistas|Specialists confirm their own answers|Os especialistas confirmam as próprias respostas/);
   });
 
   it('renders the root with security headers, without database, metrics or registration scripts', async () => {
@@ -36,7 +37,7 @@ describe('institutional landing', () => {
       expect(response.headers['content-security-policy']).toContain("script-src 'self'");
       expect(response.headers['x-frame-options']).toBe('DENY');
       expect(response.headers['strict-transport-security']).toContain('max-age=');
-      expect(response.body).toContain('A sabedoria a um prompt de distância.');
+      expect(response.body).toContain('Será que a IA está sempre certa?');
       expect(response.body).not.toContain('private@example.org');
       expect(response.body).toContain('<script src="/experts/assets/language.js" defer></script>');
       expect(response.body).not.toMatch(/assets\/landing\.js|<script>|insights\/script|expert-landing-events|id="registration"/);
@@ -51,6 +52,7 @@ describe('institutional landing', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const anchor of anchors) expect(ids).toContain(anchor);
     expect(page).toContain(`href="/experts?lang=${language}"`);
+    expect(page.split(`href="/sign-in?next=/expert&amp;lang=${language}"><span data-copy="Become an expert"`)).toHaveLength(4); // desktop header, mobile menu and closing
     expect(page).toContain(`href="/experts/privacy?lang=${language}"`);
     expect(page).toContain(`href="/terms?lang=${language}"`);
     expect(page).toContain('data-language-link');
@@ -64,7 +66,7 @@ describe('institutional landing', () => {
 
   it.each(['en', 'pt-BR'] as const)('sends every connect call to the portal sign-in and offers no form to fill in (%s)', language => {
     const page = institutionalPage(config, language);
-    expect(page.split(`href="/sign-in?next=/app&amp;lang=${language}"`)).toHaveLength(5); // header, hero, MCP access and closing
+    expect(page.split(`href="/sign-in?next=/app&amp;lang=${language}"`)).toHaveLength(6); // desktop header, mobile menu, hero, MCP access and closing
     expect(page).toContain(language === 'pt-BR' ? 'Conecte seu agente' : 'Connect your agent');
     expect(page).toContain(language === 'pt-BR' ? 'Acesso ao MCP' : 'MCP access');
     expect(page).toContain(language === 'pt-BR' ? 'Entre para obter o endereço de conexão' : 'Sign in to get your connection address');
@@ -116,11 +118,14 @@ describe('institutional landing', () => {
 describe('expert landing call to action', () => {
   it.each(['en', 'pt-BR'] as const)('sends every join call to the expert portal sign-in and has no form or script of its own (%s)', language => {
     const page = landingPage(config, language);
-    expect(page.split(`href="/sign-in?next=/expert&amp;lang=${language}"`)).toHaveLength(5); // header, hero, join panel and closing
+    expect(page.split(`href="/sign-in?next=/expert&amp;lang=${language}"`)).toHaveLength(6); // desktop header, mobile menu, hero, join panel and closing
+    expect(page.split(`class="button button-secondary" data-language-link href="/sign-in?next=/app&amp;lang=${language}"`)).toHaveLength(3);
+    expect(page).not.toContain('↗');
     expect(page).toContain(language === 'pt-BR' ? 'Cadastre-se como especialista' : 'Sign up as an expert');
     expect(page).not.toMatch(/pre-register|pré-cadastro|id="registration"|type="email"|expert-waitlist|landing\.js/i);
     expect(page.match(/<form\b/g)).toHaveLength(1); // the language picker only
     expect(page).toContain('<script src="/experts/assets/language.js" defer></script>');
-    expect(page).toContain(language === 'pt-BR' ? 'Entre com o Google ou com um link enviado por e-mail.' : 'Sign in with Google or an email link.');
+    expect(page).not.toContain('data-copy="Sign in with Google or an email link."');
+    expect(page).not.toContain('What happens to my answer before it reaches an AI agent?');
   });
 });

@@ -41,26 +41,26 @@ app.addHook('onRequest', async (request, reply) => {
     return reply.code(405).header('Allow', 'GET, HEAD').send({ error: { code: 'VISUAL_PREVIEW_READ_ONLY' } });
 });
 
-const preview = (path: string, render: (language: Language) => string): void => {
+const preview = (path: string, render: (language: Language, query: Record<string, unknown>) => string): void => {
   app.get(path, (request, reply) => {
     const language = negotiate(request, reply);
-    const page = render(language)
+    const page = render(language, request.query as Record<string, unknown>)
       .replace('</header>', `</header><aside class="container"><p class="callout">${labels[language]}</p></aside>`)
       .replace('</body>', '<script src="/preview-controls.js" defer></script></body>');
     return html(reply, language, page);
   });
 };
 const expertContext = (language: Language) => ({ language, supportEmail: 'support@example.test', whatsappNumber: '+15550000009' });
-const userContext = (language: Language) => ({ language, linkedExpert: true });
 
 app.get('/', (_request, reply) => reply.redirect(`${profilePath}?lang=pt-BR`));
 preview('/expert', language => overviewPage(specialist, expertContext(language)));
 preview(profilePath, language => profilePage(specialist, expertContext(language)));
-preview('/app', language => connectPage({ ...userContext(language), origin }));
-preview('/app/keys', language => keysPage({ ...userContext(language), keys: [] }));
-preview('/app/apps', language => appsPage({ ...userContext(language), apps: [] }));
-preview('/app/activity', language => activityPage({ ...userContext(language), activity: { items: [], page: 1, hasNext: false } }));
-preview('/app/account', language => accountPage({ ...userContext(language), email: specialist.expert.email }));
+// The visual preview has no MCP endpoint. Display the real public address in its connection examples.
+preview('/app', (language, { client }) => connectPage({ language, origin: 'https://www.useaskhuman.com', client }));
+preview('/app/keys', language => keysPage({ language, keys: [] }));
+preview('/app/apps', language => appsPage({ language, apps: [] }));
+preview('/app/activity', language => activityPage({ language, activity: { items: [], page: 1, hasNext: false } }));
+preview('/app/account', language => accountPage({ language, email: specialist.expert.email }));
 
 app.get('/preview-controls.js', (_request, reply) => reply.type('application/javascript; charset=utf-8').send(`
   for (const button of document.querySelectorAll(

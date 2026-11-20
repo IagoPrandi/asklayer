@@ -195,6 +195,10 @@ describe('M21.4.1 /app requires a session and defends its actions', () => {
     const connect = await (await get('/app', alice.cookie)).text();
     expect(connect).toContain(`<pre id="address"><code>${portal.origin}/mcp</code></pre>`);
     expect(connect).toContain('alt="AskHuman"');
+    expect(connect).not.toContain('/app/keys');
+    const codex = await (await get('/app?client=codex&lang=en', alice.cookie)).text();
+    expect(codex).toContain(`codex mcp add askhuman --url ${portal.origin}/mcp`);
+    expect(codex).not.toContain('Add custom connector');
     expect(await (await get('/app/account', alice.cookie)).text()).toContain('alice@example.org');
   });
 

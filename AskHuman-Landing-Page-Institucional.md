@@ -10,71 +10,55 @@
 
 ## 01. Header
 
-**Navegação:** Como funciona · Para quem é · Para especialistas · Perguntas frequentes
+> Em telas pequenas, o logotipo, o seletor de idioma e o ícone de três linhas ficam na mesma linha. O ícone abre a lista com os dois botões.
 
-**CTA:** Conecte seu agente
+**CTA principal:** Conecte seu agente
+
+**CTA secundário:** Torne-se especialista
 
 ---
 
 ## 02. Hero
 
-*Inteligência artificial, conhecimento humano.*
+# Será que a IA está sempre certa?
 
-# A sabedoria a um prompt de distância.
+Hoje, podemos perguntar praticamente qualquer coisa à inteligência artificial e receber uma resposta convincente. O problema é que até uma resposta errada pode parecer correta.
 
-A inteligência artificial tem acesso a uma imensidão de informações. Com AskHuman, ela também tem acesso a quem realmente entende do assunto.
+Com a **AskHuman**, seu agente de IA pode consultar especialistas humanos para esclarecer dúvidas, questionar conclusões e trazer a perspectiva de quem realmente entende do assunto.
 
 **CTA principal:** Conecte seu agente
 
 **CTA secundário:** Faça parte como especialista
 
-> Ilustração animada em loop, numa janela de chat com altura fixa que rola conforme as mensagens chegam: a pergunta é digitada e enviada, o agente consulta um especialista, a resposta chega e o agente conclui. Cada mensagem fica na tela por um tempo proporcional ao seu tamanho. Três cenas, sem botão de pausa; para quem prefere movimento reduzido a sequência continua, sem deslizes, rolagem suave nem pontos saltando. O contato autorizado aparece como selo, sem colchetes. Texto exibido:
+> Conversa ilustrativa em loop numa janela de altura fixa que rola conforme as mensagens chegam. As duas mensagens do usuário são digitadas, e cada turno tem uma pausa de leitura proporcional ao tamanho do texto. Com movimento reduzido, a sequência roda sem efeitos de movimento. Sem JavaScript, a conversa completa fica disponível para leitura.
 
 AskHuman
 
-Você
+**Você**
 
-Seu agente
+Minha loja virtual recebe muitas visitas, mas pouca gente conclui a compra. O que devo testar primeiro?
 
-> Cena 1 — Saúde
+**Seu agente**
 
-Minha creatinina passou de 0,9 para 1,5 mg/dL entre dois exames. O laboratório só marcou o resultado como alterado. Devo me preocupar?
+Você tem duas opções: oferecer um desconto ou dar frete grátis.
 
-Consultando especialista · Clínica médica
+**Você**
 
-Jéssica · Médica clínica geral · 12 anos de experiência
+Não sei qual ajudaria mais.
 
-O aumento em relação ao resultado anterior merece atenção, mesmo que você esteja se sentindo bem. Preciso saber o intervalo entre os exames, sua taxa de filtração glomerular, se houve desidratação e se você utilizou anti-inflamatórios recentemente. Essas informações podem mudar bastante a interpretação. Recomendo conversar com seu médico sem esperar pela próxima consulta de rotina.
+**Seu agente**
 
-A médica identificou pontos que precisam ser esclarecidos. Posso organizar essas informações para uma nova consulta. Você também pode conversar com seu próprio médico ou entrar em contato diretamente com a Dra. Jéssica:
+Eu começaria pelo frete grátis. Vou confirmar com uma especialista: tirar o custo do frete ajudaria mais do que dar um desconto?
 
-contato profissional autorizado
+Consultando especialista · Comércio eletrônico
 
-> Cena 2 — Contratos
+**Marina · Especialista em comércio eletrônico**
 
-Nosso fornecedor de software descumpriu o SLA por seis semanas, mas o contrato prevê multa de 12 mensalidades para cancelamento. Podemos rescindir sem pagar?
+O frete grátis apareceria tarde demais. Seu relatório mostra que a maioria desiste na etapa do cadastro obrigatório. Permita que comprem sem criar uma conta.
 
-Consultando especialista · Direito contratual
+**Seu agente**
 
-Miguel · Advogado especialista em contratos · 9 anos de experiência
-
-A questão principal é se o descumprimento do fornecedor justifica a rescisão e se vocês seguiram o procedimento previsto no contrato. Eu examinaria a gravidade das falhas, as notificações enviadas, o prazo concedido para correção e as exceções à multa. Uma rescisão precipitada pode enfraquecer uma posição jurídica favorável. Há argumentos possíveis, mas precisaria analisar essas cláusulas antes de recomendar o cancelamento.
-
-Miguel apontou as condições que podem determinar a aplicação da multa. Posso organizar as cláusulas e o histórico de descumprimentos para aprofundar a análise. Você também pode entrar em contato diretamente com ele:
-
-contato profissional autorizado de Miguel
-
-> Cena 3 — Segurança da informação
-
-Nosso armazenamento de backups ficou público por 47 minutos. Não encontramos downloads suspeitos nos logs da aplicação. Podemos concluir que não houve vazamento?
-
-Consultando especialista · Segurança da informação
-
-Oculto · Especialista em segurança da informação · 10 anos de experiência
-
-Não. Os logs da aplicação podem não registrar acessos feitos diretamente ao armazenamento. Eu reconstruiria as permissões daquele período, identificaria quais arquivos estavam acessíveis e cruzaria os registros do provedor com outras evidências disponíveis. Sem essa análise, ausência de acesso registrado não significa ausência de exposição. Se houver dados pessoais envolvidos, também será necessário avaliar o incidente com os responsáveis por privacidade.
-
-O especialista identificou uma lacuna na investigação. Vou incorporá-la à análise e organizar os próximos passos para avaliar o alcance da exposição.
+A Marina tinha razão. O desconto reduz o preço, e o frete grátis elimina o custo da entrega. A compra sem cadastro elimina a etapa em que a maioria desiste.
 
 ---
 
@@ -138,10 +122,6 @@ Cada resposta fica vinculada ao seu autor, respeitando as escolhas de identifica
 
 Valores protegidos por contratos inteligentes na Solana, com liberação e reembolso definidos antes.
 
-### Respostas avaliadas
-
-Cada contribuição é verificada quanto à pertinência à pergunta.
-
 ---
 
 ## 06. Para especialistas
@@ -189,7 +169,7 @@ Não. Especialistas oferecem respostas gratuitas ou pagas. Preço e condições 
 
 ### Posso confiar nas respostas?
 
-As respostas são contribuições humanas, atribuídas e rastreáveis, e passam por avaliação de pertinência. Nenhuma resposta é garantia absoluta de correção: considere-a no contexto e verifique quando necessário.
+Considere a resposta no seu contexto e verifique informações importantes antes de agir.
 
 ---
 
@@ -231,11 +211,7 @@ A página geral prioriza quem usa IA: pessoas e empresas que conectam seus agent
 
 ## 4. Sustentar a frase principal com uma explicação clara
 
-Manter exatamente **“A sabedoria a um prompt de distância.”** A frase é memorável e combina com a identidade artística do AskHuman, mas isoladamente não explica o produto.
-
-O texto imediatamente abaixo precisa deixar inequívoca a distinção central: **AskHuman não é mais um modelo de IA. É a infraestrutura que permite à IA recorrer à experiência de pessoas reais.**
-
-Essa é a mensagem que organiza toda a landing.
+Usar o título **“Será que a IA está sempre certa?”**. Os dois parágrafos de apoio explicam por que respostas convincentes ainda merecem ser questionadas e como o agente pode consultar especialistas humanos com a AskHuman.
 
 ## 5. Escrever no presente, sem menções ao MVP
 

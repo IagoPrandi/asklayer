@@ -1,20 +1,19 @@
-/** Plays the illustrative hero conversations. Without scripts the first scene stays complete, static and scrollable; reduced motion keeps the sequence but drops movement effects. */
+/** Loops the illustrative hero chat. Without scripts the full transcript stays static and scrollable. */
 class Restart extends Error {}
 
 const figure = document.querySelector<HTMLElement>('.conversation');
 if (figure) play(figure);
 
 function play(figure: HTMLElement): void {
-  const viewport = figure.querySelector<HTMLElement>('.scenes')!;
-  const scenes = Array.from(viewport.querySelectorAll<HTMLElement>('.scene'));
+  const viewport = figure.querySelector<HTMLElement>('.conversation-window')!;
+  const steps = Array.from(viewport.querySelectorAll<HTMLElement>('[data-step]'));
   const composer = figure.querySelector<HTMLElement>('.composer-text')!;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let visible = true;
   let generation = 0;
-  let index = 0;
 
-  // Durations in milliseconds; each message's data-typing sets its typing indicator and data-reading scales its reading time.
-  const timing = { betweenScenes: 180, endHold: 600, perCharacterTyped: 17.5, beforeSend: 157.5, afterSend: 280, readingPerCharacter: 17.5, minimumReading: 560 };
+  // Durations in milliseconds. Each incoming message sets the length of its typing indicator.
+  const timing = { startDelay: 180, endHold: 1800, perCharacterTyped: 17.5, beforeSend: 157.5, readingPerCharacter: 17.5, minimumReading: 800 };
 
   // Time is measured on the real clock and only advances while the conversation is on screen; a language change restarts the scene.
   // Resolves with the visible time actually elapsed, which can exceed the request by up to one tick.
@@ -32,38 +31,41 @@ function play(figure: HTMLElement): void {
     }, 16);
   });
   // Readers get time proportional to each message before the next one arrives.
-  const reading = (element: HTMLElement): number => Math.max(timing.minimumReading, element.textContent.trim().length * timing.readingPerCharacter) * Number(element.dataset.reading ?? 1);
+  const reading = (element: HTMLElement): number => Math.max(timing.minimumReading, element.textContent.trim().length * timing.readingPerCharacter);
   // Bring a new message into view, showing its beginning when it is taller than the window.
   const reveal = (element: HTMLElement): void => {
     const top = viewport.scrollTop + element.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 12;
     viewport.scrollTo({ top: Math.min(top, viewport.scrollHeight - viewport.clientHeight), behavior: reducedMotion.matches ? 'auto' : 'smooth' });
   };
 
-  async function scene(run: number): Promise<void> {
-    scenes.forEach((element, position) => element.classList.toggle('is-active', position === index));
-    const current = scenes[index]!;
-    const [sent, ...replies] = Array.from(current.querySelectorAll<HTMLElement>('[data-step]'));
-    for (const step of [sent!, ...replies]) step.dataset.state = 'hidden';
-    viewport.scrollTop = 0;
-    composer.textContent = '';
-    await wait(timing.betweenScenes, run);
+  async function typeMessage(message: string, run: number): Promise<void> {
     // A frame can span more than one character, so each frame shows every character due by then.
-    const question = current.querySelector('[data-question]')!.textContent;
     let typing = 0;
     let typed = 0;
-    while (typed < question.length) {
+    while (typed < message.length) {
       typing += await wait(16, run);
-      typed = Math.min(question.length, Math.max(typed + 1, Math.floor(typing / timing.perCharacterTyped)));
-      composer.textContent = question.slice(0, typed);
+      typed = Math.min(message.length, Math.max(typed + 1, Math.floor(typing / timing.perCharacterTyped)));
+      composer.textContent = message.slice(0, typed);
     }
     await wait(timing.beforeSend, run);
     composer.textContent = '';
-    sent!.dataset.state = 'shown';
-    await wait(timing.afterSend, run);
-    for (const step of replies) {
-      step.dataset.state = 'typing';
-      reveal(step);
-      await wait(Number(step.dataset.typing), run);
+  }
+
+  async function conversation(run: number): Promise<void> {
+    for (const step of steps) step.dataset.state = 'hidden';
+    viewport.scrollTop = 0;
+    composer.textContent = '';
+    await wait(timing.startDelay, run);
+
+    for (const step of steps) {
+      const draft = step.querySelector('[data-compose]');
+      if (draft) {
+        await typeMessage(draft.textContent, run);
+      } else {
+        step.dataset.state = 'typing';
+        reveal(step);
+        await wait(Number(step.dataset.typing), run);
+      }
       step.dataset.state = 'shown';
       reveal(step);
       await wait(reading(step), run);
@@ -74,8 +76,7 @@ function play(figure: HTMLElement): void {
   async function loop(): Promise<void> {
     for (;;) {
       try {
-        await scene(generation);
-        index = (index + 1) % scenes.length;
+        await conversation(generation);
       } catch (error) {
         if (!(error instanceof Restart)) throw error;
       }

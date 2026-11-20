@@ -31,42 +31,53 @@ describe('M21.4.1 /app pages markup', () => {
     }
   });
 
-  it('derives the MCP address from the configured origin in every command and configuration', () => {
-    const html = connectPage({ language: 'en', origin: ORIGIN });
-    expect(html).toContain(`<pre id="address"><code>${URL_MCP}</code></pre>`);
-    expect(html).toContain(`claude mcp add --transport http askhuman ${URL_MCP}`);
-    expect(html).toContain(`codex mcp add askhuman --url ${URL_MCP}`);
-    expect(html).toContain(`url = &quot;${URL_MCP}&quot;`);
-    expect(html).toContain('codex mcp login askhuman');
-    expect(html).toContain('bearer_token_env_var');
-    expect(html).toContain('Bearer ah_…');
-    // A different origin changes every occurrence: no address is hard-coded.
-    const other = connectPage({ language: 'en', origin: 'https://other.example' });
-    expect(other).not.toContain('www.example.org');
-    expect(other.split('https://other.example/mcp').length - 1).toBe(html.split(URL_MCP).length - 1);
+  it.each([
+    ['claude', 'Connect to Claude', URL_MCP],
+    ['chatgpt', 'Connect to ChatGPT', URL_MCP],
+    ['claude-code', 'Connect to Claude Code', `claude mcp add --transport http askhuman ${URL_MCP}`],
+    ['codex', 'Connect to Codex', `codex mcp add askhuman --url ${URL_MCP}`],
+    ['other', 'Connect another client', URL_MCP],
+  ])('shows only the selected %s OAuth guide with a copyable address or command', (client, title, value) => {
+    const html = connectPage({ language: 'en', origin: ORIGIN, client });
+    expect(html).toContain(`id="connect-guide-title">${title}</h2>`);
+    expect(html).toContain(`<code>${value}</code>`);
+    expect(html).toContain(`href="/app?client=${client}&amp;lang=en" aria-current="page"`);
+    expect(html).toContain(`href="/app?client=${client}&amp;lang=pt-BR" lang="pt-BR"`);
+    expect(html).not.toMatch(/API keys|\/app\/keys|Bearer ah_|bearer_token_env_var/);
+    expect(html.match(/class="connect-steps"/g)).toHaveLength(1);
   });
 
-  it('states the client instructions as the PRD facts, in English and Portuguese', () => {
-    const en = connectPage({ language: 'en', origin: ORIGIN });
-    for (const fragment of ['Claude (claude.ai and Desktop)', 'Open Plugins in the sidebar', 'open Customize, then Connectors', 'Choose Add custom connector',
-      'Organization settings', 'The Free plan allows one custom connector.', 'ChatGPT', 'At chatgpt.com, open plugins', 'Add custom MCP server',
-      'Server URL', 'does not accept a static API key', 'Claude Code', '/mcp', 'Codex', 'Other clients']) expect(en).toContain(fragment);
-    const pt = connectPage({ language: 'pt-BR', origin: ORIGIN });
-    for (const fragment of ['Conecte seu agente', 'Abra Plugins na barra lateral', 'abra Customize e depois Connectors', 'O plano Free permite um conector personalizado.', 'O ChatGPT não aceita chave de API estática.', 'Copiar', 'Outros clientes'])
-      expect(pt).toContain(fragment);
-    expect(pt).not.toContain('Connect your agent');
+  it('uses the configured origin and preserves the default guide for an unknown client', () => {
+    const origin = 'https://other.example';
+    const html = connectPage({ language: 'en', origin, client: '<img src=x>' });
+    expect(html).toBe(connectPage({ language: 'en', origin }));
+    expect(html).toContain(`<pre id="address"><code>${origin}/mcp</code></pre>`);
+    const install = new URL(html.match(/class="button connect-primary" href="([^"]+)"/)?.[1]?.replaceAll('&amp;', '&') ?? '');
+    expect(install.origin).toBe('https://claude.ai');
+    expect(install.pathname).toBe('/customize/connectors');
+    expect(Object.fromEntries(install.searchParams)).toEqual({
+      modal: 'add-custom-connector', connectorName: 'AskHuman', connectorUrl: `${origin}/mcp`,
+    });
   });
 
-  it('gives every copy button an accessible name and a source block', () => {
+  it('localizes the guides and gives every copy button an accessible name and source block', () => {
     for (const language of ['en', 'pt-BR'] as const) {
-      const html = connectPage({ language, origin: ORIGIN });
-      const buttons = [...html.matchAll(/<button class="button secondary copy" type="button" data-copy="([^"]+)" aria-label="([^"]+)">/g)];
-      expect(buttons.length).toBeGreaterThanOrEqual(7);
-      for (const [, target, label] of buttons) {
-        expect(html).toContain(`<pre id="${target}">`);
-        expect(label).toMatch(language === 'en' ? /^Copy / : /^Copiar /);
+      for (const client of ['claude', 'chatgpt', 'claude-code', 'codex', 'other']) {
+        const html = connectPage({ language, origin: ORIGIN, client });
+        const buttons = [...html.matchAll(/<button class="button secondary copy" type="button" data-copy="([^"]+)" aria-label="([^"]+)">/g)];
+        expect(buttons).toHaveLength(client === 'codex' || client === 'claude-code' ? 2 : 1);
+        for (const [, target, label] of buttons) {
+          expect(html).toContain(`<pre id="${target}">`);
+          expect(label).toMatch(language === 'en' ? /^Copy / : /^Copiar /);
+        }
       }
     }
+    const pt = connectPage({ language: 'pt-BR', origin: ORIGIN, client: 'chatgpt' });
+    expect(pt).toContain('Conectar ao ChatGPT');
+    expect(pt).toContain('modo de desenvolvedor');
+    expect(pt).toContain('Portal do especialista');
+    expect(pt).not.toContain('Connect your agent');
+    expect(pages('en').account).toContain('href="/app/keys?lang=en">Manage API keys for scripts');
   });
 
   it('escapes every value it echoes and never prints a key secret', () => {
