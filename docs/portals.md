@@ -163,6 +163,8 @@ Migration 035 must precede the profile, MCP and worker updates. Coordinate the p
 whose startup allowlist includes the new columns. Workers that dispatch previously localized invitations or questions
 must support the language snapshots. The down migration refuses to remove Portuguese preferences or localized history.
 
+The authorized 2026-11-20 release applied migration 035 and the scoped portal grants. Compatibility deployment `dpl_3PEiw4rgxycKvR7F6hU3W3sML2Nb` preceded the grant change. Release `dpl_65kh4WYgv3vWDBY75xdgeXKE6iyE` now serves the public domain. The isolated hosted test verified saving a language and retrieving it via MCP. See [WORKLOG](../WORKLOG.md#2026-11-20--publish-specialist-interaction-language).
+
 The portal creates `LINK <code>` (valid 10 minutes, one open code per account) and shows the WhatsApp number from
 `PORTAL_WHATSAPP_NUMBER`. The worker resolves the code inside the transaction that receives the message and answers on WhatsApp,
 so the number must be the one the worker is paired with. A specialist becomes eligible when the profile is saved, the

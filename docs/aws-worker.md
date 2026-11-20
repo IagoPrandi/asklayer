@@ -230,6 +230,8 @@ to AWS; verify the pinned account and one owner before enabling the worker again
 
 ## Private activation after release approval
 
+The 2026-11-20 language release replaced the image of the existing worker with source `195314f` after migration 035. The worker reconnected with the existing session and maintained one database lease. The previous image was retained for coordinated rollback. See [WORKLOG](../WORKLOG.md#2026-11-20--publish-specialist-interaction-language).
+
 1. Build `docker build --target free-worker -t askhuman-worker:<source> .` from
    the reviewed source. Record the source hash, Docker image ID and transfer
    archive SHA-256. Save/load the image through an approved private path; verify

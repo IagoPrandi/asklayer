@@ -305,6 +305,8 @@ Todos os itens permanecem desmarcados até entrega, verificação e confirmaçã
 
 **Idioma da consulta — 20/11/2026 (M6.2/M6.3).** O catálogo passa a expor a preferência do perfil (inglês ou português do Brasil) definida em M21.5. O agente escreve pergunta, follow-up e feedback no idioma indicado. Os avisos, rótulos da pergunta estruturada, confirmações e lembretes usam o idioma fixado no convite e na chamada. As palavras de comando continuam conforme a instrução exibida. A consulta sintética com troca de preferência durante o convite verificou que ainda é possível responder e receber feedback no idioma original. Jornada externa, publicação e aceite seguem pendentes. Evidência no [WORKLOG](../../../WORKLOG.md#2026-11-20--specialist-interaction-language).
 
+**Publicação do idioma da consulta — 20/11/2026.** MCP e worker foram atualizados. O Preview protegido e isolado verificou a preferência informada no catálogo e nas instruções do agente. A migração, as rotas em produção e a reconexão do worker também foram verificadas. A consulta hospedada com um especialista real e o aceite não foram exercitados. Evidência no [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-specialist-interaction-language).
+
 **Objetivo:** provar a conexão gratuita usuário–agente–especialista fora do computador do desenvolvedor. **Dependências:** M1/M2/M3 integrados, canal ativo e participantes autorizados. M4/M5 são posteriores.
 
 - [ ] **M6.1** — Publicar URL/acesso/cliente/canal e declarar a política sem revisão/avaliação/pagamentos.
