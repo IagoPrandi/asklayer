@@ -1,5 +1,15 @@
 # Worklog
 
+## 2026-11-21 — PRD-22 M22.3 approved by criteria
+
+- [x] **M22.3 aprovado** (21/11/2026, por critérios; recorte local). Entrega `e10599b`.
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `.claude/skills`, `prd-etapas` and the gate, the AskHuman governance and post-change skills, the general register before PRD-22, previous PRD-22 verification and delivery notes, `docs/public-access.md` and `docs/portals.md`. Root `PRD.md` was absent. Branch `e21/contas-mcp-portais`.
+
+The Terra implementer at medium effort delivered D-E22-19 after the M22.3 gate passed. A subject and optional page limit return relevant, available specialists with current disclosure choices. The cursor binds the query and a public anchor ID. A missing or incompatible anchor requires a new query. The MCP routes and API client preserve the limit and cursor. The approved privacy scope includes explicit denial defaults, separate disclosure toggles and audit, call-time snapshots and revocation on later reads. The four EN/PT Chromium cases for the same privacy form remain historical. M22.3 is intermediate and the pagination implements the recorded D-E22-19 without an open decision.
+
+The implementer verified 17 API/MCP and privacy cases plus 12 targeted portal/profile cases, with repository lint and TypeScript passing. Mutations of eligibility, availability and name disclosure were detected. The standalone source snapshot independently passed 21 selected API, privacy and portal tests, TypeScript and scoped lint. The final HTTP client serialization check passed without network. The snapshot excluded unrelated profile form consolidation, WhatsApp link changes and Telegram-specific work. No numeric coverage target is defined in PRD-22. No WhatsApp messages, push or production operations were performed.
+
 ## 2026-11-21 — PRD-22 M22.2 approved by criteria
 
 - [x] **M22.2 aprovado** (21/11/2026, por critérios; recorte local de WhatsApp). Entrega `58e2c85`.
