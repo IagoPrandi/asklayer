@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createPool, withTransaction, type DatabasePool } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { assertFreeSchema } from '../src/runtime/free-config.js';
+import { createFreeApiDomain } from '../src/runtime/free-api.js';
 import { FREE_WORKER_ROLE, installFreeDatabaseRoles } from '../src/db/free-roles.js';
 import { bindBaileysAccount } from '../src/whatsapp/baileys/identity.js';
 import { WHATSAPP_CONSENT_VERSION } from '../src/whatsapp/participation.js';
@@ -82,12 +83,22 @@ function invite() {
   const outbox:ChannelOutbox=new ChannelOutbox(pool,{prepareMessageId:()=>`AHB${randomUUID().replaceAll('-','').toUpperCase()}`,send:()=>Promise.reject(new Error('DRIVER_MUST_NOT_SEND'))},
     syntheticPrivacy,(client,key,terms)=>invitations.authorize(client,key,terms),account);
   const invitations:WhatsAppInvitationService=new WhatsAppInvitationService(pool,syntheticPrivacy,()=>({outbox,account}));
-  return invitations.create(investigationId,{requestId:randomUUID(),expertId,investigationVersion:1,question:'Which method?'},token);
+  return invitations.create(investigationId,{requestId:randomUUID(),expertId,investigationVersion:1,summary:'Compare research methods',question:'Which method?'},token);
 }
 async function waitFor(sql:string,expected:number) {
   await vi.waitFor(async()=>expect((await pool.query(sql)).rowCount).toBe(expected),{timeout:10000,interval:100});
 }
 describe('Free runtime persistence across OS processes',()=>{
+  it('discovers a specialist by a two-letter specialty without exposing private fields', async () => {
+    await pool.query("UPDATE experts SET specialty='IA' WHERE id=$1", [expertId]);
+    const domain = await createFreeApiDomain(pool, account, syntheticPrivacy, () => new Date('2026-11-21T17:00:00Z'));
+    const api = domain.api(token);
+    const { experts } = await api.getConsultationContext({ subject: 'Validação de IA' });
+    expect(experts).toMatchObject([{ id: expertId, specialty: 'IA', identity: 'hidden' }]);
+    expect(experts[0]).not.toHaveProperty('name');
+    expect(experts[0]).not.toHaveProperty('contact');
+    expect((await api.getConsultationContext({ subject: 'Validação de materiais' })).experts).toEqual([]);
+  });
   it('resumes an invitation, draft and follow-up without duplicate sends, changed recipients, deadlines or financial records',async()=>{
     await invite();let child=await start();
     await waitFor("SELECT 1 FROM channel_outbox WHERE state='accepted' AND source_key LIKE 'whatsapp-invitation:%'",1);

@@ -66,9 +66,9 @@ export async function createFreeApiDomain(pool: DatabasePool, binding: BaileysAc
               `SELECT e.id,e.name,p.disclose_name,p.disclose_location,p.disclose_organization,p.public_organization FROM experts e
                JOIN expert_privacy_settings p ON p.expert_id=e.id WHERE expert_is_eligible(e.id,$1)`, [account.namespace])).rows;
             const eligible = new Map(rows.map(row => [row.id, row]));
-            const stopwords = new Set(['the', 'and', 'for', 'with', 'about', 'from', 'como', 'para', 'sobre', 'com', 'uma', 'das', 'dos', 'por', 'que']);
+            const stopwords = new Set(['the', 'and', 'for', 'with', 'about', 'from', 'an', 'as', 'at', 'be', 'by', 'in', 'is', 'it', 'of', 'on', 'or', 'to', 'como', 'para', 'sobre', 'com', 'uma', 'das', 'dos', 'por', 'que', 'ao', 'da', 'de', 'do', 'em', 'na', 'no', 'os', 'se', 'um']);
             const tokens = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('en-US')
-              .split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 2 && !stopwords.has(word));
+              .split(/[^\p{L}\p{N}]+/u).filter(word => word.length >= 2 && !stopwords.has(word));
             const languageCode = (value: string) => {
               const normalized = value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('en-US').trim().replace(/_/g, '-');
               const labels: Record<string, string> = { english: 'en', ingles: 'en', portuguese: 'pt', portugues: 'pt',
