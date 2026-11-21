@@ -1,12 +1,23 @@
+import { invitationCommand } from '../src/channels/interaction-command.js';
+import { participationCommand } from '../src/whatsapp/participation.js';
 import { describe, it, expect, vi } from 'vitest';
 import {
   LoopbackContextualInspector,
   PrivacyService,
   questionEnvelope,
+  freeQuestionEnvelope,
   renderQuestion,
 } from '../src/interactions/privacy.js';
 
 describe('interaction privacy boundary (contract tests, not contextual detection evidence)', () => {
+  it('normalizes localized invitation and participation commands', () => {
+    for (const command of ['accept', 'ACEITAR', 'sIm', 'yes']) expect(invitationCommand(command)).toBe('ACCEPT');
+    for (const command of ['DECLINE', 'recusar', 'n\u00e3O', 'no']) expect(invitationCommand(command)).toBe('DECLINE');
+    expect(participationCommand('pArAr')).toBe('STOP');
+    expect(participationCommand('iniciar')).toBe('START');
+    expect(participationCommand('STOP')).toBe('STOP');
+    expect(participationCommand('START')).toBe('START');
+  });
   it('preserves question lists and separates hypotheses from facts', () => {
     const rendered = renderQuestion({
       version: 1,
@@ -26,6 +37,17 @@ describe('interaction privacy boundary (contract tests, not contextual detection
     expect(rendered).toContain(
       'Questions\n1. Which operational trade-offs matter?\n2. Which signals favor assistance?\n3. What would you validate?',
     );
+  });
+  it.each(['en', 'pt-BR'] as const)('renders optional and legacy objectives without a label or obsolete notices in %s', language => {
+    const question = {version: 1 as const, questions: ['How?']};
+    const without = renderQuestion(question, language);
+    const withObjective = renderQuestion({...question, objective: 'Legacy context'}, language);
+    expect(withObjective).toContain('Legacy context');
+    expect(withObjective).not.toMatch(/Objective|Objetivo/);
+    expect(without).toContain('How?');
+    const envelope = freeQuestionEnvelope(withObjective, language);
+    expect(envelope).not.toMatch(/Do not request|N\u00e3o solicite|unpaid|n\u00e3o \u00e9 remunerada/i);
+    expect(envelope).toContain(language === 'pt-BR' ? 'RECUSAR' : 'DECLINE');
   });
   it.each([
     'person@example.com',

@@ -48,7 +48,7 @@ export function renderQuestion(input: QuestionInput, language: InteractionLangua
     if (!input.trim())
       throw new InputError(
         'VALIDATION_ERROR',
-        'Provide an objective and at least one question',
+        'Provide a non-empty question',
       );
     // Legacy text remains data and passes exactly the same privacy gate.
     return input.trim();
@@ -60,25 +60,25 @@ export function renderQuestion(input: QuestionInput, language: InteractionLangua
       'Provide a valid structured question',
     );
   const q = parsed.data;
-  const labels = language === 'pt-BR' ? ['Objetivo','Contexto','Fatos conhecidos','Hipóteses','Perguntas','Restrições','Resposta esperada'] : ['Objective','Context','Known facts','Hypotheses','Questions','Constraints','Expected response'];
+  const labels = language === 'pt-BR' ? ['Contexto','Fatos conhecidos','Hipóteses','Perguntas','Restrições','Resposta esperada'] : ['Context','Known facts','Hypotheses','Questions','Constraints','Expected response'];
   return [
-    `${labels[0]}\n${q.objective}`,
-    q.context && `${labels[1]}\n${q.context}`,
+    q.objective,
+    q.context && `${labels[0]}\n${q.context}`,
     q.facts?.length &&
-      `${labels[2]}\n${q.facts.map((v) => `- ${v}`).join('\n')}`,
+      `${labels[1]}\n${q.facts.map((v) => `- ${v}`).join('\n')}`,
     q.hypotheses?.length &&
-      `${labels[3]}\n${q.hypotheses.map((v) => `- ${v}`).join('\n')}`,
-    `${labels[4]}\n${q.questions.map((v, i) => `${i + 1}. ${v}`).join('\n')}`,
-    q.constraints && `${labels[5]}\n${q.constraints}`,
-    q.expectedResponse && `${labels[6]}\n${q.expectedResponse}`,
+      `${labels[2]}\n${q.hypotheses.map((v) => `- ${v}`).join('\n')}`,
+    `${labels[3]}\n${q.questions.map((v, i) => `${i + 1}. ${v}`).join('\n')}`,
+    q.constraints && `${labels[4]}\n${q.constraints}`,
+    q.expectedResponse && `${labels[5]}\n${q.expectedResponse}`,
   ]
     .filter(Boolean)
     .join('\n\n');
 }
 export const QUESTION_TRANSPORT_SUFFIX =
-  '\n\nSend your answer here. You will confirm it before sending. Send DECLINE if you cannot answer. Do not request information that could identify the user or anyone else.';
+  '\n\nSend your answer here. You will confirm it before sending. Send DECLINE if you cannot answer.';
 export function questionEnvelope(content: string, language: InteractionLanguage = 'en'): string {
-  const suffix = language === 'pt-BR' ? '\n\nEnvie sua resposta aqui. Você deverá confirmá-la antes do envio. Envie DECLINE se não puder responder. Não solicite informações que possam identificar a pessoa usuária ou qualquer outra pessoa.' : QUESTION_TRANSPORT_SUFFIX;
+  const suffix = language === 'pt-BR' ? '\n\nEnvie sua resposta aqui. Você deverá confirmá-la antes do envio. Envie RECUSAR se não puder responder.' : QUESTION_TRANSPORT_SUFFIX;
   if (
     content.length > 4000 ||
     content.length + suffix.length > 4096
@@ -98,9 +98,7 @@ function transportLimit(envelope: string): string {
   return envelope;
 }
 export function freeQuestionEnvelope(content: string, language: InteractionLanguage = 'en'): string {
-  return transportLimit(
-    `${questionEnvelope(content, language)}\n\n${language === 'pt-BR' ? 'Esta pergunta não é remunerada, conforme suas configurações.' : 'This question is unpaid, according to your settings.'}`,
-  );
+  return transportLimit(questionEnvelope(content, language));
 }
 export function paidQuestionEnvelope(
   content: string,

@@ -1,3 +1,4 @@
+import { normalizeInteractionCommand } from '../channels/interaction-command.js';
 import type { InteractionLanguage } from '../channels/interaction-language.js';
 import { randomUUID } from 'node:crypto';
 import { withTransaction, type DatabaseClient, type DatabasePool } from '../db/pool.js';
@@ -11,10 +12,10 @@ export const PAID_SESSION_INVITATION = 'A new paid AskHuman consultation is avai
 export const ANSWER_REVIEW = 'Your answer has not been sent. Are you sure you want to send it? Send YES to send it, or NO to edit it. Send DECLINE if you cannot answer this consultation.';
 export const SESSION_GUIDANCE = 'Send your answer here. You will be asked to confirm before it is sent. Send DECLINE if you cannot answer this consultation.';
 const PORTUGUESE_SESSION_TEXT = {
-  [SESSION_INVITATION]: "Uma nova consulta do AskHuman está disponível. Deseja iniciar uma sessão? Envie ACCEPT para iniciar ou DECLINE para recusar.",
-  [PAID_SESSION_INVITATION]: "Uma nova consulta remunerada do AskHuman está disponível. Deseja iniciar uma sessão? Envie ACCEPT para iniciar ou DECLINE para recusar.",
-  [ANSWER_REVIEW]: "Sua resposta ainda não foi enviada. Deseja enviá-la? Envie YES para enviar ou NO para editá-la. Envie DECLINE se não puder responder a esta consulta.",
-  [SESSION_GUIDANCE]: "Envie sua resposta aqui. Você deverá confirmá-la antes do envio. Envie DECLINE se não puder responder a esta consulta.",
+  [SESSION_INVITATION]: "Uma nova consulta do AskHuman está disponível. Deseja iniciar uma sessão? Envie ACEITAR para iniciar ou RECUSAR para recusar.",
+  [PAID_SESSION_INVITATION]: "Uma nova consulta remunerada do AskHuman está disponível. Deseja iniciar uma sessão? Envie ACEITAR para iniciar ou RECUSAR para recusar.",
+  [ANSWER_REVIEW]: "Sua resposta ainda não foi enviada. Deseja enviá-la? Envie ENVIAR para enviar ou EDITAR para editá-la. Envie RECUSAR se não puder responder a esta consulta.",
+  [SESSION_GUIDANCE]: "Envie sua resposta aqui. Você deverá confirmá-la antes do envio. Envie RECUSAR se não puder responder a esta consulta.",
   "The session has ended. You can receive new consultation requests.": "A sessão terminou. Você pode receber novas solicitações de consulta.",
   "The requester ended this session. You can receive new consultation requests.": "A pessoa solicitante encerrou esta sessão. Você pode receber novas solicitações de consulta.",
   "This invitation is unavailable. Wait for a new consultation request.": "Este convite não está disponível. Aguarde uma nova solicitação de consulta.",
@@ -28,8 +29,8 @@ const PORTUGUESE_SESSION_TEXT = {
   "Please shorten your answer to 4,000 characters before sending it. Your message has not been sent.": "Reduza sua resposta para 4.000 caracteres antes de enviá-la. Sua mensagem não foi enviada.",
   "The invitation has expired. You can receive new consultation requests.": "O convite expirou. Você pode receber novas solicitações de consulta.",
   "The response window has ended. You can receive new consultation requests.": "O prazo de resposta terminou. Você pode receber novas solicitações de consulta.",
-  "Half of your response time has passed. Please send and confirm your answer before the response window ends. Send DECLINE if you cannot answer.": "Metade do seu prazo de resposta já passou. Envie e confirme sua resposta antes do fim do prazo. Envie DECLINE se não puder responder.",
-  "Only 20% of your response time remains. Please send and confirm your answer before the response window ends. Send DECLINE if you cannot answer.": "Restam apenas 20% do seu prazo de resposta. Envie e confirme sua resposta antes do fim do prazo. Envie DECLINE se não puder responder."
+  "Half of your response time has passed. Please send and confirm your answer before the response window ends. Send DECLINE if you cannot answer.": "Metade do seu prazo de resposta já passou. Envie e confirme sua resposta antes do fim do prazo. Envie RECUSAR se não puder responder.",
+  "Only 20% of your response time remains. Please send and confirm your answer before the response window ends. Send DECLINE if you cannot answer.": "Restam apenas 20% do seu prazo de resposta. Envie e confirme sua resposta antes do fim do prazo. Envie RECUSAR se não puder responder."
 };
 type SessionMessage = keyof typeof PORTUGUESE_SESSION_TEXT;
 export function sessionText(content: SessionMessage, language: InteractionLanguage) {
@@ -82,7 +83,8 @@ export class ExpertSessionService {
     await this.payments?.lockBudgetForCall(client,candidates[0]!.id);
     const call = (await client.query<Session>('SELECT * FROM calls WHERE id=$1 FOR UPDATE',[candidates[0]!.id])).rows[0]!;
     if (call.status === 'closed') return {handled:false};
-    const command = input.content.trim().toUpperCase();
+    const rawCommand = normalizeInteractionCommand(input.content);
+    const command = rawCommand === 'RECUSAR' ? 'DECLINE' : rawCommand === 'ENVIAR' || rawCommand === 'SIM' ? 'YES' : rawCommand === 'EDITAR' || rawCommand === 'NAO' ? 'NO' : rawCommand === 'ACEITAR' ? 'ACCEPT' : rawCommand;
     if (command === 'DECLINE') {
       await this.close(client,call.id,'The session has ended. You can receive new consultation requests.');
       return {handled:true};

@@ -203,27 +203,38 @@ describe('WhatsApp session conversation',()=>{
     for(let i=0;i<20;i++)if(!await inbox.processOne())return;
     throw new Error('Inbox did not drain');
   }
-  async function open() {
+  async function open(acceptCommand = 'ACCEPT') {
     const invitation=await invitations.create(investigationId,{requestId:randomUUID(),expertId,investigationVersion:1,question:'Which method should we compare?'},token);
     await outbox.dispatchNext();
-    await wa('ACCEPT');
+    await wa(acceptCommand);
     expect((await invitations.get(investigationId,invitation.invitationId,token)).status).toBe('accepted');
     const call=await calls.createCall({investigationId,accessToken:token,requestId:randomUUID(),expertId,question:'Which method should we compare?',topic:'Research'});
     await outbox.dispatchNext();
     return call;
   }
-  it('accepts and confirms ordinary authenticated messages, preserving the draft through restart',async()=>{
-    const call=await open();
+  it.each([
+    {language:'en',accept:'ACCEPT',decline:'DECLINE',edit:'NO',confirm:'YES',draft:'My WhatsApp draft',answer:'My revised answer'},
+    {language:'pt-BR',accept:'sIm',decline:'RECUSAR',edit:'n\u00e3O',confirm:'enviar',draft:'Meu rascunho',answer:'Minha resposta revisada'},
+  ] as const)('accepts, edits and confirms ordinary WhatsApp messages in $language through restart',async({language,accept,decline,edit,confirm,draft,answer})=>{
+    await pool.query('UPDATE experts SET interaction_language=$2 WHERE id=$1',[expertId,language]);
+    const call=await open(accept);
+    const [invitation,question]=transport.send.mock.calls.map(([input])=>input.content);
+    expect(invitation).toContain(language === 'pt-BR' ? 'Envie ACEITAR' : 'Send ACCEPT');
+    expect(question).toContain(language === 'pt-BR' ? 'Envie RECUSAR' : 'Send DECLINE');
     expect(transport.send.mock.calls.some(([i])=>i.content.includes('Reference:'))).toBe(false);
-    await wa('My WhatsApp draft');expect(await answerCount()).toBe(0);
+    await wa(draft);expect(await answerCount()).toBe(0);
     // Acceptance notice precedes review; neither is a consultation answer.
     while(await controls.dispatchNext()) { /* drain committed controls */ }
+    expect(transport.send.mock.calls.at(-1)![0].content).toContain(language === 'pt-BR' ? 'Envie ENVIAR' : 'Send YES');
+    await wa(edit);
+    await wa(answer);expect(await answerCount()).toBe(0);
+    while(await controls.dispatchNext()) { /* the latest draft must have a claimed review */ }
     inbox=new WhatsAppInbox(pool,account.namespace,account,new WhatsAppParticipationService(pool,account,invitations,workflow));
-    const confirmation=randomUUID();await wa('YES',confirmation);await wa('YES',confirmation);
+    const confirmation=randomUUID();await wa(confirm,confirmation);await wa(confirm,confirmation);
     const result=await calls.getCall(call.callId,token);
-    expect(result.messages).toHaveLength(1);expect(result.messages[0]!.content).toBe('My WhatsApp draft');
+    expect(result.messages).toHaveLength(1);expect(result.messages[0]!.content).toBe(answer);
     expect((await calls.getConsultationContext()).experts[0]!.available).toBe(false);
-    await wa('DECLINE');expect((await calls.getCall(call.callId,token)).status).toBe('closed');
+    await wa(decline);expect((await calls.getCall(call.callId,token)).status).toBe('closed');
   });
   it('requires a dispatched invitation, rejects confirmation before its prompt, and never accepts another sender',async()=>{
     await invitations.create(investigationId,{requestId:randomUUID(),expertId,investigationVersion:1,question:'Which method should we compare?'},token);
@@ -234,11 +245,19 @@ describe('WhatsApp session conversation',()=>{
     await wa('YES',randomUUID(),'15550000003@s.whatsapp.net');expect(await answerCount()).toBe(0);
     await wa('YES');expect(await answerCount()).toBe(1);
   });
-  it.each([true,false])('persists two reminders and releases an expired session without obsolete notices (enqueued: %s)',async enqueued=>{
+  it.each([
+    {language:'en',enqueued:true},
+    {language:'en',enqueued:false},
+    {language:'pt-BR',enqueued:true},
+  ] as const)('persists localized WhatsApp reminders and drops them on expiry ($language, enqueued: $enqueued)',async({language,enqueued})=>{
+    await pool.query('UPDATE experts SET interaction_language=$2 WHERE id=$1',[expertId,language]);
     const call=await open();
     await pool.query("UPDATE consultation_response_windows SET started_at=clock_timestamp()-interval '13 minutes',deadline_at=clock_timestamp()+interval '2 minutes'");
     await workflow.tick();await workflow.tick();
     expect((await pool.query('SELECT 1 FROM consultation_reminders')).rowCount).toBe(2);
+    const reminders=(await pool.query<{content:string}>("SELECT content FROM whatsapp_consultation_outputs WHERE source_key LIKE 'whatsapp-notice:session-reminder:%'")).rows;
+    expect(reminders).toHaveLength(2);
+    for (const {content} of reminders) expect(content).toContain(language === 'pt-BR' ? 'Envie RECUSAR' : 'Send DECLINE');
     if(enqueued)await workflow.flushNotices();
     await pool.query("UPDATE consultation_response_windows SET deadline_at=clock_timestamp()-interval '1 second'");
     await workflow.tick();await workflow.flushNotices();

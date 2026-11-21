@@ -1,3 +1,4 @@
+import { invitationCommand } from '../channels/interaction-command.js';
 import type { InteractionLanguage } from '../channels/interaction-language.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -20,7 +21,7 @@ export const invitationInputSchema = z.object({ requestId: z.string().uuid(), ex
 export const invitationInstructions = 'A new AskHuman consultation is available. Would you like to start a session? Send ACCEPT to start or DECLINE to decline. Send STOP to pause future invitations.';
 export const paidInvitationInstructions = invitationInstructions.replace('A new AskHuman consultation','A new paid AskHuman consultation');
 export const invitationText = (_id: string, _expires: Date, billing = 'free', language: InteractionLanguage = 'en') => language === 'pt-BR'
-  ? `Uma nova consulta ${billing === 'paid' ? 'remunerada ' : ''}do AskHuman está disponível. Deseja iniciar uma sessão? Envie ACCEPT para iniciar ou DECLINE para recusar. Envie STOP para pausar futuros convites.`
+  ? `Uma nova consulta ${billing === 'paid' ? 'remunerada ' : ''}do AskHuman está disponível. Deseja iniciar uma sessão? Envie ACEITAR para iniciar ou RECUSAR para recusar. Envie PARAR para pausar futuros convites.`
   : billing === 'paid' ? paidInvitationInstructions : invitationInstructions;
 interface Invitation {
   id: string; investigation_id: string; request_id: string; input_digest: string; identity_id: string; expert_id: string;
@@ -134,10 +135,10 @@ export class WhatsAppInvitationService {
     if (matches.length !== 1) return false;
     const row=matches[0]!;
     const notice = (text: string) => queueControlNotice(client, event, text);
-    const command=event.content?.trim().toUpperCase();
+    const command=invitationCommand(event.content ?? '');
     if (command !== 'ACCEPT' && command !== 'DECLINE') {
       if (!event.reply_to_external_id) return false;
-      await notice(row.interaction_language === 'pt-BR' ? 'Envie ACCEPT para iniciar esta sessão ou DECLINE para recusar.' : 'Send ACCEPT to start this session, or DECLINE to decline.'); return true;
+      await notice(row.interaction_language === 'pt-BR' ? 'Envie ACEITAR para iniciar esta sessão ou RECUSAR para recusar.' : 'Send ACCEPT to start this session, or DECLINE to decline.'); return true;
     }
     if (event.reply_to_external_id) {
       const own = (await client.query<{ account_jid: string }>('SELECT account_jid FROM baileys_accounts WHERE namespace=$1', [event.business_account_id])).rows[0];
@@ -166,7 +167,7 @@ export class WhatsAppInvitationService {
       await client.query(`UPDATE whatsapp_invitations SET state='accepted',accepted_event_id=$2,accepted_at=clock_timestamp(),inspection_id=$3 WHERE id=$1`,
         [current.id, event.id, approval.id]);
       await client.query('UPDATE channel_inbox_events SET reply_outbox_id=o.id FROM channel_outbox o WHERE channel_inbox_events.id=$1 AND o.source_key=$2', [event.id, source(current.id)]);
-      await notice(row.interaction_language === 'pt-BR' ? 'Convite aceito. Sua sessão está reservada. A pergunta chegará quando estiver pronta. Envie DECLINE se não puder continuar.' : 'Invitation accepted. Your session is reserved. The question will arrive when it is ready. Send DECLINE if you cannot continue.');
+      await notice(row.interaction_language === 'pt-BR' ? 'Convite aceito. Sua sessão está reservada. A pergunta chegará quando estiver pronta. Envie RECUSAR se não puder continuar.' : 'Invitation accepted. Your session is reserved. The question will arrive when it is ready. Send DECLINE if you cannot continue.');
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
       await client.query('ROLLBACK TO SAVEPOINT invitation_review');

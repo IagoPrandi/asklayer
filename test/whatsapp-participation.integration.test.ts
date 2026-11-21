@@ -193,18 +193,24 @@ describe('WhatsApp M3 authenticated registration and participation', () => {
     expect((await pool.query('SELECT 1 FROM whatsapp_workflow_sessions')).rowCount).toBe(0);
     expect((await pool.query('SELECT active FROM expert_channel_identities')).rows).toEqual([{active:false}]);
   });
-  it('requires separate exact confirmation for free participation and versioned opt-in; STOP cannot be undone by an old review', async () => {
+  it.each([
+    {language:'en',start:'START',stop:'STOP'},
+    {language:'pt-BR',start:'iniciar',stop:'parar'},
+  ] as const)('requires exact opt-in confirmation and rejects stale reviews after pausing invitations in $language', async ({language,start,stop}) => {
     const original = await register();
+    await pool.query('UPDATE experts SET interaction_language=$2 WHERE id=$1', [original.id,language]);
     await send('CHARGE OFF'); expect((await specialist()).charges).toBe(true); await reply('CONFIRM');
     expect((await specialist()).charges).toBe(false); expect((await specialist()).consent_version).toBeNull();
     expect((await pool.query('SELECT setting,new_value,telegram_update_id FROM expert_preference_events')).rows)
       .toEqual([{setting:'charges',new_value:'off',telegram_update_id:null}]);
-    await send('START'); const old = (await prompt())!; expect((await specialist()).consent_version).toBeNull();
+    await send(start); const old = (await prompt())!; expect((await specialist()).consent_version).toBeNull();
     expect(lastText()).toContain('WhatsApp/Meta'); await reply('CONFIRM');
     expect((await specialist()).consent_version).toBe(WHATSAPP_CONSENT_VERSION);
-    await send('STOP'); await send('CONFIRM',old);
+    await send(stop);
+    expect(lastText()).toContain(start.toUpperCase());
+    await send('CONFIRM',old);
     expect(await specialist()).toMatchObject({id:original.id,charges:false,consent_version:null});
-    await send('START'); await reply('CONFIRM'); expect((await specialist()).consent_version).toBe(WHATSAPP_CONSENT_VERSION);
+    await send(start); await reply('CONFIRM'); expect((await specialist()).consent_version).toBe(WHATSAPP_CONSENT_VERSION);
   });
   it('does not resend uncertain command responses and can resume with a fresh explicit command', async () => {
     await inbox.persist(event('REGISTER')); await drain();

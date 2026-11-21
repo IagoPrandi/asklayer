@@ -1,3 +1,4 @@
+import { normalizeInteractionCommand } from '../channels/interaction-command.js';
 import type { InteractionLanguage } from '../channels/interaction-language.js';
 import { isAddress } from '@solana/kit';
 import { randomUUID } from 'node:crypto';
@@ -19,12 +20,13 @@ const prompts = ['Send your full name (1 to 120 characters).', 'Send your specia
   'Send your education and qualifications (1 to 1,000 characters). These are self-declared, not verified.',
   'Send your contact email (up to 200 characters).', 'Send your contact phone with + and country code (8 to 15 digits).'];
 const promptsPt = ['Envie seu nome completo (1 a 120 caracteres).', 'Envie sua especialidade (1 a 120 caracteres). Agentes podem vê-la.', 'Envie sua formação e qualificações (1 a 1.000 caracteres). Elas são autodeclaradas e não verificadas.', 'Envie seu e-mail de contato (até 200 caracteres).', 'Envie seu telefone de contato com + e código do país (8 a 15 dígitos).'];
-const helpPt = 'Comandos de especialista AskHuman: REGISTER, REGISTER RESTART, PROFILE, BACK, CANCEL, SETTINGS, CHARGE OFF, CHARGE ON, WALLET <endereço>, START, STOP e HELP. Responda CONFIRM à revisão atual para salvar o perfil, consentir ou escolher participação gratuita. Responda a cada pergunta do cadastro com o valor do campo. LINK <código> conclui o vínculo iniciado no portal de especialistas ou na sua conta autenticada do Telegram; revise e confirme no aplicativo de origem. Você não precisa de conta no Telegram para se cadastrar aqui. Envie ACCEPT ou DECLINE para um convite de sessão. Envie sua resposta normalmente durante a sessão e depois YES para confirmar ou NO para editar.';
+const helpPt = 'Comandos de especialista AskHuman: REGISTER, REGISTER RESTART, PROFILE, BACK, CANCEL, SETTINGS, CHARGE OFF, CHARGE ON, WALLET <endereço>, INICIAR, PARAR e HELP. Responda CONFIRM à revisão atual para salvar o perfil, consentir ou escolher participação gratuita. Responda a cada pergunta do cadastro com o valor do campo. LINK <código> conclui o vínculo iniciado no portal de especialistas ou na sua conta autenticada do Telegram; revise e confirme no aplicativo de origem. Você não precisa de conta no Telegram para se cadastrar aqui. Envie ACEITAR ou RECUSAR para um convite de sessão. Envie sua resposta normalmente durante a sessão e depois ENVIAR para confirmar ou EDITAR para editar.';
 const emptyProfile = (): SpecialistProfile => ({ name: null, specialty: null, education: null, email: null, phone: null });
 interface Session { kind: 'registration' | 'consent' | 'charge' | 'charge_on'; step: number; profile: SpecialistProfile; revision: string; prompt_id: string | null }
 interface Identity { id: string; expert_id: string; interaction_language: InteractionLanguage }
 export function participationCommand(raw: string): string | undefined {
-  const command = raw.trim().replace(/^\//, '').toUpperCase();
+  const normalized = normalizeInteractionCommand(raw).replace(/^\//, '');
+  const command = normalized === 'PARAR' ? 'STOP' : normalized === 'INICIAR' ? 'START' : normalized;
   if (/^WALLET(?:\s|$)/.test(command)) return 'WALLET';
   return ['CHARGE ON','REGISTER','REGISTER RESTART','HELP','PROFILE','BACK','CANCEL','CONFIRM','SETTINGS','CHARGE OFF','START','STOP'].includes(command) ? command : undefined;
 }
@@ -99,7 +101,7 @@ export class WhatsAppParticipationService implements WhatsAppInboxExtension {
       await this.invitations.cancelForIdentity(client, identity.id);
       await this.clearSession(client, event);
       await this.audit(client, event, identity.id, 'stop');
-      await notice(t('Invitations paused and pending invitations/dispatches cancelled. An already claimed send may still arrive and cannot be recalled. Charging, history and existing financial obligations are unchanged. Send START to review participation again.', 'Convites pausados e convites e envios pendentes cancelados. Um envio já iniciado ainda pode chegar e não pode ser recolhido. Cobrança, histórico e obrigações financeiras existentes não mudam. Envie START para revisar a participação novamente.'));
+      await notice(t('Invitations paused and pending invitations/dispatches cancelled. An already claimed send may still arrive and cannot be recalled. Charging, history and existing financial obligations are unchanged. Send START to review participation again.', 'Convites pausados e convites e envios pendentes cancelados. Um envio já iniciado ainda pode chegar e não pode ser recolhido. Cobrança, histórico e obrigações financeiras existentes não mudam. Envie INICIAR para revisar a participação novamente.'));
       return true;
     }
     if (command === 'CANCEL') {
@@ -114,7 +116,7 @@ export class WhatsAppParticipationService implements WhatsAppInboxExtension {
     if (command === 'SETTINGS' && identity) {
       const row = (await client.query<{ charges: boolean; consent_version: string | null; preferred_channel: string }>(`SELECT e.charges,e.preferred_channel,i.consent_version FROM experts e
         JOIN expert_channel_identities i ON i.expert_id=e.id WHERE i.id=$1`, [identity.id])).rows[0]!;
-      await notice(t(`Specialist settings: charging ${row.charges ? 'on' : 'off (free)'}. Invitation consent: ${row.consent_version === WHATSAPP_CONSENT_VERSION ? 'active' : 'paused or requires review'}. Future channel: ${row.preferred_channel}.\nCHARGE OFF requires review and confirmation. START reviews invitation consent; STOP pauses it. Identity disclosure and any paid obligations keep their existing rules. Paid WhatsApp rounds require explicit payment capability and verified deposit. Identity-window checkout remains separate. ${help}`, `Configurações de especialista: cobrança ${row.charges ? 'ativada' : 'desativada (gratuita)'}. Consentimento para convites: ${row.consent_version === WHATSAPP_CONSENT_VERSION ? 'ativo' : 'pausado ou requer revisão'}. Canal futuro: ${row.preferred_channel}.\nCHARGE OFF exige revisão e confirmação. START revisa o consentimento para convites; STOP o pausa. A divulgação de identidade e obrigações pagas mantêm suas regras atuais. Rodadas pagas no WhatsApp exigem pagamentos habilitados e depósito verificado. O pagamento para revelação de identidade continua separado. ${helpPt}`)); return true;
+      await notice(t(`Specialist settings: charging ${row.charges ? 'on' : 'off (free)'}. Invitation consent: ${row.consent_version === WHATSAPP_CONSENT_VERSION ? 'active' : 'paused or requires review'}. Future channel: ${row.preferred_channel}.\nCHARGE OFF requires review and confirmation. START reviews invitation consent; STOP pauses it. Identity disclosure and any paid obligations keep their existing rules. Paid WhatsApp rounds require explicit payment capability and verified deposit. Identity-window checkout remains separate. ${help}`, `Configurações de especialista: cobrança ${row.charges ? 'ativada' : 'desativada (gratuita)'}. Consentimento para convites: ${row.consent_version === WHATSAPP_CONSENT_VERSION ? 'ativo' : 'pausado ou requer revisão'}. Canal futuro: ${row.preferred_channel}.\nCHARGE OFF exige revisão e confirmação. INICIAR revisa o consentimento para convites; PARAR o pausa. A divulgação de identidade e obrigações pagas mantêm suas regras atuais. Rodadas pagas no WhatsApp exigem pagamentos habilitados e depósito verificado. O pagamento para revelação de identidade continua separado. ${helpPt}`)); return true;
     }
     if (command === 'WALLET' && identity) {
       const parts=(event.content ?? '').trim().replace(/^\//,'').split(/\s+/);
@@ -145,7 +147,7 @@ export class WhatsAppParticipationService implements WhatsAppInboxExtension {
       await this.saveSession(client, event, language, { ...session, step: Math.max(0, session.step - 1) }); return true;
     }
     if (!session) {
-      if (command) { await notice(t('No current review is available. Send REGISTER, START or CHARGE OFF, then use Reply on its current prompt.', 'Não há revisão em andamento. Envie REGISTER, START ou CHARGE OFF e use Responder na mensagem atual.')); return true; }
+      if (command) { await notice(t('No current review is available. Send REGISTER, START or CHARGE OFF, then use Reply on its current prompt.', 'Não há revisão em andamento. Envie REGISTER, INICIAR ou CHARGE OFF e use Responder na mensagem atual.')); return true; }
       return this.consultations ? this.consultations.processReply(client,event) : false;
     }
     const exact = event.reply_author_jid === this.account.accountJid && event.reply_chat_jid === event.external_user_id &&
@@ -172,7 +174,7 @@ export class WhatsAppParticipationService implements WhatsAppInboxExtension {
         }
         await this.audit(client, event, current.id, identity ? 'profile_updated' : 'registered');
         await this.clearSession(client, event);
-        await notice(t('Specialist profile saved. No Telegram account is required. Your identity is hidden by default for a new account. Charging stays on for a new account; CHARGE OFF lets you review free participation. START separately reviews invitation consent. Existing preferences and wallets are preserved.', 'Perfil de especialista salvo. Não é necessária uma conta no Telegram. Em uma conta nova, sua identidade fica oculta por padrão e a cobrança permanece ativa; CHARGE OFF permite revisar a participação gratuita. START revisa separadamente o consentimento para convites. Preferências e carteiras existentes são preservadas.')); return true;
+        await notice(t('Specialist profile saved. No Telegram account is required. Your identity is hidden by default for a new account. Charging stays on for a new account; CHARGE OFF lets you review free participation. START separately reviews invitation consent. Existing preferences and wallets are preserved.', 'Perfil de especialista salvo. Não é necessária uma conta no Telegram. Em uma conta nova, sua identidade fica oculta por padrão e a cobrança permanece ativa; CHARGE OFF permite revisar a participação gratuita. INICIAR revisa separadamente o consentimento para convites. Preferências e carteiras existentes são preservadas.')); return true;
       }
       if (!identity) throw new Error('BAILEYS_PARTICIPATION_IDENTITY_REQUIRED');
       if (session.kind === 'consent') {
@@ -186,8 +188,8 @@ export class WhatsAppParticipationService implements WhatsAppInboxExtension {
         await this.audit(client, event, identity.id, session.kind === 'charge_on' ? 'charge_on':'charge_off');
       }
       await this.clearSession(client, event);
-      await notice(session.kind === 'consent' ? t('Invitation consent confirmed. STOP pauses it. Charging and channel preference are unchanged.', 'Consentimento para convites confirmado. STOP o pausa. A cobrança e a preferência de canal não mudam.')
-        : session.kind === 'charge_on' ? t('Charging confirmed for future quotes. Paid work still requires buyer authorization and a verified deposit. Existing quotes, obligations and invitation consent are unchanged.', 'Cobrança confirmada para orçamentos futuros. Trabalhos pagos ainda exigem autorização do solicitante e depósito verificado. Orçamentos, obrigações e consentimento para convites existentes não mudam.') : t('Free participation confirmed. Your global charging preference is off for future quotes. Existing paid obligations and wallet are unchanged. START separately enables invitations.', 'Participação gratuita confirmada. Sua preferência global de cobrança está desativada para orçamentos futuros. Obrigações pagas existentes e carteira não mudam. START habilita convites separadamente.')); return true;
+      await notice(session.kind === 'consent' ? t('Invitation consent confirmed. STOP pauses it. Charging and channel preference are unchanged.', 'Consentimento para convites confirmado. PARAR o pausa. A cobrança e a preferência de canal não mudam.')
+        : session.kind === 'charge_on' ? t('Charging confirmed for future quotes. Paid work still requires buyer authorization and a verified deposit. Existing quotes, obligations and invitation consent are unchanged.', 'Cobrança confirmada para orçamentos futuros. Trabalhos pagos ainda exigem autorização do solicitante e depósito verificado. Orçamentos, obrigações e consentimento para convites existentes não mudam.') : t('Free participation confirmed. Your global charging preference is off for future quotes. Existing paid obligations and wallet are unchanged. START separately enables invitations.', 'Participação gratuita confirmada. Sua preferência global de cobrança está desativada para orçamentos futuros. Obrigações pagas existentes e carteira não mudam. INICIAR habilita convites separadamente.')); return true;
     }
     if (session.kind !== 'registration' || session.step >= 5) { await notice(t('Use Reply to send CONFIRM on the current review, or CANCEL to discard it.', 'Use Responder para enviar CONFIRM na revisão atual, ou CANCEL para descartá-la.')); return true; }
     const field = profileFields[session.step]!;

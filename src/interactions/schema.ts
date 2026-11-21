@@ -4,7 +4,7 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 export const structuredQuestionSchema = z
   .object({
     version: z.literal(1),
-    objective: text(600),
+    objective: text(600).optional(),
     context: text(1600).optional(),
     facts: z.array(text(300)).max(10).optional(),
     hypotheses: z.array(text(300)).max(10).optional(),
