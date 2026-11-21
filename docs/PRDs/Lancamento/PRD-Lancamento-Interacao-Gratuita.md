@@ -309,6 +309,8 @@ Todos os itens permanecem desmarcados até entrega, verificação e confirmaçã
 
 **Objetivo:** provar a conexão gratuita usuário–agente–especialista fora do computador do desenvolvedor. **Dependências:** M1/M2/M3 integrados, canal ativo e participantes autorizados. M4/M5 são posteriores.
 
+**Aceite do recorte de texto do PRD-22 — 21/11/2026.** O ensaio real, a publicação e o aceite do fluxo gratuito em pt-BR foram concluídos. O responsável também aceitou D-E22-23, que inclui endereços privados e dados bancários nas instruções e no aviso de privacidade. Os anexos foram adiados por D-E22-22. [Ensaio e publicação](../../../WORKLOG.md#2026-11-21--prd-22-real-whatsapp-rehearsal-and-production-release) [Aceite](../../../WORKLOG.md#2026-11-21--prd-22-closeout-accepted)
+
 - [ ] **M6.1** — Publicar URL/acesso/cliente/canal e declarar a política sem revisão/avaliação/pagamentos.
 - [ ] **M6.2** — Integrar descoberta, investigação, convite/aceite, pergunta, rascunho/confirmação e entrega atribuída.
 - [ ] **M6.3** — Verificar follow-up, histórico, feedback existente, reconexão e encerramento pela mesma identidade.

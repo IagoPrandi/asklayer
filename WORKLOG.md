@@ -1,5 +1,71 @@
 # Worklog
 
+## 2026-11-21 — PRD-22 closeout accepted
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, the project skills directory, AskHuman PRD governance and post-change procedures, `prd-etapas` and its closeout template, the general register, PRD-22, the affected PRD-07, PRD-19 and PRD-21 sections, and the real rehearsal and production release entry below. Root `PRD.md` was absent. Branch `e21/contas-mcp-portais`.
+
+The owner answered “confirmo” when asked to accept the published WhatsApp text scope and D-E22-23, which covers private addresses and banking details in the free flow instructions and warning. Marked the PRD-22 definition of done and the separate D-E22-23 acceptance. Preserved the recorded acceptance of M22.1 and the criteria-based approvals of M22.2 and M22.3. M22.4 remains deferred under D-E22-22. D-E22-20 defers automated inspection of answer text, and D-E22-21 keeps Telegram work and tests suspended.
+
+The [real rehearsal and production release](#2026-11-21--prd-22-real-whatsapp-rehearsal-and-production-release) provides the verification evidence. Updated the general register to version 0.88 and recorded the accepted text scope in PRD-19. This documentation task used the PRD inventory, structure and sequence checkers and `git diff --check`.
+
+---
+
+## 2026-11-21 — PRD-22 real WhatsApp rehearsal and production release
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, the project skills directory, the general implementation register, PRD-22 closeout and M22.3, `prd-etapas` and its worklog template, AskHuman governance, post-change and production guidance, the AWS worker runbook, and the specialist interaction contract. Root `PRD.md` was absent. The owner requested “prossiga com ensaio real do fluxo de texto pelo WhatsApp, a publicação e o aceite do encerramento. use o especialista iago” and authorized continuing the release. The AWS cutover, schema upgrade and directory correction are recorded in the preceding technical entry.
+
+From 13:51 to 14:02 São Paulo time, the protected candidate sent one free summarized invitation in pt-BR. WhatsApp reported delivery, and the designated specialist accepted with `ACEITAR`. The authorized MCP submitted four questions on one call and received four confirmed text replies via `wait_for_answer` with distinct question references. WhatsApp reported all four questions read. The second reply was a confirmed mistyped command and the third requested clarification. The fourth used a shorter follow-up. Verified that the MCP preserved the specialist's default hidden identity. The questions used a hypothetical case without personal data. Completed the investigation with a structured report citing the first and fourth answers, verified all four replies in history and closed the call with `stop_responses`. The exercise had zero spent or committed and no escrow.
+
+Promoted the tested Vercel deployment `dpl_8gJFwXz6pCuG12GSu8vMzJ4EyqLH` (API and portal source `7f230d0241611d09aea08d035281403c3f13cb8d`) to `www.useaskhuman.com`. The deployed WhatsApp worker uses `d88822d`; the later runtime code delta is confined to the MCP directory ranking. Verified the public alias deployment ID, home, both landing languages and sign-in at 200, anonymous specialist redirect at 302, anonymous MCP POST at 401 and legacy calls at 404. The authorized public MCP returned the hidden directory profile, the addresses and banking warning, disabled documents and payments, and the completed report. The 20-minute Vercel runtime log query for this deployment returned no error entries. The local visual portal responded with the privacy section. The project already has the compatibility deployment available for rollback.
+
+The PRD and general register reflect verified publication and live evidence. Telegram work and tests remained suspended, and M22.4 stays deferred by D-E22-22. The user acceptance of the PRD-22 closeout and the D-E22-23 complement remains pending. The checker validated all 22 PRDs, the E22 sequence and PRD structure; `git diff --check` passed.
+
+---
+
+## 2026-11-21 — PRD-22 worker cutover and directory correction
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, the project skills directory, the general implementation register, PRD-22 (M22.3 and closeout), `prd-etapas` and its worklog template, AskHuman PRD governance, post-change and production procedures, the live-test guidance, the AWS worker runbook, and the specialist interaction contract. Root `PRD.md` was absent. The owner said “continue” after authorizing the free WhatsApp rehearsal and production release.
+
+Renewed the AWS session, verified and loaded the staged image on the existing host, removed the private transfer bucket and revoked its temporary credential. Promoted compatible portal deployment `dpl_7YjqWjjk7QeaFKjczKzznTSJDrgg`. Confirmed no open invitations, pending calls, unfinished inbox events or queued or uncertain outbox messages before running the production migration and again before switching the worker. Verified the migration ledger through 038, the compatible and staged sign-in pages at HTTP 200, and all six privacy settings denied by default on the designated profile. SSM activation `5373cc1f-1e84-4ede-a74d-a392bf0f98b1` confirmed readiness on worker source `d88822d`, image `sha256:d9c7d09928c49b9275b6a379289b62e0038b22b80b393ec317aad5cf8ba55493`. Verified one database lease. Retained the previous image configuration for rollback.
+
+Authenticated staged MCP preflight found that the eligible specialty “IA” was excluded by the search token length. Commit `7f230d0` corrected the API search, preserving the privacy projection and ignoring common Portuguese and English short words. The full build, TypeScript and scoped ESLint passed. Five WhatsApp runtime tests and thirteen free API cases passed on fresh loopback PostgreSQL databases, including the search and pagination checks. The existing local visual portal does not run the changed MCP directory API. No Telegram or paid tests ran.
+
+The corrected protected candidate `dpl_8gJFwXz6pCuG12GSu8vMzJ4EyqLH` reached `READY`. The landing and sign-in responded HTTP 200, anonymous specialist access 302, anonymous MCP POST 401, and the legacy calls path 404. Authenticated MCP discovery returned the designated available specialist for the IA subject in pt-BR, with identity hidden, no name, contact, organization or location, and payments disabled. At 13:51 São Paulo time, the pinned WhatsApp transport accepted the send of one free invitation with its one-sentence summary. A subsequent provider receipt confirmed delivery. The invitation awaits the specialist's authenticated acceptance and two confirmed answers remain pending. The local visual portal returned HTTP 200 with the privacy section in pt-BR.
+
+---
+
+## 2026-11-21 — PRD-22 staged release and real WhatsApp preflight
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `.claude/skills`, AskHuman governance, post-change and production release guidance, `prd-etapas` and its sequence checker, the live-test and AWS sign-in skills, the Vercel deployment, CLI and protected deployment skills, and the Neon overview and Postgres skills. Read the general register before PRD-22, WhatsApp, portal and AWS runbooks, README, `scripts/live-test.ts`, the MCP contract, `vercel.json`, `.vercelignore` and prior release records. Root `PRD.md` was absent. The owner said “prossiga com ensaio real do fluxo de texto pelo WhatsApp, a publicação e o aceite do encerramento. use o especialista iago”. The existing `test:live` launcher targets Telegram/devnet, so the hosted free WhatsApp route is the intended rehearsal.
+
+The connected MCP returned `BACKEND_UNAVAILABLE`. The public MCP accepted the existing verification credential for `get_service_status`. A read-only database check found exactly one matching specialist eligible for free WhatsApp in pt-BR, one worker lease, migration 035, and no open invitations, pending calls or queued work in the checked states. The isolated runtime source `099398d` passed build, TypeScript and repository lint. The broader synthetic run passed 90 cases and showed 24 WhatsApp fixture failures from payloads missing the required summary. The two suites passed 38 cases after aligning fixtures in local test-only commit `6122b79`. No Telegram-specific or paid scenarios were run. A disposable database upgraded from 035 through 038, passed the restricted portal role assertion and verified all six privacy defaults on an existing synthetic profile.
+
+Vercel first staged `dpl_F3YBMcRed1dbF7idfsrggk9ND5P1` with `--prod --skip-domain`. The protected routes returned 200 for home, 302 for the unauthenticated specialist portal and 401 for an unauthenticated MCP POST. Review of the locally recorded D-E22-23 scope identified two already verified changes to the privacy warning and MCP instructions that needed to accompany the release. Preserved both in `d88822d43db91aea9c9a2e7433ab063b08f05816`. The privacy and MCP contract rerun passed 29 cases and scoped ESLint. Rebuilt `askhuman-worker:prd22-d88822d` as Linux/amd64 with manifest list `sha256:a402006eb01030a3f4ee153be6b9280363bd5916491070a33ca8e802341a31ad`. Staged the updated runtime source using 312 allowlisted files (manifest SHA-256 `086e58f5efaa53e0f3b2a302babc61059c523af6ac87c16db952dee26483609a`). Prepared a local compatibility bundle over production source `4bdfebc` with only the new portal privilege allowlist so the existing service can coexist with the migration.
+
+Final staged deployment `dpl_28HC21rPYA6hFiL2C7T7VGUyK6bu` reached `READY`. Protected route checks repeated home 200, unauthenticated specialist redirect 302 and unauthenticated MCP POST 401. AWS CLI 2.39.6 confirmed the `us-east-2` profile and STS reported its session expired. Requested permission to open the browser login under the sign-in skill. The staged deployments did not receive the public domain. The hosted database and worker were left as found. No live message, financial operation, Git push or closeout acceptance. The existing local preview already had the D-E22-23 changes. The 22-PRD inventory, PRD-22 consistency and sequence, and `git diff --check` passed.
+
+## 2026-11-21 — PRD-22 private addresses and banking details
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `.claude/skills`, AskHuman governance and post-change guidance, `prd-etapas`, its worklog template, the general implementation register before PRD-22, and the M22.2 and deferral records. Root `PRD.md` was absent. The owner said “endereços e dados bancários também devem ser tratados como dados sensíveis”. The M22.2 gate returned `OK` before editing.
+
+The original R5 named the user's address and accounts. D-E22-23 explicitly protects private street and mailing addresses and banking details for either participant. The free MCP instructions prohibit requesting, forwarding or repeating that information. The free privacy warning names these categories. Automated screening remains scoped to email, phone and links, and D-E22-20 still defers automatic inspection of free-text replies. Historical M22.2 acceptance was preserved. The complement has its own verification and acceptance status.
+
+31 existing privacy and MCP tests passed, as did TypeScript, scoped ESLint, the 22-PRD inventory, PRD-22 consistency and `git diff --check`. Restarted the isolated preview on `http://localhost:3100`. The landing returned 200 and an unauthenticated MCP request returned 401. No real messages or production changes.
+
+## 2026-11-21 — PRD-22 optional attachments deferred
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, the `.claude/skills` inventory, the AskHuman governance and post-change guidance, `prd-etapas` and its worklog template, the general implementation register before PRD-22, and the M22.4 dependency record below. Root `PRD.md` was absent. Branch `e21/contas-mcp-portais`.
+
+The owner said “adiar extra” in response to the decision about M22.4. Recorded D-E22-22 in PRD-22 and updated the general register. The package previously planned WhatsApp attachments. It is deferred from the current closeout because the file review, access and deletion contracts are still open. The formats, limits, technical dependencies and acceptance criteria remain available for future work. No implementation or verification of attachments was accepted. The real WhatsApp text rehearsal, release and closeout acceptance remain pending. The 22-PRD inventory, PRD-22 consistency and sequence checks, and `git diff --check` passed. Documentation only, so no preview refresh or deployment was required.
+
+## 2026-11-21 — PRD-22 media dependency and preview
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `prd-etapas`, the governance and post-change skills, the general register before PRD-22, PRD-07 RF06 and retention notes, PRD-19 free release policy, `docs/portals.md` and the previous M22.4 dependency review. Root `PRD.md` was absent.
+
+The M22.4 gate returned `OK` after M22.3 delivery `e10599b` and approval commit `099398d`. A Terra medium review confirmed that the free policy binds text without contextual review and the Baileys ingress rejects media. PRD-07 RF06 requires private quarantine, extraction/OCR, a sanitized copy, preview, review and independent final inspection before upload is enabled. D-E22-16 fixes byte and format limits, while the review contract, processing and access boundary, link expiration and operational deletion still need a decision. M22.4 remained unchecked and no media code was changed.
+
+Restarted the known integrated preview `http://localhost:3100` using its verified isolated database and file-mail launcher after the catalog change. The landing returned HTTP 200 and an unauthenticated MCP POST returned 401. The existing visual portal at port 3101 returned 200. The changed catalog contract was exercised by the synthetic MCP integration tests. No visual UI change was made by the pagination work. The general register and the historical M21.5 scope record reflect the new catalog. The inventory check passed for 22 PRDs, PRD-22 consistency and sequence passed, and `git diff --check` passed. No real consultation, push or production changes.
+
 ## 2026-11-21 — PRD-22 M22.3 approved by criteria
 
 - [x] **M22.3 aprovado** (21/11/2026, por critérios; recorte local). Entrega `e10599b`.
