@@ -1,5 +1,11 @@
 # Worklog
 
+## 2026-11-21 — E23: aceite do PRD e pausa da implementação
+
+Conferi o inventário de `.claude/skills`, as regras de `askhuman-prd-governance` e `prd-etapas`, o PRD geral, o PRD-23 e a entrada do rascunho neste WORKLOG. O responsável confirmou “aprovado. não implemente”. Registrei a aprovação do escopo em M23.1 no PRD e no inventário. M23.2, M23.3 e a Definition of Done aguardam implementação e aceite próprios.
+
+- [x] **M23.1 aprovado** — aceite explícito registrado localmente. O PRD novo está coberto pela regra local de ignore, e o inventário e o WORKLOG têm alterações preexistentes. O commit documental da aprovação segue pendente para preservar a regra de ignore e o trabalho em andamento. O portão de implementação não foi aberto.
+
 ## 2026-11-21 — PRD-22 closeout accepted
 
 Opened `AGENTS.md`, `.claude/CLAUDE.md`, the project skills directory, AskHuman PRD governance and post-change procedures, `prd-etapas` and its closeout template, the general register, PRD-22, the affected PRD-07, PRD-19 and PRD-21 sections, and the real rehearsal and production release entry below. Root `PRD.md` was absent. Branch `e21/contas-mcp-portais`.
