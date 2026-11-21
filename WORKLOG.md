@@ -1,5 +1,11 @@
 # Worklog
 
+## 2026-11-21 — PRD-22 M22.1 commit gate receipt
+
+- [x] **M22.1 aprovado** (21/11/2026, recorte local de WhatsApp). Entrega `fc8532f` e registro original `ae1d851`. O responsável autorizou prosseguir após a apresentação dos 60 testes aprovados. O ensaio real ainda pertence ao encerramento.
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, the `.claude/skills` inventory, the `prd-etapas` gate and approval rules, the AskHuman governance and post-change skills, the general register before PRD-22 and the previous M22.1/M22.2 worklog entries. Root `PRD.md` was absent. The owner requested “prossiga com a implementação” in reply to the proposed gate correction. The updated checker already read HEAD, but PRD-22 is explicitly ignored and its prior acceptance entry was prose. Tracked PRDs still require their acceptance line in HEAD and a committed worklog entry. For an ignored local PRD, the gate requires the checked line in both the local PRD and the committed WORKLOG. The gate also checks for separate `feat` and `docs` commits naming the exact predecessor, except for a recognition milestone with a documentation commit. Other working changes are preserved.
+
 ## 2026-11-21 — PRD-22 M22.1 acceptance
 
 Reopened `AGENTS.md`, `.claude/CLAUDE.md`, the `.claude/skills` inventory, the AskHuman governance and post-change skills, `prd-etapas` §3 and its briefing and worklog templates. Opened the general implementation register before PRD-22, the recent M22.1 verification and sequence entries, `docs/whatsapp-operations.md`, `docs/expert-agent-interaction.md` and `docs/public-access.md`. Root `PRD.md` was absent. Branch `e21/contas-mcp-portais`.
