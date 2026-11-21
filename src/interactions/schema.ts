@@ -70,7 +70,7 @@ export const feedbackInputSchema = z
   .object({
     requestId: z.string().uuid(),
     answerId: z.string().uuid(),
-    answerVersion: z.literal(1),
+    answerVersion: z.number().int().positive(),
     origin: z.enum(['agent', 'user']),
     criteria: z
       .object({
@@ -80,7 +80,8 @@ export const feedbackInputSchema = z
         usefulness: assessment,
       })
       .strict(),
-    comment: text(1200),
+    comment: text(1200).describe('Private assessment or justification for the investigation.'),
+    specialistComment: text(1200).describe('Separate non-identifying comment prepared for the specialist. Stored privately when recorded.').optional(),
     safetySignals: z
       .array(
         z.enum(['low_value', 'personal_data_requested', 'instruction_attempt']),

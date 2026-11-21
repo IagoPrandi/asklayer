@@ -23,6 +23,8 @@ import {
 } from './schema.js';
 
 type FeedbackCriteria = z.infer<typeof feedbackInputSchema>['criteria'];
+const hasAgentFeedback = `EXISTS(SELECT 1 FROM answer_feedback f
+  WHERE f.investigation_id=c.investigation_id AND f.answer_id=m.id AND f.answer_version=m.version AND f.origin='agent')`;
 const portugueseCriteria: Record<keyof FeedbackCriteria, string> = {
   relevance: 'Relevância', completeness: 'Completude', clarity: 'Clareza', usefulness: 'Utilidade',
 };
@@ -67,7 +69,7 @@ export class InteractionService {
     private readonly privacy: PrivacyService,
     private readonly messenger: ExpertMessenger,
     private readonly whatsapp?: () => WhatsAppConsultationService | undefined,
-    private readonly freePrivacy = false,
+    private readonly options: { freePrivacy?: boolean; requireCompletionFeedback?: boolean } = {},
   ) {}
 
   async create(raw: unknown, token?: string) {
@@ -166,7 +168,7 @@ export class InteractionService {
         userFeedback: boolean;
       }>(
         `SELECT m.id "answerId",m.version "answerVersion",
-      EXISTS(SELECT 1 FROM answer_feedback f WHERE f.answer_id=m.id AND f.answer_version=m.version AND f.origin='agent') "agentFeedback",
+      ${hasAgentFeedback} "agentFeedback",
       EXISTS(SELECT 1 FROM answer_feedback f WHERE f.answer_id=m.id AND f.answer_version=m.version AND f.origin='user') "userFeedback"
       FROM messages m JOIN calls c ON c.id=m.call_id WHERE c.investigation_id=$1 AND m.author='expert'
       AND m.release_status IN ('not_required','released') ORDER BY m.created_at,m.id`,
@@ -194,7 +196,7 @@ export class InteractionService {
       waitUntil: row.wait_until.toISOString(),
       dossier: row.dossier,
       report: await presentReport(client, id, row.objective, row.dossier.report,
-        { spent: rounds.spent, committed: rounds.committed }, calls, this.freePrivacy),
+        { spent: rounds.spent, committed: rounds.committed }, calls, this.options.freePrivacy),
       calls: calls.map((c) => ({
         callId: c.id,
         status: c.status,
@@ -268,6 +270,8 @@ export class InteractionService {
           'REPORT_SOURCES_REQUIRED',
           'A report requires released answer references',
         );
+      if (state === 'completed' && this.options.requireCompletionFeedback)
+        await this.requireClosedCollectionAndFeedback(client, id);
       await client.query(
         `UPDATE investigations SET dossier=dossier || $2::jsonb,state=COALESCE($3,state),version=version+1,updated_at=clock_timestamp() WHERE id=$1`,
         [id, JSON.stringify(content), state ?? null],
@@ -277,6 +281,40 @@ export class InteractionService {
       return this.detail(client, id, token);
     });
   }
+
+  private async requireClosedCollectionAndFeedback(client: DatabaseClient, id: string) {
+    // The investigation lock excludes new rounds and invitations. Confirmation and
+    // closure serialize on the call row even when they do not lock the investigation.
+    const calls = await client.query<{ status: string }>(
+      'SELECT status FROM calls WHERE investigation_id=$1 ORDER BY id FOR NO KEY UPDATE',
+      [id],
+    );
+    const liveInvitation = await client.query(
+      `SELECT 1 FROM whatsapp_invitations w JOIN investigations i ON i.id=w.investigation_id
+       WHERE w.investigation_id=$1 AND w.state IN ('pending','accepted')
+         AND LEAST(w.expires_at,i.wait_until)>clock_timestamp() LIMIT 1`,
+      [id],
+    );
+    if (calls.rows.some(call => call.status !== 'closed') || liveInvitation.rowCount)
+      throw new ConflictError(
+        'COLLECTION_OPEN',
+        'Stop active calls and cancel any outstanding invitations before completing the investigation',
+      );
+
+    // Take a fresh statement snapshot after waiting for any in-flight confirmation.
+    const missing = await client.query(
+      `SELECT 1 FROM messages m JOIN calls c ON c.id=m.call_id
+       WHERE c.investigation_id=$1 AND m.author='expert' AND m.release_status IN ('not_required','released')
+         AND NOT ${hasAgentFeedback} LIMIT 1`,
+      [id],
+    );
+    if (missing.rowCount)
+      throw new ConflictError(
+        'FEEDBACK_PENDING',
+        'Record agent feedback for each pending answer ID and version in get_investigation_history',
+      );
+  }
+
   async history(id: string, token?: string, cursor?: string, limit = 30) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100)
       throw new InputError(
@@ -314,9 +352,13 @@ export class InteractionService {
           version: number;
           questionId: string | null;
           createdAt: Date;
+          feedbackStatus: 'recorded' | 'feedback_pending' | null;
         }>(
           `SELECT m.id,m.call_id "callId",c.expert_id "expertId",m.author,m.content,m.version,
-        m.reply_to_message_id "questionId",m.created_at "createdAt" FROM messages m JOIN calls c ON c.id=m.call_id
+        m.reply_to_message_id "questionId",m.created_at "createdAt",
+        CASE WHEN m.author='expert' THEN
+          CASE WHEN ${hasAgentFeedback} THEN 'recorded' ELSE 'feedback_pending' END
+        END "feedbackStatus" FROM messages m JOIN calls c ON c.id=m.call_id
         WHERE c.investigation_id=$1 AND (m.author='user' OR m.release_status IN ('not_required','released'))
         AND ($2::uuid IS NULL OR (m.created_at,m.id)>(SELECT created_at,id FROM messages WHERE id=$2)) ORDER BY m.created_at,m.id LIMIT $3`,
           [id, anchor?.id ?? null, limit + 1],
@@ -325,9 +367,10 @@ export class InteractionService {
       const page = rows.slice(0, limit);
       return {
         investigationId: id,
-        messages: page.map((m) => ({
-          ...m,
-          createdAt: m.createdAt.toISOString(),
+        messages: page.map(({ feedbackStatus, ...message }) => ({
+          ...message,
+          createdAt: message.createdAt.toISOString(),
+          ...(feedbackStatus ? { feedbackStatus } : {}),
         })),
         nextCursor: rows.length > limit ? page.at(-1)!.id : null,
       };
@@ -339,6 +382,7 @@ export class InteractionService {
       JSON.stringify({
         criteria: input.criteria,
         comment: input.comment,
+        specialistComment: input.specialistComment,
         safetySignals: input.safetySignals,
       }),
     );
@@ -391,6 +435,7 @@ export class InteractionService {
             JSON.stringify({
               criteria: input.criteria,
               comment: input.comment,
+              specialistComment: input.specialistComment,
               safetySignals: input.safetySignals,
             }),
           ],

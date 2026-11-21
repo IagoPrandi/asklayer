@@ -16,8 +16,9 @@ import type { AskHumanApi } from '../mcp/api-client.js';
 
 /** Private M2 composition. No socket, migration, seed, model or background timer. */
 export async function createFreeApiDomain(pool: DatabasePool, binding: BaileysAccount,
-  privacy: PrivacyService = new PrivacyService(), now: () => Date = () => new Date()) {
-  assertOperatingHours(now());
+  privacy: PrivacyService = new PrivacyService(), now: () => Date = () => new Date(),
+  { publicInvestigationFeedback = false } = {}) {
+  if (!publicInvestigationFeedback) assertOperatingHours(now());
   const account = Object.freeze({ ...binding });
   validateAccount(account);
   const schema = await pool.query("SELECT name FROM schema_migrations WHERE name IN ('035_expert_interaction_language.up.sql','036_invitation_summary.up.sql','037_expert_privacy.up.sql','038_expert_organization.up.sql')");
@@ -36,7 +37,8 @@ export async function createFreeApiDomain(pool: DatabasePool, binding: BaileysAc
   const consultations: WhatsAppConsultationService = new WhatsAppConsultationService(pool, account, invitations, () => queue, privacy);
   const messenger = new DisabledTelegramMessenger();
   const callService = new CallService(pool, messenger, undefined, undefined, privacy, () => consultations, 'worker', true);
-  const interactions = new InteractionService(pool, privacy, messenger, () => consultations, true);
+  const interactions = new InteractionService(pool, privacy, messenger, () => consultations,
+    { freePrivacy: true, requireCompletionFeedback: publicInvestigationFeedback });
   return {
     api: (token?: string): AskHumanApi => {
       const api = createDomainApi({ callService, interactions, invitations }, token);
@@ -129,12 +131,13 @@ export async function createFreeApiDomain(pool: DatabasePool, binding: BaileysAc
         startSession: input => { assertOperatingHours(now()); return api.startSession(input); },
         getSession: id => { assertOperatingHours(now()); return api.getSession(id); },
         endSession: id => { assertOperatingHours(now()); return api.endSession(id); },
-        stopResponses: id => { assertOperatingHours(now()); return api.stopResponses(id); },
-        getAnswer: id => { assertOperatingHours(now()); return api.getAnswer(id); },
+        stopResponses: id => { if (!publicInvestigationFeedback) assertOperatingHours(now()); return api.stopResponses(id); },
+        getAnswer: id => { if (!publicInvestigationFeedback) assertOperatingHours(now()); return api.getAnswer(id); },
         askExpert: (question, topic, options) => { assertWorkFitsWindow('question', now()); return api.askExpert(question, topic, options); },
         sendFollowup: (id, message, options) => { assertWorkFitsWindow('question', now()); return api.sendFollowup(id, message, options); },
         interaction: (operation, input) => {
-          assertOperatingHours(now());
+          if (!publicInvestigationFeedback || operation === 'create_investigation' || operation === 'share_answer_feedback')
+            assertOperatingHours(now());
           if (operation === 'invite_expert') assertWorkFitsWindow('invitation', now());
           return api.interaction!(operation, input);
         },

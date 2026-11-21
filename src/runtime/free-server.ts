@@ -26,7 +26,7 @@ try {
   pool.on('error', () => process.stderr.write('FREE_RUNTIME_DATABASE_CONNECTION_LOST\n'));
   await assertFreeSchema(pool);
   if (!stopRequested) {
-    app = buildApp({pool, whatsapp: config.whatsapp!, runtimeReadiness: true,
+    app = buildApp({pool, whatsapp: config.whatsapp!, runtimeReadiness: true, requireCompletionFeedback: true,
       logger: {level: config.logLevel, redact: ['req', 'res', 'err']}});
     await app.listen({host: config.host, port: config.port});
     listening = true;

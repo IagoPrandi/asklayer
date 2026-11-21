@@ -233,6 +233,24 @@ No specialist invitation, message or real consultation is authorized merely by
 running a health check. Preserve the existing
 [WhatsApp operations](whatsapp-operations.md) consent and admission boundaries.
 
+### Completing a free investigation
+
+Public free MCP `update_investigation` and the standalone free runtime's HTTP
+`POST /investigations/:id` require a structured report, closed calls, no live
+invitations and private agent feedback for every released answer. Use
+`stop_responses` for each active call and cancel invitations that are still
+outstanding. These actions are available while feedback is pending.
+
+On `FEEDBACK_PENDING`, paginate `get_investigation_history` or
+`GET /investigations/:id/history` as the same owner. For each released answer with
+`feedbackStatus: "feedback_pending"`, pass its `id` and `version` as
+`answerId` and `answerVersion` to `record_answer_feedback` or
+`POST /investigations/:id/feedback`. Use `origin: "agent"` and a stable
+`requestId`. Keep the private `comment` and `safetySignals` separate from the
+sanitized optional `specialistComment`. Recording feedback creates no delivery.
+Then retry the investigation update. If no answers were released, use a partial
+report that identifies the missing evidence.
+
 ## Health and incident diagnosis
 
 `GET /health` is liveness only. `GET /ready` is 200 only after a successful session

@@ -1,10 +1,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
-import { createPool, withTransaction, type DatabasePool } from '../src/db/pool.js';
+import { createPool, withTransaction, type DatabaseClient, type DatabasePool } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { FREE_API_ROLE, FREE_IDENTITY_ROLE, installFreeDatabaseRoles } from '../src/db/free-roles.js';
 import { PORTAL_ROLE, installAccountDatabaseRoles } from '../src/db/portal-roles.js';
@@ -12,6 +12,10 @@ import { bindBaileysAccount } from '../src/whatsapp/baileys/identity.js';
 import { issuePublicCredential, revokePublicCredential } from '../src/runtime/public-identity.js';
 import { PUBLIC_LIMITS } from '../src/runtime/public-function.js';
 import { createPublicMcpFunction } from '../src/runtime/public-mcp.js';
+import { buildApp } from '../src/app.js';
+import { ExpertSessionService } from '../src/consultations/expert-session.js';
+import type { InvestigationReport } from '../src/interactions/schema.js';
+import { syntheticPrivacy } from './helpers/privacy.js';
 import { startFakeIssuer } from './helpers/fake-issuer.js';
 import { CapturingMailer, approveInBrowser, freshAddress, pkce, startPortal, type RunningPortal } from './helpers/portal-server.js';
 
@@ -90,6 +94,63 @@ const investigationInput = () => ({ requestId: randomUUID(), objective: 'Compare
 const ownerOf = async (email: string) => (await owner.query<{ id: string }>(
   'SELECT o.id FROM public_owners o JOIN "user" u ON u.id=o.user_id WHERE u.email=$1', [email])).rows[0]!.id;
 const count = async (sql: string) => Number((await owner.query<{ n: string }>(sql)).rows[0]!.n);
+
+function completionReport(answerId?: string): InvestigationReport {
+  return { version: 1, scope: 'Compare research methods', method: 'Review available evidence', partial: !answerId,
+    findings: [{ kind: answerId ? 'expert_finding' : 'inference', text: 'Replicating the comparison could help.',
+      sourceAnswerIds: answerId ? [answerId] : [] }], disagreements: [], recommendations: [],
+    gaps: answerId ? [] : ['No released specialist answer was available.'], limitations: ['Limited observations.'], nextSteps: [] };
+}
+
+async function fixtureInvitation(client: DatabaseClient, investigationId: string, state: 'accepted' | 'consumed') {
+  const expertId = (await client.query<{ id: string }>(`INSERT INTO experts(name,specialty,preferred_channel)
+    VALUES('Synthetic Specialist','Research','whatsapp') RETURNING id`)).rows[0]!.id;
+  const identityId = (await client.query<{ id: string }>(`INSERT INTO expert_channel_identities
+    (expert_id,channel,business_account_id,external_user_id)
+    VALUES($1,'whatsapp',$2,'15550000002@s.whatsapp.net') RETURNING id`, [expertId, account.namespace])).rows[0]!.id;
+  const consentEvent = (await client.query<{ id: string }>(`WITH event AS (
+    INSERT INTO channel_inbox_events(business_account_id,event_key,kind,external_message_id,external_user_id,state,processed_at)
+    VALUES($1,'synthetic-consent','text','synthetic-consent','15550000002@s.whatsapp.net','processed',clock_timestamp()) RETURNING id
+  ) INSERT INTO whatsapp_participation_events(identity_id,input_event_id,kind,policy)
+    SELECT $2,id,'opt_in','synthetic-policy' FROM event RETURNING id`, [account.namespace, identityId])).rows[0]!.id;
+  const invitationId = (await client.query<{ id: string }>(`INSERT INTO whatsapp_invitations
+    (investigation_id,request_id,input_digest,identity_id,expert_id,investigation_version,question,question_digest,
+     inspection_id,consent_event_id,expires_at,state)
+    VALUES($1,$2,'synthetic',$3,$4,1,'What should we compare?','synthetic',
+      (SELECT id FROM privacy_inspections WHERE investigation_id=$1 AND purpose='investigation'),$5,
+      clock_timestamp()+interval '1 minute',$6) RETURNING id`,
+  [investigationId, randomUUID(), identityId, expertId, consentEvent, state])).rows[0]!.id;
+  return { invitationId, expertId, identityId };
+}
+
+async function fixtureCall(investigationId: string) {
+  return withTransaction(owner, async client => {
+    const { invitationId, expertId, identityId } = await fixtureInvitation(client, investigationId, 'consumed');
+    const callId = randomUUID(), questionId = randomUUID();
+    await client.query(`INSERT INTO calls(id,expert_id,original_question,topic,original_message_id,pending_message_id,
+      channel_identity_id,investigation_id,whatsapp_invitation_id) VALUES($1,$2,'What should we compare?','Research',$3,$3,$4,$5,$6)`,
+    [callId, expertId, questionId, identityId, investigationId, invitationId]);
+    await client.query(`INSERT INTO messages(id,call_id,author,content,created_at)
+      VALUES($1,$2,'user','What should we compare?',clock_timestamp())`, [questionId, callId]);
+    return { callId, questionId, identityId };
+  });
+}
+
+async function fixtureAnswer(callId: string, questionId: string, content: string, version = 1) {
+  return (await owner.query<{ id: string }>(`INSERT INTO messages(call_id,author,content,reply_to_message_id,version,created_at)
+    VALUES($1,'expert',$2,$3,$4,clock_timestamp()) RETURNING id`, [callId, content, questionId, version])).rows[0]!.id;
+}
+
+function feedbackInput(answerId: string, answerVersion = 1) {
+  return { requestId: randomUUID(), answerId, answerVersion, origin: 'agent',
+    criteria: { relevance: 'met', completeness: 'not_assessed', clarity: 'met', usefulness: 'partially_met' },
+    comment: 'Internal evidence review.', specialistComment: 'An example would make the recommendation clearer.',
+    safetySignals: ['low_value'] };
+}
+
+const completionInput = (investigationId: string, expectedVersion: number, answerId?: string) => ({
+  investigationId, expectedVersion, state: 'completed', sourceAnswerIds: answerId ? [answerId] : [], report: completionReport(answerId),
+});
 
 /** A real OAuth access token for `email`, obtained exactly as an MCP client does (DCR, PKCE, browser approval, code exchange). */
 async function oauthToken(email: string, name = 'Isolation Client'): Promise<string> {
@@ -381,5 +442,184 @@ describe('M21.3.3 the operating window applies to consultations only', () => {
     const response = await app.fetch(request(null));
     expect(response.status).toBe(401);
     expect(response.headers.get('www-authenticate')).toBe(`Bearer resource_metadata="${portal.origin}/.well-known/oauth-protected-resource/mcp"`);
+  });
+});
+
+describe('M23.2 public investigation completion', () => {
+  it('keeps delivery and stop immediate, and resumes all feedback including answers omitted from the report', async () => {
+    const publicKey = (await issuePublicCredential(operator)).token;
+    const foreignKey = (await issuePublicCredential(operator)).token;
+    const app = service(portal.origin);
+    const created = await tool(app, publicKey, 'create_investigation', investigationInput());
+    expect(created.isError).toBe(false);
+    const investigationId = created.body.investigationId as string;
+    const { callId, questionId } = await fixtureCall(investigationId);
+    const included = await fixtureAnswer(callId, questionId, 'Compare costs.');
+    const omitted = await fixtureAnswer(callId, questionId, 'Measure consistency.', 2);
+    const completion = completionInput(investigationId, 1, included);
+
+    const unconsumed = await tool(app, publicKey, 'get_answer', { callId });
+    expect(unconsumed.isError).toBe(false);
+    expect(unconsumed.body.messages).toMatchObject([{ id: included, version: 1 }, { id: omitted, version: 2 }]);
+    expect((await tool(app, publicKey, 'update_investigation', completion)).raw).toContain('COLLECTION_OPEN');
+    expect((await tool(app, foreignKey, 'get_investigation_history', { investigationId })).raw).toContain('INVESTIGATION_NOT_FOUND');
+    expect((await tool(app, foreignKey, 'record_answer_feedback', { investigationId, ...feedbackInput(included) })).raw)
+      .toContain('INVESTIGATION_NOT_FOUND');
+    expect((await tool(app, foreignKey, 'update_investigation', completion)).raw).toContain('INVESTIGATION_NOT_FOUND');
+
+    // A new MCP instance recovers the consumed answers and can close collection after hours.
+    const resumed = service(portal.origin);
+    clock = AFTER_HOURS;
+    expect((await tool(resumed, publicKey, 'stop_responses', { callId })).body).toMatchObject({ status: 'closed' });
+    expect((await tool(resumed, publicKey, 'update_investigation', completion)).raw).toContain('FEEDBACK_PENDING');
+    const first = (await tool(resumed, publicKey, 'get_investigation_history', { investigationId, limit: 1 })).body;
+    expect(first.messages).toMatchObject([{ id: questionId, author: 'user' }]);
+    const second = (await tool(resumed, publicKey, 'get_investigation_history',
+      { investigationId, limit: 1, cursor: first.nextCursor })).body;
+    expect(second.messages).toMatchObject([{ id: included, version: 1, feedbackStatus: 'feedback_pending' }]);
+    const last = (await tool(resumed, publicKey, 'get_investigation_history',
+      { investigationId, limit: 1, cursor: second.nextCursor })).body;
+    expect(last.messages).toMatchObject([{ id: omitted, version: 2, feedbackStatus: 'feedback_pending' }]);
+    expect(last.nextCursor).toBeNull();
+
+    const firstFeedback = { investigationId, ...feedbackInput(included) };
+    const recorded = await tool(resumed, publicKey, 'record_answer_feedback', firstFeedback);
+    expect(recorded.body).toMatchObject({ status: 'recorded', sharing: 'system_only' });
+    expect((await tool(resumed, publicKey, 'record_answer_feedback', firstFeedback)).body).toEqual(recorded.body);
+    expect((await tool(resumed, publicKey, 'record_answer_feedback', { investigationId, ...feedbackInput(omitted) })).raw)
+      .toContain('ANSWER_NOT_FOUND');
+    const userFeedback = await tool(resumed, publicKey, 'record_answer_feedback',
+      { investigationId, ...feedbackInput(omitted, 2), origin: 'user' });
+    expect(userFeedback.body).toMatchObject({ status: 'recorded' });
+    expect((await tool(resumed, publicKey, 'update_investigation', completion)).raw).toContain('FEEDBACK_PENDING');
+    await owner.query(`INSERT INTO answer_feedback
+      (investigation_id,answer_id,answer_version,question_id,origin,request_id,input_hash,assessment)
+      VALUES($1,$2,1,$3,'agent',$4,'historical-version','{}')`, [investigationId, omitted, questionId, randomUUID()]);
+    expect((await tool(resumed, publicKey, 'update_investigation', completion)).raw).toContain('FEEDBACK_PENDING');
+    const detail = (await tool(resumed, publicKey, 'get_investigation', { investigationId })).body;
+    expect(detail).toMatchObject({ state: 'draft', version: 1, feedbackCoverage: [
+      { answerId: included, agentFeedback: true, status: 'recorded' },
+      { answerId: omitted, agentFeedback: false, userFeedback: true, status: 'feedback_pending' },
+    ] });
+    expect((await tool(resumed, publicKey, 'record_answer_feedback', { investigationId, ...feedbackInput(omitted, 2) })).isError)
+      .toBe(false);
+    expect((await tool(resumed, publicKey, 'update_investigation', completion)).body)
+      .toMatchObject({ state: 'completed', version: 2, report: { evidence: [{ answerId: included }] } });
+    const stored = (await tool(resumed, publicKey, 'get_answer_feedback', { investigationId })).body;
+    expect((stored.feedback as Record<string, unknown>[]).find(row => row.feedbackId === recorded.body.feedbackId))
+      .toMatchObject({ assessment: { criteria: { completeness: 'not_assessed' }, comment: firstFeedback.comment,
+        specialistComment: firstFeedback.specialistComment, safetySignals: firstFeedback.safetySignals } });
+    expect(await count('SELECT count(*) AS n FROM feedback_deliveries')).toBe(0);
+  });
+
+  it('enforces the same gate at the HTTP update route and allows a partial report after interruption without answers', async () => {
+    const key = await issuePublicCredential(operator);
+    const domainToken = (await owner.query<{ domain_token: string }>('SELECT domain_token FROM public_owners WHERE id=$1',
+      [key.ownerId])).rows[0]!.domain_token;
+    const app = service(portal.origin);
+    const investigationId = (await tool(app, key.token, 'create_investigation', investigationInput())).body.investigationId as string;
+    const { callId, questionId, identityId } = await fixtureCall(investigationId);
+    await owner.query(`INSERT INTO expert_answer_drafts(call_id,question_id,identity_id,content,review_key)
+      VALUES($1,$2,$3,'Undelivered draft','synthetic-review')`, [callId, questionId, identityId]);
+    const http = buildApp({ pool: owner, privacy: syntheticPrivacy, requireCompletionFeedback: true });
+    try {
+      const origin = await http.listen({ host: '127.0.0.1', port: 0 });
+      const post = (path: string, payload: Record<string, unknown>) => fetch(new URL(path, origin), { method: 'POST',
+        headers: { authorization: `Bearer ${domainToken}`, 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+      const { report, expectedVersion, state, sourceAnswerIds } = completionInput(investigationId, 1);
+      const payload = { report, expectedVersion, state, sourceAnswerIds };
+      const update = () => post(`/investigations/${investigationId}`, payload);
+      const open = await update();
+      expect(open.status).toBe(409);
+      expect(await open.json()).toMatchObject({ error: { code: 'COLLECTION_OPEN' } });
+      expect((await post(`/calls/${callId}/stop-responses`, {})).status).toBe(200);
+      expect(await count('SELECT count(*) AS n FROM expert_answer_drafts')).toBe(0);
+      const completed = await update();
+      expect(completed.status).toBe(200);
+      expect(await completed.json()).toMatchObject({ state: 'completed', feedbackCoverage: [], report: { evidence: [] } });
+    } finally {
+      await http.close();
+    }
+  });
+
+  it('returns HTTP FEEDBACK_PENDING before completion and preserves legacy completed investigations', async () => {
+    const key = await issuePublicCredential(operator);
+    const domainToken = (await owner.query<{ domain_token: string }>('SELECT domain_token FROM public_owners WHERE id=$1',
+      [key.ownerId])).rows[0]!.domain_token;
+    const app = service(portal.origin);
+    const investigationId = (await tool(app, key.token, 'create_investigation', investigationInput())).body.investigationId as string;
+    const { callId, questionId } = await fixtureCall(investigationId);
+    const answerId = await fixtureAnswer(callId, questionId, 'Compare costs.');
+    expect((await tool(app, key.token, 'stop_responses', { callId })).isError).toBe(false);
+    const http = buildApp({ pool: owner, privacy: syntheticPrivacy, requireCompletionFeedback: true });
+    const { report, expectedVersion, state, sourceAnswerIds } = completionInput(investigationId, 1, answerId);
+    const payload = { report, expectedVersion, state, sourceAnswerIds };
+    try {
+      const origin = await http.listen({ host: '127.0.0.1', port: 0 });
+      const post = (suffix: string, data: Record<string, unknown>) => fetch(new URL(`/investigations/${investigationId}${suffix}`, origin),
+        { method: 'POST', headers: { authorization: `Bearer ${domainToken}`, 'content-type': 'application/json' }, body: JSON.stringify(data) });
+      const blocked = await post('', payload);
+      expect(blocked.status).toBe(409);
+      expect(await blocked.json()).toMatchObject({ error: { code: 'FEEDBACK_PENDING' } });
+      expect((await post('/feedback', feedbackInput(answerId))).status).toBe(200);
+      const completed = await post('', payload);
+      expect(completed.status).toBe(200);
+      expect(await completed.json()).toMatchObject({ state: 'completed', version: 2 });
+    } finally {
+      await http.close();
+    }
+
+    // Represent a historical completed row from before the gate was introduced.
+    await owner.query('DELETE FROM answer_feedback WHERE investigation_id=$1', [investigationId]);
+    const historical = await tool(app, key.token, 'get_investigation', { investigationId });
+    expect(historical.body).toMatchObject({ state: 'completed', version: 2,
+      feedbackCoverage: [{ answerId, status: 'feedback_pending' }] });
+  });
+
+  it('blocks completion while an accepted invitation remains usable and permits it after expiry', async () => {
+    const { token } = await issuePublicCredential(operator);
+    const app = service(portal.origin);
+    const investigationId = (await tool(app, token, 'create_investigation', investigationInput())).body.investigationId as string;
+    const { invitationId } = await withTransaction(owner, client => fixtureInvitation(client, investigationId, 'accepted'));
+    const completion = completionInput(investigationId, 1);
+    expect((await tool(app, token, 'update_investigation', completion)).raw).toContain('COLLECTION_OPEN');
+    await owner.query("UPDATE whatsapp_invitations SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1", [invitationId]);
+    expect((await tool(app, token, 'update_investigation', completion)).body).toMatchObject({ state: 'completed' });
+  });
+
+  it('waits for concurrent confirmation and closure and includes the newly released answer in the gate', async () => {
+    const { token } = await issuePublicCredential(operator);
+    const app = service(portal.origin);
+    const investigationId = (await tool(app, token, 'create_investigation', investigationInput())).body.investigationId as string;
+    const { callId, questionId, identityId } = await fixtureCall(investigationId);
+    // A session can accept a late extra answer while it is still reserved in answered state.
+    await owner.query("UPDATE calls SET status='answered',pending_message_id=NULL WHERE id=$1", [callId]);
+    const sessions = new ExpertSessionService(owner);
+    const client = await owner.connect();
+    let updating: Promise<ToolReply> | undefined;
+    try {
+      await client.query('BEGIN');
+      await client.query(`INSERT INTO consultation_response_windows(question_id,started_at,deadline_at)
+        VALUES($1,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '1 minute')`, [questionId]);
+      await client.query(`INSERT INTO expert_answer_drafts(call_id,question_id,identity_id,content,review_key)
+        VALUES($1,$2,$3,'Compare the two methods.','synthetic-review')`, [callId, questionId, identityId]);
+      const accepted = await sessions.handle(client, { identityId, content: 'YES', receivedAt: new Date(),
+        notice: () => Promise.resolve('synthetic-notice'), reviewClaimed: () => Promise.resolve(true) });
+      expect(accepted.accepted).toBeDefined();
+      await sessions.close(client, callId, 'The session has ended. You can receive new consultation requests.');
+      updating = tool(app, token, 'update_investigation', completionInput(investigationId, 1));
+      await vi.waitFor(async () => {
+        const waiting = await owner.query<{ query: string }>("SELECT query FROM pg_stat_activity WHERE wait_event_type='Lock'");
+        expect(waiting.rows.map(row => row.query)).toEqual([expect.stringContaining('SELECT status FROM calls WHERE investigation_id=')]);
+      }, { timeout: 5000 });
+      await client.query('COMMIT');
+      expect((await updating).raw).toContain('FEEDBACK_PENDING');
+      const history = (await tool(app, token, 'get_investigation_history', { investigationId })).body;
+      expect(history.messages).toMatchObject([{ id: questionId }, { id: accepted.accepted, feedbackStatus: 'feedback_pending' }]);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+      await updating;
+    }
   });
 });

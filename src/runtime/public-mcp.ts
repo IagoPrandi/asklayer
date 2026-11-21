@@ -130,7 +130,8 @@ export function createPublicMcp(options: PublicMcpOptions & { credentials: (env:
     api: request => {
       const identity = identities.get(request)!;
       return createPublicOwnerApi(pool, identity.domainToken, async () => {
-        domain ??= createFreeApiDomain(pool, config.account, options.privacy ?? PrivacyService.forFreeConnection(), now).catch((error: unknown) => {
+        domain ??= createFreeApiDomain(pool, config.account, options.privacy ?? PrivacyService.forFreeConnection(), now,
+          { publicInvestigationFeedback: true }).catch((error: unknown) => {
           domain = undefined; throw error;
         });
         return (await domain).api(identity.domainToken);

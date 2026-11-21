@@ -47,6 +47,8 @@ interface BuildAppOptions {
   clock?: IdentityClock;
   /** Hosted runtime diagnostics omit request URLs, headers and private payloads. */
   runtimeReadiness?: boolean;
+  /** Require private answer feedback on closure in the free runtime. */
+  requireCompletionFeedback?: boolean;
 }
 
 export function buildApp({
@@ -59,6 +61,7 @@ export function buildApp({
   identityWindows,
   clock,
   runtimeReadiness = false,
+  requireCompletionFeedback = false,
   privacy = configuredPrivacyService(),
 }: BuildAppOptions): FastifyInstance {
   const app = Fastify({
@@ -132,7 +135,8 @@ export function buildApp({
   payments?.setPrivacyService(privacy);
   payments?.setWhatsApp(()=>baileys?.consultations);
   registerRoutes(app, callService, payments);
-  const interactions = new InteractionService(pool,privacy,telegram?.messenger ?? new DisabledTelegramMessenger(),()=>baileys?.consultations);
+  const interactions = new InteractionService(pool,privacy,telegram?.messenger ?? new DisabledTelegramMessenger(),()=>baileys?.consultations,
+    { requireCompletionFeedback });
   registerInteractionRoutes(app,interactions);
   registerIdentityWindowRoutes(app, identityWindows);
   const botWindows = identityWindows ?? (telegram ? new IdentityWindowService(pool, telegram.messenger) : undefined);
