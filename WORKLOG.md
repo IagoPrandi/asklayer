@@ -1,5 +1,17 @@
 # Worklog
 
+## 2026-11-21 — PRD-22 M22.2 approved by criteria
+
+- [x] **M22.2 aprovado** (21/11/2026, por critérios; recorte local de WhatsApp). Entrega `58e2c85`.
+
+Read `AGENTS.md`, `.claude/CLAUDE.md`, the `.claude/skills` inventory, `prd-etapas` and its gate, the governance and post-change skills, the general register before PRD-22, the M22.1/M22.2 entries below, the WhatsApp runbook and the public MCP guide. Root `PRD.md` was absent. Branch `e21/contas-mcp-portais`.
+
+M22.2 is intermediate and D-E22-17 explicitly removes proposal M22.2.7 from the approved scope. M22.2.1–M22.2.6 were reviewed against the source, the historical 10-scenario agent rehearsal and the integrated run with three confirmed rounds, history, per-question attribution and a completed report. The 100-question threshold warns without preventing work. The integrated scenarios cover authenticated intent, one pending question, denial of contact patterns and no escrow. The previously verified WhatsApp expiry and reminder tests still apply. The synthetic report and rehearsal prove the scenarios within their recorded limits. Real WhatsApp remains in the definition of done.
+
+The Terra medium implementer isolated the code and ran 43 selected tests against that snapshot, including WhatsApp, legacy quota replay, privacy and contracts, the free API, public MCP and stdio. TypeScript, scoped ESLint and diff checks passed. The reviewed tree is `1d6caf8f6ad2e5cb28ec6c421a2517ecc7dfe5cd`, with the WhatsApp and MCP runbook updates added to the commit. The critical contact and exact-question checks detected the prior assessment mutations. The PRD states no numeric coverage target. No Telegram or payment scenarios were run. Migration 036 is included; migrations 037–038 and directory policy are excluded from this commit. The runtime implementation had already been loaded in the local preview at port 3100 during the prior verification. No push or production changes.
+
+The updated gate passed six isolated Git cases and accepted the preexisting PRD-21 sequence, including its English approval entries. The portão accepted M22.2 after reading the committed M22.1 receipt. The historical sequencing deviations remain in the PRD and worklog.
+
 ## 2026-11-21 — PRD-22 M22.1 commit gate receipt
 
 - [x] **M22.1 aprovado** (21/11/2026, recorte local de WhatsApp). Entrega `fc8532f` e registro original `ae1d851`. O responsável autorizou prosseguir após a apresentação dos 60 testes aprovados. O ensaio real ainda pertence ao encerramento.
