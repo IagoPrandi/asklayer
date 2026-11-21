@@ -1,5 +1,23 @@
 # Worklog
 
+## 2026-11-21 — PRD-22 M22.1 acceptance
+
+Reopened `AGENTS.md`, `.claude/CLAUDE.md`, the `.claude/skills` inventory, the AskHuman governance and post-change skills, `prd-etapas` §3 and its briefing and worklog templates. Opened the general implementation register before PRD-22, the recent M22.1 verification and sequence entries, `docs/whatsapp-operations.md`, `docs/expert-agent-interaction.md` and `docs/public-access.md`. Root `PRD.md` was absent. Branch `e21/contas-mcp-portais`.
+
+After the request for acceptance of M22.1 in the local WhatsApp scope and the clarification about the approval rules, the owner wrote “mudei as intruções. prossiga com a implementação”. The updated `AGENTS.md` allows approval by criteria for eligible intermediate milestones. Recorded the direction to proceed as acceptance of M22.1 in the presented scope, based on the 60 passing tests already recorded below. Real WhatsApp verification remains a closing criterion. The M22.1 and M22.2 gates both returned `OK` in sequence. The M22.1 closure itself changed only PRD records and this log.
+
+The owner asked “se você fechou m22.1, então fez o commit das entregas?”. Isolated the M22.1 source, runbook and WhatsApp tests from the existing mixed working tree diff with a temporary Git index. The standalone candidate passed 60 tests (14 excluded), TypeScript, scoped ESLint and `git diff --check`. Committed the deliverables locally as `fc8532f`. The specific PRD is in the locally ignored inventory. Its acceptance and the general register remain updated in the checkout. No push or release.
+
+## 2026-11-21 — PRD-22 WhatsApp verification and M22.1 gate
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, the `.claude/skills` inventory, the AskHuman PRD governance and post-change skills, `prd-etapas` and its worklog template. Read the general implementation register before PRD-22, the previous PRD-22 worklog entries, the affected sections of PRD-03, PRD-07, PRD-08, PRD-19 and PRD-21, `docs/expert-agent-interaction.md`, `docs/whatsapp-operations.md` and the isolated database test fixtures. Root `PRD.md` was absent. Branch `e21/contas-mcp-portais`.
+
+The owner requested “implemente prd22” and clarified “testes para o telegram devem ser suspenso. implementações relacionadas ao telegram devem ser suspensas. foco é whatsapp”. Recorded D-E22-21 in PRD-22 and updated the general register. Earlier evidence that included both channels remains historical. Preserved existing edits. The only test changes in this task cover the WhatsApp path.
+
+Added Brazilian Portuguese cases to the existing WhatsApp scenarios for authenticated invitation acceptance, draft editing and confirmation across inbox recreation, reminders at 50% and 80% with expiry, and pausing and restarting invitations with stale consent rejected. Also exercised the English commands in the same WhatsApp fixtures. Stopped the first run after the scope clarification and ran a filter for WhatsApp and the channel-independent privacy/message contract. Three suites passed, 60 tests passed and 16 Telegram/paid session tests were excluded. TypeScript and scoped ESLint passed. The database was a fresh disposable loopback PostgreSQL 17 container. Transport and participant data were synthetic. No product runtime changed, so the running preview required no rebuild or restart. No live messages, commit, push or release.
+
+The milestone gate allowed M22.1 verification and blocked M22.2 because M22.1 has no explicit acceptance. M22.3 and M22.4 remain gated by their respective predecessors. The sequence audit still reports the historical M22.2 and M22.3 implementation before predecessor acceptance. All milestones remain unchecked. Real WhatsApp verification is pending at PRD closure. The inventory checker passed for 22 PRDs, the PRD-22 consistency checker passed and `git diff --check` passed.
+
 ## 2026-11-20 — Publish portal and landing updates
 
 The user explicitly requested publication of all pending changes and a production release. Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, the general register, PRD-06, PRD-09, PRD-21, the landing and portal runbooks, public access guide, Vercel configuration and ignore rules, and the migration and role contracts. Inspected .claude/skills and followed AskHuman production, validation, design, governance and Playwright guidance, Vercel CLI and protected deployment procedures, and Neon migration guidance. Root PRD.md is absent.
