@@ -1,4 +1,5 @@
 import type { InteractionLanguage } from '../channels/interaction-language.js';
+import { assertNoContactDetails } from '../interactions/contact-guard.js';
 import { ExpertSessionService, SESSION_INVITATION, PAID_SESSION_INVITATION, sessionText, startResponseWindow } from '../consultations/expert-session.js';
 import type { WhatsAppConsultationService } from '../whatsapp/consultations.js';
 import { readPaymentSummary } from '../payments/service.js';
@@ -125,6 +126,7 @@ export class CallService {
 
   async createCall(input: CreateCallInput, allowPaid = true): Promise<CallSummary> {
     const question = renderQuestion(input.question);
+    assertNoContactDetails(question);
     const topic = requireText(input.topic, 'topic');
     const initialApproval = await this.privacyService.approve(`${questionEnvelope(question)}\nRouting topic\n${topic}`);
     const callId = randomUUID();
@@ -136,11 +138,15 @@ export class CallService {
       if (operation) {
         const call = (await client.query<CallRow>('SELECT * FROM calls WHERE id=$1',[operation.call_id])).rows[0]!;
         const payment = await this.paymentForMessage(client,call.id,operation.message_id);
-        return { callId:call.id,status:call.status,billing:payment ? 'paid' as const : 'free' as const,expert:await readPublicExpert(client,call.expert_id,call.id,this.clock),...(payment ? {payment} : {}) };
+        const warning = await this.questionWarning(client,call.id);
+        return { callId:call.id,status:call.status,billing:payment ? 'paid' as const : 'free' as const,expert:await readPublicExpert(client,call.expert_id,call.id,this.clock),...(payment ? {payment} : {}),...(warning ? {warning} : {}) };
       }
       const replay = await this.findPaidReplay(client, input.buyerWallet, input, ['initial', question, topic, input.expertId ?? null]);
-      if (replay) return { callId: replay.call_id, status: replay.call_status, billing: 'paid', expert: await readPublicExpert(client, replay.expert_id, replay.call_id, this.clock),
-        payment: (await readPaymentSummary(client, replay.call_id, this.payments!.consultations, replay.escrow_id))! };
+      if (replay) {
+        const warning = await this.questionWarning(client,replay.call_id);
+        return { callId: replay.call_id, status: replay.call_status, billing: 'paid', expert: await readPublicExpert(client, replay.expert_id, replay.call_id, this.clock),
+          payment: (await readPaymentSummary(client, replay.call_id, this.payments!.consultations, replay.escrow_id))!, ...(warning ? {warning} : {}) };
+      }
       const expert = input.expertId
         ? await this.lockExpertById(client, input.expertId)
         : await this.lockAvailableExpertByTopic(client, topic);
@@ -196,6 +202,7 @@ export class CallService {
       );
       await saveInspection(client,approval,'question',input.investigationId,originalMessageId,deliveredQuestion);
       await this.recordInvestigationOperation(client,input.investigationId,input.requestId,['initial',question,topic,input.expertId ?? null],call.id,originalMessageId);
+      const warning = await this.questionWarning(client,call.id);
       if (!whatsapp) {
         const invitation = sessionText(billing.mode==='paid' ? PAID_SESSION_INVITATION:SESSION_INVITATION,language);
         await this.privacyService.approve(invitation);
@@ -213,13 +220,13 @@ export class CallService {
         });
         if (!whatsapp) await client.query(`UPDATE calls SET invitation_expires_at=LEAST(invitation_expires_at,$2::timestamptz-($3::double precision*interval '1 millisecond')) WHERE id=$1`,
           [call.id,payment.deadlineAt,this.payments!.config.responseTimeoutMs]);
-        return { callId: call.id, status: call.status, billing: 'paid', expert: await readPublicExpert(client, expert.id, call.id, this.clock), payment };
+        return { callId: call.id, status: call.status, billing: 'paid', expert: await readPublicExpert(client, expert.id, call.id, this.clock), payment, ...(warning ? {warning} : {}) };
       }
 
       if (whatsapp) await whatsapp.enqueueQuestion(client,call.id,originalMessageId);
       else await client.query('INSERT INTO free_question_deliveries(message_id) VALUES($1)',[originalMessageId]);
 
-      return { callId: call.id, status: call.status, billing: 'free', expert: await readPublicExpert(client, expert.id, call.id, this.clock) };
+      return { callId: call.id, status: call.status, billing: 'free', expert: await readPublicExpert(client, expert.id, call.id, this.clock), ...(warning ? {warning} : {}) };
     });
     if (result.billing === 'free') result.deliveryStatus = await this.dispatchFreeQuestion(result.callId);
     await this.flushNotices();
@@ -339,11 +346,12 @@ export class CallService {
     buyerWallet?: string,
     options: ConsultationOptions = {},
     allowPaid = true,
-  ): Promise<{ messageId: string; status: CallStatus; billing: 'free' | 'paid'; payment?: PaymentSummary; deliveryStatus?: 'pending' | 'delivered' | 'delivery_unknown' }> {
+  ): Promise<{ messageId: string; status: CallStatus; billing: 'free' | 'paid'; payment?: PaymentSummary; deliveryStatus?: 'pending' | 'delivered' | 'delivery_unknown'; warning?: string }> {
     const content = renderQuestion(rawContent);
+    assertNoContactDetails(content);
     const initialApproval = await this.privacyService.approve(questionEnvelope(content));
 
-    const result: { messageId: string; status: CallStatus; billing: 'free' | 'paid'; payment?: PaymentSummary; deliveryStatus?: 'pending' | 'delivered' | 'delivery_unknown' } = await withTransaction(this.pool, async (client) => {
+    const result: { messageId: string; status: CallStatus; billing: 'free' | 'paid'; payment?: PaymentSummary; deliveryStatus?: 'pending' | 'delivered' | 'delivery_unknown'; warning?: string } = await withTransaction(this.pool, async (client) => {
       const investigationId = await authorizeCall(client,callId,options.accessToken);
       if(investigationId) options={...options,investigationId};
       // Account locks precede call, expert and round locks, including mixed calls.
@@ -354,11 +362,15 @@ export class CallService {
       if (operation) {
         const call = (await client.query<CallRow>('SELECT * FROM calls WHERE id=$1',[operation.call_id])).rows[0]!;
         const payment = await this.paymentForMessage(client,call.id,operation.message_id);
-        return { messageId:operation.message_id,status:call.status,billing:payment ? 'paid' as const : 'free' as const,...(payment ? {payment} : {}) };
+        const warning = await this.questionWarning(client, callId);
+        return { messageId:operation.message_id,status:call.status,billing:payment ? 'paid' as const : 'free' as const,...(payment ? {payment} : {}), ...(warning ? {warning} : {}) };
       }
       const replay = await this.findPaidReplay(client, buyerWallet, options, ['followup', callId, content]);
-      if (replay) return { messageId: replay.question_message_id, status: replay.call_status, billing: 'paid',
-        payment: (await readPaymentSummary(client, replay.call_id, this.payments!.consultations, replay.escrow_id))! };
+      if (replay) {
+        const warning = await this.questionWarning(client,callId);
+        return { messageId: replay.question_message_id, status: replay.call_status, billing: 'paid',
+          payment: (await readPaymentSummary(client, replay.call_id, this.payments!.consultations, replay.escrow_id))!, ...(warning ? {warning} : {}) };
+      }
       const callResult = await client.query<{
         status: CallStatus;
         expert_id: string;
@@ -444,6 +456,7 @@ export class CallService {
       if (!message) throw new Error('The database did not return the created message');
       await saveInspection(client,approval,'followup',investigationId ?? undefined,message.id,deliveredContent);
       await this.recordInvestigationOperation(client,investigationId ?? undefined,options.requestId,['followup',callId,content],callId,message.id);
+      const warning = await this.questionWarning(client, callId);
 
       await client.query(
         'UPDATE calls SET status = $3, pending_message_id = $2 WHERE id = $1',
@@ -457,13 +470,13 @@ export class CallService {
           buyerWallet: buyerWallet!, expertWallet: expert.wallet_address,
           ...this.paidTerms(options, ['followup', callId, content]),
         });
-        return { messageId: message.id, status: 'awaiting_deposit', billing: 'paid', payment };
+        return { messageId: message.id, status: 'awaiting_deposit', billing: 'paid', payment, ...(warning ? { warning } : {}) };
       }
 
       if (this.whatsapp?.() && await this.whatsapp()!.isCall(client,callId)) await this.whatsapp()!.enqueueQuestion(client,callId,message.id);
       else await client.query('INSERT INTO free_question_deliveries(message_id) VALUES($1)',[message.id]);
 
-      return { messageId: message.id, status: 'open', billing: 'free' };
+      return { messageId: message.id, status: 'open', billing: 'free', ...(warning ? { warning } : {}) };
     });
     if (result.billing === 'free') result.deliveryStatus = await this.dispatchFreeQuestion(callId,result.messageId);
     return result;
@@ -564,6 +577,13 @@ export class CallService {
     return await this.handleTelegramSession(input) ? 'guidance_sent':'ignored_unknown_reply';
   }
 
+  private async questionWarning(client: DatabaseClient, callId: string) {
+    const count = (await client.query<{ count: number }>(`SELECT count(*)::integer count FROM messages m
+      JOIN calls c ON c.id=m.call_id JOIN calls target ON target.id=$1
+      WHERE m.author='user' AND (CASE WHEN target.investigation_id IS NULL THEN c.id=target.id
+        ELSE c.investigation_id=target.investigation_id END)`, [callId])).rows[0]!.count;
+    return count >= 100 ? 'This investigation has reached 100 or more questions. Review whether further questions are useful.' : undefined;
+  }
   private async prepareInvestigationRound(client: DatabaseClient, id: string | undefined, token: string | undefined, requestId: string | undefined, terms: unknown[]) {
     if (!id) return undefined;
     const row = await authorizeInvestigation(client,id,token,true);
@@ -575,8 +595,6 @@ export class CallService {
     }
     if (row.state !== 'active') throw new ConflictError('INVESTIGATION_NOT_ACTIVE','Activate or resume the investigation before asking another question');
     if (row.wait_until <= (this.clock?.() ?? new Date())) throw new ConflictError('INVESTIGATION_WAIT_EXPIRED','The investigation waiting allowance has ended');
-    const count = (await client.query<{ count:number }>(`SELECT count(*)::integer count FROM messages m JOIN calls c ON c.id=m.call_id WHERE c.investigation_id=$1 AND m.author='user'`,[id])).rows[0]!.count;
-    if (count >= row.max_rounds) throw new ConflictError('INVESTIGATION_ROUND_LIMIT','The investigation round limit has been reached');
     return undefined;
   }
   private async recordInvestigationOperation(client: DatabaseClient,id: string | undefined,requestId: string | undefined,terms: unknown[],callId:string,messageId:string) {

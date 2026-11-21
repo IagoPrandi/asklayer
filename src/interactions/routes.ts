@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { bearer } from './access.js';
+import { InputError } from '../domain/errors.js';
 import type { InteractionService } from './service.js';
 import {
   feedbackInputSchema,
@@ -17,7 +18,11 @@ export function registerInteractionRoutes(
 ) {
   app.post(
     '/investigations',
-    { schema: { body: json(investigationInputSchema) } },
+    { schema: { body: json(investigationInputSchema) }, preValidation: (request, _reply, done) => {
+      if (request.body && typeof request.body === 'object' && 'maxRounds' in request.body)
+        return done(new InputError('VALIDATION_ERROR', 'maxRounds is no longer supported; use maxWaitSeconds'));
+      done();
+    } },
     (request) =>
       service.create(request.body, bearer(request.headers.authorization)),
   );

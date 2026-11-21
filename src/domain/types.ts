@@ -26,6 +26,7 @@ export interface ExpertCallMessage extends CallMessage {
 }
 
 export interface CallSummary {
+  warning?: string;
   expertSession?: {state:'awaiting_acceptance'|'active'|'ended';invitationExpiresAt:string|null;responseDeadlineAt:string|null};
   deliveryStatus?: 'pending' | 'delivered' | 'delivery_unknown';
   billing: 'free' | 'paid';

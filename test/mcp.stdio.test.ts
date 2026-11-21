@@ -74,11 +74,11 @@ describe('MCP stdio transport', () => {
         'get_session',
         'invite_expert',
         'record_answer_feedback',
-        'send_followup',
         'share_answer_feedback',
         'start_session',
         'stop_responses',
         'update_investigation',
+        'wait_for_answer',
       ]);
 
       const result = await client.callTool({

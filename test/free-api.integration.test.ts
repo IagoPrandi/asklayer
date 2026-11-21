@@ -70,7 +70,7 @@ beforeEach(async () => {
     VALUES($1,$2,'synthetic','Compare approaches','{}','active',10,clock_timestamp()+interval '1 hour') RETURNING id`,
   [digest(token), randomUUID()])).rows[0]!.id;
 }, 60_000);
-const invitation = () => ({ investigationId, expertId, requestId: randomUUID(), investigationVersion: 1,
+const invitation = () => ({ investigationId, expertId, requestId: randomUUID(), investigationVersion: 1, summary: 'Compare research methods',
   question: 'Which approach should we compare?' });
 async function api() { return (await createFreeApiDomain(apiPool, account, syntheticPrivacy, operatingClock)).api(token); }
 function worker(uncertain = false) {

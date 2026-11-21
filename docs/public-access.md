@@ -173,6 +173,8 @@ not a privacy or quality verdict. The context warning explains that content is
 forwarded without review; the system makes no anonymity or truth guarantee.
 Structural input validation still rejects invalid control characters.
 
+The table below records historical deployment 2. The local MCP 0.5.0 contract replaces `send_followup` with `ask_expert` using `callId`, adds bounded `wait_for_answer`, and requires an invitation summary. This local change has not been published by this task.
+
 | Tools | Authorization and behavior in deployment 2 |
 | --- | --- |
 | `get_service_status` | Individual access, hours, explicit content policy and disabled payments; channel readiness is not checked |

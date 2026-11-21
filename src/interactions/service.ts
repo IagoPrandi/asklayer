@@ -87,13 +87,15 @@ export class InteractionService {
         [hash],
       );
       const replay = (
-        await client.query<{ id: string; input_hash: string }>(
-          'SELECT id,input_hash FROM investigations WHERE owner_hash=$1 AND request_id=$2',
+        await client.query<{ id: string; input_hash: string; max_rounds: number }>(
+          'SELECT id,input_hash,max_rounds FROM investigations WHERE owner_hash=$1 AND request_id=$2',
           [hash, input.requestId],
         )
       ).rows[0];
       if (replay) {
-        if (replay.input_hash !== fingerprint)
+        const { maxWaitSeconds, ...legacyFields } = input;
+        const legacyFingerprint = digest(JSON.stringify({ ...legacyFields, maxRounds: replay.max_rounds, maxWaitSeconds }));
+        if (replay.input_hash !== fingerprint && replay.input_hash !== legacyFingerprint)
           throw new ConflictError(
             'IDEMPOTENCY_CONFLICT',
             'Request ID already has different investigation terms',
@@ -120,7 +122,7 @@ export class InteractionService {
             fingerprint,
             input.objective,
             JSON.stringify(dossier),
-            input.maxRounds,
+            10,
             input.maxWaitSeconds,
           ],
         )
@@ -188,7 +190,6 @@ export class InteractionService {
       objective: row.objective,
       state: row.state,
       version: row.version,
-      maxRounds: row.max_rounds,
       waitUntil: row.wait_until.toISOString(),
       dossier: row.dossier,
       report: await presentReport(client, id, row.objective, row.dossier.report,

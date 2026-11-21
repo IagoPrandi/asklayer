@@ -7,6 +7,7 @@ import type { QuestionInput,ExpertFilters } from '../interactions/schema.js';
 
 const callStatusSchema = z.enum(['open', 'answered', 'closed', 'awaiting_deposit']);
 const callSummarySchema = z.object({
+  warning: z.string().optional(),
   expertSession:expertSessionSchema.optional(),
   deliveryStatus:z.enum(['pending','delivered','delivery_unknown']).optional(),
   callId: z.string().uuid(),
@@ -16,6 +17,7 @@ const callSummarySchema = z.object({
   payment: paymentSummarySchema.optional(),
 });
 const followupSchema = z.object({
+  warning: z.string().optional(),
   deliveryStatus:z.enum(['pending','delivered','delivery_unknown']).optional(),
   messageId: z.string().uuid(),
   status: callStatusSchema,
@@ -59,7 +61,7 @@ export interface AskHumanApi {
   stopResponses(callId: string): Promise<CallSummaryResult>;
   askExpert(question: QuestionInput, topic: string, options?: ConsultationOptions): Promise<CallSummaryResult>;
   sendFollowup(callId: string, message: QuestionInput, options?: ConsultationOptions): Promise<FollowupResult>;
-  getAnswer(callId: string): Promise<CallAnswerResult>;
+  getAnswer(callId: string, signal?: AbortSignal): Promise<CallAnswerResult>;
   interaction?(operation:string,input:Record<string,unknown>):Promise<Record<string,unknown>>;
 }
 
@@ -252,9 +254,9 @@ export class HttpAskHumanApi implements AskHumanApi {
     }
   }
 
-  async getAnswer(callId: string): Promise<CallAnswerResult> {
+  async getAnswer(callId: string, signal?: AbortSignal): Promise<CallAnswerResult> {
     const result = callAnswerSchema.parse(
-      await this.request(`/calls/${encodeURIComponent(callId)}`, { method: 'GET' }),
+      await this.request(`/calls/${encodeURIComponent(callId)}`, { method: 'GET', ...(signal ? { signal } : {}) }),
     );
     this.validateBilling(result);
     if (result.payment && this.buyer) {
@@ -273,7 +275,7 @@ export class HttpAskHumanApi implements AskHumanApi {
 
   private async request(
     path: string,
-    options: { method: 'GET' | 'POST' | 'DELETE'; body?: Record<string, unknown> },
+    options: { method: 'GET' | 'POST' | 'DELETE'; body?: Record<string, unknown>; signal?: AbortSignal },
   ): Promise<unknown> {
     const url = new URL(path.replace(/^\//, ''), this.baseUrl);
     let response: Response;
@@ -281,7 +283,7 @@ export class HttpAskHumanApi implements AskHumanApi {
     try {
       const requestInit: RequestInit = {
         method: options.method,
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs),
         headers: { ...(this.accessToken ? {authorization:`Bearer ${this.accessToken}`} : {}),...(options.body ? {'content-type':'application/json'} : {}) },
       };
       if (options.body) {

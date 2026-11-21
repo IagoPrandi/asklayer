@@ -46,7 +46,6 @@ export const investigationInputSchema = z
     deliverable: text(600),
     plan: z.array(text(600)).min(1).max(20),
     completionCriteria: z.array(text(400)).min(1).max(20),
-    maxRounds: z.number().int().min(1).max(100).default(10),
     maxWaitSeconds: z.number().int().min(1).max(604800).default(86400),
   })
   .strict();

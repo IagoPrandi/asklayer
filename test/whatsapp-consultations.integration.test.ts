@@ -94,7 +94,7 @@ async function send(text:string,reply?:string,sender=user,id=randomUUID(),timest
   throw new Error('Inbox did not drain');
 }
 async function accept(billing:'free'|'paid'='free') {
-  const invitation=await invitations.create(investigationId,{requestId:randomUUID(),expertId,investigationVersion:1,question,billing},token);
+  const invitation=await invitations.create(investigationId,{requestId:randomUUID(),expertId,investigationVersion:1,summary:'Compare research methods',question,billing},token);
   const output=(await pool.query<{id:string}>(`SELECT id FROM channel_outbox WHERE source_key=$1`,[`whatsapp-invitation:${invitation.invitationId}`])).rows[0]!;
   await outbox.dispatchOne(output.id);
   const stanza=(await pool.query<{external_message_id:string}>('SELECT external_message_id FROM channel_outbox WHERE id=$1',[output.id])).rows[0]!.external_message_id;
@@ -111,14 +111,20 @@ async function currentQuestion() {
 describe('WhatsApp M4 consultations',()=>{
   it('connects a free user and specialist without contextual review, answer evaluation or payments',async()=>{
     compose(undefined,PrivacyService.forFreeConnection());
+    await pool.query('UPDATE investigations SET max_rounds=1 WHERE id=$1',[investigationId]);
     await accept();
     const call=await create();
     expect(call.billing).toBe('free');
     await send('First confirmed answer',await currentQuestion());
+    for (const unsafe of ['Contact user@example.com','Call +55 11 98765-4321','See https://example.com'])
+      await expect(calls.addUserMessage(call.callId,unsafe,undefined,{accessToken:token,requestId:randomUUID()})).rejects.toMatchObject({code:'PERSONAL_CONTACT_NOT_ALLOWED'});
     expect((await calls.getCall(call.callId,token)).messages.map(message=>message.content)).toEqual(['First confirmed answer']);
     await calls.addUserMessage(call.callId,'A follow-up question',undefined,{accessToken:token,requestId:randomUUID()});
     await send('Confirmed follow-up answer',await currentQuestion());
     expect((await calls.getCall(call.callId,token)).messages.map(message=>message.content)).toEqual(['Confirmed follow-up answer']);
+    await calls.addUserMessage(call.callId,'One final research question',undefined,{accessToken:token,requestId:randomUUID()});
+    await send('Confirmed final answer',await currentQuestion());
+    expect((await calls.getCall(call.callId,token)).messages.map(message=>message.content)).toEqual(['Confirmed final answer']);
     await calls.stopResponses(call.callId,token);
     expect((await pool.query<{status:string}>('SELECT status FROM calls WHERE id=$1',[call.callId])).rows[0]!.status).toBe('closed');
     expect((await pool.query('SELECT FROM call_escrows')).rowCount).toBe(0);
@@ -126,6 +132,57 @@ describe('WhatsApp M4 consultations',()=>{
     expect((await pool.query<{inspection_policy:string}>('SELECT DISTINCT inspection_policy FROM channel_outbox')).rows)
       .toEqual([{inspection_policy:'free-connection-unreviewed-1'}]);
     expect(inspect).not.toHaveBeenCalled();
+  });
+  it('rejects the obsolete quota and replays a legacy investigation without changing its terms',async()=>{
+    const app=buildApp({pool,privacy});
+    const headers={authorization:`Bearer ${token}`};
+    const requestId=randomUUID();
+    const input={requestId,objective:'Compare approaches',deliverable:'Report',plan:['Compare'],completionCriteria:['Decision'],maxWaitSeconds:300};
+    try {
+      const obsolete=await app.inject({method:'POST',url:'/investigations',headers,payload:{...input,maxRounds:5}});
+      expect(obsolete.statusCode).toBe(400);
+      const first=await app.inject({method:'POST',url:'/investigations',headers,payload:input});
+      expect(first.statusCode,first.body).toBe(200);
+      expect(first.json()).not.toHaveProperty('maxRounds');
+      const {maxWaitSeconds,...fields}=input;
+      const legacyHash=createHash('sha256').update(JSON.stringify({...fields,maxRounds:5,maxWaitSeconds})).digest('hex');
+      const id=first.json<{investigationId:string}>().investigationId;
+      await pool.query('UPDATE investigations SET max_rounds=5,input_hash=$2 WHERE id=$1',[id,legacyHash]);
+      const replay=await app.inject({method:'POST',url:'/investigations',headers,payload:input});
+      expect(replay.statusCode,replay.body).toBe(200);
+      expect(replay.json()).toMatchObject({investigationId:id});
+      const changed=await app.inject({method:'POST',url:'/investigations',headers,payload:{...input,objective:'Changed'}});
+      expect(changed.json()).toMatchObject({error:{code:'IDEMPOTENCY_CONFLICT'}});
+    } finally {await app.close();}
+  });
+  it('warns at 100 questions without blocking the next one',async()=>{
+    compose(undefined,PrivacyService.forFreeConnection());
+    await accept();
+    const call=await create();
+    await send('First answer',await currentQuestion());
+    await pool.query("INSERT INTO messages(call_id,author,content) SELECT $1,'user','Synthetic historical question' FROM generate_series(1,98)",[call.callId]);
+    const result=await calls.addUserMessage(call.callId,'What should we compare next?',undefined,{accessToken:token,requestId:randomUUID()});
+    expect(result.warning).toContain('100 or more');
+    expect(result.status).toBe('open');
+    await send('Next answer',await currentQuestion());
+    const next=await calls.addUserMessage(call.callId,'What else matters?',undefined,{accessToken:token,requestId:randomUUID()});
+    expect(next.status).toBe('open');
+    expect(next.warning).toContain('100 or more');
+  });
+  it('shows a bounded summary, rejects contact details, and invalidates a legacy binding',async()=>{
+    const base={requestId:randomUUID(),expertId,investigationVersion:1,question};
+    for (const summary of ['Contact user@example.com','Call +55 11 98765-4321','See https://example.com'])
+      await expect(invitations.create(investigationId,{...base,summary},token)).rejects.toMatchObject({code:'PERSONAL_CONTACT_NOT_ALLOWED'});
+    for (const unsafe of ['Contact user@example.com','Call +55 11 98765-4321','See https://example.com']) {
+      await expect(invitations.create(investigationId,{...base,summary:'Compare research methods',question:unsafe},token)).rejects.toMatchObject({code:'PERSONAL_CONTACT_NOT_ALLOWED'});
+      await expect(create(randomUUID(),{question:unsafe})).rejects.toMatchObject({code:'PERSONAL_CONTACT_NOT_ALLOWED'});
+    }
+    const created=await invitations.create(investigationId,{...base,summary:'Compare research methods'},token);
+    const outgoing=(await pool.query<{content:string}>("SELECT content FROM channel_outbox WHERE source_key=$1",[`whatsapp-invitation:${created.invitationId}`])).rows[0]!;
+    expect(outgoing.content).toContain('Compare research methods');
+    await pool.query("UPDATE whatsapp_invitations SET question_digest='legacy-binding' WHERE id=$1",[created.invitationId]);
+    expect(await invitations.get(investigationId,created.invitationId,token)).toMatchObject({status:'invalidated'});
+    expect((await pool.query<{state:string}>("SELECT state FROM channel_outbox WHERE source_key=$1",[`whatsapp-invitation:${created.invitationId}`])).rows[0]!.state).toBe('cancelled');
   });
   it('runs MCP invitation, question, socket Reply, answer and follow-up through the real application worker with a synthetic socket',async()=>{
     const structured={version:1,objective:'Compare experimental methods',questions:[question]};
@@ -144,7 +201,7 @@ describe('WhatsApp M4 consultations',()=>{
       const origin=await app.listen({host:'127.0.0.1',port:0});
       await vi.waitFor(async()=>expect((await app.inject({method:'GET',url:'/ready'})).statusCode).toBe(200),{timeout:5000});
       await client.connect(new StreamableHTTPClientTransport(new URL('/mcp',origin),{requestInit:{headers:{authorization:`Bearer ${token}`}}}));
-      const invited=await client.callTool({name:'invite_expert',arguments:{investigationId,requestId:randomUUID(),expertId,investigationVersion:1,question:structured}});
+      const invited=await client.callTool({name:'invite_expert',arguments:{investigationId,requestId:randomUUID(),expertId,investigationVersion:1,summary:'Compare research methods',question:structured}});
       expect(invited.isError).not.toBe(true);
       await vi.waitFor(async()=>expect((await pool.query("SELECT state FROM channel_outbox WHERE purpose='notice'")).rows).toEqual([{state:'accepted'}]),{timeout:5000});
       const emit=async(text:string,stanza:string)=>{
@@ -157,17 +214,63 @@ describe('WhatsApp M4 consultations',()=>{
       await vi.waitFor(async()=>expect((await pool.query('SELECT state FROM whatsapp_invitations')).rows[0]).toEqual({state:'accepted'}),{timeout:5000});
       const asked=await client.callTool({name:'ask_expert',arguments:{investigationId,expertId,requestId:randomUUID(),question:structured,topic:'Research'}});
       expect(asked.isError).not.toBe(true);const callId=(asked.structuredContent as Record<string,unknown>).callId as string;
-      await vi.waitFor(async()=>expect((await pool.query("SELECT state FROM channel_outbox WHERE purpose='question'")).rows).toEqual([{state:'accepted'}]),{timeout:5000});
-      await emit('Synthetic socket answer',await stanza('question'));
-      await vi.waitFor(async()=>expect((await pool.query("SELECT 1 FROM expert_answer_drafts d JOIN whatsapp_control_notices n ON n.id::text=d.review_key WHERE n.state='accepted'")).rowCount).toBe(1),{timeout:5000});
-      ev.emit('messages.upsert',{type:'notify',messages:[{key:{id:randomUUID(),fromMe:false,remoteJid:user},messageTimestamp:Math.floor(Date.now()/1000),message:{conversation:'YES'}}]});
-      await runtime.session.flushIngress();
-      await vi.waitFor(async()=>expect((await pool.query('SELECT status FROM calls')).rows[0]).toEqual({status:'answered'}),{timeout:5000});
-      const answer=await client.callTool({name:'get_answer',arguments:{callId}});
-      expect(answer.structuredContent).toMatchObject({messages:[{content:'Synthetic socket answer',replyTo:{kind:'initial_question'}}]});
-      const follow=await client.callTool({name:'send_followup',arguments:{callId,message:'What should we measure next?',requestId:randomUUID()}});
-      expect(follow.isError).not.toBe(true);
-      await vi.waitFor(async()=>expect((await pool.query("SELECT 1 FROM channel_outbox WHERE purpose='question' AND state='accepted'")).rowCount).toBe(2),{timeout:5000});
+      const questions=[question,'What should we measure next?','How should we compare the results?'];
+      const responses=['Compare the methods first','Measure reproducibility','Compare uncertainty across trials'];
+      const released:{id:string;content:string;questionId:string;alias:string}[]=[];
+      for (let i=0;i<questions.length;i++) {
+        await vi.waitFor(async()=>expect((await pool.query("SELECT 1 FROM channel_outbox WHERE purpose='question' AND state='accepted'")).rowCount).toBe(i+1),{timeout:5000});
+        const pending=await client.callTool({name:'ask_expert',arguments:{callId,question:'A conflicting pending question',requestId:randomUUID()}});
+        expect(pending.isError).toBe(true);
+        const waiting=client.callTool({name:'wait_for_answer',arguments:{callId,timeoutSeconds:10}});
+        await emit(responses[i]!,await stanza('question'));
+        await vi.waitFor(async()=>expect((await pool.query("SELECT 1 FROM expert_answer_drafts d JOIN whatsapp_control_notices n ON n.id::text=d.review_key WHERE n.state='accepted' AND d.content=$1",[responses[i]])).rowCount).toBe(1),{timeout:5000});
+        ev.emit('messages.upsert',{type:'notify',messages:[{key:{id:randomUUID(),fromMe:false,remoteJid:user},messageTimestamp:Math.floor(Date.now()/1000),message:{conversation:'YES'}}]});
+        await runtime.session.flushIngress();
+        const answer=await waiting;
+        expect(answer.isError).not.toBe(true);
+        expect(answer.structuredContent).toMatchObject({callId,messages:[{content:responses[i],replyTo:{kind:i===0?'initial_question':'follow_up'}}]});
+        const returned=answer.structuredContent as {expert:{alias:string;name?:string};messages:{id:string;content:string;replyTo:{messageId:string;content:string}}[]};
+        const message=returned.messages[0]!;
+        expect(message.replyTo.content).toContain(questions[i]);
+        expect(returned.expert.alias).toBeTruthy();
+        expect(returned.expert.name).toBeUndefined();
+        released.push({id:message.id,content:message.content,questionId:message.replyTo.messageId,alias:returned.expert.alias});
+        if (i+1<questions.length) {
+          const next=await client.callTool({name:'ask_expert',arguments:{callId,question:questions[i+1],requestId:randomUUID()}});
+          expect(next.isError).not.toBe(true);
+        }
+      }
+      const historyResult=await client.callTool({name:'get_investigation_history',arguments:{investigationId}});
+      expect(historyResult.isError).not.toBe(true);
+      const history=historyResult.structuredContent as {messages:{id:string;callId:string;author:string;content:string;questionId:string|null}[];nextCursor:string|null};
+      expect(history.nextCursor).toBeNull();
+      expect(history.messages.map(message=>message.author)).toEqual(['user','expert','user','expert','user','expert']);
+      for (let i=0;i<released.length;i++) {
+        const questionEntry=history.messages[2*i]!,answerEntry=history.messages[2*i+1]!,answer=released[i]!;
+        expect(questionEntry).toMatchObject({id:answer.questionId,callId,author:'user'});
+        expect(questionEntry.content).toContain(questions[i]);
+        expect(answerEntry).toMatchObject({id:answer.id,callId,author:'expert',content:answer.content,questionId:questionEntry.id});
+      }
+      const detailResult=await client.callTool({name:'get_investigation',arguments:{investigationId}});
+      expect(detailResult.isError).not.toBe(true);
+      const detail=detailResult.structuredContent as {version:number};
+      const sourceAnswerIds=released.map(answer=>answer.id);
+      const report={version:1,scope:'Compare experimental methods',method:'Summarize the released specialist answers',partial:false,
+        findings:released.map(answer=>({text:answer.content,kind:'expert_finding',sourceAnswerIds:[answer.id]})),
+        disagreements:[],recommendations:[],gaps:[],limitations:['Synthetic specialist responses are not independently verified.'],nextSteps:[]};
+      const completed=await client.callTool({name:'update_investigation',arguments:{investigationId,expectedVersion:detail.version,state:'completed',sourceAnswerIds,report}});
+      expect(completed.isError).not.toBe(true);
+      const result=completed.structuredContent as {state:string;report:{markdown:string;evidence:{answerId:string;questionId:string;callId:string;content:string;expert:{alias:string;name?:string}}[]}};
+      expect(result.state).toBe('completed');
+      expect(result.report.evidence.map(item=>item.answerId)).toEqual(sourceAnswerIds);
+      for (const [i,item] of result.report.evidence.entries()) {
+        const answer=released[i]!;
+        expect(item).toMatchObject({answerId:answer.id,questionId:answer.questionId,callId,content:answer.content,expert:{alias:answer.alias}});
+        expect(item.expert.name).toBeUndefined();
+        expect(result.report.markdown).toContain(answer.content);
+        expect(result.report.markdown).toContain(answer.alias);
+        expect(result.report.markdown).toContain(answer.id);
+      }
       expect((await pool.query('SELECT 1 FROM call_escrows')).rowCount).toBe(0);
     } finally {await client.close();await app.close();start.mockRestore();await runtime.stop();}
   });
@@ -287,7 +390,7 @@ describe('WhatsApp M5 operational controls',()=>{
     expect(await operations.status()).toMatchObject({accepting_work:false,open_calls:1,pending_output:2,safeToStop:false});
     // Existing question drains, while new invitations are closed.
     expect(await currentQuestion()).toBeTruthy();
-    await expect(invitations.create(investigationId,{requestId:randomUUID(),expertId,investigationVersion:1,question},token)).rejects.toMatchObject({code:'WHATSAPP_PARTICIPATION_REQUIRED'});
+    await expect(invitations.create(investigationId,{requestId:randomUUID(),expertId,investigationVersion:1,summary:'Compare research methods',question},token)).rejects.toMatchObject({code:'WHATSAPP_PARTICIPATION_REQUIRED'});
     await expect(operations.prune(new Date())).rejects.toThrow('BAILEYS_RETENTION_CUTOFF_INVALID');
     expect(await operations.prune(new Date(Date.now()-2*86400000))).toEqual({pruned:0});
   });

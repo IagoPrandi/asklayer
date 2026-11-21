@@ -1,3 +1,4 @@
+import { assertNoContactDetails } from '../interactions/contact-guard.js';
 import { invitationCommand } from '../channels/interaction-command.js';
 import type { InteractionLanguage } from '../channels/interaction-language.js';
 import { randomUUID } from 'node:crypto';
@@ -17,16 +18,16 @@ import { queueControlNotice } from './control-notices.js';
 import { WHATSAPP_CONSENT_VERSION } from './participation.js';
 
 export const invitationInputSchema = z.object({ requestId: z.string().uuid(), expertId: z.string().uuid(),
-  investigationVersion: z.number().int().positive(), question: questionSchema, billing: z.enum(['free','paid']).optional() }).strict();
+  investigationVersion: z.number().int().positive(), summary: z.string().trim().min(1).max(140).refine(value => !/[\r\n]|[.!?]\s+\S/.test(value), 'Use one sentence for the invitation summary'), question: questionSchema, billing: z.enum(['free','paid']).optional() }).strict();
 export const invitationInstructions = 'A new AskHuman consultation is available. Would you like to start a session? Send ACCEPT to start or DECLINE to decline. Send STOP to pause future invitations.';
 export const paidInvitationInstructions = invitationInstructions.replace('A new AskHuman consultation','A new paid AskHuman consultation');
-export const invitationText = (_id: string, _expires: Date, billing = 'free', language: InteractionLanguage = 'en') => language === 'pt-BR'
+export const invitationText = (_id: string, _expires: Date, billing = 'free', language: InteractionLanguage = 'en', summary?: string | null) => (summary ? `${summary}\n\n` : '') + (language === 'pt-BR'
   ? `Uma nova consulta ${billing === 'paid' ? 'remunerada ' : ''}do AskHuman está disponível. Deseja iniciar uma sessão? Envie ACEITAR para iniciar ou RECUSAR para recusar. Envie PARAR para pausar futuros convites.`
-  : billing === 'paid' ? paidInvitationInstructions : invitationInstructions;
+  : billing === 'paid' ? paidInvitationInstructions : invitationInstructions);
 interface Invitation {
   id: string; investigation_id: string; request_id: string; input_digest: string; identity_id: string; expert_id: string;
   investigation_version: number; question: string; question_digest: string; consent_event_id: string;
-  inspection_id: string;
+  inspection_id: string; summary: string | null;
   billing: 'free' | 'paid'; interaction_language: InteractionLanguage;
   state: 'pending' | 'accepted' | 'consumed' | 'expired' | 'cancelled' | 'invalidated'; expires_at: Date;
 }
@@ -46,6 +47,8 @@ export class WhatsAppInvitationService {
   async create(investigationId: string, raw: unknown, token?: string) {
     const parsed = parseInput(invitationInputSchema, raw);
     const input = {...parsed,question:renderQuestion(parsed.question)};
+    assertNoContactDetails(input.summary);
+    assertNoContactDetails(input.question);
     if (input.question.length>3600) throw new InputError('QUESTION_TOO_LONG','Shorten the invitation question to 3,600 rendered characters before submitting it');
     const fingerprint = digest(JSON.stringify(input));
     const billing = input.billing ?? 'free';
@@ -82,16 +85,16 @@ export class WhatsAppInvitationService {
       await saveInspection(client, approval, 'whatsapp_invitation_question', investigationId, undefined, envelope);
       try {
         await client.query(`INSERT INTO whatsapp_invitations(id,investigation_id,request_id,input_digest,identity_id,expert_id,
-          investigation_version,question,question_digest,inspection_id,consent_event_id,expires_at,billing,interaction_language)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, [id, investigationId, input.requestId, fingerprint,
-          identity.id, input.expertId, input.investigationVersion, deliveredQuestion, digest(envelope), approval.id, identity.consent_event_id, expiry.expires, billing, identity.interaction_language]);
+          investigation_version,question,question_digest,inspection_id,consent_event_id,expires_at,billing,interaction_language,summary)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, [id, investigationId, input.requestId, fingerprint,
+          identity.id, input.expertId, input.investigationVersion, deliveredQuestion, digest(envelope), approval.id, identity.consent_event_id, expiry.expires, billing, identity.interaction_language, input.summary]);
       } catch (error) {
         if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505')
           throw new ConflictError('EXPERT_HAS_OPEN_WORK', 'The specialist already has an open consultation or invitation');
         throw error;
       }
       await transport.outbox.enqueueText({ identityId: identity.id, sourceKey: source(id), operationKey: source(id),
-        purpose: 'notice', content: invitationText(id, expiry.expires,billing,identity.interaction_language) }, client);
+        purpose: 'notice', content: invitationText(id, expiry.expires,billing,identity.interaction_language,input.summary) }, client);
       return this.view(client, id);
     });
   }
@@ -119,11 +122,11 @@ export class WhatsAppInvitationService {
     if (!id) throw new ServiceUnavailableError('BAILEYS_DOMAIN_WORKFLOW_NOT_ENABLED', 'Only M3 invitation output is enabled');
     const row = (await client.query<Invitation>('SELECT * FROM whatsapp_invitations WHERE id=$1', [id])).rows[0];
     if (!row || row.state !== 'pending' || !terms || terms.identityId !== row.identity_id || terms.purpose !== 'notice'
-      || terms.content !== invitationText(row.id, row.expires_at,row.billing,row.interaction_language) || !await this.gates(client, row))
+      || terms.content !== invitationText(row.id, row.expires_at,row.billing,row.interaction_language,row.summary) || !await this.gates(client, row))
       throw new ConflictError('WHATSAPP_INVITATION_INVALID', 'The invitation, consent or investigation terms changed');
-    // Only these exact fixed words are free text. The opaque reference/deadline are
-    // generated metadata; contextual review still sees and binds the entire envelope.
-    return { sharedText: invitationText(row.id,row.expires_at,row.billing,row.interaction_language) };
+    // The exact persisted summary and localized notice are checked against the queued text.
+    // The outbox privacy boundary inspects and binds the full specialist-facing envelope.
+    return { sharedText: invitationText(row.id,row.expires_at,row.billing,row.interaction_language,row.summary) };
   }
   async acceptReply(client: DatabaseClient, event: InboxRow): Promise<boolean> {
     const matches = (await client.query<Invitation>(`SELECT v.* FROM whatsapp_invitations v JOIN channel_outbox o ON o.source_key=$1||v.id::text
@@ -227,10 +230,7 @@ export class WhatsAppInvitationService {
       AND ${eligible('e.id', 'i.business_account_id', "$10='paid'")}
       AND NOT EXISTS(SELECT 1 FROM whatsapp_participation_events newer WHERE newer.identity_id=i.id
         AND newer.kind IN ('opt_in','stop') AND newer.created_at>p.created_at)
-      AND NOT EXISTS(SELECT 1 FROM calls WHERE expert_id=e.id AND status<>'closed')
-      AND (SELECT count(*) FROM messages m JOIN calls c ON c.id=m.call_id WHERE c.investigation_id=v.id AND m.author='user')
-        + (SELECT count(*) FROM whatsapp_invitations a WHERE a.investigation_id=v.id AND a.state IN ('pending','accepted')
-          AND a.expires_at>clock_timestamp()) <= v.max_rounds`,
+      AND NOT EXISTS(SELECT 1 FROM calls WHERE expert_id=e.id AND status<>'closed')`,
     [row.investigation_id, row.expert_id, row.identity_id, row.investigation_version, row.consent_event_id,
       WHATSAPP_CONSENT_VERSION, row.inspection_id, row.question_digest, row.expires_at,row.billing,this.privacy.policyVersion])).rowCount;
   }

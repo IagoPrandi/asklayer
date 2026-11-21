@@ -86,7 +86,7 @@ async function tool(app: Mcp, token: string, name: string, args: Record<string, 
   return { status: response.status, isError: body.result?.isError === true, body: body.result?.structuredContent ?? {}, raw };
 }
 const investigationInput = () => ({ requestId: randomUUID(), objective: 'Compare methods', deliverable: 'A recommendation',
-  plan: ['Ask a specialist'], completionCriteria: ['A confirmed answer'], maxRounds: 2, maxWaitSeconds: 300 });
+  plan: ['Ask a specialist'], completionCriteria: ['A confirmed answer'], maxWaitSeconds: 300 });
 const ownerOf = async (email: string) => (await owner.query<{ id: string }>(
   'SELECT o.id FROM public_owners o JOIN "user" u ON u.id=o.user_id WHERE u.email=$1', [email])).rows[0]!.id;
 const count = async (sql: string) => Number((await owner.query<{ n: string }>(sql)).rows[0]!.n);
@@ -162,7 +162,7 @@ describe('M21.3 an MCP client connects with OAuth through the SDK', () => {
       await client.connect(connected);
       expect(client.getServerVersion()).toBeDefined();
       const names = (await client.listTools()).tools.map(item => item.name);
-      expect(names).toEqual(expect.arrayContaining(['get_service_status', 'create_investigation', 'ask_expert', 'get_answer', 'send_followup']));
+      expect(names).toEqual(expect.arrayContaining(['get_service_status', 'create_investigation', 'ask_expert', 'get_answer', 'wait_for_answer']));
       for (const financialTool of ['start_session', 'get_session', 'end_session']) expect(names).not.toContain(financialTool);
       const status = await client.callTool({ name: 'get_service_status', arguments: {} });
       expect(status.isError).not.toBe(true);
