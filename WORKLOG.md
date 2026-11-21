@@ -1,5 +1,21 @@
 # Worklog
 
+## 2026-11-21 — E23: M23.2 aprovada por critérios
+
+Abri `AGENTS.md`, `.claude/CLAUDE.md`, `.claude/skills`, `askhuman-prd-governance`, `prd-etapas` e seus modelos de briefing e WORKLOG, `askhuman-post-change`, o PRD geral, os PRDs 23, 07, 19 e 22 e os registros anteriores de E23. O `PRD.md` da raiz está ausente. Após “implemente prd23” e “continue”, criei a branch `e23/feedback-obrigatorio-mcp`, isolei o registro anterior de M23.1 no commit `66629ef` e executei o portão, que passou para M23.2.
+
+| Critério | Evidência local relatada pelo implementador e conferida no diff |
+| --- | --- |
+| Entrega imediata, isolamento e retomada | O teste de conclusão no MCP público recuperou respostas consumidas em páginas autenticadas, recusou outro proprietário e encerrou a coleta mesmo com feedback pendente. |
+| Cobertura de todas as respostas | O teste rejeitou a conclusão com resposta ausente do relatório, versão incorreta ou origem `user`. Concluiu após registro de agente para a versão correta. A avaliação guarda `specialistComment` separado e mantém o feedback privado ao registrar. |
+| Parada, histórico e convite | A rota HTTP real em loopback recusou coleta aberta e feedback ausente, permitiu relatório parcial após interrupção sem respostas e preservou conclusões históricas. O MCP recusou conclusão com convite aceito ainda válido. |
+| Concorrência | O teste observou a conclusão aguardando o bloqueio da sessão e retornando `FEEDBACK_PENDING` após a confirmação concorrente. |
+| Suíte e integridade | Cinco cenários de M23.2, lint, typecheck, build e diff passaram. A suíte de oito arquivos passou 114 casos na primeira execução. Os dois casos da CLI passaram na repetição com o nome de banco `askhuman_interaction_test` exigido pela própria CLI. A cobertura V8 da função do portão atingiu cinco de cinco intervalos, em 12 chamadas. As cinco mutações críticas foram detectadas. Evidência em `%TEMP%/askhuman-e23-m232-evidence`. |
+
+O verificador de estrutura, o portão de M23.2, o inventário dos 23 PRDs e `git diff --check` passaram. Os testes usaram PostgreSQL descartável, MCP e HTTP locais. A prévia visual da porta 3101 serve páginas do portal e ficou fora do fluxo de MCP. Implementação em `419f14a`. O PRD específico continua coberto pela regra local de ignore, e as demais edições do inventário ficam no checkout.
+
+- [x] **M23.2 aprovado** (21/11/2026, por critérios).
+
 ## 2026-11-21 — E23: aceite do PRD e pausa da implementação
 
 Conferi o inventário de `.claude/skills`, as regras de `askhuman-prd-governance` e `prd-etapas`, o PRD geral, o PRD-23 e a entrada do rascunho neste WORKLOG. O responsável confirmou “aprovado. não implemente”. Registrei a aprovação do escopo em M23.1 no PRD e no inventário. M23.2, M23.3 e a Definition of Done aguardam implementação e aceite próprios.
