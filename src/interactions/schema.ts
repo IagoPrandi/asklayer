@@ -149,9 +149,12 @@ export const publicProfessionalSchema = professionalProfileSchema
 export type ProfessionalProfile = z.infer<typeof professionalProfileSchema>;
 export const expertFilterSchema = z
   .object({
+    subject: text(200).optional(),
     specialization: text(80).optional(),
     practiceContext: text(100).optional(),
     language: text(60).optional(),
+    limit: z.number().int().min(1).max(25).optional(),
+    cursor: z.string().min(1).max(512).optional(),
   })
   .strict();
 export type ExpertFilters = z.infer<typeof expertFilterSchema>;

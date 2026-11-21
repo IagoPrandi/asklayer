@@ -1,7 +1,8 @@
 import type { QueryResultRow } from 'pg';
 import type { InteractionLanguage } from '../channels/interaction-language.js';
 import type { DatabaseClient } from '../db/pool.js';
-import { NotFoundError } from '../domain/errors.js';
+import { InputError, NotFoundError } from '../domain/errors.js';
+import { assertNoContactDetails } from '../interactions/contact-guard.js';
 import { readProfessionalProfile,presentProfessionalProfile } from '../interactions/professional-profile.js';
 import type { ProfessionalProfile } from '../interactions/schema.js';
 import {
@@ -65,6 +66,7 @@ export async function readPublicExpert(
   expertId: string,
   callId: string | null,
   clock?: IdentityClock,
+  freePrivacy = false,
 ): Promise<PublicExpert> {
   const row = (
     await client.query<CallIdentityRow>(
@@ -82,6 +84,31 @@ export async function readPublicExpert(
     row.call_status === null
       ? null
       : { status: row.call_status, identityOverride: row.identity_override, chargesOverride: row.charges_override };
+  if (freePrivacy) {
+    const privacy = callId ? (await client.query<{ allow_name:boolean; allow_location:boolean; allow_organization:boolean; public_organization:string | null }>(
+      `SELECT p.disclose_name AND c.privacy_name_generation=p.name_generation AS allow_name,
+       p.disclose_location AND c.privacy_location_generation=p.location_generation AS allow_location,
+       p.disclose_organization AND c.privacy_organization_generation=p.organization_generation AS allow_organization,p.public_organization
+       FROM calls c JOIN expert_privacy_settings p ON p.expert_id=c.expert_id WHERE c.id=$1 AND c.expert_id=$2`, [callId, expertId])).rows[0] : undefined;
+    const safe = (value: string | undefined): string | undefined => {
+      if (!value) return undefined;
+      try { assertNoContactDetails(value); return value; } catch (error) {
+        if (error instanceof InputError) return undefined;
+        throw error;
+      }
+    };
+    const professional = await readProfessionalProfile(client,expertId);
+    const country = privacy?.allow_location ? safe(professional?.country) : undefined;
+    const region = privacy?.allow_location ? safe(professional?.region) : undefined;
+    const publicProfile = professional ? { source: professional.source, version: professional.version, updatedAt: professional.updatedAt,
+      ...(professional.specializations ? { specializations: professional.specializations } : {}),
+      ...(country ? { country } : {}), ...(region ? { region } : {}) } : undefined;
+    if (!safe(row.specialty)) throw new InputError('SPECIALTY_NOT_PUBLISHABLE', 'The specialist profile cannot be displayed safely.');
+    const name = privacy?.allow_name ? safe(row.name) : undefined;
+    const organization = privacy?.allow_organization ? safe(privacy.public_organization ?? undefined) : undefined;
+    return { id: row.id, alias: row.alias, specialty: row.specialty, interactionLanguage: row.interaction_language,
+      identity: name ? 'name' : 'hidden', ...(name ? { name } : {}), ...(organization ? { organization } : {}), ...(publicProfile ? { professional: publicProfile } : {}) };
+  }
   const professional = await readProfessionalProfile(client,expertId);
   return { ...presentExpert(row, preferenceState(row), call, row.now), interactionLanguage: row.interaction_language,
     ...(professional ? { professional } : {}) };

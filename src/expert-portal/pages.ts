@@ -1,3 +1,4 @@
+import type { PrivacySettings } from './privacy.js';
 import type { Language } from '../expert-landing/i18n.js';
 import { escapeHtml, text, type AccountMessage } from '../accounts/copy.js';
 import { AUTH_BASE_PATH, SIGN_IN_PATH } from '../accounts/auth.js';
@@ -34,6 +35,8 @@ function scriptMessages(language: Language): string {
     LINK_IN_PROGRESS: text('A link code is already being created. Try again.', language),
     TERMS_VERSION_CHANGED: text('The terms changed. Reload the page and review them.', language),
     PROFESSIONAL_INVALID: text('The public profile has an invalid value. Check the fields and try again.', language),
+    PRIVACY_INVALID: language === 'pt-BR' ? 'Informe uma organização válida antes de autorizar a divulgação.' : 'Enter a valid organization before enabling disclosure.',
+    PERSONAL_CONTACT_NOT_ALLOWED: language === 'pt-BR' ? 'Retire e-mail, telefone e links da organização.' : 'Remove email addresses, phone numbers and links from the organization.',
     PROFILE_INVALID: text('Check the highlighted fields and try again.', language),
     ISSUE_control: text('Use a single line without control or invisible characters.', language),
     ISSUE_length: text('Enter 1 to {max} characters.', language),
@@ -79,7 +82,7 @@ const conflictMessages: Record<ConflictCode, AccountMessage> = {
 /** The portal opens WhatsApp with the code already typed; only the digits of the configured number go into the address. */
 export const whatsappLink = (number: string, message: string): string => `https://wa.me/${number.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
 
-export function overviewPage(view: ExpertView, { language, supportEmail, whatsappNumber }: ExpertPageContext): string {
+export function overviewPage(view: ExpertView, { language, supportEmail, whatsappNumber }: ExpertPageContext, privacy?: PrivacySettings): string {
   const t = (message: AccountMessage, params?: Record<string, string>) => escapeHtml(text(message, language, params));
   const working = (message: AccountMessage) => escapeHtml(text(message, language));
   const mail = `<a href="mailto:${escapeHtml(supportEmail)}">${escapeHtml(supportEmail)}</a>`;
@@ -158,8 +161,23 @@ ${t('You keep receiving invitations while you provide it. Write to {email}.', { 
 <p>${t(view.steps.free ? 'Free participation confirmed.' : 'AskHuman is free in this release. Confirm that you will answer consultations without charging.')}</p>${view.steps.free ? '' :
     `<button class="button" type="button" data-action="free" data-focus="title-free" data-working="${working('Saving…')}"${locked}>${t('Confirm free participation')}</button>${lockedHint}`}</div></li>`;
 
+  const pt = language === 'pt-BR';
+  const privacyForm = privacy ? `<section aria-labelledby="privacy-title"><h2 id="privacy-title">${pt ? 'Privacidade' : 'Privacy'}</h2>
+<p>${pt ? 'Escolha quais dados seus podem ser divulgados. As alterações valem para a próxima consulta; a revogação também é aplicada nas leituras posteriores.' : 'Choose which of your details may be disclosed. Changes apply to the next consultation; revocation also applies to later reads.'}</p>
+<form id="privacy-form"><fieldset><legend>${pt ? 'Divulgação dos seus dados' : 'Disclosure of your details'}</legend>
+<label class="check"><input type="checkbox" name="discloseName"${privacy.discloseName ? ' checked' : ''}> ${pt ? 'Nome' : 'Name'}</label>
+<label class="check"><input type="checkbox" name="discloseLocation"${privacy.discloseLocation ? ' checked' : ''}> ${pt ? 'Localização do perfil público' : 'Public profile location'}</label>
+<label for="public-organization">${pt ? 'Organização profissional para divulgação' : 'Professional organization for disclosure'}</label>
+<input id="public-organization" name="publicOrganization" maxlength="120" value="${escapeHtml(privacy.publicOrganization)}" autocomplete="organization">
+<label class="check"><input type="checkbox" name="discloseOrganization"${privacy.discloseOrganization ? ' checked' : ''}> ${pt ? 'Divulgar organização' : 'Disclose organization'}</label></fieldset>
+<fieldset><legend>${pt ? 'Anexos que você aceita receber quando disponíveis' : 'Attachments you accept when available'}</legend>
+<p>${pt ? 'O envio de anexos ainda não está disponível.' : 'Attachments are not available yet.'}</p>
+<label class="check"><input type="checkbox" name="acceptDocuments"${privacy.acceptDocuments ? ' checked' : ''}> ${pt ? 'Documentos' : 'Documents'}</label>
+<label class="check"><input type="checkbox" name="acceptImages"${privacy.acceptImages ? ' checked' : ''}> ${pt ? 'Imagens' : 'Images'}</label>
+<label class="check"><input type="checkbox" name="acceptAudio"${privacy.acceptAudio ? ' checked' : ''}> ${pt ? 'Áudio' : 'Audio'}</label></fieldset>
+<button class="button" type="submit">${pt ? 'Salvar privacidade' : 'Save privacy'}</button></form></section>` : '';
   const body = `<h1>${t('Specialist portal')}</h1><p class="intro">${t('Finish four steps and AskHuman starts offering you consultations from agents. An administrator reviews your profile afterwards.')}</p>
-${status}<h2>${t('Checklist')}</h2><ol class="steps">${linkStep}${profileStep}${termsStep}${freeStep}</ol>${feedback}`;
+${status}<h2>${t('Checklist')}</h2><ol class="steps">${linkStep}${profileStep}${termsStep}${freeStep}</ol>${privacyForm}${feedback}`;
   return frame({ language, current: 'overview', title: 'Specialist portal | AskHuman', body, path: EXPERT_PATH });
 }
 
@@ -179,7 +197,7 @@ export function profilePage(view: ExpertView, { language }: ExpertPageContext): 
     `<label for="f-${name}">${t(label)}</label><input id="f-${name}" name="${name}" type="${type}" required maxlength="${registrationFieldMax(name)}" data-max="${registrationFieldMax(name)}" autocomplete="${autocomplete}" aria-describedby="err-${name}" value="${value(current)}"${extra}>
 <p class="field-error" id="err-${name}" role="alert" hidden></p>`;
   const countries = countryOptions(language).map(name => `<option value="${escapeHtml(name)}"></option>`).join('');
-  const body = `<h1>${t('Specialist profile')}</h1><p class="intro">${t('Your education, email and phone stay private. Your identity settings control who can see your name. Agents can see your specialty, country and the additional information you save.')}</p>
+  const body = `<h1>${t('Specialist profile')}</h1><p class="intro">${t('Your education, email and phone stay private. Privacy settings control the name and location shown in free consultations. Your specialty helps agents find you.')}</p>
 <h2 id="basic-title">${t('Basic information')}</h2>
 <form id="profile-form" aria-labelledby="basic-title" data-phone-country="${view.phoneCountry ?? ''}" novalidate>
 ${field('name', 'Full name', 'text', 'name', expert.name)}
@@ -204,7 +222,7 @@ ${field('phone', 'Contact phone', 'tel', 'tel', formatContactPhone(expert.phone 
 <form id="public-form" class="section-gap">
 <label for="p-additional">${t('Additional information (optional)')}</label>
 <textarea id="p-additional" name="additionalInformation" rows="6" maxlength="${ADDITIONAL_INFORMATION_MAX}" autocomplete="off" placeholder="${t('Describe the topics you want to discuss, your experience and what you know. For example: I work in logistics and can advise on inventory planning.')}" aria-describedby="public-hint">${escapeHtml(view.additionalInformation ?? '')}</textarea>
-<p class="hint" id="public-hint">${t('Agents can read what you save here. Share only information you want them to see.')}</p>
+<p class="hint" id="public-hint">${t('This information is not shown in the free specialist directory.')}</p>
 <button class="button" type="submit" data-working="${escapeHtml(text('Saving…', language))}">${t('Save additional information')}</button>
 </form>${feedback}`;
   return frame({ language, current: 'profile', title: 'Specialist profile | AskHuman', body, path });

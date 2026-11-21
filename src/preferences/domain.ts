@@ -85,6 +85,7 @@ export interface PublicExpert {
   alias: string;
   specialty: string;
   interactionLanguage?: InteractionLanguage;
+  organization?: string;
   identity: IdentityDisclosure;
   name?: string;
   contact?: string;

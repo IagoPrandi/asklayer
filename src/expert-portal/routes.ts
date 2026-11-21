@@ -3,6 +3,7 @@ import type { Auth } from '../accounts/auth.js';
 import { jsonBody, sessionGuards } from '../accounts/guards.js';
 import { requestLanguage } from '../expert-landing/i18n.js';
 import type { DatabasePool } from '../db/pool.js';
+import { readOwnPrivacy, saveOwnPrivacy } from './privacy.js';
 import { EXPERT_PATH, overviewPage, profilePage, whatsappLink } from './pages.js';
 import { acceptTerms, beginWebLink, chooseFreeMode, loadExpertView, saveProfessional, saveProfile, setPaused } from './service.js';
 
@@ -21,7 +22,8 @@ export function registerExpertRoutes(app: FastifyInstance, { auth, pool, origin,
 
   page(EXPERT_PATH, async ({ userId }) => {
     const view = await loadExpertView(pool, userId);
-    return language => overviewPage(view, context(language));
+    const privacy = await readOwnPrivacy(pool, userId);
+    return language => overviewPage(view, context(language), privacy);
   });
   page(`${EXPERT_PATH}/profile`, async ({ userId }) => {
     const view = await loadExpertView(pool, userId);
@@ -33,6 +35,10 @@ export function registerExpertRoutes(app: FastifyInstance, { auth, pool, origin,
     const { code, expiresAt } = await beginWebLink(pool, userId, email, language);
     const message = `LINK ${code}`;
     return reply.code(201).send({ message, url: whatsappLink(whatsappNumber, message), expiresAt: expiresAt.toISOString() });
+  });
+  action(`${EXPERT_PATH}/privacy`, async ({ userId }, request, reply) => {
+    await saveOwnPrivacy(pool, userId, jsonBody(request));
+    return reply.code(200).send({ saved: true });
   });
   action(`${EXPERT_PATH}/profile`, async ({ userId }, request, reply) => {
     const result = await saveProfile(pool, userId, jsonBody(request));

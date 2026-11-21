@@ -72,6 +72,8 @@ export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
     expert_preference_events: { insert: ['expert_id', 'setting', 'old_value', 'new_value', 'origin'] },
     expert_professional_profiles: { select: ['expert_id', 'draft', 'published', 'version', 'additional_information'], insert: ['expert_id'],
       update: ['draft', 'published', 'version', 'previewed_version', 'updated_at', 'additional_information'] },
+    expert_privacy_settings: { select: '*', update: ['disclose_name', 'disclose_location', 'disclose_organization', 'public_organization', 'organization_generation', 'accept_documents', 'accept_images', 'accept_audio', 'name_generation', 'location_generation', 'version', 'updated_at'] },
+    expert_privacy_events: { insert: ['expert_id', 'version', 'settings'] },
     professional_profile_events: { insert: ['expert_id', 'version', 'action', 'fields'], usage: true },
     // Activity counts: how many invitations and how many consultations the specialist answered, never their text.
     whatsapp_invitations: { select: ['expert_id', 'state'] },

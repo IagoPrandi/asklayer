@@ -53,7 +53,7 @@ const preview = (path: string, render: (language: Language, query: Record<string
 const expertContext = (language: Language) => ({ language, supportEmail: 'support@example.test', whatsappNumber: '+15550000009' });
 
 app.get('/', (_request, reply) => reply.redirect(`${profilePath}?lang=pt-BR`));
-preview('/expert', language => overviewPage(specialist, expertContext(language)));
+preview('/expert', language => overviewPage(specialist, expertContext(language), { discloseName: false, discloseLocation: false, discloseOrganization: false, publicOrganization: '', acceptDocuments: false, acceptImages: false, acceptAudio: false, version: 1 }));
 preview(profilePath, language => profilePage(specialist, expertContext(language)));
 // The visual preview has no MCP endpoint. Display the real public address in its connection examples.
 preview('/app', (language, { client }) => connectPage({ language, origin: 'https://www.useaskhuman.com', client }));

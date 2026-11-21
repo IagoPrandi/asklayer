@@ -115,6 +115,7 @@ export class CallService {
     private readonly privacy?: PrivacyService,
     private readonly whatsapp?: () => WhatsAppConsultationService | undefined,
     private readonly noticeDelivery: 'inline' | 'worker' = 'inline',
+    private readonly freePrivacy = false,
   ) {
     this.notices = new TelegramNoticeService(pool, messenger);
     this.sessions = new ExpertSessionService(pool,messenger,payments);
@@ -139,7 +140,7 @@ export class CallService {
         const call = (await client.query<CallRow>('SELECT * FROM calls WHERE id=$1',[operation.call_id])).rows[0]!;
         const payment = await this.paymentForMessage(client,call.id,operation.message_id);
         const warning = await this.questionWarning(client,call.id);
-        return { callId:call.id,status:call.status,billing:payment ? 'paid' as const : 'free' as const,expert:await readPublicExpert(client,call.expert_id,call.id,this.clock),...(payment ? {payment} : {}),...(warning ? {warning} : {}) };
+        return { callId:call.id,status:call.status,billing:payment ? 'paid' as const : 'free' as const,expert:await readPublicExpert(client,call.expert_id,call.id,this.clock,this.freePrivacy),...(payment ? {payment} : {}),...(warning ? {warning} : {}) };
       }
       const replay = await this.findPaidReplay(client, input.buyerWallet, input, ['initial', question, topic, input.expertId ?? null]);
       if (replay) {
@@ -220,13 +221,13 @@ export class CallService {
         });
         if (!whatsapp) await client.query(`UPDATE calls SET invitation_expires_at=LEAST(invitation_expires_at,$2::timestamptz-($3::double precision*interval '1 millisecond')) WHERE id=$1`,
           [call.id,payment.deadlineAt,this.payments!.config.responseTimeoutMs]);
-        return { callId: call.id, status: call.status, billing: 'paid', expert: await readPublicExpert(client, expert.id, call.id, this.clock), payment, ...(warning ? {warning} : {}) };
+        return { callId: call.id, status: call.status, billing: 'paid', expert: await readPublicExpert(client, expert.id, call.id, this.clock, this.freePrivacy), payment, ...(warning ? {warning} : {}) };
       }
 
       if (whatsapp) await whatsapp.enqueueQuestion(client,call.id,originalMessageId);
       else await client.query('INSERT INTO free_question_deliveries(message_id) VALUES($1)',[originalMessageId]);
 
-      return { callId: call.id, status: call.status, billing: 'free', expert: await readPublicExpert(client, expert.id, call.id, this.clock), ...(warning ? {warning} : {}) };
+      return { callId: call.id, status: call.status, billing: 'free', expert: await readPublicExpert(client, expert.id, call.id, this.clock, this.freePrivacy), ...(warning ? {warning} : {}) };
     });
     if (result.billing === 'free') result.deliveryStatus = await this.dispatchFreeQuestion(result.callId);
     await this.flushNotices();
@@ -293,7 +294,7 @@ export class CallService {
         originalQuestion: call.original_question,
         topic: call.topic,
         createdAt: call.created_at.toISOString(),
-        expert: await readPublicExpert(client, call.expert_id, call.id, this.clock),
+        expert: await readPublicExpert(client, call.expert_id, call.id, this.clock, this.freePrivacy),
         messages: messagesResult.rows.map((message) => ({
           billing: message.payment_round === null ? 'free' as const : 'paid' as const,
           ...(message.payment_round === null ? {} : { round: message.payment_round }),
@@ -334,7 +335,7 @@ export class CallService {
       await this.sessions.close(client,callId,'The requester ended this session. You can receive new consultation requests.');
       const status = (await client.query<{ status: CallStatus }>('SELECT status FROM calls WHERE id=$1', [callId])).rows[0]!.status;
       const payment = await this.currentPayment(client, callId);
-      return { callId, status, billing: payment ? 'paid' as const : 'free' as const, expert: await readPublicExpert(client, call.expert_id, callId, this.clock), ...(payment ? { payment } : {}) };
+      return { callId, status, billing: payment ? 'paid' as const : 'free' as const, expert: await readPublicExpert(client, call.expert_id, callId, this.clock, this.freePrivacy), ...(payment ? { payment } : {}) };
     });
     await this.flushNotices();
     return result;

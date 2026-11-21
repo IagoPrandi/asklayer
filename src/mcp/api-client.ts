@@ -109,7 +109,7 @@ export class HttpAskHumanApi implements AskHumanApi {
   }
 
   async getConsultationContext(filters:ExpertFilters={}): Promise<ConsultationContext> {
-    const query=new URLSearchParams(Object.entries(filters).filter((entry):entry is [string,string]=>typeof entry[1]==='string'));
+    const query=new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]));
     if(this.buyer)query.set('buyerWallet',this.buyer.wallet);
     const context = consultationContextSchema.parse(await this.request(`/consultation-context${query.size ? `?${query}` : ''}`, { method: 'GET' }));
     if (this.buyer && context.budget?.totalAmount !== this.buyer.totalBudget.toString())

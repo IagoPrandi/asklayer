@@ -150,13 +150,13 @@ describe('M4 first free launch identity, ingress and ownership (no model review,
   it('supports the first free connection policy without admission/reviewer/answer-evaluation dependencies', async () => {
     const app = service();
     try {
-      const context = await app.fetch(request(alice.token, payload('get_consultation_context')));
+      const context = await app.fetch(request(alice.token, payload('get_consultation_context', { subject: 'Research' })));
       expect(context.status).toBe(200);
       const text = await context.text();
       expect(text).toContain(FREE_CONNECTION_POLICY_VERSION);
       expect(text).not.toContain('LAUNCH_ADMISSION_UNAVAILABLE');
       const input = { requestId: randomUUID(), objective: 'Compare methods', deliverable: 'A recommendation',
-        plan: ['Ask a specialist'], completionCriteria: ['A confirmed answer'], maxRounds: 2, maxWaitSeconds: 300 };
+        plan: ['Ask a specialist'], completionCriteria: ['A confirmed answer'], maxWaitSeconds: 300 };
       const created = await app.fetch(request(alice.token, payload('create_investigation', input)));
       const result = await created.json() as { result: { isError?: boolean; structuredContent: { investigationId: string } } };
       expect(result.result.isError).not.toBe(true);
@@ -202,7 +202,7 @@ describe('M4 first free launch identity, ingress and ownership (no model review,
           await client.connect(transport);
           const names = (await client.listTools()).tools.map(tool => tool.name);
           expect(names).toContain('get_service_status');
-          expect(names).toEqual(expect.arrayContaining(['create_investigation', 'ask_expert', 'get_answer', 'send_followup']));
+          expect(names).toEqual(expect.arrayContaining(['create_investigation', 'ask_expert', 'get_answer', 'wait_for_answer']));
           for (const financialTool of ['start_session', 'get_session', 'end_session']) expect(names).not.toContain(financialTool);
           expect((await client.callTool({ name: 'get_service_status', arguments: {} })).isError).not.toBe(true);
         } finally { await client.close(); }

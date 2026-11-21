@@ -91,7 +91,7 @@ function worker(uncertain = false) {
 describe('M2 API / persistent worker boundary (synthetic transport and privacy)', () => {
   it('lists only free, consenting WhatsApp specialists on the pinned account in the free connection catalog', async () => {
     const bound = (await createFreeApiDomain(apiPool, account, PrivacyService.forFreeConnection(), operatingClock)).api(token);
-    const initial = await bound.getConsultationContext({});
+    const initial = await bound.getConsultationContext({ subject: 'Research' });
     expect(initial.experts.map(expert => expert.id)).toContain(expertId);
     expect(initial.solCosts.description).toContain('no wallet');
     for (const change of [
@@ -105,8 +105,11 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
       await owner.query(`UPDATE expert_channel_identities SET active=true,invitation_consent_at=clock_timestamp(),
         consent_version=$2,business_account_id=$3 WHERE expert_id=$1`, [expertId, WHATSAPP_CONSENT_VERSION, account.namespace]);
       await owner.query(change, [expertId]);
-      expect((await bound.getConsultationContext({})).experts.map(expert => expert.id)).not.toContain(expertId);
+      expect((await bound.getConsultationContext({ subject: 'Research' })).experts.map(expert => expert.id)).not.toContain(expertId);
     }
+    await owner.query("UPDATE experts SET self_paused_at=clock_timestamp(),charges=false,preferred_channel='whatsapp' WHERE id=$1", [expertId]);
+    await owner.query("UPDATE expert_channel_identities SET active=true,invitation_consent_at=clock_timestamp(),consent_version=$2 WHERE expert_id=$1", [expertId, WHATSAPP_CONSENT_VERSION]);
+    expect((await bound.getConsultationContext({ subject: 'Research' })).experts.map(expert => expert.id)).not.toContain(expertId);
     const otherAccountExpert = (await owner.query<{ expert_id: string }>(`WITH e AS (
       INSERT INTO experts(name,specialty,charges,preferred_channel,education,email,phone,profile_updated_at)
       VALUES('Other account specialist','Research',false,'whatsapp','Synthetic education','other@example.test','+15550000011',clock_timestamp()) RETURNING id
@@ -114,7 +117,94 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
       invitation_consent_at,consent_version)
       SELECT id,'whatsapp','another-account','15550000003@s.whatsapp.net',clock_timestamp(),$1 FROM e
       RETURNING expert_id`, [WHATSAPP_CONSENT_VERSION])).rows[0]!.expert_id;
-    expect((await bound.getConsultationContext({})).experts.map(expert => expert.id)).not.toContain(otherAccountExpert);
+    expect((await bound.getConsultationContext({ subject: 'Research' })).experts.map(expert => expert.id)).not.toContain(otherAccountExpert);
+  });
+
+  it('paginates every relevant specialist while applying current disclosure and eligibility', async () => {
+    const bound = (await createFreeApiDomain(apiPool, account, PrivacyService.forFreeConnection(), operatingClock)).api(token);
+    expect(() => bound.getConsultationContext()).toThrow(/subject/i);
+    await owner.query("UPDATE experts SET specialty='Uniqueproofspecialty' WHERE id=$1", [expertId]);
+    await owner.query("UPDATE expert_privacy_settings SET disclose_organization=true,public_organization='Synthetic Cooperative' WHERE expert_id=$1", [expertId]);
+    const specialist = async () => (await bound.getConsultationContext({ subject:'Uniqueproofspecialty' })).experts.find(item => item.id === expertId);
+    expect(await specialist()).toMatchObject({ organization:'Synthetic Cooperative' });
+    await owner.query("UPDATE expert_privacy_settings SET disclose_organization=false WHERE expert_id=$1", [expertId]);
+    expect(await specialist()).toBeDefined();
+    expect(await specialist()).not.toHaveProperty('organization');
+    await owner.query("UPDATE experts SET specialty='Research' WHERE id=$1", [expertId]);
+    for (let i = 0; i < 7; i++) {
+      const id = (await owner.query<{ id: string }>(`INSERT INTO experts(name,specialty,charges,preferred_channel,education,email,phone,profile_updated_at)
+        VALUES($1,'Research',false,'whatsapp','Training','private@example.test','+15550000010',clock_timestamp()) RETURNING id`, [`Synthetic ${i}`])).rows[0]!.id;
+      await owner.query(`INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id,invitation_consent_at,consent_version)
+        VALUES($1,'whatsapp',$2,$3,clock_timestamp(),$4)`, [id, account.namespace, `15550000${100+i}@s.whatsapp.net`, WHATSAPP_CONSENT_VERSION]);
+    }
+    const unrelated = (await owner.query<{ id: string }>(`INSERT INTO experts(name,specialty,charges,preferred_channel,education,email,phone,profile_updated_at)
+      VALUES('Unrelated','Logistics',false,'whatsapp','Training','private@example.test','+15550000010',clock_timestamp()) RETURNING id`)).rows[0]!.id;
+    await owner.query(`INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id,invitation_consent_at,consent_version)
+      VALUES($1,'whatsapp',$2,'15550000999@s.whatsapp.net',clock_timestamp(),$3)`, [unrelated, account.namespace, WHATSAPP_CONSENT_VERSION]);
+    const result = await bound.getConsultationContext({ subject:'Research', language:'en' });
+    expect(result.experts).toHaveLength(5);
+    expect(result.pagination?.nextCursor).toBeTruthy();
+    const next = await bound.getConsultationContext({ subject:'Research', language:'en', cursor:result.pagination!.nextCursor! });
+    expect(next.pagination?.nextCursor).toBeNull();
+    const all = [...result.experts, ...next.experts];
+    expect(all).toHaveLength(8);
+    expect(new Set(all.map(item => item.id)).size).toBe(8);
+    expect(all.map(item => item.id)).not.toContain(unrelated);
+    for (const item of all) { expect(item.identity).toBe('hidden'); expect(item).not.toHaveProperty('name'); expect(item).not.toHaveProperty('contact'); }
+    const handle = createMcpFetchHandler({ api: () => bound, authorize: () => true, allowedOrigins: [], financialTools: false });
+    const call = async (args: Record<string, unknown>) => {
+      const response = await handle(new Request('https://fixture.invalid/mcp', {method:'POST',
+        headers:{'content-type':'application/json',accept:'application/json, text/event-stream'},
+        body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'get_consultation_context',arguments:args}})}));
+      return (await response.json() as {result:{isError?:boolean; structuredContent?:{experts:{id:string}[]; pagination:{nextCursor:string|null}}; content:{text:string}[]}}).result;
+    };
+    const firstMcp = await call({subject:'Research', language:'en', limit:3});
+    expect(firstMcp.isError).not.toBe(true);
+    const secondMcp = await call({subject:'Research', language:'en', limit:3, cursor:firstMcp.structuredContent!.pagination.nextCursor});
+    expect(secondMcp.structuredContent!.experts).toHaveLength(3);
+    expect(new Set([...firstMcp.structuredContent!.experts, ...secondMcp.structuredContent!.experts].map(e => e.id)).size).toBe(6);
+    const badMcp = await call({subject:'Logistics', language:'en', cursor:firstMcp.structuredContent!.pagination.nextCursor});
+    expect(badMcp.isError).toBe(true);
+    expect(badMcp.content[0]!.text).toContain('INVALID_DIRECTORY_CURSOR');
+    const cursor = result.pagination!.nextCursor!;
+    expect(() => bound.getConsultationContext({ subject:'Logistics', language:'en', cursor })).toThrow(/cursor/i);
+    expect(() => bound.getConsultationContext({ subject:'Research', cursor:'bad' })).toThrow(/cursor/i);
+    expect(() => bound.getConsultationContext({ subject:'Research', limit:26 })).toThrow(/limit/i);
+    const target = next.experts[0]!.id;
+    await owner.query("UPDATE expert_privacy_settings SET disclose_name=true WHERE expert_id=$1", [target]);
+    expect((await bound.getConsultationContext({subject:'Research', language:'en', cursor})).experts.find(item => item.id === target)).toHaveProperty('name');
+    await owner.query("UPDATE expert_privacy_settings SET disclose_name=false WHERE expert_id=$1", [target]);
+    expect((await bound.getConsultationContext({subject:'Research', language:'en', cursor})).experts.find(item => item.id === target)).not.toHaveProperty('name');
+    await owner.query("UPDATE expert_channel_identities SET active=false WHERE expert_id=$1", [target]);
+    expect((await bound.getConsultationContext({subject:'Research', language:'en', cursor})).experts.map(item => item.id)).not.toContain(target);
+    const decoded = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as Record<string, unknown>;
+    expect(Object.keys(decoded).sort()).toEqual(['f', 'i', 'v']);
+    expect(JSON.stringify(decoded)).not.toContain('Synthetic');
+    const anchor = result.experts.at(-1)!.id;
+    await owner.query("UPDATE expert_channel_identities SET active=false WHERE expert_id=$1", [anchor]);
+    await expect(bound.getConsultationContext({subject:'Research', language:'en', cursor})).rejects.toMatchObject({code:'INVALID_DIRECTORY_CURSOR'});
+    expect((await bound.getConsultationContext({ subject:'Logistics', language:'en' })).experts.map(item => item.id)).toEqual([unrelated]);
+    expect(() => bound.getConsultationContext({ subject:'research@example.test' })).toThrow(/email/i);
+  });
+
+  it('removes a specialist who becomes unavailable after a pending invitation', async () => {
+    const bound = await api();
+    expect((await bound.getConsultationContext({subject:'Research'})).experts.map(item => item.id)).toContain(expertId);
+    await bound.interaction!('invite_expert', invitation());
+    expect((await bound.getConsultationContext({subject:'Research'})).experts.map(item => item.id)).not.toContain(expertId);
+  });
+
+  it('prioritizes the requested language among equally relevant specialists', async () => {
+    await owner.query("UPDATE experts SET interaction_language='pt-BR' WHERE id=$1", [expertId]);
+    const other = (await owner.query<{id:string}>(`INSERT INTO experts(name,specialty,charges,preferred_channel,education,email,phone,profile_updated_at,interaction_language)
+      VALUES('Synthetic English Specialist','Research',false,'whatsapp','Training','private@example.test','+15550000010',clock_timestamp(),'en') RETURNING id`)).rows[0]!.id;
+    await owner.query(`INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id,invitation_consent_at,consent_version)
+      VALUES($1,'whatsapp',$2,'15550000998@s.whatsapp.net',clock_timestamp(),$3)`, [other,account.namespace,WHATSAPP_CONSENT_VERSION]);
+    const bound=(await createFreeApiDomain(apiPool,account,PrivacyService.forFreeConnection(),operatingClock)).api(token);
+    expect((await bound.getConsultationContext({subject:'Research',language:'en'})).experts.map(item=>item.id)).toEqual([other,expertId]);
+    expect((await bound.getConsultationContext({subject:'Research',language:'pt-BR'})).experts.map(item=>item.id)).toEqual([expertId,other]);
+    expect((await bound.getConsultationContext({subject:'Research',language:'English'})).experts.map(item=>item.id)).toEqual([other,expertId]);
+    expect((await bound.getConsultationContext({subject:'Unrelated',language:'en'})).experts).toEqual([]);
   });
 
   it('gates warm domain callers before SQL at closure and rejects late admissions', async () => {
@@ -143,7 +233,7 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
       const response = await handler.fetch(new Request('https://fixture.invalid/mcp', {
         method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
-          name: 'get_consultation_context', arguments: {},
+          name: 'get_consultation_context', arguments: { subject: 'Research' },
         } }),
       }));
       expect(response.status).toBe(200);
@@ -247,7 +337,7 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
     const listed = await handle(rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' }));
     expect((await listed.json() as { result: { tools: { name: string }[] } }).result.tools.map((tool: { name: string }) => tool.name)).toContain('invite_expert');
     const response = await handle(rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: {
-      name: 'get_consultation_context', arguments: {},
+      name: 'get_consultation_context', arguments: { subject: 'Research' },
     } }));
     const result = (await response.json() as { result: { isError?: boolean } }).result;
     expect(result.isError).not.toBe(true);

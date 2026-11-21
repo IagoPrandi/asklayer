@@ -497,19 +497,21 @@ describe('M21.5.2 profile, terms and free mode', () => {
     await owner.query(`UPDATE expert_professional_profiles SET draft=draft || '{"region":"Unpublished region"}' WHERE expert_id=$1`, [expert.id]);
 
     const description = 'I can advise on logistics.\nEight years of inventory planning.';
+
     expect((await act('/expert/professional', alice, { additionalInformation: 'Spoofed\u202e text' })).status).toBe(400);
     expect((await act('/expert/professional', alice, { additionalInformation: description.replace('\n', '\r\n') })).status).toBe(200);
     expect((await act('/expert/profile', alice, { ...profile, country: 'Portugal', phone: '912345678' })).status).toBe(200);
-    const directory = async () => (await (await createFreeApiDomain(apiPool, account, syntheticPrivacy, () => new Date('2026-11-18T15:00:00Z'))).api().getConsultationContext()).experts;
+    const directory = async () => (await (await createFreeApiDomain(apiPool, account, syntheticPrivacy, () => new Date('2026-11-18T15:00:00Z'))).api().getConsultationContext({ subject: 'Research methods' })).experts;
     expect((await directory()).find(entry => entry.id === expert.id)?.professional).toMatchObject({
-      additionalInformation: description, country: 'Portugal', publicEducation: 'Original public education', source: 'Self-declared',
+      source: 'Self-declared',
     });
     expect((await directory()).find(entry => entry.id === expert.id)?.professional).not.toHaveProperty('region');
+    expect((await directory()).find(entry => entry.id === expert.id)?.professional).not.toHaveProperty('additionalInformation');
+    expect((await directory()).find(entry => entry.id === expert.id)?.professional).not.toHaveProperty('country');
     expect(await page('/expert/profile', alice)).toContain(description);
     expect((await owner.query('SELECT draft,published,additional_information FROM expert_professional_profiles WHERE expert_id=$1', [expert.id])).rows[0])
       .toEqual({ draft: { country: 'Portugal', publicEducation: 'Original public education', region: 'Unpublished region' },
         published: { country: 'Portugal', publicEducation: 'Original public education' }, additional_information: description });
-    expect((await act('/expert/professional', alice, { additionalInformation: '' })).status).toBe(200);
     expect((await directory()).find(entry => entry.id === expert.id)?.professional).not.toHaveProperty('additionalInformation');
   });
 
@@ -647,7 +649,7 @@ describe('M21.5.4 status, review note, pause and the activity', () => {
     const investigation = (await owner.query<{ id: string }>(`INSERT INTO investigations(owner_hash,request_id,input_hash,objective,dossier,state,max_rounds,wait_until)
       VALUES($1,$2,'synthetic','Compare approaches','{}','active',10,clock_timestamp()+interval '1 hour') RETURNING id`, [digest(token), randomUUID()])).rows[0]!.id;
     const api = (await createFreeApiDomain(apiPool, account, syntheticPrivacy, operatingClock)).api(token);
-    const invited = await api.interaction!('invite_expert', { investigationId: investigation, expertId: expert.id, requestId: randomUUID(), investigationVersion: 1, question: 'Which approach?' }) as { invitationId: string };
+    const invited = await api.interaction!('invite_expert', { investigationId: investigation, expertId: expert.id, requestId: randomUUID(), investigationVersion: 1, summary: 'Compare research methods', question: 'Which approach?' }) as { invitationId: string };
     const identity = (await owner.query<{ id: string }>('SELECT id FROM expert_channel_identities WHERE expert_id=$1', [expert.id])).rows[0]!.id;
     // A consultation exists only for a consumed invitation (database guard): consume it for the fixture.
     await owner.query(`UPDATE whatsapp_invitations SET state='consumed' WHERE id=$1`, [invited.invitationId]);
@@ -666,14 +668,14 @@ describe('M21.5.4 status, review note, pause and the activity', () => {
 });
 
 describe('M21.5 criterion: suspended, paused, without consent or charging, a specialist is neither in the catalog nor invited', () => {
-  const invitationInput = (investigationId: string, expertId: string) => ({ investigationId, expertId, requestId: randomUUID(), investigationVersion: 1, question: 'Which approach should we compare?' });
+  const invitationInput = (investigationId: string, expertId: string) => ({ investigationId, expertId, requestId: randomUUID(), investigationVersion: 1, summary: 'Compare research methods', question: 'Which approach should we compare?' });
   let investigationId: string;
   beforeEach(async () => {
     investigationId = (await owner.query<{ id: string }>(`INSERT INTO investigations(owner_hash,request_id,input_hash,objective,dossier,state,max_rounds,wait_until)
       VALUES($1,$2,'synthetic','Compare approaches','{}','active',10,clock_timestamp()+interval '1 hour') RETURNING id`, [digest(token), randomUUID()])).rows[0]!.id;
   });
   const api = async () => (await createFreeApiDomain(apiPool, account, syntheticPrivacy, operatingClock)).api(token);
-  const catalog = async () => (await (await api()).getConsultationContext({})).experts.map(expert => expert.id);
+  const catalog = async () => (await (await api()).getConsultationContext({ subject: 'Research methods' })).experts.map(expert => expert.id);
 
   // [name, statement, whether the new rule is the only gate at the dispatch (the older gates also catch the others)]
   const mutations: [string, string, boolean][] = [
@@ -710,16 +712,17 @@ describe('M21.5 criterion: suspended, paused, without consent or charging, a spe
     expect((await act('/expert/profile', specialist, { ...profile, interactionLanguage: 'pt-BR' })).status).toBe(200);
     expect(await page('/expert/profile?lang=en', specialist)).toMatch(/<option value="pt-BR" selected/);
     const service = await api();
-    expect((await service.getConsultationContext({})).experts).toMatchObject([{ id: expertId, interactionLanguage: 'pt-BR' }]);
+    expect((await service.getConsultationContext({ subject: 'Research methods' })).experts).toMatchObject([{ id: expertId, interactionLanguage: 'pt-BR' }]);
 
     const question = { version: 1 as const, objective: 'Comparar métodos.', questions: ['Qual método você recomenda?'] };
-    const invitation = { ...invitationInput(investigationId, expertId), question };
+    const invitation = { ...invitationInput(investigationId, expertId), summary: 'Comparar m\u00e9todos de pesquisa', question };
     const invited = await service.interaction!('invite_expert', invitation);
     expect(invited).toMatchObject({ interactionLanguage: 'pt-BR' });
     expect((await act('/expert/profile', specialist, { ...profile, interactionLanguage: 'en' })).status).toBe(200);
     expect(await service.interaction!('invite_expert', invitation)).toEqual(invited);
     expect(await outbox.dispatchNext()).toBe(true);
-    expect(lastReply(NUMBER)).toMatch(/consulta.*ACCEPT/s);
+    expect(lastReply(NUMBER)).toContain(invitation.summary);
+    expect(lastReply(NUMBER)).toMatch(/consulta.*ACEITAR.*RECUSAR/s);
     await arrive(NUMBER, 'ACCEPT');
     expect(lastReply(NUMBER)).toMatch(/convite aceit|sessão reserv/i);
 
@@ -729,12 +732,13 @@ describe('M21.5 criterion: suspended, paused, without consent or charging, a spe
     expect((await service.askExpert(question, profile.specialty, options)).callId).toBe(call.callId);
     expect(await outbox.dispatchNext()).toBe(true);
     expect(lastReply(NUMBER)).toContain(question.questions[0]);
-    expect(lastReply(NUMBER)).toContain('Objetivo');
+    expect(lastReply(NUMBER)).not.toContain('Objetivo');
+    expect(lastReply(NUMBER)).toContain(question.objective);
     expect(lastReply(NUMBER)).toContain('Perguntas');
-    expect(lastReply(NUMBER)).toMatch(/resposta.*DECLINE/s);
+    expect(lastReply(NUMBER)).toMatch(/resposta.*RECUSAR/s);
     await arrive(NUMBER, 'Recomendo comparar os dois métodos.');
-    expect(lastReply(NUMBER)).toMatch(/resposta.*YES/s);
-    await arrive(NUMBER, 'YES');
+    expect(lastReply(NUMBER)).toMatch(/resposta.*ENVIAR.*EDITAR/s);
+    await arrive(NUMBER, 'enviar');
     const { messages } = await service.getAnswer(call.callId);
     expect(messages).toMatchObject([{ content: 'Recomendo comparar os dois métodos.' }]);
     const feedback = await service.interaction!('record_answer_feedback', { investigationId, requestId: randomUUID(),

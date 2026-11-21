@@ -175,6 +175,8 @@ Structural input validation still rejects invalid control characters.
 
 The table below records historical deployment 2. The local MCP 0.5.0 contract replaces `send_followup` with `ask_expert` using `callId`, adds bounded `wait_for_answer`, and requires an invitation summary. This local change has not been published by this task.
 
+In the local free catalog, call `get_consultation_context` with a non-identifying `subject` and an optional `limit` from 1 to 25 (default 5). If `pagination.nextCursor` is present, pass it as `cursor` with the same subject and filters. A null cursor ends the list. Each page rechecks eligibility, availability and disclosure choices. The ordering is stable while the matching profiles and availability stay the same. If the filters change or the cursor refers to a specialist who is no longer available or relevant, start a new search without the previous cursor.
+
 | Tools | Authorization and behavior in deployment 2 |
 | --- | --- |
 | `get_service_status` | Individual access, hours, explicit content policy and disabled payments; channel readiness is not checked |

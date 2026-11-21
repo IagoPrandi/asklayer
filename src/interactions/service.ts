@@ -67,6 +67,7 @@ export class InteractionService {
     private readonly privacy: PrivacyService,
     private readonly messenger: ExpertMessenger,
     private readonly whatsapp?: () => WhatsAppConsultationService | undefined,
+    private readonly freePrivacy = false,
   ) {}
 
   async create(raw: unknown, token?: string) {
@@ -193,7 +194,7 @@ export class InteractionService {
       waitUntil: row.wait_until.toISOString(),
       dossier: row.dossier,
       report: await presentReport(client, id, row.objective, row.dossier.report,
-        { spent: rounds.spent, committed: rounds.committed }, calls),
+        { spent: rounds.spent, committed: rounds.committed }, calls, this.freePrivacy),
       calls: calls.map((c) => ({
         callId: c.id,
         status: c.status,

@@ -154,6 +154,8 @@ administrator's `/admin` session lasts at most 12 hours, and an administrator ac
 
 ## Specialist link and worker
 
+In the local PRD-22 preview, `/expert` adds independent disclosure controls for the specialist's name, location and an organization they explicitly enter for disclosure. Each starts off. The organization field rejects contact details and control characters. Registration email is private. Changes apply to new consultations and revocation takes effect on later reads. Incoming attachment preferences are separate and delivery awaits the media workflow. The free directory requires a non-identifying subject, checks disclosure on every page and returns a cursor while more relevant, available specialists remain. The settings and their audit require migrations 037 and 038 and updated restricted-role grants.
+
 The profile also allows each specialist to choose English or Brazilian Portuguese for interactions. The directory reports
 `interactionLanguage` to the agent, which writes the question in that language. The invitation and call keep the language
 they started with. WhatsApp management replies use the current saved choice. A new web link uses the page language for its

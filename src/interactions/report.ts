@@ -29,14 +29,14 @@ export async function releasedReportSources(client: DatabaseClient, id: string, 
 /** Resolve permissions and finance again on every read, never from agent prose. */
 export async function presentReport(client: DatabaseClient, id: string, objective: string,
   raw: unknown, costs: { spent: string; committed: string },
-  calls: { id: string; status: string; pending_message_id: string | null }[]) {
+  calls: { id: string; status: string; pending_message_id: string | null }[], freePrivacy = false) {
   if (raw === undefined || typeof raw === 'string') return null;
   const report = investigationReportSchema.parse(raw);
   const sources = await releasedReportSources(client, id, reportSourceIds(report));
   const evidence: (typeof sources[number] & { expert: Awaited<ReturnType<typeof readPublicExpert>> })[] = [];
   // A transaction owns one PostgreSQL connection; queries must be sequential.
   for (const source of sources)
-    evidence.push({ ...source, expert: await readPublicExpert(client, source.expertId, source.callId) });
+    evidence.push({ ...source, expert: await readPublicExpert(client, source.expertId, source.callId, undefined, freePrivacy) });
   const safe = (value: string) => value.replace(/[\\`*_[\]<>#|!]/g, '\\$&');
   const refs = (ids: string[]) => ids.length ? ` [answers: ${ids.join(', ')}]` : ' [No answer evidence]';
   const claim = (c: InvestigationReport['findings'][number]) =>

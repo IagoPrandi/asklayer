@@ -59,8 +59,8 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
   });
 
   server.registerTool('get_consultation_context', {
-    title: 'Plan human consultations', description: financialTools ? 'Discover exact specialties, availability, fixed round price, response windows and persistent general budget before proposing spending. SOL costs are separate.' : 'Discover registered free specialists, specialties, participation availability and the first-release content policy. No wallet or payment is required.',
-    inputSchema: expertFilterSchema.shape, outputSchema: consultationContextSchema.shape,
+    title: 'Plan human consultations', description: financialTools ? 'Discover exact specialties, availability, fixed round price, response windows and persistent general budget before proposing spending. SOL costs are separate.' : 'Discover registered free specialists, specialties, participation availability and the first-release content policy. Supply a non-identifying subject; use limit (1-25, default 5) and nextCursor to visit all results with unchanged filters. No wallet or payment is required.',
+    inputSchema: financialTools ? expertFilterSchema.omit({ limit: true, cursor: true }).shape : { ...expertFilterSchema.shape, subject: z.string().trim().min(1).max(200).describe('Non-identifying subject of the consultation; never include private user context.') }, outputSchema: consultationContextSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   }, async (input: ExpertFilters) => { try { const filters=Object.fromEntries(Object.entries(input).filter(([,v])=>v!==undefined)) as ExpertFilters;const result = await api.getConsultationContext(filters); return toolResult(result, modelReadableResult('Current consultation context.', result)); } catch (error) { return publicToolError(error); } });
   if (financialTools) {

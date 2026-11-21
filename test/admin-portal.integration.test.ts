@@ -115,9 +115,9 @@ async function seedExpert(options: SeedOptions = {}) {
 }
 
 const api = async () => (await createFreeApiDomain(apiPool, account, syntheticPrivacy, operatingClock)).api(token);
-const catalog = async () => (await (await api()).getConsultationContext({})).experts.map(expert => expert.id);
+const catalog = async () => (await (await api()).getConsultationContext({ subject: 'Research methods' })).experts.map(expert => expert.id);
 const invite = async (investigationId: string, expertId: string) => (await api()).interaction!('invite_expert',
-  { investigationId, expertId, requestId: randomUUID(), investigationVersion: 1, question: 'Which approach should we compare?' });
+  { investigationId, expertId, requestId: randomUUID(), investigationVersion: 1, summary: 'Compare research methods', question: 'Which approach should we compare?' });
 const seedInvestigation = async () => (await owner.query<{ id: string }>(`INSERT INTO investigations(owner_hash,request_id,input_hash,objective,dossier,state,max_rounds,wait_until)
   VALUES($1,$2,'synthetic','Compare approaches','{}','active',10,clock_timestamp()+interval '1 hour') RETURNING id`, [digest(token), randomUUID()])).rows[0]!.id;
 

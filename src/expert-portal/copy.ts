@@ -96,6 +96,8 @@ export const expertPortuguese = {
   'Enter a LinkedIn profile address such as https://www.linkedin.com/in/your-profile.':
     'Informe um endereço de perfil do LinkedIn, como https://www.linkedin.com/in/seu-perfil.',
   'Country (optional)': 'País (opcional)',
+  'Your education, email and phone stay private. Privacy settings control the name and location shown in free consultations. Your specialty helps agents find you.': 'Sua formação, e-mail e telefone permanecem privados. A privacidade controla nome e localização nas consultas gratuitas. Sua especialidade ajuda agentes a encontrar você.',
+  'This information is not shown in the free specialist directory.': 'Estas informações não aparecem no diretório gratuito de especialistas.',
   'Additional information (optional)': 'Informações adicionais (opcional)',
   'Describe the topics you want to discuss, your experience and what you know. For example: I work in logistics and can advise on inventory planning.':
     'Descreva os temas em que gostaria de ser consultado, sua experiência e seus conhecimentos. Exemplo: trabalho com logística e posso ajudar no planejamento de estoque.',

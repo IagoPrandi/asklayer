@@ -359,7 +359,7 @@ describe('M21.3.3 the operating window applies to consultations only', () => {
       const status = await tool(app, credential, 'get_service_status');
       expect(status).toMatchObject({ status: 200, isError: false });
       expect(status.body).toMatchObject({ withinOperatingHours: false, operatingHours: '09:00-21:00 America/Sao_Paulo' });
-      for (const [name, args] of [['get_consultation_context', {}], ['create_investigation', investigationInput()]] as const) {
+      for (const [name, args] of [['get_consultation_context', { subject: 'Research' }], ['create_investigation', investigationInput()]] as const) {
         const consultation = await tool(app, credential, name, args);
         expect(consultation.isError, name).toBe(true);
         expect(consultation.raw, name).toContain('09:00 to 21:00');
@@ -370,7 +370,7 @@ describe('M21.3.3 the operating window applies to consultations only', () => {
     expect(await count('SELECT count(*) AS n FROM channel_outbox')).toBe(0);
     // The same credentials consult normally when the window opens.
     clock = IN_WINDOW;
-    expect((await tool(app, token, 'get_consultation_context')).isError).toBe(false);
+    expect((await tool(app, token, 'get_consultation_context', { subject: 'Research' })).isError).toBe(false);
     expect((await tool(app, key, 'create_investigation', investigationInput())).isError).toBe(false);
     expect((await tool(app, token, 'get_service_status')).body).toMatchObject({ withinOperatingHours: true });
   }, 120_000);

@@ -210,6 +210,18 @@ async function savePublic(form: HTMLFormElement): Promise<void> {
   });
 }
 
+async function savePrivacy(form: HTMLFormElement): Promise<void> {
+  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  await run(submit, async () => {
+    const names = ['discloseName', 'discloseLocation', 'discloseOrganization', 'acceptDocuments', 'acceptImages', 'acceptAudio'];
+    const payload = Object.fromEntries(names.map(name => [name, form.querySelector<HTMLInputElement>(`[name="${name}"]`)!.checked]));
+    const organization = form.querySelector<HTMLInputElement>('[name="publicOrganization"]')!;
+    const reply = await send('/expert/privacy', { ...payload, publicOrganization: organization.value });
+    if (!reply.ok) { const error = failureMessage(reply); if (error) showError(error); return; }
+    if (status) status.textContent = document.documentElement.lang === 'pt-BR' ? 'Privacidade salva.' : 'Privacy saved.';
+  });
+}
+
 async function signOut(button: HTMLButtonElement): Promise<void> {
   clearMessages();
   button.disabled = true;
@@ -237,6 +249,7 @@ document.addEventListener('submit', event => {
   const form = event.target instanceof HTMLFormElement ? event.target : undefined;
   if (form?.id === 'profile-form') { event.preventDefault(); void saveProfile(form); }
   else if (form?.id === 'public-form') { event.preventDefault(); void savePublic(form); }
+  else if (form?.id === 'privacy-form') { event.preventDefault(); void savePrivacy(form); }
 });
 
 // A page opened while a code is waiting (a reload, another tab) keeps following it.

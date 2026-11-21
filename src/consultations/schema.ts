@@ -10,6 +10,7 @@ const expertFields = {
   interactionLanguage: z.enum(INTERACTION_LANGUAGES).optional()
     .describe('Write questions and feedback to this specialist in this language. A call reports the language fixed for its session.'),
   professional: publicProfessionalSchema.optional(),
+  organization: z.string().min(1).max(120).optional(),
   identity: z.enum(IDENTITY_DISCLOSURES).describe('What the expert discloses at this read; it can return to hidden at any later read'),
   name: z.string().optional().describe('Present only when the expert currently discloses a name'),
   contact: z.string().optional().describe('Expert-declared, unverified contact; present only with name_and_contact'),
@@ -60,6 +61,7 @@ export const consultationContextSchema = z.object({
   budget: generalBudgetSchema.nullable(),
   sessions: z.array(z.object({ sessionId: z.string().uuid(), objective: z.string(), status: z.enum(['active','closed']), waitUntil: z.string() })),
   experts: z.array(contextExpertSchema),
+  pagination: z.object({ limit: z.number().int(), nextCursor: z.string().nullable() }).strict().optional(),
   pricing: z.object({ fundAmount: amountSchema, feeAmount: amountSchema, totalAmount: amountSchema,
     decimals: z.literal(6), unit: z.literal('paid_round'), currency: z.literal('devnet_test_token'), fixed: z.literal(true),
   }).nullable(),
