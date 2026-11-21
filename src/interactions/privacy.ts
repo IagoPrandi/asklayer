@@ -6,7 +6,7 @@ import { structuredQuestionSchema, type QuestionInput } from './schema.js';
 
 export const PRIVACY_POLICY_VERSION = 'consultation-1';
 export const FREE_CONNECTION_POLICY_VERSION = 'free-connection-unreviewed-1';
-const FREE_CONNECTION_WARNING = 'This free release forwards consultation content without contextual privacy review or automated answer validation. Do not include personal identifiers or credentials. Share only the context you choose to disclose; anonymity and factual correctness are not guaranteed.';
+const FREE_CONNECTION_WARNING = 'This free release forwards consultation content without contextual privacy review or automated answer validation. Do not include personal identifiers, private street or mailing addresses, banking details or credentials. Share only the minimum non-identifying context needed; anonymity and factual correctness are not guaranteed.';
 export const PRIVACY_WARNING =
   "Do not include information that could identify you or anyone else, including names, relatives' names, your employer or workplace, your school or university, addresses, contact details, or personal identifiers. Share only the minimum context needed for the analysis. Automatic checks cannot guarantee absolute anonymity.";
 export const privacyVerdictSchema = z
