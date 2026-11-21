@@ -203,8 +203,8 @@ describe('WhatsApp session conversation',()=>{
     for(let i=0;i<20;i++)if(!await inbox.processOne())return;
     throw new Error('Inbox did not drain');
   }
-  async function open(acceptCommand = 'ACCEPT') {
-    const invitation=await invitations.create(investigationId,{requestId:randomUUID(),expertId,investigationVersion:1,question:'Which method should we compare?'},token);
+  async function open(acceptCommand = 'ACCEPT', summary = 'Compare research methods') {
+    const invitation=await invitations.create(investigationId,{requestId:randomUUID(),expertId,investigationVersion:1,summary,question:'Which method should we compare?'},token);
     await outbox.dispatchNext();
     await wa(acceptCommand);
     expect((await invitations.get(investigationId,invitation.invitationId,token)).status).toBe('accepted');
@@ -213,11 +213,11 @@ describe('WhatsApp session conversation',()=>{
     return call;
   }
   it.each([
-    {language:'en',accept:'ACCEPT',decline:'DECLINE',edit:'NO',confirm:'YES',draft:'My WhatsApp draft',answer:'My revised answer'},
-    {language:'pt-BR',accept:'sIm',decline:'RECUSAR',edit:'n\u00e3O',confirm:'enviar',draft:'Meu rascunho',answer:'Minha resposta revisada'},
-  ] as const)('accepts, edits and confirms ordinary WhatsApp messages in $language through restart',async({language,accept,decline,edit,confirm,draft,answer})=>{
+    {language:'en',accept:'ACCEPT',decline:'DECLINE',edit:'NO',confirm:'YES',summary:'Compare research methods',draft:'My WhatsApp draft',answer:'My revised answer'},
+    {language:'pt-BR',accept:'sIm',decline:'RECUSAR',edit:'n\u00e3O',confirm:'enviar',summary:'Comparar métodos de pesquisa',draft:'Meu rascunho',answer:'Minha resposta revisada'},
+  ] as const)('accepts, edits and confirms ordinary WhatsApp messages in $language through restart',async({language,accept,decline,edit,confirm,summary,draft,answer})=>{
     await pool.query('UPDATE experts SET interaction_language=$2 WHERE id=$1',[expertId,language]);
-    const call=await open(accept);
+    const call=await open(accept,summary);
     const [invitation,question]=transport.send.mock.calls.map(([input])=>input.content);
     expect(invitation).toContain(language === 'pt-BR' ? 'Envie ACEITAR' : 'Send ACCEPT');
     expect(question).toContain(language === 'pt-BR' ? 'Envie RECUSAR' : 'Send DECLINE');
@@ -237,7 +237,7 @@ describe('WhatsApp session conversation',()=>{
     await wa(decline);expect((await calls.getCall(call.callId,token)).status).toBe('closed');
   });
   it('requires a dispatched invitation, rejects confirmation before its prompt, and never accepts another sender',async()=>{
-    await invitations.create(investigationId,{requestId:randomUUID(),expertId,investigationVersion:1,question:'Which method should we compare?'},token);
+    await invitations.create(investigationId,{requestId:randomUUID(),expertId,investigationVersion:1,summary:'Compare research methods',question:'Which method should we compare?'},token);
     await wa('ACCEPT');expect((await pool.query<{state:string}>('SELECT state FROM whatsapp_invitations')).rows[0]!.state).toBe('pending');
     await outbox.dispatchNext();await wa('DECLINE');
     await open();await wa('Draft');await wa('YES');expect(await answerCount()).toBe(0);

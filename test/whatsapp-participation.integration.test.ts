@@ -87,7 +87,7 @@ async function investigation() {
 }
 async function invite() {
   const expert = await participate(), id = await investigation();
-  const input = { requestId: randomUUID(), expertId: expert.id, investigationVersion: 1, question: 'Which experimental approach should we use?' };
+  const input = { requestId: randomUUID(), expertId: expert.id, investigationVersion: 1, summary: 'Compare research methods', question: 'Which experimental approach should we use?' };
   const result = await invitations.create(id,input,token);
   const output = (await pool.query<{ id: string; external_message_id: string }>('SELECT id,external_message_id FROM channel_outbox')).rows[0]!;
   await outbox.dispatchOne(output.id);
@@ -118,7 +118,7 @@ describe('WhatsApp M3 authenticated registration and participation', () => {
       await runtime.session.flushIngress();
       await vi.waitFor(()=>expect(socket.sendMessage).toHaveBeenCalled(),{timeout:5000});
       const response=await app.inject({method:'POST',url:`/investigations/${id}/invitations`,headers:{authorization:`Bearer ${token}`},
-        payload:{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,question:'Which approach should be used?'}});
+        payload:{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,summary:'Compare research methods',question:'Which approach should be used?'}});
       expect(response.statusCode).toBe(200);
       await vi.waitFor(async ()=>expect((await pool.query('SELECT state FROM channel_outbox')).rows).toEqual([{state:'accepted'}]),{timeout:5000});
       expect(socket.sendMessage).toHaveBeenCalledTimes(2);
@@ -270,7 +270,7 @@ describe('WhatsApp M3 invitation gates and exact acceptance', () => {
   });
   it.each(['STOP','CANCEL'])('cancels pending invitation output with %s and retains charging/history', async command => {
     const expert = await participate(), id = await investigation();
-    const result = await invitations.create(id,{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,question:'Which approach is suitable?'},token);
+    const result = await invitations.create(id,{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,summary:'Compare research methods',question:'Which approach is suitable?'},token);
     await send(command); await outbox.dispatchNext();
     expect((await invitations.get(id,result.invitationId,token)).status).toBe('cancelled');
     expect((await pool.query('SELECT state FROM channel_outbox')).rows).toEqual([{state:'cancelled'}]);
@@ -289,7 +289,7 @@ describe('WhatsApp M3 invitation gates and exact acceptance', () => {
   });
   it('fails closed on missing contextual inspection at create, dispatch and acceptance without retrying transport', async () => {
     const expert = await participate(), id = await investigation();
-    const input = {requestId:randomUUID(),expertId:expert.id,investigationVersion:1,question:'Which method should be chosen?'};
+    const input = {requestId:randomUUID(),expertId:expert.id,investigationVersion:1,summary:'Compare research methods',question:'Which method should be chosen?'};
     failPrivacy = true;
     await expect(invitations.create(id,input,token)).rejects.toMatchObject({code:'PRIVACY_CHECK_UNAVAILABLE'});
     expect((await pool.query('SELECT 1 FROM whatsapp_invitations')).rowCount).toBe(0);
@@ -310,7 +310,7 @@ describe('WhatsApp M3 invitation gates and exact acceptance', () => {
   });
   it('serializes concurrent invitation creation and excludes calls on another linked channel', async () => {
     const expert = await participate(); const id = await investigation();
-    const input = {requestId:randomUUID(),expertId:expert.id,investigationVersion:1,question:'Which approach should we use?'};
+    const input = {requestId:randomUUID(),expertId:expert.id,investigationVersion:1,summary:'Compare research methods',question:'Which approach should we use?'};
     const outcomes = await Promise.allSettled([invitations.create(id,input,token),invitations.create(id,{...input,requestId:randomUUID()},token)]);
     expect(outcomes.filter(r=>r.status==='fulfilled')).toHaveLength(1);
     // Real legacy identity on the same expert, never a fictitious ID for onboarding.
@@ -321,7 +321,7 @@ describe('WhatsApp M3 invitation gates and exact acceptance', () => {
   });
   it('keeps send certainty and exact early acceptance across restart; never resends an uncertain invitation', async () => {
     const expert = await participate(), id = await investigation();
-    const result = await invitations.create(id,{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,question:'Which method is suitable?'},token);
+    const result = await invitations.create(id,{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,summary:'Compare research methods',question:'Which method is suitable?'},token);
     transport.send.mockImplementationOnce(async input => {
       const persisted = (await pool.query<{external_message_id:string;state:string}>('SELECT external_message_id,state FROM channel_outbox')).rows[0]!;
       expect(persisted).toEqual({external_message_id:input.externalMessageId,state:'sending'});
@@ -353,24 +353,24 @@ describe('WhatsApp M3 invitation gates and exact acceptance', () => {
       expect(text).not.toContain(user);
     }
   });
-  it('revalidates the exact question, deadline and consent generation and bounds reserved investigation rounds', async () => {
+  it('revalidates exact question binding and ignores the legacy investigation round quota', async () => {
     const {id,result,expert,stanza}=await invite();
     await pool.query("UPDATE whatsapp_invitations SET question='Changed unreviewed question' WHERE id=$1",[result.invitationId]);
     await send('ACCEPT',stanza); expect((await invitations.get(id,result.invitationId,token)).status).toBe('invalidated');
     await pool.query('UPDATE investigations SET max_rounds=1 WHERE id=$1',[id]);
-    await invitations.create(id,{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,question:'Which approach should we compare?'},token);
+    await invitations.create(id,{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,summary:'Compare research methods',question:'Which approach should we compare?'},token);
     const second=await participate(other);
-    await expect(invitations.create(id,{requestId:randomUUID(),expertId:second.id,investigationVersion:1,question:'Which method should we compare?'},token))
-      .rejects.toMatchObject({code:'WHATSAPP_INVITATION_INVALID'});
-    expect((await pool.query("SELECT 1 FROM whatsapp_invitations WHERE state='pending'")).rowCount).toBe(1);
+    const next=await invitations.create(id,{requestId:randomUUID(),expertId:second.id,investigationVersion:1,summary:'Compare research methods',question:'Which method should we compare?'},token);
+    expect(next.status).toBe('awaiting_expert_acceptance');
+    expect((await pool.query("SELECT 1 FROM whatsapp_invitations WHERE state='pending'")).rowCount).toBe(2);
   });
   it('sweeps a superseded consent generation so its pending output cannot block the next invitation', async () => {
     const expert=await participate(), id=await investigation();
-    const first=await invitations.create(id,{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,question:'Which approach should we compare?'},token);
+    const first=await invitations.create(id,{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,summary:'Compare research methods',question:'Which approach should we compare?'},token);
     await send('START'); await reply('CONFIRM'); await invitations.sweep();
     expect((await invitations.get(id,first.invitationId,token)).status).toBe('invalidated');
     expect((await pool.query('SELECT state FROM channel_outbox')).rows).toEqual([{state:'cancelled'}]);
-    const next=await invitations.create(id,{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,question:'Which method should we compare?'},token);
+    const next=await invitations.create(id,{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,summary:'Compare research methods',question:'Which method should we compare?'},token);
     await outbox.dispatchNext(); expect((await invitations.get(id,next.invitationId,token)).status).toBe('awaiting_expert_acceptance');
     expect((await pool.query("SELECT 1 FROM channel_outbox WHERE state='accepted'")).rowCount).toBe(1);
   });
@@ -381,10 +381,10 @@ describe('WhatsApp M3 invitation gates and exact acceptance', () => {
     const { default: Fastify } = await import('fastify'); const routes = Fastify(); registerInvitationRoutes(routes,invitations);
     try {
       const disabled = await app.inject({method:'POST',url:`/investigations/${id}/invitations`,headers:{authorization:`Bearer ${token}`},
-        payload:{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,question:'Which approach?'}});
+        payload:{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,summary:'Compare research methods',question:'Which approach?'}});
       expect(disabled.statusCode).toBe(503);
       const response = await routes.inject({method:'POST',url:`/investigations/${id}/invitations`,headers:{authorization:`Bearer ${token}`},
-        payload:{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,question:'Which approach?'}});
+        payload:{requestId:randomUUID(),expertId:expert.id,investigationVersion:1,summary:'Compare research methods',question:'Which approach?'}});
       expect(response.statusCode).toBe(200); expect(response.json()).toHaveProperty('invitationId');
       for (const value of [user,account.namespace,expert.identity_id,fields[0]!]) expect(response.body).not.toContain(value);
       const bad = await routes.inject({method:'POST',url:`/investigations/${id}/invitations`,payload:{destination:user}}); expect(bad.statusCode).toBe(400);
