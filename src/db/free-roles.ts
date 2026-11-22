@@ -77,4 +77,6 @@ export async function installFreeDatabaseRoles(pool: Pick<DatabasePool, 'query'>
   await pool.query(`GRANT UPDATE(last_used_at) ON public_credentials TO ${FREE_API_ROLE}`);
   await pool.query(`GRANT SELECT ON budget_rounds TO ${FREE_API_ROLE}`);
   await pool.query(`GRANT SELECT,INSERT,UPDATE,DELETE ON public_request_limits TO ${FREE_API_ROLE}`);
+  await pool.query(`GRANT INSERT(call_id) ON whatsapp_feedback_offers TO ${FREE_API_ROLE}`);
+  await pool.query(`GRANT SELECT, INSERT, UPDATE ON whatsapp_feedback_offers TO ${FREE_WORKER_ROLE}`);
 }

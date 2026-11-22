@@ -20,7 +20,7 @@ import { TelegramClient } from '../src/telegram/client.js';
 import { formatTokenAmount } from './solana/amount.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const EXPECTED_TOOLS = ['ask_expert', 'create_investigation', 'end_session', 'get_answer', 'get_answer_feedback', 'get_consultation_context', 'get_investigation', 'get_investigation_history', 'get_session', 'record_answer_feedback', 'send_followup', 'share_answer_feedback', 'start_session', 'stop_responses', 'update_investigation'];
+const EXPECTED_TOOLS = ['ask_expert', 'create_investigation', 'end_session', 'get_answer', 'get_answer_feedback', 'get_consultation_context', 'get_investigation', 'get_investigation_history', 'get_session', 'record_answer_feedback', 'share_answer_feedback', 'start_session', 'stop_responses', 'update_investigation', 'wait_for_answer'];
 
 export function redact(text: string, env: NodeJS.ProcessEnv): string {
   for (const [name, value] of Object.entries(env)) {

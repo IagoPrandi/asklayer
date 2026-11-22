@@ -6,6 +6,7 @@ import { type PrivacyService, digest } from '../interactions/privacy.js';
 import { validateWhatsAppText } from '../whatsapp/client.js';
 import { ChannelSendError, type ChannelTransport, type ChannelAddress, type ChannelSend } from './transport.js';
 import { validateAccount, type BaileysAccount } from '../whatsapp/baileys/identity.js';
+import { isOfferFeedback } from '../whatsapp/feedback-offers.js';
 import { privacyDestination } from './privacy.js';
 export interface OutboxTerms { phase?: 'enqueue'|'dispatch'; identityId: string; sourceKey: string; purpose: 'question' | 'notice'; content: string; createdAt?: Date }
 interface OutboxRow {
@@ -151,13 +152,21 @@ export class ChannelOutbox extends ChannelOutboxQueue {
       AND o.state='sending' AND o.claimed_at<clock_timestamp()-interval '30 seconds'`, [this.account?.namespace ?? null]);
     }
     async dispatchNext(): Promise<boolean> {
-        const row = (await this.pool.query<{ id: string }>(`SELECT o.id FROM channel_outbox o
+        const row = (await this.pool.query<{ id: string; source_key: string }>(`SELECT o.id,o.source_key FROM channel_outbox o
           JOIN expert_channel_identities i ON i.id=o.identity_id WHERE o.state='pending' AND i.channel='whatsapp'
+          AND (o.feedback_retry_at IS NULL OR o.feedback_retry_at<=clock_timestamp())
           AND (($1::text IS NULL AND i.business_account_id NOT LIKE 'baileys:%') OR i.business_account_id=$1)
           ORDER BY o.created_at,o.id LIMIT 1`, [this.account?.namespace ?? null])).rows[0];
         if (!row) return false;
         try { await this.dispatchOne(row.id); }
         catch (error) {
+            if (error instanceof AppError && isOfferFeedback(row.source_key)
+              && ['CONTENT_INVALID','PERSONAL_CONTACT_NOT_ALLOWED','PRIVACY_BLOCKED','PRIVACY_REVIEW_REQUIRED','PRIVACY_CHECK_UNAVAILABLE'].includes(error.code)) {
+                // The claim rolled back. Retry the same bound payload under the current policy.
+                await this.pool.query(`UPDATE channel_outbox SET feedback_retry_at=clock_timestamp()+interval '30 seconds',failure_code=$2
+                  WHERE id=$1 AND state='pending' AND claimed_at IS NULL`, [row.id, error.code]);
+                return true;
+            }
             if (error instanceof AppError && ['OPERATING_WINDOW_CLOSING','OPERATING_WINDOW_EXPIRED','SESSION_REMINDER_CLOSED','WHATSAPP_OUTPUT_INVALID','WHATSAPP_QUESTION_CLOSED','WHATSAPP_PAID_DISPATCH_INVALID','WHATSAPP_FEEDBACK_CHANGED','WHATSAPP_INVITATION_INVALID','WHATSAPP_NOT_READY','WHATSAPP_PARTICIPATION_REQUIRED','CHANNEL_ENVELOPE_CHANGED'].includes(error.code))
                 await this.pool.query(`UPDATE channel_outbox SET state='cancelled',failure_code=$2 WHERE id=$1 AND state='pending'`,[row.id,error.code]);
             throw error;

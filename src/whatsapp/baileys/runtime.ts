@@ -181,7 +181,11 @@ export async function startBaileysRuntime(pool: DatabasePool, config: BaileysCon
     lease.on('error', onLeaseError);
     await pool.query('SELECT reply_author_jid,reply_outbox_id FROM channel_inbox_events LIMIT 0');
     await pool.query('SELECT observed_at FROM channel_delivery_evidence LIMIT 0');
-    if (product) { await pool.query('SELECT prompt_id FROM whatsapp_workflow_sessions LIMIT 0'); await pool.query('SELECT source_key FROM whatsapp_consultation_outputs LIMIT 0'); }
+    if (product) {
+      await pool.query('SELECT prompt_id FROM whatsapp_workflow_sessions LIMIT 0');
+      await pool.query('SELECT source_key,feedback_retry_at FROM whatsapp_consultation_outputs LIMIT 0');
+      await pool.query('SELECT call_id FROM whatsapp_feedback_offers LIMIT 0');
+    }
     const diagnostic = (level: string) => emit(`BAILEYS_LIBRARY_${/^[a-z0-9]+$/i.test(level) ? level.toUpperCase() : 'DIAGNOSTIC'}`);
     restoreConsole = protectBaileysConsole(console, diagnostic);
     const { state, saveCreds } = await useMultiFileAuthState(authDir);

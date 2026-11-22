@@ -10,6 +10,7 @@ import type { BaileysAccount } from './baileys/identity.js';
 import { queueControlNotice } from './control-notices.js';
 import type { WhatsAppConsultationService } from './consultations.js';
 import type { WhatsAppInvitationService } from './invitations.js';
+import { feedbackChoice, hasAnnouncedFeedbackOffer, processFeedbackReply } from './feedback-offers.js';
 import { PreferenceService } from '../preferences/service.js';
 import { PARTICIPATION_NOTICE, PARTICIPATION_NOTICE_PT, WHATSAPP_CONSENT_VERSION } from './participation-notice.js';
 
@@ -74,6 +75,7 @@ export class WhatsAppParticipationService implements WhatsAppInboxExtension {
       const invitation=await client.query(`SELECT 1 FROM whatsapp_invitations v JOIN expert_channel_identities i ON i.id=v.identity_id
         WHERE i.business_account_id=$1 AND i.external_user_id=$2 AND v.state IN ('pending','accepted') AND v.expires_at>clock_timestamp()`,[this.account.namespace,event.userId]);
       if (invitation.rowCount) return 'allow';
+      if (feedbackChoice(event.content ?? '') && await hasAnnouncedFeedbackOffer(client, this.account.namespace, event.userId!)) return 'allow';
     }
     return 'ignore';
   }
@@ -86,6 +88,7 @@ export class WhatsAppParticipationService implements WhatsAppInboxExtension {
       AND i.business_account_id=$1 AND i.external_user_id=$2 AND i.active`, [event.business_account_id, event.external_user_id])).rows[0];
     const language: InteractionLanguage = identity?.interaction_language ?? 'en';
     const t = (en: string, pt: string) => language === 'pt-BR' ? pt : en;
+    if (!command && identity && this.consultations && await processFeedbackReply(client, this.account, event, identity)) return true;
     if (!command && await this.invitations.acceptReply(client, event)) return true;
     const session = (await client.query<Session>(`SELECT * FROM whatsapp_workflow_sessions WHERE business_account_id=$1
       AND external_user_id=$2 AND expires_at>clock_timestamp() FOR UPDATE`, [event.business_account_id, event.external_user_id])).rows[0];

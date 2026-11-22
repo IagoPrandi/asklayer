@@ -36,7 +36,7 @@ vi.mock('@solana-program/token', () => ({ TOKEN_PROGRAM_ADDRESS: 'token-program'
 vi.mock('../src/telegram/client.js', () => ({ TelegramClient: class { setWebhook = state.webhook; } }));
 vi.mock('@modelcontextprotocol/sdk/client/index.js', () => ({ Client: class {
   connect = vi.fn(); close = vi.fn();
-  listTools = vi.fn(() => Promise.resolve({ tools: ['ask_expert', 'create_investigation', 'end_session', 'get_answer', 'get_answer_feedback', 'get_consultation_context', 'get_investigation', 'get_investigation_history', 'get_session', 'record_answer_feedback', 'send_followup', 'share_answer_feedback', 'start_session', 'stop_responses', 'update_investigation'].map(name => ({ name })) }));
+  listTools = vi.fn(() => Promise.resolve({ tools: ['ask_expert', 'create_investigation', 'end_session', 'get_answer', 'get_answer_feedback', 'get_consultation_context', 'get_investigation', 'get_investigation_history', 'get_session', 'record_answer_feedback', 'wait_for_answer', 'share_answer_feedback', 'start_session', 'stop_responses', 'update_investigation'].map(name => ({ name })) }));
 } }));
 vi.mock('@modelcontextprotocol/sdk/client/stdio.js', () => ({ StdioClientTransport: class {} }));
 

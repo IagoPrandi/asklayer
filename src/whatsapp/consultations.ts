@@ -11,6 +11,7 @@ import type { InboxRow } from './inbox.js';
 import { queueControlNotice } from './control-notices.js';
 import { saveInspection } from '../interactions/service.js';
 import { WHATSAPP_CONSENT_VERSION } from './participation.js';
+import { authorizeOfferFeedback, isOfferFeedback, queueAcceptedFeedback } from './feedback-offers.js';
 
 export async function isWhatsAppCall(client: Pick<DatabaseClient,'query'>,callId: string) {
   return !!(await client.query(`SELECT 1 FROM calls c JOIN expert_channel_identities i ON i.id=c.channel_identity_id
@@ -97,6 +98,13 @@ export class WhatsAppConsultationService {
     }
   }
   async flushNotices() {
+    await queueAcceptedFeedback(this.pool, this.account.namespace, this.privacy, async (client, candidate, content, deliveryId) => {
+      const key = candidate.source_key.slice('whatsapp-notice:'.length);
+      await queueConsultationNotice(client, candidate.call_id, key, content, deliveryId, content);
+      await this.outbox().enqueueText({ identityId: candidate.identity_id, sourceKey: candidate.source_key,
+        operationKey: candidate.source_key, purpose: 'notice', content }, client);
+      await client.query('UPDATE whatsapp_consultation_outputs SET blocked_reason=NULL WHERE source_key=$1', [candidate.source_key]);
+    });
     const rows = (await this.pool.query<{call_id:string;source_key:string;content:string;feedback_id:string|null;shared_text:string}>(`SELECT w.* FROM whatsapp_consultation_outputs w
       JOIN calls c ON c.id=w.call_id JOIN expert_channel_identities i ON i.id=c.channel_identity_id
       WHERE i.business_account_id=$1 AND w.message_id IS NULL AND w.content IS NOT NULL
@@ -151,6 +159,7 @@ export class WhatsAppConsultationService {
       if (!pending.rowCount) throw new ConflictError('SESSION_REMINDER_CLOSED','This question no longer needs a reminder');
     }
     if (row.feedback_id) {
+      if (isOfferFeedback(source)) return authorizeOfferFeedback(client, source, terms.content);
       const feedback = (await client.query<{ content: string }>('SELECT content FROM feedback_deliveries WHERE id=$1 AND state=\'pending\'',[row.feedback_id])).rows[0];
       if (!feedback || feedback.content !== terms.content) throw new ConflictError('WHATSAPP_FEEDBACK_CHANGED','Shared feedback terms changed');
     }

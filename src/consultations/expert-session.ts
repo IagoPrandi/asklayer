@@ -167,7 +167,19 @@ export class ExpertSessionService {
       WHERE o.source_key=w.source_key AND w.call_id=$1 AND o.state='pending' AND (o.purpose='question' OR w.source_key LIKE 'whatsapp-notice:session-reminder:%')`,[callId]);
     await client.query(`UPDATE whatsapp_consultation_outputs SET blocked_reason=NULL WHERE call_id=$1
       AND source_key LIKE 'whatsapp-notice:session-reminder:%'`,[callId]);
-    await this.notice(client,callId,`session-ended:${callId}`,sessionText(content,call.interaction_language));
+    const offer = await client.query(`INSERT INTO whatsapp_feedback_offers(call_id)
+      SELECT c.id FROM calls c LEFT JOIN whatsapp_invitations v ON v.id=c.whatsapp_invitation_id
+      JOIN expert_channel_identities i ON i.id=c.channel_identity_id
+      WHERE c.id=$1 AND c.investigation_id IS NOT NULL AND i.channel='whatsapp'
+        AND COALESCE(v.billing,'free')='free' AND NOT $2::boolean
+        AND EXISTS(SELECT 1 FROM messages m WHERE m.call_id=c.id AND m.author='expert'
+          AND m.release_status IN ('not_required','released'))
+      ON CONFLICT DO NOTHING`, [callId, !!round]);
+    const text = sessionText(content,call.interaction_language);
+    const question = call.interaction_language === 'pt-BR'
+      ? 'Você gostaria de receber feedback sobre suas respostas? Se quiser, responda SIM. Se não quiser, responda NÃO'
+      : 'Would you like to receive feedback on your answers? If you would, reply YES. If not, reply NO.';
+    await this.notice(client,callId,`session-ended:${callId}`,offer.rowCount ? `${text}\n\n${question}` : text);
   }
 
   async notice(client: DatabaseClient, callId: string, key: string, content: string) {

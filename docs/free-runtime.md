@@ -247,9 +247,27 @@ On `FEEDBACK_PENDING`, paginate `get_investigation_history` or
 `answerId` and `answerVersion` to `record_answer_feedback` or
 `POST /investigations/:id/feedback`. Use `origin: "agent"` and a stable
 `requestId`. Keep the private `comment` and `safetySignals` separate from the
-sanitized optional `specialistComment`. Recording feedback creates no delivery.
+sanitized `specialistComment`. Recording stores the assessment privately.
 Then retry the investigation update. If no answers were released, use a partial
 report that identifies the missing evidence.
+
+The closing WhatsApp notice for a free session with released answers offers
+feedback. A specialist can reply directly to that notice with YES or NO
+(SIM or NÃO). A standalone reply works once the notice has a transport reference
+and the specialist has one pending offer, no pending invitation and no active
+session. Otherwise follow the chat guidance to select the intended action.
+Ignoring or declining an offer keeps automatic feedback private and does not
+change invitation eligibility.
+
+The worker waits for agent feedback with a distinct specialist comment for each
+released answer version. After acceptance it checks the exact four criteria and
+comment and sends them through the consultation outbox under the current privacy
+policy. The automatic output is unique per answer ID and version. The earlier
+manual share tool remains a separate, explicitly authorized action. If the
+comment is missing or blocked, the worker can use a later sanitized assessment
+before enqueue. If the policy is unavailable at dispatch, the unclaimed
+message remains pending and the worker checks it again after a short delay.
+Interrupted sends retain their existing transport reconciliation behavior.
 
 ## Health and incident diagnosis
 

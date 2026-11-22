@@ -9,6 +9,7 @@ import { AppError, ConflictError, InputError, NotFoundError } from '../domain/er
 import type { ExpertMessenger } from '../telegram/client.js';
 import { authorizeInvestigation, ownerHash } from './access.js';
 import { presentReport, reportSourceIds, releasedReportSources } from './report.js';
+import { feedbackText } from './feedback-text.js';
 import {
   digest,
   type PrivacyService,
@@ -25,12 +26,6 @@ import {
 type FeedbackCriteria = z.infer<typeof feedbackInputSchema>['criteria'];
 const hasAgentFeedback = `EXISTS(SELECT 1 FROM answer_feedback f
   WHERE f.investigation_id=c.investigation_id AND f.answer_id=m.id AND f.answer_version=m.version AND f.origin='agent')`;
-const portugueseCriteria: Record<keyof FeedbackCriteria, string> = {
-  relevance: 'Relevância', completeness: 'Completude', clarity: 'Clareza', usefulness: 'Utilidade',
-};
-const portugueseAssessment: Record<FeedbackCriteria[keyof FeedbackCriteria], string> = {
-  met: 'Atendido', partially_met: 'Parcialmente atendido', not_met: 'Não atendido', not_assessed: 'Não avaliado',
-};
 
 export function parseInput<T>(schema: z.ZodType<T>, raw: unknown): T {
   const parsed = schema.safeParse(raw);
@@ -543,14 +538,7 @@ export class InteractionService {
       )).rowCount)
         throw new ConflictError('FEEDBACK_RECONCILIATION_REQUIRED', 'Reconcile the existing feedback delivery before authorizing another send');
       const deliveryId = randomUUID();
-      const pt = feedback.interaction_language === 'pt-BR';
-      const criteria = input.dimensions.map(dimension => {
-        const score = feedback.assessment.criteria[dimension];
-        return pt ? `${portugueseCriteria[dimension]}: ${portugueseAssessment[score]}` : `${dimension}: ${score}`;
-      });
-      const heading = pt ? 'Feedback sobre sua resposta à consulta' : 'Feedback on your consultation answer';
-      const closing = pt ? 'Você não precisa responder nem fazer nenhum trabalho adicional.' : 'No response or additional work is requested.';
-      const content = `${heading}\n${criteria.join('\n')}\n${input.comment}\n\n${closing}`;
+      const content = feedbackText(feedback.assessment.criteria, input.dimensions, input.comment, feedback.interaction_language);
       const approval = await this.privacy.approveEnvelope(
         content,
         input.comment,

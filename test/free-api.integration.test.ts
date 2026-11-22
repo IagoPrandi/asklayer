@@ -73,9 +73,9 @@ beforeEach(async () => {
 const invitation = () => ({ investigationId, expertId, requestId: randomUUID(), investigationVersion: 1, summary: 'Compare research methods',
   question: 'Which approach should we compare?' });
 async function api() { return (await createFreeApiDomain(apiPool, account, syntheticPrivacy, operatingClock)).api(token); }
-function worker(uncertain = false) {
-  const invitations: WhatsAppInvitationService = new WhatsAppInvitationService(workerPool, syntheticPrivacy, () => ({ outbox, account }));
-  const consultations: WhatsAppConsultationService = new WhatsAppConsultationService(workerPool, account, invitations, () => outbox, syntheticPrivacy);
+function worker(uncertain = false, privacy = syntheticPrivacy) {
+  const invitations: WhatsAppInvitationService = new WhatsAppInvitationService(workerPool, privacy, () => ({ outbox, account }));
+  const consultations: WhatsAppConsultationService = new WhatsAppConsultationService(workerPool, account, invitations, () => outbox, privacy);
   const outbox: ChannelOutbox = new ChannelOutbox(workerPool, {
     prepareMessageId: () => `AHB${randomUUID().replaceAll('-', '')}`,
     send: input => {
@@ -83,10 +83,10 @@ function worker(uncertain = false) {
       if (uncertain) return Promise.reject(new ChannelSendError('delivery_unknown'));
       return Promise.resolve({ state: 'accepted', externalMessageId: input.externalMessageId! });
     },
-  }, syntheticPrivacy, (client, key, terms) => key.startsWith('whatsapp-invitation:')
+  }, privacy, (client, key, terms) => key.startsWith('whatsapp-invitation:')
     ? invitations.authorize(client, key, terms) : consultations.authorize(client, key, terms), account,
   (client, key) => consultations.claimed(client, key), (client, key) => consultations.lockOutput(client, key));
-  return outbox;
+  return Object.assign(outbox, { consultations });
 }
 describe('M2 API / persistent worker boundary (synthetic transport and privacy)', () => {
   it('lists only free, consenting WhatsApp specialists on the pinned account in the free connection catalog', async () => {
@@ -278,6 +278,42 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
     await (await api()).stopResponses(call.callId);
     expect((await owner.query<{ status: string }>('SELECT status FROM calls')).rows[0]!.status).toBe('closed');
     expect((await owner.query('SELECT * FROM consultation_response_windows')).rows).toEqual(windows);
+    expect((await owner.query('SELECT 1 FROM whatsapp_feedback_offers')).rowCount).toBe(0);
+  });
+  it('projects a restricted API closure into the restricted worker feedback outbox', async () => {
+    const input = invitation();
+    const privacy = PrivacyService.forFreeConnection();
+    const requester = (await createFreeApiDomain(apiPool, account, privacy, operatingClock,
+      { publicInvestigationFeedback: true })).api(token);
+    await requester.interaction!('invite_expert', input);
+    const dispatcher = worker(false, privacy);
+    await dispatcher.dispatchNext();
+    await owner.query(`UPDATE whatsapp_invitations SET state='accepted',accepted_at=clock_timestamp(),
+      accepted_event_id=(SELECT id FROM channel_inbox_events WHERE event_key='consent')`);
+    const call = await requester.askExpert(input.question, 'Research', { investigationId, expertId, requestId: randomUUID() });
+    await dispatcher.dispatchNext();
+    const answer = (await owner.query<{ id: string }>(`INSERT INTO messages(call_id,author,content,reply_to_message_id)
+      SELECT id,'expert','Compare the sample groups.',original_message_id FROM calls WHERE id=$1 RETURNING id`, [call.callId])).rows[0]!;
+    await requester.stopResponses(call.callId);
+    expect((await owner.query('SELECT choice FROM whatsapp_feedback_offers WHERE call_id=$1', [call.callId])).rows[0])
+      .toEqual({ choice: null });
+    await expect(apiPool.query("UPDATE whatsapp_feedback_offers SET choice='accepted'")).rejects.toMatchObject({ code: '42501' });
+    await expect(apiPool.query("INSERT INTO whatsapp_feedback_offers(call_id,choice) VALUES($1,'accepted')", [call.callId]))
+      .rejects.toMatchObject({ code: '42501' });
+    await dispatcher.consultations.flushNotices();
+    await dispatcher.dispatchNext();
+    // Synthetic choice for this restricted role verification. The inbound transport binds the choice in the product suite.
+    await workerPool.query("UPDATE whatsapp_feedback_offers SET choice='accepted',decided_at=clock_timestamp() WHERE call_id=$1", [call.callId]);
+    await requester.interaction!('record_answer_feedback', { investigationId, requestId: randomUUID(),
+      answerId: answer.id, answerVersion: 1, origin: 'agent',
+      criteria: { relevance: 'met', completeness: 'partially_met', clarity: 'met', usefulness: 'not_assessed' },
+      comment: 'Keep this internal.', specialistComment: 'Explain how you selected the sample groups.' });
+    const restarted = worker(false, privacy);
+    await restarted.consultations.flushNotices();
+    await restarted.dispatchNext();
+    expect(sends.at(-1)?.content).toContain('Explain how you selected the sample groups.');
+    expect(sends.at(-1)?.content).not.toContain('Keep this internal.');
+    expect((await owner.query('SELECT attempt_count FROM feedback_deliveries')).rows).toEqual([{ attempt_count: 1 }]);
   });
   it('never retries an uncertain worker send, including recovery with another dispatcher', async () => {
     await (await api()).interaction!('invite_expert', invitation());

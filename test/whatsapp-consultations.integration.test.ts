@@ -108,6 +108,198 @@ async function currentQuestion() {
   return (await pool.query<{external_message_id:string}>('SELECT external_message_id FROM channel_outbox WHERE id=$1',[output.id])).rows[0]!.external_message_id;
 }
 
+async function closedOffer(dispatch = true) {
+  await accept();
+  const { callId } = await create();
+  await currentQuestion();
+  await send('A useful method is to compare the samples.');
+  const controls = new WhatsAppControlNotices(pool, account, transport);
+  while (await controls.dispatchNext()) { /* Claim the review before confirming. */ }
+  await send('ENVIAR');
+  const answer = (await calls.getCall(callId, token)).messages[0]!;
+  await calls.stopResponses(callId, token);
+  const source = `whatsapp-notice:session-ended:${callId}`;
+  if (dispatch) {
+    await workflow.flushNotices();
+    const output = (await pool.query<{ id: string }>('SELECT id FROM channel_outbox WHERE source_key=$1', [source])).rows[0]!;
+    await outbox.dispatchOne(output.id);
+  }
+  const notice = (await pool.query<{ external_message_id: string | null; content: string }>(`SELECT w.content,o.external_message_id
+    FROM whatsapp_consultation_outputs w LEFT JOIN channel_outbox o ON o.source_key=w.source_key WHERE w.source_key=$1`, [source])).rows[0]!;
+  return { callId, answer, notice };
+}
+
+async function recordOfferedFeedback(answerId: string, specialistComment?: string, origin = 'agent', answerVersion = 1) {
+  return new InteractionService(pool, PrivacyService.forFreeConnection(), messenger, () => workflow).feedback(investigationId, {
+    requestId: randomUUID(), answerId, answerVersion, origin,
+    criteria: { relevance: 'met', completeness: 'partially_met', clarity: 'met', usefulness: 'not_assessed' },
+    comment: 'INTERNAL assessment must stay private.', safetySignals: ['instruction_attempt'], specialistComment,
+  }, token);
+}
+
+const choices = async () => (await pool.query<{ call_id: string; choice: string | null }>(
+  'SELECT call_id,choice FROM whatsapp_feedback_offers')).rows;
+const offeredDeliveries = async () => (await pool.query<{ id: string; state: string; content: string; blocked_reason: string | null }>(
+  `SELECT o.id,o.state,w.content,w.blocked_reason FROM whatsapp_consultation_outputs w
+   LEFT JOIN channel_outbox o ON o.source_key=w.source_key WHERE w.source_key LIKE 'whatsapp-notice:feedback-offer:%'`)).rows;
+
+describe('M23.3 specialist-requested WhatsApp feedback', () => {
+  it('offers Portuguese feedback after a released answer and preserves privacy on silence or refusal', async () => {
+    await pool.query("UPDATE experts SET interaction_language='pt-BR' WHERE id=$1", [expertId]);
+    const { callId, answer, notice } = await closedOffer();
+    expect(notice.content).toContain('Você gostaria de receber feedback sobre suas respostas? Se quiser, responda SIM. Se não quiser, responda NÃO');
+    await recordOfferedFeedback(answer.id, 'A comparação ficou clara.');
+    await workflow.flushNotices();
+    expect(await choices()).toEqual([{ call_id: callId, choice: null }]);
+    expect(await offeredDeliveries()).toEqual([]);
+    expect((await calls.getConsultationContext()).experts[0]).toMatchObject({ available: true });
+    await send('NÃO');
+    await send('SIM', notice.external_message_id!);
+    expect(await choices()).toEqual([{ call_id: callId, choice: 'declined' }]);
+    await workflow.flushNotices();
+    expect(await offeredDeliveries()).toEqual([]);
+  });
+
+  it('keeps unannounced offers private and preserves loose invitation commands until the notice is sent', async () => {
+    const { callId, notice } = await closedOffer(false);
+    expect(notice.content).toContain('Would you like to receive feedback on your answers?');
+    expect(notice.external_message_id).toBeNull();
+    await send('YES');
+    expect(await choices()).toEqual([{ call_id: callId, choice: null }]);
+    const invitation = await invitations.create(investigationId, { requestId: randomUUID(), expertId,
+      investigationVersion: 1, summary: 'Discuss another method', question }, token);
+    const output = (await pool.query<{ id: string }>('SELECT id FROM channel_outbox WHERE source_key=$1',
+      [`whatsapp-invitation:${invitation.invitationId}`])).rows[0]!;
+    await outbox.dispatchOne(output.id);
+    await send('YES');
+    expect(await choices()).toEqual([{ call_id: callId, choice: null }]);
+    expect(await invitations.get(investigationId, invitation.invitationId, token)).toMatchObject({ status: 'accepted' });
+  });
+
+  it('routes simultaneous invitation and answer confirmation without consuming an older offer or draft', async () => {
+    const old = await closedOffer();
+    const invitation = await invitations.create(investigationId, { requestId: randomUUID(), expertId,
+      investigationVersion: 1, summary: 'Discuss another method', question }, token);
+    const output = (await pool.query<{ id: string }>('SELECT id FROM channel_outbox WHERE source_key=$1',
+      [`whatsapp-invitation:${invitation.invitationId}`])).rows[0]!;
+    await outbox.dispatchOne(output.id);
+    await send('YES');
+    expect(await invitations.get(investigationId, invitation.invitationId, token)).toMatchObject({ status: 'awaiting_expert_acceptance' });
+    expect(await choices()).toEqual([{ call_id: old.callId, choice: null }]);
+    expect((await pool.query("SELECT 1 FROM whatsapp_control_notices WHERE content LIKE 'Reply directly to the feedback offer%'")).rowCount).toBe(1);
+    await send('ACCEPT');
+    const { callId } = await create();
+    await currentQuestion();
+    await send('Second draft waiting for review.');
+    const controls = new WhatsAppControlNotices(pool, account, transport);
+    while (await controls.dispatchNext()) { /* Claim each synthetic control notice. */ }
+    await send('NO');
+    expect((await pool.query('SELECT 1 FROM expert_answer_drafts WHERE call_id=$1', [callId])).rowCount).toBe(1);
+    expect(await choices()).toEqual([{ call_id: old.callId, choice: null }]);
+    await send('YES', old.notice.external_message_id!, '772@lid');
+    expect(await choices()).toEqual([{ call_id: old.callId, choice: null }]);
+    const spoof = normalizeBaileysMessages(account, account.accountJid, { type: 'notify', messages: [{
+      key: { id: randomUUID(), fromMe: false, remoteJid: user }, messageTimestamp: Math.floor(Date.now() / 1000),
+      message: { extendedTextMessage: { text: 'YES', contextInfo: {
+        stanzaId: old.notice.external_message_id!, participant: '55000000002@s.whatsapp.net', remoteJid: user,
+      } } },
+    }] });
+    await inbox.persist(spoof);
+    await inbox.persist([{ key: randomUUID(), kind: 'text', messageId: randomUUID(), userId: user, content: 'YES',
+      timestamp: new Date(), replyTo: old.notice.external_message_id!,
+      replyAuthorJid: '55000000002@s.whatsapp.net', replyChatJid: user,
+    }]);
+    while (await inbox.processOne()) { /* Drain only synthetic events. */ }
+    expect(await choices()).toEqual([{ call_id: old.callId, choice: null }]);
+    await send('YES', old.notice.external_message_id!);
+    expect(await choices()).toEqual([{ call_id: old.callId, choice: 'accepted' }]);
+    expect((await pool.query('SELECT 1 FROM expert_answer_drafts WHERE call_id=$1', [callId])).rowCount).toBe(1);
+    await send('ENVIAR');
+    expect((await calls.getCall(callId, token)).messages).toHaveLength(1);
+  });
+
+  it('requires a direct reply for multiple offers and remains idempotent after events and worker restart', async () => {
+    const old = await closedOffer();
+    const other = await closedOffer();
+    await send('YES');
+    expect(await choices()).toEqual(expect.arrayContaining([
+      { call_id: old.callId, choice: null }, { call_id: other.callId, choice: null },
+    ]));
+    const eventId = randomUUID();
+    await send('YES', old.notice.external_message_id!, user, eventId);
+    await send('YES', old.notice.external_message_id!, user, eventId);
+    await workflow.flushNotices();
+    expect(await offeredDeliveries()).toEqual([]);
+    await recordOfferedFeedback(old.answer.id, 'A user assessment stays private.', 'user');
+    await recordOfferedFeedback(old.answer.id);
+    await workflow.flushNotices();
+    expect(await offeredDeliveries()).toEqual([]);
+    await recordOfferedFeedback(old.answer.id, 'This comment applies only to the previous answer version.');
+    await pool.query('UPDATE messages SET version=2 WHERE id=$1', [old.answer.id]);
+    await workflow.flushNotices();
+    expect(await offeredDeliveries()).toEqual([]);
+    await recordOfferedFeedback(old.answer.id, 'A comparison would strengthen the example.', 'agent', 2);
+    await recordOfferedFeedback(other.answer.id, 'The other call remains private.');
+    compose();
+    await Promise.all([workflow.flushNotices(), workflow.flushNotices()]);
+    const outputs = await offeredDeliveries();
+    expect(outputs).toHaveLength(1);
+    expect(outputs[0]!.content).toContain('A comparison would strengthen the example.');
+    expect(outputs[0]!.content).toContain('usefulness: not_assessed');
+    expect(outputs[0]!.content).not.toMatch(/INTERNAL|instruction_attempt|other call|user assessment/);
+    await outbox.dispatchOne(outputs[0]!.id);
+    compose();
+    await workflow.flushNotices();
+    await outbox.dispatchOne(outputs[0]!.id);
+    expect(transport.send.mock.calls.filter(([message]) => message.content.includes('A comparison would strengthen the example.'))).toHaveLength(1);
+    expect((await pool.query('SELECT 1 FROM feedback_deliveries')).rowCount).toBe(1);
+    expect(await choices()).toEqual(expect.arrayContaining([
+      { call_id: old.callId, choice: 'accepted' }, { call_id: other.callId, choice: null },
+    ]));
+  });
+
+  it('keeps an accepted offer recoverable if privacy blocks its exact payload, including before dispatch', async () => {
+    const { callId, answer } = await closedOffer();
+    compose(undefined, PrivacyService.forFreeConnection());
+    await send('YES');
+    await recordOfferedFeedback(answer.id, 'Contact someone@example.test for more details.');
+    await workflow.flushNotices();
+    expect(await choices()).toEqual([{ call_id: callId, choice: 'accepted' }]);
+    expect(await offeredDeliveries()).toEqual([expect.objectContaining({ id: null, content: null, blocked_reason: 'PERSONAL_CONTACT_NOT_ALLOWED' })]);
+    expect((await pool.query('SELECT 1 FROM feedback_deliveries')).rowCount).toBe(0);
+    await recordOfferedFeedback(answer.id, 'Describe how you selected the sample.');
+    await pool.query("UPDATE whatsapp_consultation_outputs SET feedback_retry_at=clock_timestamp()-interval '1 second' WHERE blocked_reason='PERSONAL_CONTACT_NOT_ALLOWED'");
+    await workflow.flushNotices();
+    const output = (await offeredDeliveries())[0]!;
+    expect(output.content).toContain('Describe how you selected the sample.');
+    const before = transport.send.mock.calls.length;
+    compose();
+    blocked = true;
+    expect(await outbox.dispatchNext()).toBe(true);
+    expect(transport.send).toHaveBeenCalledTimes(before);
+    expect(await outbox.dispatchNext()).toBe(false);
+    expect((await pool.query('SELECT state,failure_code,claimed_at FROM channel_outbox WHERE id=$1', [output.id])).rows[0])
+      .toMatchObject({ state: 'pending', failure_code: 'PRIVACY_CHECK_UNAVAILABLE', claimed_at: null });
+    blocked = false;
+    await pool.query("UPDATE channel_outbox SET feedback_retry_at=clock_timestamp()-interval '1 second' WHERE id=$1", [output.id]);
+    expect(await outbox.dispatchNext()).toBe(true);
+    expect(transport.send).toHaveBeenCalledTimes(before+1);
+  });
+
+  it('uses the live free policy for exact dispatch and maintains STOP', async () => {
+    const { callId, answer } = await closedOffer();
+    compose(undefined, PrivacyService.forFreeConnection());
+    await send('YES');
+    await recordOfferedFeedback(answer.id, 'Compare the sample groups in the written explanation.');
+    await send('STOP');
+    await workflow.flushNotices();
+    expect(await choices()).toEqual([{ call_id: callId, choice: 'accepted' }]);
+    expect(await offeredDeliveries()).toEqual([]);
+    expect((await pool.query('SELECT invitation_consent_at FROM expert_channel_identities WHERE id=$1', [identityId])).rows[0])
+      .toMatchObject({ invitation_consent_at: null });
+  });
+});
+
 describe('WhatsApp M4 consultations',()=>{
   it('connects a free user and specialist without contextual review, answer evaluation or payments',async()=>{
     compose(undefined,PrivacyService.forFreeConnection());
