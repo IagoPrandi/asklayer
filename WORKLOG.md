@@ -1,5 +1,30 @@
 # Worklog
 
+## 2026-11-21 — E23: M23.3 e Definition of Done aceitas
+
+Abri `AGENTS.md`, `.claude/CLAUDE.md`, o inventário de `.claude/skills`, `prd-etapas`, `askhuman-prd-governance`, `askhuman-production-release` e a referência coordenada, `askhuman-post-change`, `askhuman-live-test`, o PRD geral antes do PRD-23, os guias de AWS, Neon e portais e os recibos de E22. O `PRD.md` da raiz está ausente.
+
+O responsável disse “aceito. publique e faça o ensaio com whatsapp real”. Registrei o aceite de M23.3 e Definition of Done para o recorte local verificado. O código está no commit `c370267`, com as alterações preexistentes de outros escopos preservadas no checkout. O aceite autoriza a publicação e o ensaio gratuito, cujas evidências serão registradas em separado.
+
+- [x] **M23.3 aprovado** (21/11/2026, aceite explícito).
+
+## 2026-11-21 — E23: M23.3 entregue localmente
+
+Abri `AGENTS.md`, `.claude/CLAUDE.md`, as skills em `.claude/skills`, `askhuman-prd-governance`, `prd-etapas` e seus modelos, `askhuman-post-change`, o PRD geral, os PRDs 23, 07, 19 e 22, o guia do runtime gratuito e as entradas anteriores de E23. O `PRD.md` da raiz está ausente. O portão e a auditoria de sequência passaram para M23.3 após a aprovação por critérios de M23.2 no commit `00ebe21`.
+
+| Critério | Evidência |
+| --- | --- |
+| Oferta e elegibilidade | Testes de `test/whatsapp-consultations.integration.test.ts` exercitaram o aviso em EN/PT, sessão sem resposta, oferta ainda sem referência de transporte, recusa, silêncio e novos convites. |
+| Resolução da escolha | Os cenários de colisão preservaram convite e rascunho. A resposta direta vinculada ao aviso antigo resolveu apenas a oferta escolhida. Referência forjada e remetente diferente não autorizaram o envio. A migration 039 grava a escolha e o evento, e a API tem permissão apenas para criar a oferta pendente. |
+| Privacidade e retomada | O worker aguardou o comentário destinado ao especialista, aplicou a política ao conteúdo exato e manteve estado recuperável sob bloqueio. O filtro objetivo cobre e-mail, telefone e links. A sanitização de identificadores contextuais segue as instruções do agente e a política configurada. |
+| Entrega única | Testes exercitaram projeção concorrente, reinício, repetição de eventos e deduplicação por resposta e versão. O teste de papéis em `test/free-api.integration.test.ts` executou a criação e a entrega usando as permissões restritas de API e worker. |
+
+Sete testes focados de M23.3 passaram com PostgreSQL isolado e transporte sintético. Build, TypeScript, ESLint e `git diff --check` passaram. Reexecutei os scripts de mutação dos dois marcos no código combinado. As dez mutações foram detectadas. Saídas em `%TEMP%/askhuman-e23-final-evidence` e `%TEMP%/askhuman-e23-m233-evidence`. A regressão detectou a ordenação incorreta de `wait_for_answer` no catálogo esperado por `scripts/live-test.ts`. Reordenei a mesma lista e os quatro testes do launcher passaram.
+
+A regressão de 71 arquivos somou 1.421 casos aprovados após repetições, 11 opcionais pulados e quatro falhas reproduzidas no commit anterior à etapa, `190f1ca`. Duas falhas são expectativas antigas sem `interactionLanguage`, e duas são casos do limite de renderização no Telegram. As suítes de prévia, contas e portal do especialista passaram os 112 casos na repetição após os timeouts de encerramento, com sincronização de disco desabilitada apenas no PostgreSQL descartável dessa repetição. A preparação inicial da landing também foi repetida com a variável de teste própria e passou os 43 casos. As falhas e as repetições constam nos logs em `%TEMP%/askhuman-e23-final-evidence`.
+
+As verificações de MCP e HTTP usaram serviços em loopback e bancos descartáveis. A prévia visual da porta 3101 serve apenas o portal, com página e script retornando 200 após o build. O verificador de estrutura do PRD-23, o portão com auditoria de sequência, o inventário de 23 PRDs e `git diff --check` passaram. A entrega permanece no checkout local, com M23.3 e Definition of Done aguardando aceite explícito. Ensaio real e publicação exigem autorização própria.
+
 ## 2026-11-21 — E23: M23.2 aprovada por critérios
 
 Abri `AGENTS.md`, `.claude/CLAUDE.md`, `.claude/skills`, `askhuman-prd-governance`, `prd-etapas` e seus modelos de briefing e WORKLOG, `askhuman-post-change`, o PRD geral, os PRDs 23, 07, 19 e 22 e os registros anteriores de E23. O `PRD.md` da raiz está ausente. Após “implemente prd23” e “continue”, criei a branch `e23/feedback-obrigatorio-mcp`, isolei o registro anterior de M23.1 no commit `66629ef` e executei o portão, que passou para M23.2.
