@@ -119,7 +119,7 @@ interface ReportDetail {
   state: string;
   report: { evidence: unknown[]; markdown: string; costs: { spent: string; committed: string } };
 }
-async function investigation(maxRounds = 10) {
+async function investigation() {
   const response = await app.inject({
     method: 'POST',
     url: '/investigations',
@@ -130,7 +130,6 @@ async function investigation(maxRounds = 10) {
       deliverable: 'Decision report',
       plan: ['Diagnose', 'Compare', 'Consolidate'],
       completionCriteria: ['State trade-offs and evidence gaps'],
-      maxRounds,
       maxWaitSeconds: 86400,
     },
   });
@@ -214,6 +213,24 @@ afterAll(async () => {
 });
 
 describe('interaction services with real PostgreSQL and explicit contextual contract fixture (not MTEST)', () => {
+  it('rejects obsolete maxRounds and preserves idempotent replay of a legacy investigation', async () => {
+    const requestId=randomUUID();
+    const input={requestId,objective:'Compare approaches',deliverable:'Report',plan:['Compare'],completionCriteria:['Decision'],maxWaitSeconds:300};
+    const invalid=await app.inject({method:'POST',url:'/investigations',headers,payload:{...input,maxRounds:5}});
+    expect(invalid.statusCode).toBe(400);
+    const first=await app.inject({method:'POST',url:'/investigations',headers,payload:input});
+    expect(first.statusCode,first.body).toBe(200);
+    expect(first.json()).not.toHaveProperty('maxRounds');
+    const {maxWaitSeconds,...fields}=input;
+    const legacyHash=createHash('sha256').update(JSON.stringify({...fields,maxRounds:5,maxWaitSeconds})).digest('hex');
+    await pool.query('UPDATE investigations SET max_rounds=5,input_hash=$2 WHERE id=$1',[first.json<{investigationId:string}>().investigationId,legacyHash]);
+    const replay=await app.inject({method:'POST',url:'/investigations',headers,payload:input});
+    expect(replay.statusCode,replay.body).toBe(200);
+    expect(replay.json()).toMatchObject({investigationId:first.json<{investigationId:string}>().investigationId});
+    const changed=await app.inject({method:'POST',url:'/investigations',headers,payload:{...input,objective:'Changed'}});
+    expect(changed.json()).toMatchObject({error:{code:'IDEMPOTENCY_CONFLICT'}});
+  });
+
   it('blocks inspection failures before persistence, dispatch or financial commitment', async () => {
     const id = await investigation();
     inspectionFailure = true;
@@ -235,7 +252,7 @@ describe('interaction services with real PostgreSQL and explicit contextual cont
     },
   );
   it('recovers five rounds after restart, consumed answers, late attribution and feedback gaps', async () => {
-    const id = await investigation(5);
+    const id = await investigation();
     const requestId = randomUUID();
     const initial = await ask(id, requestId);
     expect(initial.statusCode).toBe(201);
@@ -323,16 +340,11 @@ describe('interaction services with real PostgreSQL and explicit contextual cont
     expect(
       detail.feedbackCoverage.every((f) => f.status === 'feedback_pending'),
     ).toBe(true);
-    expect(
-      (
-        await app.inject({
-          method: 'POST',
-          url: `/calls/${callId}/messages`,
-          headers,
-          payload: { requestId: randomUUID(), message: structured },
-        })
-      ).json(),
-    ).toMatchObject({ error: { code: 'INVESTIGATION_ROUND_LIMIT' } });
+    const sixth = await app.inject({
+      method: 'POST', url: `/calls/${callId}/messages`, headers,
+      payload: { requestId: randomUUID(), message: structured },
+    });
+    expect(sixth.statusCode, sixth.body).toBe(201);
     const answerIds = history.filter(m => m.author === 'expert').map(m => m.id);
     const report = reportFor(answerIds);
     report.findings.push({ text: 'Activation and support effort must be measured before a causal conclusion.', kind: 'expert_finding', sourceAnswerIds: answerIds.slice(2, 3) },
@@ -351,7 +363,7 @@ describe('interaction services with real PostgreSQL and explicit contextual cont
     expect(recovered.report.markdown).toContain('Expert statement: Prefer assisted onboarding');
     expect(recovered.report.markdown).not.toContain('Private account name');
     expect(recovered.report.costs).toMatchObject({ spent: '0', committed: '0' });
-    expect(deliveries.filter(d => d.kind === 'question')).toHaveLength(5);
+    expect(deliveries.filter(d => d.kind === 'question')).toHaveLength(6);
     await pool.query(`WITH created_window AS (
       INSERT INTO expert_identity_windows(expert_id,starts_at,expires_at)
       VALUES($1,clock_timestamp(),clock_timestamp()+interval '1 hour') RETURNING id,expires_at
@@ -913,7 +925,7 @@ describe('interaction services with real PostgreSQL and explicit contextual cont
       'UPDATE experts SET charges=true,wallet_address=$2 WHERE id=$1',
       [expertId, expertWallet],
     );
-    const id = await investigation(3);
+    const id = await investigation();
     expect(
       (await pool.query('SELECT escrow_id FROM budget_rounds')).rowCount,
     ).toBe(0);

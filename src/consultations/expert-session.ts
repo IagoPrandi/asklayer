@@ -1,4 +1,4 @@
-import { normalizeInteractionCommand } from '../channels/interaction-command.js';
+import { invitationCommand, normalizeInteractionCommand } from '../channels/interaction-command.js';
 import type { InteractionLanguage } from '../channels/interaction-language.js';
 import { randomUUID } from 'node:crypto';
 import { withTransaction, type DatabaseClient, type DatabasePool } from '../db/pool.js';
@@ -85,7 +85,7 @@ export class ExpertSessionService {
     if (call.status === 'closed') return {handled:false};
     const rawCommand = normalizeInteractionCommand(input.content);
     const command = rawCommand === 'RECUSAR' ? 'DECLINE' : rawCommand === 'ENVIAR' || rawCommand === 'SIM' ? 'YES' : rawCommand === 'EDITAR' || rawCommand === 'NAO' ? 'NO' : rawCommand === 'ACEITAR' ? 'ACCEPT' : rawCommand;
-    if (command === 'DECLINE') {
+    if (command === 'DECLINE' || (call.invitation_pending && invitationCommand(input.content) === 'DECLINE')) {
       await this.close(client,call.id,'The session has ended. You can receive new consultation requests.');
       return {handled:true};
     }
@@ -95,7 +95,7 @@ export class ExpertSessionService {
         WHERE c.id=$1 AND c.invitation_expires_at>clock_timestamp() AND date_trunc('milliseconds',n.claimed_at)<=$2
           AND n.status IN ('sending','sent','uncertain') AND (v.id IS NULL OR v.state='active' AND v.wait_until>clock_timestamp())`,[call.id,input.receivedAt])).rowCount;
       if (!live) { await input.notice(sessionText('This invitation is unavailable. Wait for a new consultation request.',call.interaction_language)); return {handled:true}; }
-      if (command !== 'ACCEPT') { await input.notice(sessionText(SESSION_INVITATION,call.interaction_language)); return {handled:true}; }
+      if (invitationCommand(input.content) !== 'ACCEPT') { await input.notice(sessionText(SESSION_INVITATION,call.interaction_language)); return {handled:true}; }
       await client.query('UPDATE calls SET invitation_pending=false WHERE id=$1',[call.id]);
       return {handled:true,dispatch:call.id};
     }

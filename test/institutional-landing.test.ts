@@ -118,10 +118,12 @@ describe('institutional landing', () => {
 describe('expert landing call to action', () => {
   it.each(['en', 'pt-BR'] as const)('sends every join call to the expert portal sign-in and has no form or script of its own (%s)', language => {
     const page = landingPage(config, language);
-    expect(page.split(`href="/sign-in?next=/expert&amp;lang=${language}"`)).toHaveLength(6); // desktop header, mobile menu, hero, join panel and closing
+    expect(page.split(`href="/sign-in?next=/expert&amp;lang=${language}"><span data-copy="Become an expert">${language === 'pt-BR' ? 'Torne-se especialista' : 'Become an expert'}</span>`)).toHaveLength(5); // desktop header, mobile menu, hero and callout
     expect(page.split(`class="button button-secondary" data-language-link href="/sign-in?next=/app&amp;lang=${language}"`)).toHaveLength(3);
     expect(page).not.toContain('↗');
-    expect(page).toContain(language === 'pt-BR' ? 'Cadastre-se como especialista' : 'Sign up as an expert');
+    expect(page).not.toContain('id="join"');
+    expect(page).toMatch(/class="container closing"[\s\S]*?<\/section>\s*<section class="container faq section-grid"/);
+    expect(page.match(/<footer\b[\s\S]*?<\/footer>/)?.[0]).toBe(institutionalPage(config, language).match(/<footer\b[\s\S]*?<\/footer>/)?.[0]);
     expect(page).not.toMatch(/pre-register|pré-cadastro|id="registration"|type="email"|expert-waitlist|landing\.js/i);
     expect(page.match(/<form\b/g)).toHaveLength(1); // the language picker only
     expect(page).toContain('<script src="/experts/assets/language.js" defer></script>');

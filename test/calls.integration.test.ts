@@ -661,11 +661,11 @@ describe('MCP Streamable HTTP transport', () => {
         'get_session',
         'invite_expert',
         'record_answer_feedback',
-        'send_followup',
         'share_answer_feedback',
         'start_session',
         'stop_responses',
         'update_investigation',
+        'wait_for_answer',
       ]);
       expect(tools.tools.find(({ name }) => name === 'get_answer')?.annotations).toMatchObject({
         readOnlyHint: false,
@@ -727,8 +727,8 @@ describe('MCP Streamable HTTP transport', () => {
       expect(getMirroredStructuredContent(consumedText)).toEqual(consumed.structuredContent);
 
       const followup = await client.callTool({
-        name: 'send_followup',
-        arguments: { callId, message: 'Which edge cases matter most?' },
+        name: 'ask_expert',
+        arguments: { callId, question: 'Which edge cases matter most?' },
       });
       expect(followup.structuredContent).toMatchObject({ status: 'open' });
       const stopped = await client.callTool({ name: 'stop_responses', arguments: { callId } });

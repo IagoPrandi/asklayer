@@ -275,6 +275,8 @@ Toda a lógica é testada com relógio injetável e um verificador de pagamento 
 - [x] Serviço de preferências com locks na ordem existente, idempotência por `update_id` e evento de auditoria
 
 ### Milestone 2 — Redação de identidade em todas as saídas
+
+**Recorte de lançamento gratuito PRD-22 M22.3 (20/11/2026).** O desenho anterior vinculou nome e contato à janela de identidade. Na consulta gratuita do novo portal, o especialista pode autorizar seu nome, localização e organização profissional com padrão fechado. A projeção do catálogo lê as permissões atuais. A da conversa exige autorização desde sua criação e aplica revogação em cada leitura. O e-mail de cadastro é privado. O contato de divulgação segue a janela de identidade. Essa mudança segue D-E22-14 e D-E22-18 e tem verificação e aceite próprios. Evidência no [WORKLOG](../../WORKLOG.md#2026-11-20--prd-22-m223-local-specialist-privacy-delivery).
 - [x] Objeto `expert` redigido na camada de serviço e usado por todas as rotas HTTP e tools do MCP
 - [x] `get_consultation_context` com `alias`, `identity`, `billing` e `paymentReady` anulável
 - [x] Testes de vazamento sobre `structuredContent`, espelho em texto, corpo HTTP, mensagens de erro e logs, com especialista sem janela, com `name` e com `name_and_contact`

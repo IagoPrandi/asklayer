@@ -7,8 +7,8 @@
 | Campo | Valor |
 | --- | --- |
 | Produto | AskHuman |
-| Versão | 0.17 |
-| Data | 15/11/2026 (America/Sao_Paulo) |
+| Versão | 0.18 |
+| Data | 20/11/2026 (America/Sao_Paulo) |
 | Responsável pelo aceite | Usuário, como responsável pelo produto |
 | PRD mãe | [PRD-19 — Lançamento da interação gratuita](PRD-Lancamento-Interacao-Gratuita.md), M1/R6 e M2/R1–R2; instruções de conexão de R7 |
 | Registro geral | [PRD geral de implementação](../PRD-Geral-Implementacao.md), entrada PRD-20 |
@@ -314,6 +314,10 @@ Entrega e evidência entram em itálico junto ao item. Todas as caixas ficam des
 - [ ] **M5.6 — Dívida de M3.4:** verificar M10 real com canal/destinatário corretos, confirmação, lembretes, recusa/encerramento e expiração. Exigir participantes autorizados e os controles de cadastro/consentimento/canal, acesso, sessão e política explícita da seção 5.6; testes sintéticos/readiness não quitam esta dívida.
 - [ ] **M5.7 — Dívida de M3.1:** medir capacidade/dimensão mínima sob carga e histórico/sync reais, consumo/cota restante Neon e orçamento recorrente da janela 09h–21h. Incluir drenagem/suspensão/outras ativações e limites AWS/créditos, sem upgrade silencioso. Amostras pareadas ociosas e estimativas não quitam esta dívida; articular com custos/alertas/plano de saída de M5.4.
 - [ ] **M5.8 — Dívida de M3.5 e critérios originais:** provar eventos com computador do desenvolvedor desconectado e recuperar banco/sessão de forma coordenada, preservando destinatário/atribuição/deadlines em concorrência, lease perdido, lock residual e entrega incerta, sem segundo owner, reset de prazo ou reenvio cego. Preservar a distinção entre restart de sessão já verificado, testes locais históricos e cenários reais ainda não executados.
+
+**Evidência complementar de M5.8 (20/11/2026):** o incidente do `LINK` fora da janela motivou recuperação local de vinculação, com fila privada limitada e retomada do proprietário após falha de persistência ou perda de lease. Os testes locais verificam os fluxos simulados. A janela de operação e os critérios reais de recuperação coordenada e M10 permanecem. Ver [WORKLOG](../../../WORKLOG.md#2026-11-20--recover-whatsapp-link-messages-after-database-outages).
+
+**Publicação complementar de M5.8 (20/11/2026):** a imagem autorizada reconectou a sessão existente e manteve um único lease no banco hospedado. A fila privada foi inicializada. O ensaio coordenado com indisponibilidade real, destinatário, atribuição e prazos permanece pendente. Ver [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-whatsapp-link-recovery-on-the-existing-worker).
 
 **Critérios de aprovação**
 

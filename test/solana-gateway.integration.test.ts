@@ -552,7 +552,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         await webhook('/charge off', deliveries[1]);
         const budgetBefore = (await call('get_session', { sessionId })).structuredContent;
         const balanceBefore = await balances();
-        const free = await call('send_followup', { callId, message: 'Free middle question' });
+        const free = await call('ask_expert', { callId, question: 'Free middle question' });
         expect(free.structuredContent).toMatchObject({ billing: 'free', status: 'open' });
         expect(free.structuredContent).not.toHaveProperty('payment');
         await webhook('Free middle answer', deliveries[2]);
@@ -566,7 +566,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         expect(await balances()).toEqual(balanceBefore);
         const freeBalanceAfter = await balances();
         await webhook('/charge default', deliveries[2]);
-        const paidAgain = await call('send_followup', { callId, sessionId, requestId: randomUUID(), message: 'Paid final question' });
+        const paidAgain = await call('ask_expert', { callId, sessionId, requestId: randomUUID(), question: 'Paid final question' });
         await settle(paidAgain, 2, deliveries[3]!);
         expect(receipts[0]!.escrow).not.toBe(receipts[1]!.escrow);
         expect(receipts[0]!.depositSignature).not.toBe(receipts[1]!.depositSignature);
@@ -1051,7 +1051,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
             expect(resumed.isError).not.toBe(true);
             sessionId = z.object({ sessionId: z.string().uuid() }).parse(resumed.structuredContent).sessionId;
           }
-          const result = round === 1 ? created : await client.callTool({ name: 'send_followup', arguments: { callId, sessionId, requestId: randomUUID(), message: 'Second paid question' } });
+          const result = round === 1 ? created : await client.callTool({ name: 'ask_expert', arguments: { callId, sessionId, requestId: randomUUID(), question: 'Second paid question' } });
           expect(result.isError).not.toBe(true);
           const paid = z.object({ payment: z.object({ round: z.number(), escrow: z.string(), depositSignature: z.string() }) }).parse(result.structuredContent);
           expect(paid.payment.round).toBe(round);
@@ -1135,7 +1135,7 @@ describe.skipIf(process.env.RUN_SOLANA_LOCAL_TESTS !== '1')(
         const released = await client.callTool({ name: 'get_answer', arguments: { callId: paid.callId } });
         expect(released.structuredContent).toMatchObject({ payment: { status: 'settled' }, messages: [{ content: 'Held MCP answer' }] });
         expect(JSON.stringify(released.content)).toContain('Held MCP answer');
-        const followup = await client.callTool({ name: 'send_followup', arguments: { callId: paid.callId, sessionId, requestId: randomUUID(), message: 'Follow-up' } });
+        const followup = await client.callTool({ name: 'ask_expert', arguments: { callId: paid.callId, sessionId, requestId: randomUUID(), question: 'Follow-up' } });
         expect(followup.isError).not.toBe(true);
         const followupPayment = z.object({ payment: z.object({ round: z.literal(2), escrow: z.string(), depositSignature: z.string() }) }).parse(followup.structuredContent);
         expect(followupPayment.payment.escrow).not.toBe(paid.payment.escrow);

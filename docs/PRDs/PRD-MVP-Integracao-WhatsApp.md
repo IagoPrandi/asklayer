@@ -223,6 +223,8 @@ Em 2026-10-22, um reinício controlado da mesma sessão/banco restaurou conexão
 
 ### M4 — Consulta gratuita completa — Concluído no recorte aceito
 
+**Revisão de mensagens M22.1 (20/11/2026).** O fluxo aceito instruía `ACCEPT`, `DECLINE`, `YES` e `NO`. Após o primeiro ensaio real do MCP, o fluxo local passou a instruir os comandos do idioma fixado na consulta e a aceitar as palavras em inglês. `NÃO` acompanha o estado de convite ou revisão. A alteração tem verificação e aceite próprios no PRD-22 e preserva o aceite anterior. Evidência no [WORKLOG](../../WORKLOG.md#2026-11-20--prd-22-m221-local-messaging-delivery).
+
 **Exceção de escopo do primeiro lançamento — 15/11/2026:** o usuário determinou conectar usuários e especialistas pelo fluxo local gratuito, sem revisão contextual, avaliação automática de respostas ou pagamentos. O perfil explícito `free-connection-unreviewed-1` registra vínculo de conteúdo/destinatário, não um parecer aprovado. Aplicável somente à composição gratuita de lançamento; o perfil revisado legado e seu aceite histórico permanecem. Preservados cadastro/prova de canal, consentimento/CHARGE OFF, isolamento, convite/aceite, rascunho/YES, prazos e encerramento. A revisão formal adicional de qualificações fica posterior. Novo recorte exige verificação/aceite próprios; código local não publica/reabre a sessão removida. Previsto anteriormente revisor obrigatório; realizado perfil sem revisão por decisão de produto, sem aprovações sintéticas. Evidência/impacto: PRD-19 e WORKLOG, “Align the first free connection launch with the user's intended scope”.
 
 

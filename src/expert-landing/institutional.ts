@@ -1,6 +1,6 @@
 import type { LandingConfig } from './config.js';
 import { copyAttribute, copyText, escapeCopy, translate, type Language, type Message } from './i18n.js';
-import { connectAgentLink, landingHeader } from './navigation.js';
+import { becomeExpertLink, connectAgentLink, landingFooter, landingHeader } from './navigation.js';
 
 type Entry = readonly [Message, Message];
 type Icon = keyof typeof glyphs;
@@ -25,8 +25,8 @@ const medallion = (icon: Icon): string => `<svg class="medallion" viewBox="0 0 4
 
 export function institutionalPage(config: LandingConfig, language: Language = 'en'): string {
   const text = (message: Message): string => copyText(message, language);
-  const expertLink = (label: Message, button = true): string => `<a data-language-link href="/experts?lang=${language}"${button ? ' class="button button-secondary"' : ''}>${text(label)}</a>`;
-  const becomeExpert = `<a class="button button-secondary" data-language-link href="/sign-in?next=/expert&amp;lang=${language}">${text('Become an expert')}</a>`;
+  const expertLink = (label: Message): string => `<a data-language-link href="/experts?lang=${language}" class="button button-secondary">${text(label)}</a>`;
+  const becomeExpert = becomeExpertLink(language, true);
   const connect = (): string => connectAgentLink(language);
   const heading = (eyebrow: Message, title: Message): string => `<div class="section-heading"><p class="eyebrow">${text(eyebrow)}</p><h2>${text(title)}</h2></div>`;
   const items = (entries: readonly (readonly [Icon, Message, Message])[]): string => entries.map(([icon, title, body]) => `<article>${medallion(icon)}<div><h3>${text(title)}</h3><p>${text(body)}</p></div></article>`).join('');
@@ -60,7 +60,7 @@ export function institutionalPage(config: LandingConfig, language: Language = 'e
     ['Can I trust the answers?', 'Consider the answer in context and verify important information before acting on it.'],
   ];
   const heroTitle = 'Is AI always right?';
-  const heroIntro = 'Today, we can ask AI practically anything and get a convincing answer. The problem is that even a wrong answer can sound right.';
+  const heroIntro = 'We can ask AI anything. But how can we know whether to trust the answer?';
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-copy="${escapeCopy(heroTitle)}">${escapeCopy(translate(heroTitle, language))}</title>
   <meta name="description" ${copyAttribute('content', heroIntro, language)}>
@@ -99,6 +99,6 @@ export function institutionalPage(config: LandingConfig, language: Language = 'e
     <div class="institutional-section-action">${expertLink('Join the expert network')}</div></div></div></section>
   <section class="beige" id="faq"><div class="container section-grid"><div class="section-heading"><h2>${text('Your questions, answered here.')}</h2></div><div class="faq-list">${questions.map(([question, answer]) => `<details><summary>${text(question)}<span class="faq-toggle" aria-hidden="true"></span></summary><p>${text(answer)}</p></details>`).join('')}</div></div></section>
   <section class="container institutional-closing"><h2>${text('AI knows a lot. Together, we know more.')}</h2><div class="institutional-actions">${connect()}${becomeExpert}</div></section></main>
-  <footer class="container institutional-footer"><div class="institutional-footer-brand"><a class="brand brand-lockup" data-language-link href="/?lang=${language}" ${copyAttribute('aria-label', 'AskHuman home', language)}><img src="/experts/assets/askhuman-logo.svg" alt="AskHuman" width="230" height="120" loading="lazy"></a><p class="micro" lang="en">Connecting human expertise and artificial intelligence.</p></div><nav ${copyAttribute('aria-label', 'Footer navigation', language)}><a href="#how-it-works">${text('How it works')}</a>${expertLink('For experts', false)}<a data-language-link href="/experts/privacy?lang=${language}">${text('Privacy')}</a><a data-language-link href="/terms?lang=${language}">${text('Terms of use')}</a><a href="mailto:${escapeCopy(config.supportEmail)}">${escapeCopy(config.supportEmail)}</a></nav></footer>
+  ${landingFooter(language, config.supportEmail)}
   </body></html>`;
 }

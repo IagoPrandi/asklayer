@@ -244,10 +244,10 @@ async function exerciseOutputs(expertId: string): Promise<{ outputs: Output[]; e
     const asked = await tool('ask', 'ask_expert', { question: 'MCP question?', topic: SPECIALTY, expertId });
     const mcpCallId = asked!.callId as string;
     await tool('busy ask error', 'ask_expert', { question: 'Again?', topic: SPECIALTY, expertId }, true);
-    await tool('awaiting follow-up error', 'send_followup', { callId: mcpCallId, message: 'More?' }, true);
+    await tool('awaiting follow-up error', 'ask_expert', { callId: mcpCallId, question: 'More?' }, true);
     expect((await reply(nextUpdateId++, await telegramMessageId(mcpCallId))).statusCode).toBe(200);
     await tool('answer', 'get_answer', { callId: mcpCallId });
-    await tool('follow-up', 'send_followup', { callId: mcpCallId, message: 'Follow-up?' });
+    await tool('follow-up', 'ask_expert', { callId: mcpCallId, question: 'Follow-up?' });
     await tool('stop', 'stop_responses', { callId: mcpCallId });
     await tool('unknown answer error', 'get_answer', { callId: randomUUID() }, true);
   } finally {

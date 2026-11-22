@@ -22,7 +22,7 @@
 
 # Será que a IA está sempre certa?
 
-Hoje, podemos perguntar praticamente qualquer coisa à inteligência artificial e receber uma resposta convincente. O problema é que até uma resposta errada pode parecer correta.
+Podemos perguntar qualquer coisa à IA. Mas como saber se podemos confiar na resposta?
 
 Com a **AskHuman**, seu agente de IA pode consultar especialistas humanos para esclarecer dúvidas, questionar conclusões e trazer a perspectiva de quem realmente entende do assunto.
 

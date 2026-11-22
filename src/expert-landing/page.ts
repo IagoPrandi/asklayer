@@ -1,11 +1,8 @@
-import { ANALYTICS_SCRIPT, PRIVACY_PATH, type LandingConfig } from './config.js';
+import { ANALYTICS_SCRIPT, type LandingConfig } from './config.js';
 import { areaExamples } from './areas.js';
 import { copyText, copyAttribute, translate, type Language, type Message } from './i18n.js';
-import { connectAgentLink, landingHeader } from './navigation.js';
+import { becomeExpertLink, connectAgentLink, landingFooter, landingHeader } from './navigation.js';
 
-const escape = (value: string): string => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
-const cta = (language: Language): string => `<a class="button" data-language-link href="/sign-in?next=/expert&amp;lang=${language}">${copyText("Sign up as an expert", language)}</a>`;
-const artwork = (name: string, className: string, width: number, height: number, sizes: string, format: 'avif' | 'webp' = 'avif', widths = [400, 800]): string => `<img class="painting ${className}" src="/experts/assets/${name}-${widths[0]}.${format}" srcset="${widths.map(size => `/experts/assets/${name}-${size}.${format} ${size}w`).join(', ')}" sizes="${sizes}" alt="" aria-hidden="true" width="${width}" height="${height}" loading="lazy" decoding="async">`;
 const faq: [Message, Message][] = [
   ["Who can join AskHuman?", "If you have expertise built through professional practice, study, teaching, or research, you can create an expert profile. All fields are welcome."],
   ["Is there a fee to join or stay in the network?", "No. Registration and continued membership in the AskHuman expert network are completely free. You do not need to provide payment details or connect a wallet to join."],
@@ -19,7 +16,7 @@ const faq: [Message, Message][] = [
 
 
 export function landingPage(config: LandingConfig, language: Language = 'en'): string {
-  const policy = `<a href="${PRIVACY_PATH}" target="_blank" rel="noopener noreferrer">${copyText("Privacy Notice", language)}</a>`;
+  const cta = becomeExpertLink(language);
   const exampleItems = areaExamples.map(example => `<li>${copyText(example, language)}</li>`).join('');
   const exampleRows = [0, 7].map(offset => {
     const areas = [...areaExamples.slice(offset), ...areaExamples.slice(0, offset)];
@@ -31,11 +28,11 @@ export function landingPage(config: LandingConfig, language: Language = 'en'): s
   <title data-copy="AskHuman for Experts | Expert registration">${translate("AskHuman for Experts | Expert registration", language)}</title><meta name="description" ${copyAttribute("content", "Create your free expert profile on AskHuman and choose whether to receive consultation invitations on WhatsApp.", language)}>
   <link rel="stylesheet" href="/experts/assets/landing.css"><script src="/experts/assets/language.js" defer></script>${config.webAnalytics ? ANALYTICS_SCRIPT : ''}</head><body>
   <a class="skip" href="#main">${copyText("Skip to content", language)}</a>
-  ${landingHeader(language, [cta(language), connectAgentLink(language, true)])}
+  ${landingHeader(language, [cta, connectAgentLink(language, true)])}
   <main id="main"><section class="hero"><div class="hero-art" aria-hidden="true"><img class="painting hero-backdrop" src="/experts/assets/athens-hero-backdrop-1280.webp" srcset="/experts/assets/athens-hero-backdrop-640.webp 640w, /experts/assets/athens-hero-backdrop-1280.webp 1280w, /experts/assets/athens-hero-backdrop-2560.webp 2560w" sizes="100vw" alt="" width="2560" height="2004" decoding="async"><img class="painting hero-figures" src="/experts/assets/athens-band-trimmed-1280.webp" srcset="/experts/assets/athens-band-trimmed-640.webp 640w, /experts/assets/athens-band-trimmed-1280.webp 1280w, /experts/assets/athens-band-trimmed-2560.webp 2560w, /experts/assets/athens-band-trimmed-3840.webp 3840w" sizes="104vw" alt="" width="1350" height="455" decoding="async"></div><div class="container hero-inner"><div class="hero-copy"><div class="hero-heading"><p class="eyebrow">${copyText("Expert registration is open", language)}</p><h1>${copyText("Work with AI. Don’t be replaced by it.", language)}</h1></div></div>
   <div class="hero-side"><div class="intro"><p>${copyText("AI answers almost anything. But it doesn’t always offer the depth, context, and judgment of someone who truly knows the subject.", language)}</p>
   <p>${copyText("AskHuman connects AI agents with experts like you. Share your knowledge with people who need it and be part of this new way of working with AI.", language)}</p></div>
-  <div class="hero-actions">${cta(language)}</div></div></div></section>
+  <div class="hero-actions">${cta}</div></div></div></section>
   <section class="beige"><div class="container audience section-grid"><div class="section-heading"><p class="eyebrow">${copyText("Knowledge has value", language)}</p><h2>${copyText("You’ve built knowledge.", language)}<br>${copyText("Now expand its reach.", language)}</h2></div><div class="audience-copy"><p>${copyText("AskHuman lets you put years of study, research or practical experience to work on relevant questions.", language)}</p><p>${copyText("Whether you’re a researcher, educator, academic, independent consultant, or experienced professional, your specialized knowledge can help answer questions that general information alone cannot.", language)}</p></div>${examples}</div></section>
   <section class="container expertise-benefits"><div class="benefits-intro"><div><p class="eyebrow">${copyText("Built around your expertise", language)}</p><h2>${copyText("Make your expertise work for you.", language)}</h2></div></div><div class="columns benefits">
   <article><span class="number" aria-hidden="true">01</span><h3>${copyText("A qualified channel for your expertise", language)}</h3><p>${copyText("Connect with people and businesses who ask questions in your field through their AI agent.", language)}</p></article>
@@ -49,9 +46,7 @@ export function landingPage(config: LandingConfig, language: Language = 'en'): s
   <article><h3>${copyText("Your data and contributions remain yours", language)}</h3><p>${copyText("Your personal data and original contributions remain yours. AskHuman handles them under the Privacy Notice and participation terms, without taking ownership of your expertise.", language)}</p></article>
   <article><h3>${copyText("No AI training by AskHuman", language)}</h3><p>${copyText("AskHuman does not use your personal data or answers to train AI models. Answers are shared to address specific questions under the applicable participation terms.", language)}</p></article>
   <article><h3>${copyText("Every answer is attributed and traceable", language)}</h3><p>${copyText("Within AskHuman, each answer is linked to its author and the question it addresses. Attribution can use your specialist alias, in line with the platform’s identity settings.", language)}</p></article></div></section>
-  <section class="beige registration-section" id="join"><div class="container registration"><div class="registration-aside"><div class="registration-intro"><h2>${copyText("Create your expert profile.", language)}</h2><p>${copyText("Tell us your field and what you have worked on. You can update your profile at any time.", language)}</p></div><div class="jerome-scene">${artwork('jerome-study-room', 'jerome-room', 1600, 2092, '(max-width: 58.75em) 520px, 852px', 'webp', [800, 1600])}${artwork('jerome-study-corrected', 'jerome-painting', 1214, 1295, '(max-width: 58.75em) 220px, 360px', 'webp', [400, 800, 1200])}</div></div>
-  <div class="registration-join">${cta(language)}</div></div></section>
-  <section class="container faq section-grid"><div class="section-heading"><h2>${copyText("Your questions, answered.", language)}</h2></div><div class="faq-list">${faq.map(([question, answer]) => `<details><summary>${copyText(question, language)}<span class="faq-toggle" aria-hidden="true"></span></summary><p>${copyText(answer, language)}</p></details>`).join('')}</div></section>
-  <section class="beige"><div class="container closing"><div><h2>${copyText("Your knowledge deserves a wider reach.", language)}</h2></div>${cta(language)}</div></section></main>
-  <footer class="container"><a class="brand brand-lockup" data-language-link href="/?lang=${language}" ${copyAttribute("aria-label", "AskHuman home", language)}><img src="/experts/assets/askhuman-logo.svg" alt="AskHuman" width="230" height="120" loading="lazy"></a><div>${policy}<a href="mailto:${escape(config.supportEmail)}">${escape(config.supportEmail)}</a></div></footer></body></html>`;
+  <section class="beige"><div class="container closing"><div><h2>${copyText("Your knowledge deserves a wider reach.", language)}</h2></div>${cta}</div></section>
+  <section class="container faq section-grid"><div class="section-heading"><h2>${copyText("Your questions, answered.", language)}</h2></div><div class="faq-list">${faq.map(([question, answer]) => `<details><summary>${copyText(question, language)}<span class="faq-toggle" aria-hidden="true"></span></summary><p>${copyText(answer, language)}</p></details>`).join('')}</div></section></main>
+  ${landingFooter(language, config.supportEmail)}</body></html>`;
 }

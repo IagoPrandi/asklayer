@@ -68,6 +68,23 @@ describe('Telegram session conversation',()=>{
     expect((await pool.query('SELECT 1 FROM expert_answer_drafts')).rowCount).toBe(0);
   });
 
+  it('handles Portuguese invitation and state-dependent review while retaining English commands',async()=>{
+    await pool.query("UPDATE experts SET interaction_language='pt-BR' WHERE id=$1",[expertId]);
+    const call=await create();
+    expect(messenger.sendNotice.mock.calls.at(-1)![1]).toContain('ACEITAR');
+    await send('sIm');
+    await send('First draft');
+    expect(messenger.sendNotice.mock.calls.at(-1)![1]).toContain('EDITAR');
+    await send('n\u00e3O');
+    await send('Revised draft');
+    await send('enviar');
+    expect((await calls.getCall(call.callId)).messages[0]!.content).toBe('Revised draft');
+    await send('DECLINE');
+    await create();
+    await send('n\u00c3o');
+    expect((await calls.getConsultationContext()).experts[0]!.available).toBe(true);
+  });
+
   it('allows a literal YES or NO answer before the confirmation state',async()=>{
     const call=await create();await send('ACCEPT');await send('YES');
     expect(await answerCount()).toBe(0);
@@ -113,7 +130,8 @@ describe('Telegram session conversation',()=>{
     expect((await calls.getCall(call.callId)).messages[0]!.content).toBe('A promptly confirmed answer');
   });
 
-  it('persists exactly two threshold reminders across restarts and expires an answered session',async()=>{
+  it.each(['en', 'pt-BR'] as const)('persists threshold reminders and expires an answered session in %s',async language=>{
+    await pool.query('UPDATE experts SET interaction_language=$2 WHERE id=$1',[expertId,language]);
     const call=await create();await send('ACCEPT');
     await pool.query("UPDATE consultation_response_windows SET started_at=clock_timestamp()-interval '8 minutes',deadline_at=clock_timestamp()+interval '7 minutes'");
     await calls.sessions.tick();await calls.sessions.tick();
@@ -122,6 +140,8 @@ describe('Telegram session conversation',()=>{
     calls=new CallService(pool,messenger,undefined,undefined,syntheticPrivacy);
     await calls.sessions.tick();await calls.sessions.tick();
     expect((await pool.query('SELECT percentage FROM consultation_reminders ORDER BY percentage')).rows).toEqual([{percentage:50},{percentage:80}]);
+    const reminders=messenger.sendNotice.mock.calls.map(call=>call[1]);
+    expect(reminders.some(text=>text.includes(language === 'pt-BR' ? 'RECUSAR' : 'DECLINE'))).toBe(true);
     await send('Answer before the deadline');await send('YES');
     await pool.query("UPDATE consultation_response_windows SET deadline_at=clock_timestamp()-interval '1 second'");
     await calls.sessions.tick();

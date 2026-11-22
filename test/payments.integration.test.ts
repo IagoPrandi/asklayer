@@ -644,7 +644,7 @@ describe('off-chain payment domain', () => {
     const client = new Client({ name: 'm7-http', version: '1.0.0' });
     try {
       await client.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`)));
-      const result = await client.callTool({ name: 'send_followup', arguments: { callId: call.callId, message: 'Follow-up' } });
+      const result = await client.callTool({ name: 'ask_expert', arguments: { callId: call.callId, question: 'Follow-up' } });
       expect(result.isError).toBe(true);
       expect(JSON.stringify(result)).toContain('PAYMENT_SIGNER_UNAVAILABLE');
       expect((await pool.query('SELECT * FROM call_escrows')).rowCount).toBe(1);
@@ -1454,7 +1454,7 @@ describe('privacy M5 per-expert round billing', () => {
     expect(response.json()).toMatchObject({ billing: 'free', status: 'open', expert: { identity: 'hidden' } });
     expect(response.json()).not.toHaveProperty('payment');
     expect(messenger.deliveries).toHaveLength(1);
-    expect(messenger.deliveries[0]!.content).toContain('This question is unpaid, according to your settings.');
+    expect(messenger.deliveries[0]!.content).not.toContain('This question is unpaid, according to your settings.');
     expect(messenger.deliveries[0]!.content).not.toMatch(/deadline|fee|amount|round \d/i);
     const freeOutcome=await reply(call.callId,now,100,++update);
     expect(freeOutcome,messenger.notices.at(-1)).toBe('accepted');
@@ -1642,7 +1642,7 @@ describe('privacy M5 per-expert round billing', () => {
       expect(await reply(call.callId, now, 100, ++update)).toBe('accepted');
       const answers = await client.callTool({ name: 'get_answer', arguments: { callId: call.callId } });
       expect(answers.structuredContent).toMatchObject({ billing: 'free', messages: [{ billing: 'free', content: privateAnswer }] });
-      const followup = await client.callTool({ name: 'send_followup', arguments: { callId: call.callId, message: 'Still free?' } });
+      const followup = await client.callTool({ name: 'ask_expert', arguments: { callId: call.callId, question: 'Still free?' } });
       expect(followup.isError).not.toBe(true);
       expect(followup.structuredContent).toMatchObject({ billing: 'free', status: 'open' });
       expect(JSON.stringify(followup.content)).toContain('free');

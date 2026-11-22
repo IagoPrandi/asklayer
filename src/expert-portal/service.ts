@@ -179,14 +179,16 @@ export function linkedinAddress(raw: string): string | null | undefined {
   } catch { return undefined; }
 }
 
-export type ProfileFieldIssue = FieldIssue | 'linkedin' | 'language';
-type ProfileIssues = Partial<Record<ProfileField | 'linkedin' | 'country' | 'interactionLanguage', ProfileFieldIssue>>;
+export type ProfileFieldIssue = FieldIssue | 'linkedin' | 'language' | 'additional';
+type ProfileIssues = Partial<Record<ProfileField | 'linkedin' | 'country' | 'interactionLanguage' | 'additionalInformation', ProfileFieldIssue>>;
 export type ProfileResult = { saved: true } | { saved: false; fields: ProfileIssues };
 
 /** The five chat fields plus the optional LinkedIn address, validated by the same rule as the chat registration. */
 export async function saveProfile(pool: DatabasePool, userId: string, input: Record<string, unknown>): Promise<ProfileResult> {
   const values: Partial<Record<ProfileField, string>> = {};
   const issues: ProfileIssues = {};
+  const additional = input.additionalInformation === undefined ? undefined : parseAdditionalInformation(input.additionalInformation);
+  if (additional === undefined && input.additionalInformation !== undefined) issues.additionalInformation = 'additional';
   const interactionLanguage = input.interactionLanguage;
   if (interactionLanguage !== undefined && !isInteractionLanguage(interactionLanguage)) issues.interactionLanguage = 'language';
   const countryInput = input.country;
@@ -223,6 +225,7 @@ export async function saveProfile(pool: DatabasePool, userId: string, input: Rec
       if (country !== (existing?.country ?? ''))
         await writeProfessional(client, expertId, country ? { country } : {}, ['country']);
     }
+    if (additional !== undefined) await writeAdditionalInformation(client, expertId, additional);
     await client.query(`INSERT INTO whatsapp_participation_events(identity_id,kind,policy,origin) VALUES($1,'profile_updated',$2,'web')`,
       [identity.id, WHATSAPP_CONSENT_VERSION]);
     await recordSubmission(client, expertId);
@@ -259,20 +262,11 @@ export function parseProfessional(input: Record<string, unknown>): ProfessionalP
  */
 export async function saveProfessional(pool: DatabasePool, userId: string, input: Record<string, unknown>): Promise<void> {
   if (Object.hasOwn(input, 'additionalInformation')) {
-    const raw = input.additionalInformation;
-    if (typeof raw !== 'string' || Object.keys(input).length !== 1)
-      throw new InputError('PROFESSIONAL_INVALID', 'The public profile has an invalid value.');
-    const value = raw.replace(/\r\n?/g, '\n');
-    const parsed = additionalInformationSchema.safeParse(value);
-    if (CONTROL.test(value.replace(/\n/g, '')) || (!parsed.success && value.trim() !== ''))
-      throw new InputError('PROFESSIONAL_INVALID', 'The public profile has an invalid value.');
+    const value = Object.keys(input).length === 1 ? parseAdditionalInformation(input.additionalInformation) : undefined;
+    if (value === undefined) throw new InputError('PROFESSIONAL_INVALID', 'The public profile has an invalid value.');
     await withTransaction(pool, async client => {
       const expertId = await ownExpert(client, userId);
-      await ensureProfessionalRow(client, expertId);
-      const { version } = (await client.query<{ version: number }>(`UPDATE expert_professional_profiles
-        SET additional_information=$2,version=version+1,previewed_version=NULL,updated_at=clock_timestamp()
-        WHERE expert_id=$1 RETURNING version`, [expertId, parsed.success ? parsed.data : null])).rows[0]!;
-      await recordProfessionalChange(client, expertId, version, parsed.success, ['additionalInformation']);
+      await writeAdditionalInformation(client, expertId, value);
     });
     return;
   }
@@ -283,6 +277,22 @@ export async function saveProfessional(pool: DatabasePool, userId: string, input
     const expertId = await ownExpert(client, userId);
     await writeProfessional(client, expertId, profile, professionalFields);
   });
+}
+
+function parseAdditionalInformation(raw: unknown): string | null | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const value = raw.replace(/\r\n?/g, '\n');
+  const parsed = additionalInformationSchema.safeParse(value);
+  if (CONTROL.test(value.replace(/\n/g, '')) || (!parsed.success && value.trim() !== '')) return undefined;
+  return parsed.success ? parsed.data : null;
+}
+
+async function writeAdditionalInformation(client: DatabaseClient, expertId: string, value: string | null): Promise<void> {
+  await ensureProfessionalRow(client, expertId);
+  const { version } = (await client.query<{ version: number }>(`UPDATE expert_professional_profiles
+    SET additional_information=$2,version=version+1,previewed_version=NULL,updated_at=clock_timestamp()
+    WHERE expert_id=$1 RETURNING version`, [expertId, value])).rows[0]!;
+  await recordProfessionalChange(client, expertId, version, value !== null, ['additionalInformation']);
 }
 
 async function writeProfessional(

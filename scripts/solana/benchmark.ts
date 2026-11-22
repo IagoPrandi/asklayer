@@ -150,7 +150,7 @@ async function main() {
         try {
           const paid = await client.callTool(round === 1
             ? { name: 'ask_expert', arguments: { sessionId, requestId: randomUUID(), question: 'Which procurement constraint should a B2B research pilot investigate?', topic: 'M8 benchmark' } }
-            : { name: 'send_followup', arguments: { callId, sessionId, requestId: randomUUID(), message: `Benchmark follow-up ${round}: how should the pilot validate this constraint?` } }, undefined, { timeout: 120_000 });
+            : { name: 'ask_expert', arguments: { callId, sessionId, requestId: randomUUID(), question: `Benchmark follow-up ${round}: how should the pilot validate this constraint?` } }, undefined, { timeout: 120_000 });
           if (paid.isError) {
             const text = paid.content as { type: string; text?: string }[];
             const error = z.object({ error: z.object({ code: z.string().regex(/^[A-Z_]+$/), recovery: z.object({ callId: z.string().uuid().optional(), escrow: z.string().optional(), depositSignature: z.string().optional() }).optional() }) }).parse(JSON.parse(text.find((part) => part.type === 'text')!.text!));

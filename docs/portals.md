@@ -154,6 +154,27 @@ administrator's `/admin` session lasts at most 12 hours, and an administrator ac
 
 ## Specialist link and worker
 
+The portal creates `LINK <code>` (valid 10 minutes, one open code per account) and shows the WhatsApp number from
+`PORTAL_WHATSAPP_NUMBER`. The worker resolves the code in a database transaction and answers on WhatsApp,
+so the number must be the one the worker is paired with. A specialist becomes eligible when the profile is saved, the
+participation notice is accepted, the number is linked and free mode is on, unless the admin suspends them or they pause;
+approval by the admin is a later review, not a precondition.
+
+The recovery worker deployed on 2026-11-20 can process standalone `LINK` messages that WhatsApp supplies on reconnect or that the worker
+staged during a database outage. A still-valid code follows the regular linking flow. A recognized expired or replaced code
+gets instructions to generate a new code in the specialist portal between 09:00 and 21:00 São Paulo time and send it within
+10 minutes. Delivery of offline messages depends on WhatsApp. Hosted readiness and reconnection were verified. An end-to-end
+test with a real message queued during a database outage is pending.
+
+The web portal displays one concise participation notice in the page language, English or Brazilian Portuguese. Its wording differs from the longer WhatsApp notice. Both languages use
+the same consent version as WhatsApp.
+
+Every signed-in account can open `/expert` from the **Specialist portal** link on any `/app` page, including before linking
+WhatsApp. In the specialist's basic information,
+the optional country is published when saved and helps format a national phone number. The contact number is stored in
+international form. In the separate Additional information field, saving publishes the text to the specialist directory and
+saving it empty hides it. Existing structured profile values retain their draft and publication state.
+
 In the local PRD-22 preview, `/expert` adds independent disclosure controls for the specialist's name, location and an organization they explicitly enter for disclosure. Each starts off. The organization field rejects contact details and control characters. Registration email is private. Changes apply to new consultations and revocation takes effect on later reads. Incoming attachment preferences are separate and delivery awaits the media workflow. The free directory requires a non-identifying subject, checks disclosure on every page and returns a cursor while more relevant, available specialists remain. The settings and their audit require migrations 037 and 038 and updated restricted-role grants.
 
 The profile also allows each specialist to choose English or Brazilian Portuguese for interactions. The directory reports
@@ -166,21 +187,6 @@ whose startup allowlist includes the new columns. Workers that dispatch previous
 must support the language snapshots. The down migration refuses to remove Portuguese preferences or localized history.
 
 The authorized 2026-11-20 release applied migration 035 and the scoped portal grants. Compatibility deployment `dpl_3PEiw4rgxycKvR7F6hU3W3sML2Nb` preceded the grant change. Release `dpl_65kh4WYgv3vWDBY75xdgeXKE6iyE` now serves the public domain. The isolated hosted test verified saving a language and retrieving it via MCP. See [WORKLOG](../WORKLOG.md#2026-11-20--publish-specialist-interaction-language).
-
-The portal creates `LINK <code>` (valid 10 minutes, one open code per account) and shows the WhatsApp number from
-`PORTAL_WHATSAPP_NUMBER`. The worker resolves the code inside the transaction that receives the message and answers on WhatsApp,
-so the number must be the one the worker is paired with. A specialist becomes eligible when the profile is saved, the
-participation notice is accepted, the number is linked and free mode is on, unless the admin suspends them or they pause;
-approval by the admin is a later review, not a precondition.
-
-The web portal displays one concise participation notice in the page language, English or Brazilian Portuguese. Its wording differs from the longer WhatsApp notice. Both languages use
-the same consent version as WhatsApp.
-
-Every signed-in account can open `/expert` from the **Specialist portal** link on any `/app` page, including before linking
-WhatsApp. In the specialist's basic information,
-the optional country is published when saved and helps format a national phone number. The contact number is stored in
-international form. In the separate Additional information field, saving publishes the text to the specialist directory and
-saving it empty hides it. Existing structured profile values retain their draft and publication state.
 
 The 2026-11-20 release (`dpl_E1hZu1Loxr7mfK66PjbEagni7PKq`) applied migration 034 and refreshed the account role grants with `--install` on isolated Preview and Production. The previous function rejected grants on columns outside its allowlist. The compatible deployment `dpl_2WdHpGgQMyGz6Z7fKmekQQFAzNDM` served production before the grants changed and is the rollback candidate with the new schema. Evidence is in [WORKLOG](../WORKLOG.md#2026-11-20--publish-portal-and-landing-updates).
 The optional description lives outside the structured profile JSON so deployed catalogue readers using the older JSON schema

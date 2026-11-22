@@ -187,7 +187,7 @@ async function saveProfile(form: HTMLFormElement): Promise<void> {
     updatePhone();
     if (linkedin) linkedin.value = completeLinkedinAddress(linkedin.value);
     const data = new FormData(form);
-    const payload = Object.fromEntries(['name', 'specialty', 'education', 'country', 'email', 'phone', 'linkedin', 'interactionLanguage'].map(name => [name, field(data, name)]));
+    const payload = Object.fromEntries(['name', 'specialty', 'education', 'country', 'email', 'phone', 'linkedin', 'interactionLanguage', 'additionalInformation'].map(name => [name, field(data, name)]));
     const reply = await send('/expert/profile', payload);
     if (reply.status === 400 && reply.body.error?.code === 'PROFILE_INVALID' && reply.body.fields) {
       showFieldIssues(form, reply.body.fields);
@@ -196,17 +196,6 @@ async function saveProfile(form: HTMLFormElement): Promise<void> {
     }
     if (!reply.ok) { const text = failureMessage(reply); if (text) showError(text); return; }
     if (status) status.textContent = message('PROFILE_SAVED');
-  });
-}
-
-async function savePublic(form: HTMLFormElement): Promise<void> {
-  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-  await run(submit, async () => {
-    const data = new FormData(form);
-    const payload = { additionalInformation: field(data, 'additionalInformation') };
-    const reply = await send('/expert/professional', payload);
-    if (!reply.ok) { const text = failureMessage(reply); if (text) showError(text); return; }
-    if (status) status.textContent = message('PUBLIC_SAVED');
   });
 }
 
@@ -248,7 +237,6 @@ document.addEventListener('click', event => {
 document.addEventListener('submit', event => {
   const form = event.target instanceof HTMLFormElement ? event.target : undefined;
   if (form?.id === 'profile-form') { event.preventDefault(); void saveProfile(form); }
-  else if (form?.id === 'public-form') { event.preventDefault(); void savePublic(form); }
   else if (form?.id === 'privacy-form') { event.preventDefault(); void savePrivacy(form); }
 });
 

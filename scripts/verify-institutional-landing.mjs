@@ -225,14 +225,15 @@ try {
     assert.equal(await page.locator('.hero h1').innerText(), expertHeadlines[language]);
     assert.equal(await page.locator('.hero .intro > p').count(), 2);
     assert.equal(await page.locator('.hero-actions .micro').count(), 0);
-    assert.equal(await page.locator('#join .registration-join .micro').count(), 0);
+    assert.equal(await page.locator('#join').count(), 0);
+    assert.equal(await page.locator('section:has(> .closing) + section.faq').count(), 1);
     assert.equal(await page.locator('.faq-list details').count(), 8);
     for (const width of [320, 390, 768, 769, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       const compact = width <= 768;
       const buttons = page.locator('header .button:visible');
       const fontSizes = await page.locator('.hero h1, .hero .intro').evaluateAll(elements => elements.map(element => parseFloat(getComputedStyle(element).fontSize)));
-      assert.deepEqual(fontSizes, heroFontSizes.get(width), `Shared hero typography: ${language}/${width}`);
+      assert.equal(fontSizes[0], heroFontSizes.get(width)[0], `Shared hero title typography: ${language}/${width}`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `Expert overflow: ${language}/${width}`);
       assert.equal(await mobileMenu.isVisible(), compact);
       assert.equal(await buttons.count(), compact ? 0 : 2);
@@ -248,12 +249,13 @@ try {
       assert.equal(connect.searchParams.get('next'), '/app');
       assert.equal(register.searchParams.get('lang'), language);
       assert.equal(connect.searchParams.get('lang'), language);
+      assert.equal(await page.locator('.landing-footer nav a:visible').count(), 5);
       assert.equal(await page.locator('.button:not(.button-secondary)').evaluateAll(links => links.every(link => getComputedStyle(link).color === 'rgb(255, 255, 255)' && !link.textContent.includes('↗'))), true);
-      if ([390, 1440].includes(width)) await page.screenshot({ path: `${destination}/experts-${language}-${width}.png` });
+      if ([390, 1440].includes(width)) await page.screenshot({ path: `${destination}/experts-${language}-${width}.png`, fullPage: true });
       if (compact) await mobileMenu.press('Enter');
     }
   }
-  await page.getByRole('link', { name: 'Sign up as an expert', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Become an expert', exact: true }).first().click();
   await page.waitForURL(url => url.pathname === '/sign-in' && url.searchParams.get('next') === '/expert' && url.searchParams.get('lang') === 'en');
   await page.goto(`${origin}/experts/privacy`);
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
@@ -279,7 +281,7 @@ try {
   assert.equal(await transcript.evaluate(element => getComputedStyle(element).overflowY), 'auto');
   await native.goto(`${origin}/experts?lang=pt-BR`);
   await native.locator('header .header-menu summary').click();
-  assert.deepEqual(await native.locator('header .button:visible').allInnerTexts(), ['Cadastre-se como especialista', 'Conecte seu agente']);
+  assert.deepEqual(await native.locator('header .button:visible').allInnerTexts(), ['Torne-se especialista', 'Conecte seu agente']);
   await noScript.close();
   assert.deepEqual(errors, []);
   assert.deepEqual(failures, []);

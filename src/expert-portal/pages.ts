@@ -38,6 +38,7 @@ function scriptMessages(language: Language): string {
     PRIVACY_INVALID: language === 'pt-BR' ? 'Informe uma organização válida antes de autorizar a divulgação.' : 'Enter a valid organization before enabling disclosure.',
     PERSONAL_CONTACT_NOT_ALLOWED: language === 'pt-BR' ? 'Retire e-mail, telefone e links da organização.' : 'Remove email addresses, phone numbers and links from the organization.',
     PROFILE_INVALID: text('Check the highlighted fields and try again.', language),
+    ISSUE_additional: text('The public profile has an invalid value. Check the fields and try again.', language),
     ISSUE_control: text('Use a single line without control or invisible characters.', language),
     ISSUE_length: text('Enter 1 to {max} characters.', language),
     ISSUE_email: text('Enter a valid email address.', language),
@@ -217,13 +218,11 @@ ${field('phone', 'Contact phone', 'tel', 'tel', formatContactPhone(expert.phone 
 <p class="field-error" id="err-interactionLanguage" role="alert" hidden></p>
 <label for="f-linkedin">${t('LinkedIn profile (optional)')}</label><input id="f-linkedin" name="linkedin" type="url" maxlength="500" autocomplete="url" inputmode="url" aria-describedby="err-linkedin" value="${escapeHtml(expert.linkedin ?? '')}" placeholder="https://www.linkedin.com/in/your-profile">
 <p class="field-error" id="err-linkedin" role="alert" hidden></p>
-<button class="button" type="submit" data-working="${escapeHtml(text('Saving…', language))}">${t('Save profile')}</button>
-</form>
-<form id="public-form" class="section-gap">
 <label for="p-additional">${t('Additional information (optional)')}</label>
-<textarea id="p-additional" name="additionalInformation" rows="6" maxlength="${ADDITIONAL_INFORMATION_MAX}" autocomplete="off" placeholder="${t('Describe the topics you want to discuss, your experience and what you know. For example: I work in logistics and can advise on inventory planning.')}" aria-describedby="public-hint">${escapeHtml(view.additionalInformation ?? '')}</textarea>
+<textarea id="p-additional" name="additionalInformation" rows="6" maxlength="${ADDITIONAL_INFORMATION_MAX}" autocomplete="off" placeholder="${t('Describe the topics you want to discuss, your experience and what you know. For example: I work in logistics and can advise on inventory planning.')}" aria-describedby="public-hint err-additionalInformation">${escapeHtml(view.additionalInformation ?? '')}</textarea>
 <p class="hint" id="public-hint">${t('This information is not shown in the free specialist directory.')}</p>
-<button class="button" type="submit" data-working="${escapeHtml(text('Saving…', language))}">${t('Save additional information')}</button>
+<p class="field-error" id="err-additionalInformation" role="alert" hidden></p>
+<button class="button" type="submit" data-working="${escapeHtml(text('Saving…', language))}">${t('Save profile')}</button>
 </form>${feedback}`;
   return frame({ language, current: 'profile', title: 'Specialist profile | AskHuman', body, path });
 }

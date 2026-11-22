@@ -291,8 +291,16 @@ The proposed template does not implement an unattended billing cutoff.
   Shutdown drains committed work before releasing the direct advisory lease.
 - Lease lost: new processing stops, the socket fails closed, readiness fails and
   a fixed diagnostic is emitted. Graceful shutdown still closes/releases the
-  damaged client and removes its owned local lock. No automatic re-pair or
-  rebind is attempted. Investigate connectivity/ownership before restarting.
+  damaged client and removes its owned local lock. The recovery worker
+  releases the failed owner and attempts to restart with the same pin within the
+  operating window. The normal pairing and ownership checks still apply.
+- LINK recovery (deployed 2026-11-20): the worker reads standalone `LINK` messages from authenticated offline batches the
+  provider delivers on reconnect. It stages only the code hash, exact message identity, sender and timestamp on the private
+  encrypted session volume. The queue is capped at 1,024 entries and discards entries older than 24 hours when it drains. Database admission still
+  requires a recognized capability. A recent expired/replaced web code leads to a guidance notice under the existing attempt
+  limits. Session history imports and offline consultation replies stay excluded. A fixed staging error indicates the private
+  volume needs operator inspection. The hosted release confirmed the new image, readiness HTTP 200, a connected WhatsApp
+  session, private queue directory and one database lease. A real queued message during a database outage remains unverified.
 - Crash/residual lock: automatic restart intentionally stops at the existing
   lock. Verify the exact host/container and all previous owners are stopped,
   inspect the recorded PostgreSQL advisory lease, then remove only that verified

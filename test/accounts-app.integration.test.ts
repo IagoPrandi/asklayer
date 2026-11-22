@@ -83,7 +83,7 @@ const call = (name: string, args: Record<string, unknown> = {}) => rpc('tools/ca
 const mcpStatus = async (token: string): Promise<number> => (await mcp.fetch(new Request('https://mcp.test/mcp', { method: 'POST',
   headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}` }, body: call('get_service_status') }))).status;
 const investigationInput = (objective: string) => ({ requestId: randomUUID(), objective, deliverable: 'A recommendation',
-  plan: ['Ask a specialist'], completionCriteria: ['A confirmed answer'], maxRounds: 2, maxWaitSeconds: 300 });
+  plan: ['Ask a specialist'], completionCriteria: ['A confirmed answer'], maxWaitSeconds: 300 });
 async function createInvestigation(token: string, objective: string): Promise<void> {
   const response = await mcp.fetch(new Request('https://mcp.test/mcp', { method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}` },

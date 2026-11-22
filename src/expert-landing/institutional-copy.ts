@@ -5,7 +5,7 @@ export const institutionalPortuguese = {
   'Connect your agent': 'Conecte seu agente',
   'Join as an expert': 'Faça parte como especialista',
   'Is AI always right?': 'Será que a IA está sempre certa?',
-  'Today, we can ask AI practically anything and get a convincing answer. The problem is that even a wrong answer can sound right.': 'Hoje, podemos perguntar praticamente qualquer coisa à inteligência artificial e receber uma resposta convincente. O problema é que até uma resposta errada pode parecer correta.',
+  'We can ask AI anything. But how can we know whether to trust the answer?': 'Podemos perguntar qualquer coisa à IA. Mas como saber se podemos confiar na resposta?',
   'With ': 'Com a ',
   ', your AI agent can consult human experts to clarify questions, challenge conclusions, and hear from people who truly know the subject.': ', seu agente de IA pode consultar especialistas humanos para esclarecer dúvidas, questionar conclusões e trazer a perspectiva de quem realmente entende do assunto.',
   'Example conversation': 'Exemplo de conversa',

@@ -1,0 +1,4 @@
+interface:
+  display_name: "AskHuman Post-change Procedures"
+  short_description: "Refresh previews and release approved AskHuman changes"
+  default_prompt: "Use $askhuman-post-change to validate changes, refresh the local preview, and publish only when production is explicitly requested and approved."

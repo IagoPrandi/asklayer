@@ -4,6 +4,7 @@
 .institutional .hero h1 { margin-bottom: 32px; }
 .institutional .hero-side { padding-top: 8px; }
 .institutional .hero-copy .intro { margin-bottom: 0; }
+.institutional .hero .intro { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: clamp(1.125rem, 2.2vw, 1.5rem); }
 .institutional .hero-side .hero-actions { margin-top: 28px; }
 .institutional .section-heading h2 { max-width: 24ch; }
 .institutional .section-grid .section-heading h2 { max-width: 17ch; }
@@ -88,11 +89,6 @@
 .institutional .institutional-closing { text-align: center; padding-block: 72px; }
 .institutional .institutional-closing h2 { max-width: 24ch; margin-inline: auto; margin-bottom: 32px; font-size: 44px; }
 .institutional .institutional-closing .institutional-actions { justify-content: center; }
-.institutional .institutional-footer { align-items: flex-start; gap: 40px; border-top: 1px solid var(--line); }
-.institutional .institutional-footer-brand { display: block; max-width: 34ch; }
-.institutional .institutional-footer-brand p { margin-top: 0; }
-.institutional .institutional-footer nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
-.institutional .institutional-footer-label { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
 @media (max-width: 68.75em) {
   .institutional .areas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -131,6 +127,4 @@
   .institutional .institutional-closing { padding-block: 44px; }
   .institutional .institutional-closing h2 { font-size: 32px; }
   .institutional .institutional-closing .button { width: 100%; }
-  .institutional .institutional-footer { gap: 24px; }
-  .institutional .institutional-footer nav { column-gap: 20px; }
 }

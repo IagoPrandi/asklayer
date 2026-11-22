@@ -301,6 +301,7 @@ describe('M21.5.3 linking the WhatsApp number from the web', () => {
     expect(html).toContain('Get a new code');
     expect(await arrive(NUMBER, message)).toMatchObject({ received: 1 });
     expect(lastReply(NUMBER)).toContain('generate a new code between 09:00 and 21:00');
+    expect(lastReply(NUMBER)).toContain('https://www.useaskhuman.com/expert');
     expect(await count('SELECT count(*) AS n FROM expert_accounts')).toBe(0);
     expect(await count('SELECT count(*) AS n FROM experts')).toBe(0);
     // Asking again works: the expired code is revoked and a new one waits.
@@ -415,6 +416,7 @@ describe('M21.5.2 profile, terms and free mode', () => {
     const { message } = await response.json() as { message: string };
     await arrive(NUMBER, message);
     expect(lastReply(NUMBER)).toContain('Seu número do WhatsApp agora está vinculado');
+    expect(lastReply(NUMBER)).toContain('https://www.useaskhuman.com/expert');
     expect(await page('/expert/profile?lang=en', who)).toMatch(/<option value="pt-BR" selected/);
     await arrive(NUMBER, 'HELP');
     expect(lastReply(NUMBER)).toMatch(/comandos|use|envie/i);
@@ -497,6 +499,13 @@ describe('M21.5.2 profile, terms and free mode', () => {
     await owner.query(`UPDATE expert_professional_profiles SET draft=draft || '{"region":"Unpublished region"}' WHERE expert_id=$1`, [expert.id]);
 
     const description = 'I can advise on logistics.\nEight years of inventory planning.';
+    const form = await page('/expert/profile', alice);
+    expect(form).toMatch(/<form id="profile-form"[\s\S]*name="additionalInformation"[\s\S]*Save profile<\/button>[\s\S]*<\/form>/);
+    expect(form).not.toContain('Save additional information');
+    const rejected = await act('/expert/profile', alice, { ...profile, name: 'Should not save', additionalInformation: 'Spoofed\u202e text' });
+    expect(rejected.status).toBe(400);
+    expect((await expertOf(alice))?.name).not.toBe('Should not save');
+    expect((await act('/expert/profile', alice, { ...profile, additionalInformation: description.replace('\n', '\r\n') })).status).toBe(200);
 
     expect((await act('/expert/professional', alice, { additionalInformation: 'Spoofed\u202e text' })).status).toBe(400);
     expect((await act('/expert/professional', alice, { additionalInformation: description.replace('\n', '\r\n') })).status).toBe(200);
@@ -512,6 +521,7 @@ describe('M21.5.2 profile, terms and free mode', () => {
     expect((await owner.query('SELECT draft,published,additional_information FROM expert_professional_profiles WHERE expert_id=$1', [expert.id])).rows[0])
       .toEqual({ draft: { country: 'Portugal', publicEducation: 'Original public education', region: 'Unpublished region' },
         published: { country: 'Portugal', publicEducation: 'Original public education' }, additional_information: description });
+    expect((await act('/expert/profile', alice, { ...profile, additionalInformation: '' })).status).toBe(200);
     expect((await directory()).find(entry => entry.id === expert.id)?.professional).not.toHaveProperty('additionalInformation');
   });
 

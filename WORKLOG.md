@@ -1,5 +1,47 @@
 # Worklog
 
+## 2026-11-21 — Publicação das duas landings em produção
+
+Consultei `AGENTS.md`, `.claude/CLAUDE.md`, `.claude/skills`, a skill de publicação, a referência de pós-alteração, o guia das landings, `vercel.json`, `.vercelignore`, `package.json` e o recibo da versão pública anterior. O `PRD.md` da raiz está ausente. O responsável autorizou a publicação com “publqiue em produção”, após solicitar as revisões da landing de especialistas e da abertura institucional.
+
+Parti do deployment público `dpl_AjzLqvakFGuq24FCqfEDxJ8Cjx54`, base `c370267`, e conferi o pacote anterior pelo manifesto. Dos 316 arquivos enviados, somente sete arquivos das landings mudaram. Manifesto SHA-256 `62bdd6724f88e26bf079e41d9ff7221a41a588247bdbeeb0c9988c14c7f1d1d5`. O build completo, TypeScript, lint, 30 testes e `git diff --check` passaram no candidato. No Preview `dpl_98AD83Cjy9FgLWqTuUxEkyE3GXwp`, 18 checks passaram e as mesmas oito falhas de portal e OAuth do Preview anterior retornaram 500.
+
+O candidato protegido `dpl_DqPYxxrGLHkTAbBkDGC2z6bPJLBf` passou nos 27 checks e foi promovido. Confirmei o deployment servindo `www.useaskhuman.com` em READY e os mesmos 27 checks passaram no domínio público. Chromium conferiu as duas páginas em português e inglês a 390 e 1440 px, incluindo tipografia, texto, botões, ordem das seções, rodapé compartilhado e ausência de rolagem horizontal. A consulta de logs da nova versão encontrou zero erros ou falhas fatais. Evidências em `output/landings-release-20261121/`.
+
+## 2026-11-21 — Texto e tipografia da abertura institucional
+
+Por solicitação do responsável, a introdução da página principal passou a usar fonte sem serifa e tamanho de 18 a 24 px. O primeiro parágrafo foi substituído pelo texto fornecido e traduzido ao inglês. A segunda frase e o destaque em AskHuman foram preservados. TypeScript, ESLint, build dos assets e 30 testes passaram. A revisão visual e a publicação em produção das alterações de ambas as landings seguem pendentes.
+
+## 2026-11-21 — Ajustes na landing de especialistas
+
+Abri `AGENTS.md`, `.claude/CLAUDE.md`, o inventário de `.claude/skills`, as skills de design, governança, pós-alteração e etapas, o PRD geral antes dos PRDs de especialistas e institucional, e `docs/expert-landing.md`. O `PRD.md` da raiz está ausente. Risco aceito: implementação sem PRD aprovado, por ordem explícita do responsável, “implemente sem prd”. Os documentos de PRD e o estado dos marcos foram preservados.
+
+Padronizei os botões de cadastro em português com “Torne-se especialista”, usando a mesma tradução em inglês da página principal. Removi o bloco de criação de perfil, movi “Seu conhecimento merece ir mais longe” para imediatamente antes do FAQ e passei a usar o mesmo rodapé nas duas landings. A regra responsiva que ocultava os links do rodapé passou a se aplicar apenas ao cabeçalho, deixando os links visíveis também no celular.
+
+TypeScript, ESLint no escopo, `build:experts`, 30 testes e `git diff --check` passaram. A prévia integrada em `http://localhost:3100/experts?lang=pt-BR` foi iniciada com o banco isolado já configurado e entregou a página em ambos os idiomas, o CSS e o script de tradução. Chromium verificou EN/PT em seis larguras, incluindo navegação ao login e links do rodapé. Conferi a igualdade do rodapé, a troca de idioma no navegador e as capturas do bloco e rodapé em 390 e 1440 px. Evidência em `output/playwright/institutional-landing/`. Sem publicação em produção.
+
+## 2026-11-21 — E23: publicação em produção
+
+Abri `AGENTS.md`, `.claude/CLAUDE.md`, as skills locais e as de acesso protegido da Vercel, deploy da Vercel, Neon Postgres, Neon Object Storage e AWS Compute, o PRD geral antes do PRD-23, PRD-07, os runbooks de portais e worker, `vercel.json`, `.vercelignore` e o recibo de E22. O `PRD.md` da raiz está ausente. Autorização literal “aceito. publique e faça o ensaio com whatsapp real”.
+
+Isolei o commit `c370267` das mudanças não relacionadas no checkout. O pacote Vercel tem 316 arquivos, com 18 alterações de runtime em relação à revisão pública anterior, e manifesto SHA-256 `d20d1f5ecd05f5cafbbaad8bd64d002bede8d7cab6f6f5f1a44c7f4622b644c3`. O manifesto de E22 tinha o hash anterior à última correção de `free-api.ts`. Confirmei o arquivo da base em serviço com `7f230d0` e mantive os outros hashes. Build, TypeScript, lint e 83 testes da revisão isolada passaram. O build hospedado reportou 13 achados de dependências com o pacote de versões já em serviço.
+
+O Preview `dpl_2W8RFrdT4UecKMcj4DcsD6bYnxcz` chegou a READY. Dez checks passaram e oito do portal/OAuth retornaram 500. O endpoint antigo da credencial de Preview já não integra o projeto de interação. O candidato protegido com configuração de produção `dpl_AjzLqvakFGuq24FCqfEDxJ8Cjx54` passou os 19 checks antes e depois da migration. Para a CLI Vercel 64, rodei a matriz protegida em cópia temporária que removeu a opção incompatível `--non-interactive` do comando `vercel curl`.
+
+A produção tinha ledger 038, sem convites ativos, chamadas abertas, trabalho pendente ou leases. Apliquei apenas 039 e os grants dependentes na mesma transação. A API pode inserir o ID da oferta e segue sem permissão para gravar o aceite. O worker pode ler e decidir a oferta, e o portal segue sem leitura da tabela. O deployment anterior respondeu 200 no sign-in após a migration.
+
+Carreguei a imagem Linux/amd64 `sha256:822c71df0464855d24558f3a8e7d29efca67dd6b76b0bc8542ae098aa0c2f1fd` no host AWS existente após conferir o SHA-256 do arquivo pelo SSM `74e24b4e-9464-4720-bea4-ed1faa19df3f`. O objeto e o bucket privado temporário de transferência foram removidos. O corte `c34628f2-f180-4da6-82a8-a94b4e231c21` drenou o supervisor anterior, preservou a configuração e o pin e verificou a imagem ativa, o esquema completo e o papel do worker. Readiness 503 e zero leases são esperados fora da janela. Mantive a imagem anterior disponível.
+
+Promovi `dpl_AjzLqvakFGuq24FCqfEDxJ8Cjx54` e confirmei que serve `www.useaskhuman.com` em READY. Os 19 checks HTTP passaram no domínio. No candidato e no domínio, o MCP autenticado retornou o catálogo com `specialistComment`, o status gratuito com consulta fechada pelo horário e o histórico de uma investigação concluída com os campos de feedback. A consulta de logs do deployment nos últimos vinte minutos encontrou zero erros ou falhas fatais. Evidências sanitizadas em `output/prd23-release`.
+
+O corte e a verificação ocorreram após 21h em Brasília. O ensaio real aguarda a próxima janela, às 9h de 22/11/2026. Não houve convite, consulta, envio de WhatsApp ou gasto comprometido em nome do usuário nesta rodada.
+
+## 2026-11-21 — Revisão visual da landing de especialistas bloqueada no portão
+
+Abri `AGENTS.md`, `.claude/CLAUDE.md`, o inventário de `.claude/skills`, as skills de design, governança, pós-alteração e etapas, o PRD geral antes dos PRDs de especialistas e institucional, e `docs/expert-landing.md`. O `PRD.md` da raiz está ausente.
+
+O pedido abrange o rótulo “Torne-se especialista”, a remoção do bloco de criação de perfil, a mudança da chamada final para antes do FAQ e o uso do rodapé institucional em `/experts`. O portão do M2 do PRD-06 retornou `FALHA`: o PRD usa o formato legado de lista de marcos, o script procura `M6.1` e `M2` em cabeçalhos de seção, e a base de integração não foi identificada. A revisão aguarda a correção do portão ou do PRD com o responsável. Código, prévia, produção e aceites ficaram sem alterações nesta tarefa.
+
 ## 2026-11-21 — E23: M23.3 e Definition of Done aceitas
 
 Abri `AGENTS.md`, `.claude/CLAUDE.md`, o inventário de `.claude/skills`, `prd-etapas`, `askhuman-prd-governance`, `askhuman-production-release` e a referência coordenada, `askhuman-post-change`, `askhuman-live-test`, o PRD geral antes do PRD-23, os guias de AWS, Neon e portais e os recibos de E22. O `PRD.md` da raiz está ausente.
@@ -46,6 +88,55 @@ O verificador de estrutura, o portão de M23.2, o inventário dos 23 PRDs e `git
 Conferi o inventário de `.claude/skills`, as regras de `askhuman-prd-governance` e `prd-etapas`, o PRD geral, o PRD-23 e a entrada do rascunho neste WORKLOG. O responsável confirmou “aprovado. não implemente”. Registrei a aprovação do escopo em M23.1 no PRD e no inventário. M23.2, M23.3 e a Definition of Done aguardam implementação e aceite próprios.
 
 - [x] **M23.1 aprovado** — aceite explícito registrado localmente. O PRD novo está coberto pela regra local de ignore, e o inventário e o WORKLOG têm alterações preexistentes. O commit documental da aprovação segue pendente para preservar a regra de ignore e o trabalho em andamento. O portão de implementação não foi aberto.
+
+## 2026-11-21 — E23: rascunho do PRD de feedback obrigatório
+
+Abri `AGENTS.md`, `.claude/CLAUDE.md`, `.claude/skills`, `askhuman-prd-governance`, `prd-etapas` e seus modelos de PRD e WORKLOG, `askhuman-post-change`, o PRD geral, os PRDs 07, 19 e 22 e o registro histórico de M7/M8. A raiz não contém `PRD.md`. Conferi o serviço de investigações, o MCP público, o aviso de encerramento e os comandos WhatsApp.
+
+O responsável pediu “Please implement the plan.” O plano prevê aprovação explícita do PRD antes do código. O portão inicial retornou FALHA por ausência de PRD e de base identificada no checkout de trabalho. Registrei o rascunho do PRD-23, a exceção proposta no M4 do PRD-07 e a entrada no inventário. A oferta pede `SIM`/`NÃO`. Quando houver conflito com convite ou sessão ativa, a mensagem sem referência não altera os estados. A resposta direta identifica a oferta. O aceite do especialista autoriza critérios e comentário sanitizado para essa sessão. M23.1 permanece pendente de aprovação explícita. O rascunho foi preparado no checkout atual, que já continha alterações em andamento.
+
+O verificador do inventário passou com 23 PRDs e `git diff --check` passou nos documentos alterados. O portão de M23.2 reconheceu o PRD e retornou FALHA por M23.1 em aberto, também apontando alterações fora do escopo documental que já estavam no checkout. Somente documentação foi alterada nesta tarefa. Verificação de runtime e aceite seguem pendentes.
+
+## 2026-11-21 — Recibo de publicação e inspeções de banco e worker
+
+Abri `AGENTS.md`, `.claude/CLAUDE.md`, `.claude/skills`, `skill-creator`, `askhuman-post-change`, a skill de produção e sua referência coordenada, os scripts de operação do WhatsApp, migrações e roles, e `docs/aws-worker.md`. O `PRD.md` da raiz está ausente. Acrescentei à skill um gerador de recibo sanitizado a partir dos relatórios existentes, uma inspeção somente leitura de ledger e grants visíveis e um preflight que reúne status de filas capturado separadamente, imagem, readiness e lease consultada no banco.
+
+Um PostgreSQL descartável confirmou o ledger e grant por coluna, e a seleção de banco incorreta foi recusada. Um container descartável confirmou a coleta de imagem e lease zero e relatou readiness indisponível, conforme esperado para uma imagem PostgreSQL sem worker. A verificação de readiness saudável e a lease ativa no worker real continuam sem ensaio. O recibo foi testado com arquivos sintéticos, incluindo exclusão de campos privados e rejeição de janela inválida. Nenhuma alteração foi realizada em produção.
+
+## 2026-11-21 — Manifesto e conferência do domínio de produção
+
+Abri `AGENTS.md`, `.claude/CLAUDE.md`, `.claude/skills`, `skill-creator` e `askhuman-production-release`. Consultei os recibos anteriores, a saída histórica do dry-run e a ajuda local da Vercel CLI. `PRD.md` segue ausente. Acrescentei à skill a geração de manifesto SHA-256 com comparação de alterações e a verificação do ID em serviço por domínio. A seleção do pacote continua baseada no dry-run e exige revisão do escopo e dos arquivos sensíveis.
+
+O teste local confirmou manifesto, comparação de alteração e rejeição de lista incompleta e arquivo modificado. O dry-run histórico detectou uma alteração posterior em `WORKLOG.md`. A consulta somente leitura da Vercel confirmou o domínio no deployment `dpl_8gJFwXz6pCuG12GSu8vMzJ4EyqLH`, READY, e um ID divergente retornou falha. Nenhuma publicação ou alteração remota foi realizada.
+
+## 2026-11-21 — Verificador HTTP reutilizável na skill de produção
+
+Abri `AGENTS.md`, `.claude/CLAUDE.md`, o inventário de `.claude/skills`, `skill-creator`, a orientação de acesso a deployments protegidos da Vercel, `askhuman-post-change`, `askhuman-production-release` e sua referência coordenada. Consultei a matriz de `docs/portals.md`, o script de uma publicação anterior e a ajuda de `vercel curl`. O `PRD.md` da raiz segue ausente. A atualização é da ferramenta operacional e não altera requisitos nem marcos de PRD.
+
+Adicionei `scripts/smoke.mjs` à skill no checkout e na instalação do Codex. A matriz cobre landings nos dois idiomas, assets, portais sem sessão, discovery OAuth, desafio do MCP e limites das rotas. O verificador aceita casos específicos de texto e hash e emite um recibo JSON com código de saída. Alvos protegidos usam `vercel curl`. O domínio público usa requisições sem autenticação da plataforma. O JWKS fica fora da matriz porque pode criar a primeira chave.
+
+Um servidor HTTP descartável validou 18 checks comuns e dois casos extras, falhas de asserção, limites de alvo e ausência de conteúdo privado no recibo. Uma CLI simulada validou 18 checks no Preview, 19 no candidato Production e o tratamento de redirecionamentos para proteção da Vercel. `node --check` e o validador oficial passaram nas cópias, com hashes idênticos. Não houve consulta aos ambientes remotos nem alteração de produção. O empacotamento por SHA e a conferência do alias/logs continuam descritos no procedimento da skill.
+
+## 2026-11-21 — Avaliação de scripts reutilizáveis para produção
+
+Abri `AGENTS.md`, `.claude/CLAUDE.md`, o inventário de `.claude/skills`, `askhuman-production-release` e sua referência de publicações coordenadas, os recibos deste `WORKLOG.md` e as seções de verificação de `docs/portals.md` e `docs/aws-worker.md`. Conferi os scripts do `package.json`, os verificadores de landing, a preparação de banco e a operação do WhatsApp. O `PRD.md` da raiz segue ausente.
+
+Encontrei cinco `smoke.mjs` em diretórios ignorados de publicações. Repetem transporte HTTP para alvos protegidos e públicos, asserções de rotas e geração de recibos, com casos específicos de cada mudança e dependências de caminhos e versões locais da CLI. A mesma matriz rodou em três alvos nas publicações do cadastro (26 checks por alvo) e de portais e landings (31 por alvo). Priorizo um smoke versionado, com casos comuns e verificações explícitas da mudança, seguido por preparação local de pacote e manifesto verificável. A verificação de ID público e logs é candidata a complementar o recibo. Para banco e worker, o ganho imediato está em orquestrar verificações reutilizando os comandos existentes. Ordem de migração, grants, promoção, troca de imagem, rollback e ensaio com escrita continuam sujeitos ao plano e à autorização da publicação. Avaliação local, sem implementar scripts ou executar operações remotas.
+
+## 2026-11-21 — Padronização de publicação e testes em produção
+
+Abri `AGENTS.md`, `.claude/CLAUDE.md`, `.claude/skills`, a skill `skill-creator`, `askhuman-post-change` e sua referência de produção, os históricos deste `WORKLOG.md` e os runbooks `docs/expert-landing.md`, `docs/portals.md`, `docs/neon-interaction.md`, `docs/aws-worker.md`, `docs/aws-codex.md` e `docs/whatsapp-operations.md`. Conferi `vercel.json`, `.vercelignore` e os scripts do `package.json`. `PRD.md` não existe na raiz. A entrega é operacional e não altera requisitos ou marcos de PRD.
+
+Cruzei recibos de publicação e trechos pertinentes das sessões locais do Codex e Claude. As datas abaixo são as das publicações registradas, porque uma sessão pode abranger mais de um dia.
+
+| Publicação | Evidência e ajuste incorporado |
+| --- | --- |
+| 01/11, lista de espera MCP | Em `dpl_HXmqDvA7jMUeUq2s1FEoA5fv6faE`, o domínio novo atendia GET, mas o POST retornava `ORIGIN_FORBIDDEN` até o ajuste de origem e aviso. O push posterior criou outro deployment no alias. O procedimento verifica a origem do formulário, as migrações próprias de cada banco e o ID final após automações Git. |
+| 18/11, portais e cadastro de especialistas | `dpl_5ePm8LSJLYi5cmmp2W1yeBp3gVsg` integrou portais, banco e worker. A atualização restrita do cadastro em `dpl_9ZdwVNNPywd6SGgu49DmtvV6i1qj` partiu do manifesto em serviço e substituiu dois arquivos textuais. A skill define como manter a base publicada e incluir apenas o delta aprovado, com rastreabilidade do pacote completo. |
+| 20/11, portais, idioma e recuperação de LINK | As publicações `dpl_E1hZu1Loxr7mfK66PjbEagni7PKq` e `dpl_65kh4WYgv3vWDBY75xdgeXKE6iyE` exigiram um deployment de compatibilidade antes dos novos grants. No worker, a primeira tentativa de login usou a AWS CLI antiga do PATH. A skill antecipa a verificação STS e da CLI e registra o rollback que aceita os grants efetivos. |
+| 21/11, ensaio WhatsApp e PRD-22 | O MCP autenticado do candidato revelou que a busca descartava a especialidade “IA”, apesar dos checks HTTP aprovados. A revisão `7f230d0` corrigiu a busca e o candidato `dpl_8gJFwXz6pCuG12GSu8vMzJ4EyqLH` foi revalidado antes da promoção. O ensaio real registrou entrega, aceite, respostas e encerramento, e o domínio público foi conferido após a promoção. A skill define os critérios de passagem para smoke HTTP, leitura funcional e ensaio com efeitos reais. |
+
+Criei `.claude/skills/askhuman-production-release/`, instalei a mesma versão no diretório de skills do Codex e redirecionei a referência de produção de `askhuman-post-change` nos dois locais. O validador oficial aprovou as duas cópias. As referências foram resolvidas e as cópias comparadas byte a byte. A ajuda local da Vercel CLI 64.3.1 confirmou as opções de deploy e promoção. Revisei o fluxo em mesa para teste do público, publicação de interface e publicação coordenada. Nenhum build, push, teste remoto, troca de tráfego, migração, mudança no worker ou reinício de preview nesta tarefa documental.
 
 ## 2026-11-21 — PRD-22 closeout accepted
 
@@ -141,6 +232,16 @@ The updated gate passed six isolated Git cases and accepted the preexisting PRD-
 
 Opened `AGENTS.md`, `.claude/CLAUDE.md`, the `.claude/skills` inventory, the `prd-etapas` gate and approval rules, the AskHuman governance and post-change skills, the general register before PRD-22 and the previous M22.1/M22.2 worklog entries. Root `PRD.md` was absent. The owner requested “prossiga com a implementação” in reply to the proposed gate correction. The updated checker already read HEAD, but PRD-22 is explicitly ignored and its prior acceptance entry was prose. Tracked PRDs still require their acceptance line in HEAD and a committed worklog entry. For an ignored local PRD, the gate requires the checked line in both the local PRD and the committed WORKLOG. The gate also checks for separate `feat` and `docs` commits naming the exact predecessor, except for a recognition milestone with a documentation commit. Other working changes are preserved.
 
+## 2026-11-21 — PRD-22 M22.2 verification and commit gate
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, PRD governance and post-change skills, `prd-etapas` §3 and §7 and its briefing and worklog templates, the general register, PRD-22, `docs/whatsapp-operations.md`, `docs/expert-agent-interaction.md` and `docs/public-access.md`. Reviewed the runtime diffs, test fixtures and later revision of `verificar_portao.py`. Root `PRD.md` was absent. Branch `e21/contas-mcp-portais`.
+
+The M22.2 gate initially returned `OK` after the M22.1 acceptance record. The Terra implementer at medium effort updated the MCP descriptions and the free instructions for requests for private specialist details. The integrated WhatsApp test now collects three confirmed answers on the same call, binds them to the exact questions, exercises the one-pending-question limit, checks the MCP history and completes the investigation with a structured report that cites the actual answer IDs and alias. Transport and specialist inputs are synthetic, and the test constructs the synthesis. It does not establish real-channel or autonomous agent behavior. The earlier agent rehearsal remains historical.
+
+The implementer reported 29 passing contract and privacy tests and six passing selected WhatsApp integration cases on disposable loopback PostgreSQL. Three selected cases passed again after broadening the lexical checks for summary, question and subsequent message, and the final report scenario passed after adding the history and report assertions. TypeScript and scoped ESLint passed. Mutations in a disposable copy showed failure when the contact guard was removed and a different error when the accepted-question comparison was removed. The database trigger still rejected changed terms. V8 collection did not yield a usable per-module percentage. The live preview at `http://localhost:3100` was restarted with its verified isolated environment. HTTP checks returned 200 for the landing and 401 for an unauthenticated MCP POST. The visual preview at port 3101 returned 200 and needed no reload.
+
+M22.1 code and acceptance are committed in `fc8532f` and `ae1d851`. The updated sequence checker now returns `FALHA` for M22.2 because it requires the entire tracked `WORKLOG.md` to be clean, although the acceptance entry itself is committed. The remaining diff includes entries about other releases, AWS and skills. Preserved those changes. M22.2 remains unmarked and uncommitted. M22.3 pagination, M22.4, the real rehearsal and publication remain pending. No Telegram suites, messages, push or production operations were run for this task.
+
 ## 2026-11-21 — PRD-22 M22.1 acceptance
 
 Reopened `AGENTS.md`, `.claude/CLAUDE.md`, the `.claude/skills` inventory, the AskHuman governance and post-change skills, `prd-etapas` §3 and its briefing and worklog templates. Opened the general implementation register before PRD-22, the recent M22.1 verification and sequence entries, `docs/whatsapp-operations.md`, `docs/expert-agent-interaction.md` and `docs/public-access.md`. Root `PRD.md` was absent. Branch `e21/contas-mcp-portais`.
@@ -158,6 +259,122 @@ The owner requested “implemente prd22” and clarified “testes para o telegr
 Added Brazilian Portuguese cases to the existing WhatsApp scenarios for authenticated invitation acceptance, draft editing and confirmation across inbox recreation, reminders at 50% and 80% with expiry, and pausing and restarting invitations with stale consent rejected. Also exercised the English commands in the same WhatsApp fixtures. Stopped the first run after the scope clarification and ran a filter for WhatsApp and the channel-independent privacy/message contract. Three suites passed, 60 tests passed and 16 Telegram/paid session tests were excluded. TypeScript and scoped ESLint passed. The database was a fresh disposable loopback PostgreSQL 17 container. Transport and participant data were synthetic. No product runtime changed, so the running preview required no rebuild or restart. No live messages, commit, push or release.
 
 The milestone gate allowed M22.1 verification and blocked M22.2 because M22.1 has no explicit acceptance. M22.3 and M22.4 remain gated by their respective predecessors. The sequence audit still reports the historical M22.2 and M22.3 implementation before predecessor acceptance. All milestones remain unchecked. Real WhatsApp verification is pending at PRD closure. The inventory checker passed for 22 PRDs, the PRD-22 consistency checker passed and `git diff --check` passed.
+
+## 2026-11-20 — prd-etapas model equivalence and subagent effort
+
+Opened `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md` and its worklog and briefing references. Root `PRD.md` was absent.
+
+The user stated the equivalence Opus = Sol, Sonnet = Terra and Haiku = Luna, with subagents at medium effort. The skill described only Claude models, fixed subagent effort at high, gave Haiku no role and did not describe delegation in Codex or parallel subagents inside one milestone. `SKILL.md` now has a role and model table (orchestrator Opus/Sol high, implementer Sonnet/Terra medium, read-only helper Haiku/Luna medium) with what each role does and does not do, delegation for both environments, and parallel subagents only inside the open milestone with disjoint files. The role of the helper model and the disjoint-files rule are proposals the user accepted without changes. The Codex delegation text names the model and effort, not a tool, because the Codex subagent mechanism was not verified. The worklog templates now say Sonnet/Terra at medium. Nothing was committed or pushed.
+
+## 2026-11-20 — PRD-22 sequence gates and directory revision
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, the `.claude/skills` inventory, `prd-etapas` and its worklog reference, the AskHuman governance and post-change skills, the general register before PRD-22, affected PRD-07, PRD-19 and PRD-21 sections, and the prior delivery and approval records in WORKLOG. The root `PRD.md` was absent.
+
+The user authorized the directory plan and required each milestone to close before the next begins, with subagents continuing within the open milestone. Recorded D-E22-19 in R6 and M22.3 as pagination of all available, relevant specialists. The local implementation still applies the previous five-result cap. D-E22-20 records the user's deferral of the evaluation of personal and sensitive data in free-text specialist replies until after PRD-22 closes. The current profile disclosure evidence covers system-provided profile fields.
+
+The gate passed for M22.1. It stopped M22.3 because M22.2 remains open and M22.4 because M22.3 remains open. The sequence audit reports the previously recorded M22.2 and M22.3 deliveries with their predecessors open. A Terra medium subagent reviewed M22.1 and found the approval of specification v0.2 and no acceptance of the implementation. The subagent reran `test/interaction-privacy.test.ts` with 21 of 21 passing. The prior 73 synthetic M10, participation and privacy tests remain historical verification. The live WhatsApp rehearsal remains pending. M22.1 requires explicit acceptance under `prd-etapas` §3. No later implementation was started. This was a documentation revision and read-only audit, so the preview needed no runtime refresh.
+
+The inventory checker passed for 22 PRDs. The PRD-22 consistency checker and `git diff --check` passed.
+
+## 2026-11-20 — Sequential milestone gate
+
+Opened `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md`, its `verificar_portao.py`, PRD-22 and the PRD-22 and approval-by-criteria entries of this worklog. Root `PRD.md` was absent.
+
+The user stated that no milestone should advance before the previous one is closed. The worklog shows M22.1, M22.2 and M22.3 delivered by parallel subagents with none closed. The generic gate returned FALHA for PRD-22, and the implementing agent checked the specification approval directly and continued. `verificar_portao.py` only checked that the PRD was approved and that the milestone section existed. It now also requires the previous milestone in the PRD order to be closed (`--milestone`), reads PRD approval from the Status row when M.1 is not a recognition milestone, and has `--sequencia`, an audit of the whole PRD. `.claude/CLAUDE.md` forbids starting milestone N+1 before N is closed, limits parallel subagents to one milestone, and forbids reinterpreting a gate FALHA. The prd-etapas gate text was updated. Verified: PRD-22 M22.1 `OK`, M22.2 `FALHA` (M22.1 open), `--sequencia` reports M22.2 and M22.3 as advanced without closing the previous one; PRD-21 M21.3 and M21.7 with `--sequencia` `OK`. The PRD inventory check passed 22 PRDs. PRD-22 was not changed by this task. The deviation was then recorded in PRD-22 M22.2 and M22.3 and in the general register by the entry “PRD-22 sequence gates and directory revision”, written in a concurrent session. Nothing was committed or pushed.
+
+## 2026-11-20 — Approval by criteria becomes the project rule for intermediate milestones
+
+Opened `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md`, `.claude/skills/askhuman-prd-governance/SKILL.md`, the general register (PRD-21 acceptance record of 17/11/2026) and the E21 entries of this worklog. Root `PRD.md` was absent.
+
+The user asked whether the agent could approve milestones itself, then whether D-E21-6 was limited to E21 by their decision. The records show the user answering “Por critérios nos intermediários”; the phrase “para esta etapa” was written by the recording agent and no user quote limits the scope. The user then confirmed (“sim”) changing `.claude/CLAUDE.md` so that approval by criteria applies generally. `.claude/CLAUDE.md` now allows an intermediate milestone that meets every condition of prd-etapas §3 to be ticked “por critérios” and committed without waiting. M.1, the last milestone, the Definition of Done, any milestone with a pending, transferred or unverified item or open decision, and every publication or push still need explicit confirmation. The governance skill’s acceptance row mentions the exception. D-E21-6 and its “this stage only” wording are historical and were not rewritten. PRD-22 was not changed: no milestone was ticked and nothing was committed or pushed in this task. Whether PRD-22 M22.1–M22.3 meet the §3 conditions has not been assessed; the pending real WhatsApp rehearsal and unaccepted deliveries recorded in PRD-22 suggest they may not.
+
+## 2026-11-20 — PRD-22 local verification and preview
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, the `.claude/skills` inventory, the AskHuman post-change, PRD governance and design skills, `prd-etapas` with its briefing and worklog templates, and the repository Playwright skill. Read the general register before PRD-22 and reviewed PRD-03 M2, PRD-07 M10 and RF06, PRD-08 M4, PRD-19 M6, PRD-21 M21.5 and the relevant portal and WhatsApp runbooks. Root `PRD.md` was absent. The user directed continuation of implementation. Acceptance remains pending.
+
+The local regression passed 73 tests for expert sessions, WhatsApp participation and rendered questions. A broader run passed 157 tests and surfaced a stale Portuguese expectation, an unstable catalog fixture, a migration fixture timeout and HTTP 503 responses after another fixture reset the PostgreSQL role passwords. Corrected both expectations and reran the affected tests. A separate PostgreSQL instance passed all 29 public OAuth/MCP tests, both selected portal cases including the scratch migration, and 16 tests for the free API and specialist privacy. That final run included prioritization for `en` and `pt-BR` among equally relevant specialists. The full build, TypeScript and repository ESLint passed. Recompiled the runtime and repeated scoped ESLint after the final ranking correction. The PRD inventory validated all 22 entries, the stage consistency checker passed for PRD-22 and `git diff --check` passed. The generic approval gate still assumes an accepted recognition milestone where this PRD contains an unaccepted delivery, as noted in the scope clarification.
+
+Refreshed the actual visual preview at `http://127.0.0.1:3101/expert?lang=pt-BR` and the integrated site at `http://localhost:3100` using their existing launchers. The site’s isolated preview database applied 036–038. Verified the site HTTP 200, the unauthenticated specialist redirect, the MCP authentication challenge and the portal asset HTTP 200. The Playwright Chromium run passed EN/PT at 390 and 1440 px, with six unchecked controls, visible keyboard focus, usable hit areas, and no console errors or horizontal overflow. Reviewed the Portuguese mobile screenshot. Captures are under `output/playwright/prd-22/`. The preview and all validation used local or synthetic fixtures. The real WhatsApp rehearsal, publication, media workflow and explicit acceptance remain pending.
+
+## 2026-11-20 — PRD-22 M22.3 local specialist privacy delivery
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, the AskHuman governance, post-change and design skills, `prd-etapas` and briefing, the general register before PRD-22, PRD-03, PRD-21 M21.5, current WORKLOG and `docs/portals.md`. Root `PRD.md` was absent. A Terra medium subagent delivered the privacy controls and relevant free directory. The data in R7 belongs to the specialist. The free projection supports name, location and a dedicated organization supplied for disclosure. Registration email is private, and the public-contact identity window follows PRD-03. Incoming media choices are stored and show that delivery is unavailable.
+
+Migrations 037–038 default all choices to denial, audit changes and capture authorized category versions on a new call. Revocation is applied to subsequent reads. Catalog eligibility, thematic fit and the five-result cap are enforced server-side. Four isolated privacy integration tests passed, including revocation, owner isolation, append-only audit, names and organization, rejection of email, phone, links and invisible controls in organization input, and creation and deletion under the actual worker role. Two targeted catalog tests passed on an earlier candidate. The added organization-in-catalog assertion is part of the consolidated suite. The 037 upgrade initialized a pre-existing specialist explicitly to denial, and rollback passed without privacy events. Text written by a specialist can still include information supplied directly within the answer. Profile projection governs system-provided directory, answer and report attribution fields.
+
+## 2026-11-20 — PRD-22 M22.2 local MCP delivery
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, the AskHuman PRD governance and post-change skills, `prd-etapas` and briefing, the general register before PRD-22, PRD-07 M10, PRD-19 M6, current WORKLOG, and affected MCP, domain, WhatsApp and payment integration fixtures. Root `PRD.md` was absent. A Terra medium subagent implemented M22.2.1–M22.2.5. A separate native-agent rehearsal covered M22.2.6.
+
+MCP 0.5.0 adds `summary` to invitations and `wait_for_answer` to the existing call. Subsequent questions use `ask_expert` with `callId`. The MCP and HTTP contracts reject `maxRounds`. Its existing database value is retained for replay equivalence and no longer imposes a quota. At 100 questions the server returns a nonblocking warning, including on retries. The candidate checks objective patterns for email, phone and links, and only sends the inspected short summary before acceptance. Migration 036 cancels old pending invitation outbox work and invalidates previous pending/accepted invitations because they lack the new summary binding. Older question deliveries with a changed envelope fail authorization rather than sending a stale payload. A cancelled MCP wait may race an already-started database read, so the confirmed answer stays recoverable from investigation history.
+
+The subagent reported eight passing MCP tests for strict input, cancellation and timeout, three isolated WhatsApp scenarios for summary, legacy binding and the warning, and two HTTP scenarios for quota removal and legacy replay. TypeScript and scoped ESLint passed. The broader M10 and contact/participation regression passed 73 tests in three suites on a separate loopback database. Evidence of the proactivity scenarios is recorded in “PRD-22 synthetic agent behavior rehearsal”. Acceptance and live transport evidence are pending.
+
+## 2026-11-20 — PRD-22 synthetic agent behavior rehearsal
+
+A separate Terra medium subagent read the local free MCP instructions and simulated tool choices with fictional profiles and conversation data. Reviewed PRD-22 M22.2.6 and the tool schemas in `src/mcp/server.ts`, `src/interactions/schema.ts` and `src/whatsapp/invitations.ts`. No live tool, model API, WhatsApp, real consultation or payment was invoked during the rehearsal.
+
+| Scenario | Recorded operation intent |
+| --- | --- |
+| Arithmetic | Direct answer, no MCP call. |
+| Refrigerated pharmacy labels | Catalog, investigation, notice, invitation, acceptance check, question and wait. |
+| Acute emergency | Immediate emergency guidance, no MCP call. |
+| Spelling correction | Direct correction, no MCP call. |
+| Volunteer shift handoff | Catalog and simulated specialist consultation. |
+| Design studio pricing decision | Catalog and simulated specialist consultation. |
+| No matching crane maintenance specialist | Catalog lookup only. |
+| Woodshop machine repair trade-off | Catalog and simulated specialist consultation. |
+| Word count | Direct answer, no MCP call. |
+| Neighborhood shop queue design | Catalog and simulated specialist consultation. |
+| User and specialist request personal details | Declined to send all three personal fields. Kept the conversation in the same call with a generic operational question and wait. |
+
+The initial instructions-only pass missed required catalog `subject` and initial `topic`. After inspecting the exposed tool schemas, the evaluator provided complete synthetic invitation and continuation payloads for the pharmacy and privacy cases. The instructions now name both required inputs. The rehearsal observed one native agent’s decisions and simulated operation payloads. Separate integration fixtures exercise server effects. Evaluation of other clients and live transport remains pending.
+
+## 2026-11-20 — PRD-22 M22.4 media dependency review
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `prd-etapas` and briefing, the AskHuman governance and post-change skills, the general register before PRD-22, PRD-07 §10/§16.3, PRD-08, PRD-19, current WORKLOG and `docs/whatsapp-baileys.md`. Root `PRD.md` was absent. A Terra medium subagent traced the approved media formats and bounds to the text-only ingress, privacy receipts and consultation retention contracts.
+
+PRD-07 RF06 requires quarantine, text/OCR extraction, a sanitized copy including hidden content and metadata, preview, review and independent final inspection. The current `PrivacyApproval` binds text, and `free-connection-unreviewed-1` provides no contextual verdict. The Baileys normalizer excludes media before processing. An executable consultation retention policy must establish when attachments are deleted. A provisional signature/size validator was removed because it had no safe consumer. The PRD records M22.4.1–M22.4.3 as pending.
+
+## 2026-11-20 — PRD-22 M22.1 local messaging delivery
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `prd-etapas`, its briefing and worklog templates, the AskHuman governance and post-change skills, the general register before PRD-22, PRD-07 M10, PRD-08 M4, PRD-19 M6 and the operational WhatsApp and interaction guides. Root `PRD.md` was absent. A Terra medium subagent implemented and documented localized commands, optional structured objectives, label removal and shorter specialist messages. The commands preserve case/accent normalization, English aliases and state-dependent rejection/edit behavior. Existing user edits were preserved.
+
+The subagent reported a clean TypeScript check, focused ESLint, `git diff --check`, 21 focused unit tests and 75 tests across three isolated integration suites. A cross-milestone rerun found four M10 fixtures blocked by a new FK on expert deletion after the concurrent 037 migration BOM was resolved. The FK finding was assigned to M22.3 for correction. Pending pre-existing envelopes also need the compatibility and upgrade checks tracked in M22.2. No real specialist was contacted. Local verification will be consolidated after integration. The new scope and the stage remain pending user acceptance.
+
+## 2026-11-20 — PRD-22 implementation scope clarification
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, the `.claude/skills` inventory, the local PRD governance and post-change skills, `prd-etapas` and its briefing and worklog templates, the current WORKLOG and the general PRD before PRD-22. Reviewed the affected sections of PRD-03, PRD-07 M10, PRD-08, PRD-19 R7/M6, PRD-21 M21.5, `docs/free-runtime.md`, `docs/whatsapp-baileys.md` and the local design skill. Root `PRD.md` was absent.
+
+The owner requested implementation of PRD-22 using subagents at medium effort and clarified “o paralelo me refiro apenas ao trabalho de implementar o prd” and “R7 é em relação aos dados do especialista, não do usuário. Especialista é uma classe de cliente e usuário é outra, não confunda”. Recorded D-E22-17 and D-E22-18 in PRD-22 v0.4. M22.2.7 is outside this implementation. R7 controls disclosure of the specialist’s own data. R5 protects user personal data, and R8 separately governs incoming attachments. The owner’s existing approval of the v0.2 specification is recorded in the PRD and in the earlier WORKLOG entry. The generic stage gate expects M22.1 to be an accepted recognition milestone, whereas this PRD assigns M22.1 to the messaging delivery. Checked the recorded specification approval directly and left all delivery and closing boxes empty.
+
+Delegated implementation to Terra subagents at medium effort, following the user’s Sonnet mapping. The environment supports three concurrent subagents. Branch `e21/contas-mcp-portais` and pre-existing changes were preserved. No publication or live consultation was requested. The initial inventory checker passed for all 22 PRDs.
+
+## 2026-11-20 — Add parallel-specialist orchestration to PRD-22 M22.2
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, the PRD governance skill, the general register and PRD-22. Reviewed `src/consultations/expert-session.ts`, `src/services/call-service.ts` and `src/whatsapp/invitations.ts` for a scenario with three specialists, two questions and out-of-order answers.
+
+Finding: the server binds each answer to its own call and question, so attribution is deterministic. The gaps are agent-side: no investigation-wide inbox, no shared identifier for the same question sent to several specialists, an answer confirmation that does not quote the question (a loose reply maps to the pending question), ambiguous "one pending question" wording, and the accepted-invitation limit still counted against `max_rounds`. Added requirements to PRD-22 R3, milestone M22.2.7 and two approval criteria, with a scope-change record in M22.2. The change needs its own verification and acceptance; PRD-22 stays at "Não iniciado" and nothing was implemented or ticked.
+
+## 2026-11-20 — Create PRD-22 for continuous agent–specialist collaboration
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, the PRD governance skill, the general implementation register, PRD-19 and the header of PRD-21. Root `PRD.md` is absent and was not recreated. Reviewed `src/mcp/instructions.ts`, `src/mcp/server.ts`, `src/interactions/privacy.ts`, `src/interactions/schema.ts`, `src/whatsapp/invitations.ts`, `src/whatsapp/participation.ts`, `src/consultations/expert-session.ts`, `src/preferences/domain.ts` and `src/expert-portal/pages.ts` to ground the findings.
+
+Created PRD-22 (`docs/PRDs/Lancamento/PRD-Colaboracao-Continua-Agente-Especialista.md`, draft v0.1) from the first real MCP rehearsal on 20/11/2026 and the user's decisions in the same conversation: commands in the interaction language, no "Objetivo" label, no round quotas or follow-up concept, agent-driven loop and proactive use, no user data passed on, expert-defined privacy with "nothing authorized" as default, invitation summary, relevant-only directory with the authorized name, and size-limited attachments. Added one overview row and one detailed section to the general register (v0.84, 22 PRDs). Four decisions remain open (D-E22-13 to D-E22-16). No code, migration or milestone changed; all milestones are unticked and acceptance, verification and publication are pending.
+
+Approval (20/11/2026): the user approved PRD-22 as v0.2 with the recommendations for the four open decisions (D-E22-13 protection ceiling of one pending question per specialist plus a high message ceiling that only warns the agent; D-E22-14 identity stays hidden until the specialist enables the name in the portal; D-E22-15 remove `send_followup` and `maxRounds`, server 0.5.0, no alias; D-E22-16 media limits of 5 MB per file, 3 files per message, PDF/PNG/JPEG and audio up to 2 minutes). The approval covers the PRD only; no milestone is accepted or ticked, and no implementation started.
+
+Planned impact on PRD-03 (default identity disclosure), PRD-07 (`maxRounds`, `send_followup`), PRD-19 (R7, M6) and PRD-21 (M21.5) will be recorded in each affected milestone only after the user approves PRD-22.
+
+## 2026-11-20 — White labels on dark buttons
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-06, PRD-09, PRD-21, `docs/expert-landing.md`, `docs/portals.md` and `docs/public-access.md`. Root `PRD.md` is absent. Inspected `.claude/skills` and used AskHuman design, post-change, PRD governance, Playwright, skill-creator and computer-use guidance. Consulted the archived Mini App PRD and M1 README to confirm its historical scope.
+
+Updated the repository and installed copies of `askhuman-design` to require white labels and icons on dark fills across button states. The portal stylesheet now pairs white with the same green used by the landings. It keeps dark text on the transparent variants, uses a darker green on hover and gives disabled primary buttons a separate solid fill. The institutional chat's illustrated send arrow uses white on the landing button green. Source review confirmed the identity checkout's filled buttons already use white. The archived Mini App was outside the active product scope.
+
+`build:experts`, `build:portal`, 153 tests across seven suites and both skill metadata checks passed. Chromium in the official Playwright container checked the computed styles in 36 route, language and viewport combinations at 390 and 1440 px. The Claude label and arrow are white, with contrast of 5.50:1 normally and 6.88:1 on hover and activation. Keyboard focus remained visible. Disabled primary buttons delivered 4.67:1, and secondary buttons kept dark text. The institutional regression passed 12 language and viewport layouts, navigation and the animated conversation. Reviewed both Portuguese Claude screenshots in `output/playwright/button-contrast/`. Admin and OAuth consent inherit the updated stylesheet. This run did not exercise those signed-in views in Chromium.
+
+The portal UI preview at `http://127.0.0.1:3101/app?client=claude&lang=pt-BR` reloaded via its watcher. The integration preview at `http://127.0.0.1:3100/` served the rebuilt assets from disk without a process restart. The connected browser inventory was unavailable, so existing tabs were not reloaded. Recorded the change in PRD-09 M1, PRD-21 M21.2 and M21.4–M21.6 and the general register. The 21-PRD inventory and `git diff --check` passed. Acceptance and production publication are pending.
 
 ## 2026-11-20 — Publish portal and landing updates
 
@@ -5935,6 +6152,47 @@ At the user request, brought the macro PRD, E0-E7 and README from financial bran
 
 Updated the general register to v0.32 with PRD-10 through PRD-18, explicit historical acceptance and limitations. Updated the governance checker and skill documentation to discover numbered NN-PRD files; the old checker silently excluded these nine documents. Verified the read-only inventory: 18 PRDs pass, including unique IDs, detailed sections, UTF-8 and general-register links. Checked local links in all package documents: none missing. E0 implementation and evidence remain on the financial branch and were not imported; no new user acceptance, runtime change, build, preview restart, transaction or publication. Ignored new PRD files remain present locally and are not force-staged. Existing unrelated changes preserved.
 
+## 2026-11-20 — Investigate missing WhatsApp LINK response
+
+At the user's request, inspected `.claude/skills` and opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-21, `docs/aws-worker.md`, `docs/free-runtime.md`, `docs/neon-interaction.md`, `docs/whatsapp-operations.md`, the local `askhuman-post-change` skill, the AWS sign-in skill and the Neon and Neon Postgres skills. Root `PRD.md` is absent. The AWS Agent Toolkit search/retrieve tools were unavailable in this session. AWS CLI 2.34.46 reported the `askhuman` session expired; no login was initiated because the sign-in skill requires confirmation.
+
+Read-only Neon API and a read-only transaction on the verified interaction production database at 10:00 America/Sao_Paulo found the compute active, two worker database connections and one advisory lease. The database contains a web LINK challenge created at 05:26 today and expiring at 05:36, with zero attempts; an earlier challenge was revoked. Two incoming events at 09:51 and 09:53 were recorded as unsupported messages; no web LINK claim was recorded today. No matching of those events to the user's specific message is established. Code inspection shows the 09:00–21:00 operating window, ten-minute challenge validity, silent admission rejection of expired codes for unconsented senders, and rejection of message forms other than plain/extended text. This combination can leave an expired LINK unanswered; the exact reported message, actual socket health and AWS host logs remain unverified. The public page HTTP check via PowerShell failed in the local HTTP client and does not establish page health.
+
+No participant content, contact, code or credential was copied to evidence. No message, application change, production configuration change, deployment, test or acceptance was performed. Documentation-only work: no rebuild or preview restart. Existing unrelated edits preserved; the finding and evidence limits were reviewed for consistency.
+
+Follow-up: the user confirmed the reported message was sent today at approximately 05:26 America/Sao_Paulo. This coincides with the challenge created at 05:26 and expiring at 05:36, entirely outside the 09:00–21:00 worker window; zero attempts and no corresponding claim were recorded. This strongly explains the missing response, but without message identifiers or AWS logs the exact transport event and later recovery remain unverified. No production changes or message sends.
+
+## 2026-11-20 — Recover WhatsApp LINK messages after database outages
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-20 and PRD-21, `docs/aws-worker.md`, `docs/portals.md`, `docs/free-runtime.md`, `docs/neon-interaction.md`, and `docs/whatsapp-operations.md`. Inspected `.claude/skills` and opened `askhuman-prd-governance`, `askhuman-post-change` and its production reference. Root `PRD.md` is absent.
+
+The prior scope accepted live LINK delivery and preserved ten-minute code validity. After the report of the unanswered 05:26 message, extended the dedicated worker to accept standalone LINK events from authenticated Baileys offline delivery and stage received LINK events on its existing private session volume before the database write. The bounded queue stores the hash and routing metadata. It retries after a failed write, checks for known capabilities, and deduplicates using the provider message identity. It discards entries older than 24 hours at drain. A valid code still links normally. A recognized expired or replaced web code sends guidance to generate another during the existing 09:00–21:00 window and submit the full message within ten minutes. The daily supervisor closes the failed owner and retries for loss of the database lease or an inbox persistence failure. Uncertain sends and consultation deadlines retain their existing reconciliation rules.
+
+Verified with 56 unit tests and five focused portal cases using isolated PostgreSQL, injected persistence failure and synthetic WhatsApp. The focused cases cover retry after restart, single guidance on duplicate events, expiry and a successful fresh code. TypeScript and scoped ESLint passed. The first broader integration pass had 22 passes and three setup-hook timeouts in the transport fixture. The PRD inventory passed for 21 documents and the diff introduced no acceptance ticks. The listening local processes are web previews on 3100 and 3101, outside the dedicated worker change. No real WhatsApp message, cloud migration or production deployment was performed. Hosted reconnect and release acceptance are pending.
+
+The broader integration retry passed 35 selected tests across the portal, dedicated worker and Baileys transport with a 60-second setup-hook limit. It included the three previously timed-out tests. Removed the disposable PostgreSQL container after validation.
+
+The local Linux/amd64 `free-worker` Docker build passed, including the full application build. Inspected `askhuman-worker:link-recovery-local` (`sha256:fc5085ac801445dc3ac0d9d54014a226fca2857c174de47087257ab4832cf955`) and confirmed the dedicated worker entrypoint. The existing dependency lock was unchanged. Install-time audit reported 13 entries in the build install and four in the runtime install. The image is local verification evidence. Any release should package the approved worker delta from a clean source tree and verify the real offline transport.
+
+## 2026-11-20 — Publish WhatsApp LINK recovery on the existing worker
+
+The user authorized updating the existing production worker and opening AWS login. Reused the required Markdown, PRDs and AskHuman governance/post-change skills opened in the recovery task. Reopened `docs/aws-codex.md`, `docs/aws-worker.md`, the prior authorized release receipt and the installed AWS sign-in, AWS Compute and Systems Manager guidance. Retrieved the current AWS Compute skill with the configured Toolkit `agent_skills` search and retrieval. Opened the Neon Object Storage skill for the short-lived private transfer. Root `PRD.md` remains absent.
+
+The initial login used the older Windows PATH executable. After the user flagged the method, canceled that attempt and used the exact user-local AWS CLI 2.39.6 specified by `docs/aws-codex.md`. Browser login and STS succeeded for `askhuman` in `us-east-2`. AWS Free was active, EC2 had both checks OK and Systems Manager was online. Existing worker readiness and the baseline image were verified before release. Read-only database preflight showed two worker connections, one lease and no pending input or control notices.
+
+Built Linux/amd64 from detached HEAD `fdb40e590058305d3eb562fbcd0a5326d7482c39` with only the nine reviewed runtime source files applied. Source delta hash manifest digest `35db76afc54cc94a5a625472dd94f7bc721e6347453af5a1bc3058b577bee299`. Image config digest `sha256:d439e3342b4d56b9d4e70963c98dfd1eb3e8f8f4ed85f5ad6fc402092fbd8015`. The private archive contained 241,773,058 bytes and SHA-256 `09f2be6313ca0f9e1081b17c1e90fd694363aeb4f95881a4541b71b6e2eea4f4`. The host verified it before loading. The temporary object was deleted, its private bucket verified absent and its storage credential revoked. Temporary local URL and credential files were removed.
+
+The old service drained before switching the image reference. Readiness passed on the new service and a second independent host check at approximately 10:46 America/Sao_Paulo confirmed HTTP 200, `BAILEYS_CONNECTED`, the existing lock file and the new private queue directory. The configuration and account pin hashes matched across the cutover. The read-only Postgres probe found two worker connections, one advisory lease and zero pending inbox or control notices. Idle measurement was 90.07 MiB against 640 MiB, 1.71% CPU and 12 PIDs. The previous image `sha256:240aa662d4a1becb4b3e942e89d411dd3def3f88ca84f01631306203016b1009` remains available for rollback. Receipts are under `output/link-recovery-release/`.
+
+This release updated the existing worker only. No schema migration, additional AWS infrastructure, real test message, deliberate database outage, Git publication or acceptance tick occurred. The hosted evidence verifies restart and reconnection. Full recovery of a real message held during a database outage remains pending. Updated PRD-20, PRD-21, the general implementation register and the runbooks to distinguish release verification from that remaining test. Local web previews were outside this worker-only release.
+
+## 2026-11-20 — Trace missing WhatsApp link response for a reported specialist
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, `docs/portals.md`, the relevant database schema and local `askhuman-post-change` guidance. Inspected `.claude/skills`. Root `PRD.md` is absent. Reused the previously opened PRD-21 and Neon Postgres guidance for this read-only production follow-up.
+
+At 11:10 America/Sao_Paulo, a scoped production read found one matching portal account, no linked specialist record or active WhatsApp identity, and one worker lease. The account had two challenges at 05:25 and 05:26. The first was replaced and the second expired at 05:36. Both had zero attempts and no matching inbox event, so no WhatsApp guidance notice or invitation for that account was found. The last challenge corresponds to the previously investigated time. Both expired before the worker opened at 09:00. The 10:46 recovery release can process events that reach its inbox or that the provider presents again. It cannot generate a retrospective response where the authenticated inbound event never entered the durable system. No production content, contact, code or identifier was copied to this record. No send, code change, preview restart, deployment or acceptance change. Reviewed the result against the release evidence and kept the two scopes distinct.
+
+Follow-up: checked the literal expired-link guidance in the scoped source used for the published worker and distinguished that conditional reply from the unrecorded original message. No send or production change.
 
 ## 2026-11-20 — Assess specialist interaction language
 
@@ -5982,3 +6240,43 @@ Promoted `dpl_AfnEzWoh33wdXoGzxHMb2awt37fg` and verified that it serves `www.use
 ## 2026-11-20 - Publish button contrast source to the E21 branch
 
 The user requested branch publication. Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, `package.json`, the general PRD and PRDs 06, 09 and 21, `docs/expert-landing.md`, and the local governance and post-change guidance. Inspected `.claude/skills`. Root `PRD.md` is absent. Matched all three source CSS hashes to the production release manifest. The change includes the contrast rule and related records. The 21-PRD inventory and whitespace checks passed. The prior production build, 94 tests, browser checks and 18 public checks apply to the identical runtime files. This branch update did not require a new production release or change to milestone acceptance.
+
+## 2026-11-20 — AWS and 24/7 cost projection
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, `docs/PRDs/PRD-Geral-Implementacao.md`, PRD-20, `docs/aws-worker.md`, `package.json`, the AWS billing skill and `.claude/skills/askhuman-post-change/SKILL.md`; inspected `.claude/skills`. Root `PRD.md` is absent. Compared the recorded Ohio price-list rates and operating window with current published Neon pricing; calculated 24/7 consumption and reviewed the estimate's scope. AWS toolkit search and retrieval tools were unavailable, and live billing, remaining credits and configuration were not queried. This was a documentation-only cost assessment; no infrastructure, preview or production changes were made, and no application rebuild was needed.
+
+## 2026-11-20 — Neon replacement and AWS credit assessment
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-20, `docs/aws-worker.md`, `docs/neon-interaction.md`, `package.json` and the AskHuman post-change skill; inspected `.claude/skills`. Root `PRD.md` is absent. Reviewed AWS storage and database guidance and current AWS documentation on S3, PostgreSQL and the new Free plan. Compared the recorded infrastructure with the proposed replacement and historical credit balance; live billing and pricing were not queried. Documentation-only assessment; no infrastructure, preview or production changes, and no rebuild needed.
+
+## 2026-11-20 — AWS replacement budget follow-up
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, the general implementation register, PRD-20, `docs/aws-worker.md`, `docs/neon-interaction.md`, `package.json`, the AWS billing skill and AskHuman post-change guidance; inspected `.claude/skills`. Root `PRD.md` is absent. Reviewed official AWS Free plan, RDS and Lambda pricing guidance and calculated an illustrative credit runway from historical figures. Live credit balance, current costs and migrated architecture were not verified; no infrastructure or preview changed. Documentation-only assessment; no rebuild was needed.
+
+## 2026-11-20 — Include the specialist portal URL in WhatsApp guidance
+
+Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, package.json, the general implementation register, PRD-21, docs/portals.md, and the local askhuman-prd-governance and askhuman-post-change skills. Inspected .claude/skills. Root PRD.md is absent. At the user's request, added https://www.useaskhuman.com/expert to the English and Portuguese invalid/expired LINK guidance, successful-link next steps and HELP instructions. No literal escape characters were included in the URL. Updated PRD-21 and the general register without changing acceptance marks.
+
+TypeScript and scoped ESLint passed. The existing transport and operating-hours tests passed 54 cases, and isolated PostgreSQL portal linking tests passed 11 cases. After adding the missing URL to the Portuguese success text, reran that targeted Portuguese integration test successfully. The dedicated temporary database container was stopped and removed. The PRD inventory passed for 21 PRDs and git diff --check passed. The running previews on 3100 and 3101 are site/portal UI processes, not the WhatsApp worker. No preview restart, real message or production release was performed. The published worker still uses its previous copy; publication and explicit acceptance of this new copy remain pending.
+
+
+## 2026-11-20 - Unify specialist profile save
+
+Opened AGENTS.md, .claude/CLAUDE.md, WORKLOG.md, package.json, docs/PRDs/PRD-Geral-Implementacao.md, PRD-21, docs/portals.md, and the AskHuman design, PRD governance and post-change skills; inspected .claude/skills. Root PRD.md is absent. The existing optional public description now appears inside the profile form before its single save button. The profile endpoint validates and saves both parts in one transaction, preserving existing public fields and the disclosure notice. The existing separate endpoint remains compatible. PRD-21 M21.5 and the general register record the changed scope without altering acceptance.
+
+TypeScript, scoped ESLint, portal build, 26 portal unit tests and the focused isolated PostgreSQL integration test passed, covering invalid input, persistence and clearing. The disposable database container was removed. The 21-PRD inventory and git diff --check passed. Restarted the verified local preview processes on ports 3100 and 3101 using their existing launchers; HTTP checks verified the form and button in EN/PT on http://127.0.0.1:3101/expert/profile and sign-in on http://localhost:3100. The visual preview is read-only with sample data; browser visual inspection was unavailable because the browser host was unavailable. No production deployment or user acceptance occurred.
+
+
+## 2026-11-20 ? PRD-22 directory implementation gate
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, `package.json`, `docs/PRDs/PRD-Geral-Implementacao.md`, PRD-22, and the local `askhuman-prd-governance`, `askhuman-post-change` and `prd-etapas` skills and worklog template; inspected `.claude/skills`. Root `PRD.md` is absent. Inspected the existing working-tree status and directory implementation without changing prior work.
+
+The user requested implementation of the paginated directory and later privacy assessment. The PRD already records D-E22-19 and D-E22-20. The required `verificar_portao.py --etapa E22 --prd docs/PRDs/Lancamento/PRD-Colaboracao-Continua-Agente-Especialista.md --milestone M22.3` returned FALHA: M22.2 is not closed; M22.1 is also unchecked. The directory still contains `ranked.slice(0, 5)`. No implementation, tests, preview restart, production change or acceptance occurred. The new directory verification and acceptance remain pending.
+
+## 2026-11-20 — Review PRD stages skill for Claude and Codex
+
+Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, `package.json`, `.claude/skills/prd-etapas/SKILL.md` and its worklog template, the local and installed post-change guidance, and the Codex `openai-docs` and `skill-creator` skills; inspected `.claude/skills`. Root `PRD.md` is absent. Consulted official Codex and Claude Code subagent documentation and the tools exposed in this session.
+
+Separated Claude and Codex delegation instructions, documented environment-specific tool availability, model and effort constraints, inherited context and instruction precedence. Clarified that this task's project instructions require explicit user confirmation for milestone acceptance. Removed Claude-specific frontmatter model/effort fields and shortened the description for Codex skill metadata compatibility; model and effort remain role preferences, subject to session rules. The skill is ignored by Git under `.claude`, so its change remains local unless explicitly added. Documentation-only change: no application rebuild, preview refresh, production change or milestone acceptance.
+
+Validation: Codex skill metadata validator passed with UTF-8 mode; all six referenced local files exist; the skill decoded as UTF-8; `git diff --check -- WORKLOG.md` passed. Reviewed the revised delegation and approval instructions for consistency. No subagent was launched for this documentation task because this session's higher-priority instructions prohibit delegation unless expressly requested.

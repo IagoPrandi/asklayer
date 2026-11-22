@@ -148,7 +148,7 @@ export async function connectCodexMcp(environment: NodeJS.ProcessEnv, remote?: {
         }),
       );
     const server = inventory.data.find((item) => item.name === serverName);
-    const expected = ['ask_expert', 'end_session', 'get_answer', 'get_consultation_context', 'get_session', 'send_followup', 'start_session', 'stop_responses'];
+    const expected = ['ask_expert', 'end_session', 'get_answer', 'get_consultation_context', 'get_session', 'wait_for_answer', 'start_session', 'stop_responses'];
     if (!server || server.toolsError || (remote ? !Object.hasOwn(server.tools, 'get_service_status')
       : JSON.stringify(Object.keys(server.tools).sort()) !== JSON.stringify(expected)))
       throw new Error(remote ? `Codex public discovery failed: ${server?.toolsError ?? 'no tool inventory'}; tools=${Object.keys(server?.tools ?? {}).join(',')}`

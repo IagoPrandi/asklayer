@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 |---|---|
-| Versão | 0.12 |
-| Data | 18/11/2026 (America/Sao_Paulo) |
+| Versão | 0.13 |
+| Data | 20/11/2026 (America/Sao_Paulo) |
 | Responsável | Usuário, como responsável pelo produto |
 | PRD mãe | [Registro geral de implementação](../PRD-Geral-Implementacao.md), entrada PRD-21; evolui R2/R7 do [PRD-19](PRD-Lancamento-Interacao-Gratuita.md) e substitui a decisão D-20-6 e a hospedagem do MCP do [PRD-20](PRD-Infraestrutura-Neon-AWS-M1-M2.md) |
 | Pré-requisitos | PRD-20 M1/M2 aceitos; PRD-20 M4 (identidade individual `ah_`) publicado em desenvolvimento |
@@ -253,9 +253,9 @@ Objetivo: fechar com fontes oficiais e leitura do código os achados 1–18. Nen
 
 ### M21.2 — Contas e autenticação
 
-**Ajuste visual — 20/11/2026.** Os botões escuros do login e consentimento OAuth seguem o contraste do portal definido em M21.4. Os rótulos passam a branco e os botões claros mantêm texto escuro. Publicado em 20/11/2026. Aceite complementar pendente. Evidência em [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-the-remaining-button-contrast-updates).
-
 - [x] **M21.2 aprovado** (17/11/2026, por critérios)
+
+**Ajuste visual — 20/11/2026.** Os botões escuros do login e consentimento OAuth seguem o contraste do portal definido em M21.4. Os rótulos passam a branco e os botões claros mantêm texto escuro. Publicado em 20/11/2026. Aceite complementar pendente. Evidência em [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-the-remaining-button-contrast-updates).
 
 **Submilestones**
 
@@ -289,11 +289,11 @@ Objetivo: fechar com fontes oficiais e leitura do código os achados 1–18. Nen
 
 ### M21.4 — Portal do usuário (`/app`)
 
-**Ajuste visual — 20/11/2026.** O botão de instalação do Claude e os demais botões preenchidos dos portais usavam rótulo preto sobre verde. A pedido do usuário, rótulos e ícones agora são brancos em fundos escuros. O verde padrão e o hover acompanham as landings, com contraste mínimo de 4,5:1 para o texto. O critério inclui foco, acionamento e estado desabilitado. Publicado em 20/11/2026. Aceite complementar pendente. Evidência em [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-the-remaining-button-contrast-updates).
-
 **Liberação de 20/11/2026.** Publicação autorizada em 20/11/2026, no deployment `dpl_E1hZu1Loxr7mfK66PjbEagni7PKq`. Os guias OAuth por cliente, o acesso universal ao portal do especialista e as chaves para scripts em Conta foram publicados. Build, testes em sessão isolada, assets e metadados públicos verificados. Aceite e ensaios OAuth nos clientes web pendentes. Evidência em [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-portal-and-landing-updates).
 
 - [x] **M21.4 aprovado** (17/11/2026, por critérios)
+
+**Ajuste visual — 20/11/2026.** O botão de instalação do Claude e os demais botões preenchidos dos portais usavam rótulo preto sobre verde. A pedido do usuário, rótulos e ícones agora são brancos em fundos escuros. O verde padrão e o hover acompanham as landings, com contraste mínimo de 4,5:1 para o texto. O critério inclui foco, acionamento e estado desabilitado. Publicado em 20/11/2026. Aceite complementar pendente. Evidência em [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-the-remaining-button-contrast-updates).
 
 **Revisão de escopo — 19/11/2026.** O guia anterior misturava OAuth e instruções para chaves, e o link de volta dependia de vínculo com um especialista. A pedido do responsável, `/app` usa um seletor de clientes inspirado na Higgsfield, cabeçalho centralizado e coluna editorial inspirados na Anthropic. Cada seleção exibe os passos de OAuth com endereço ou comandos copiáveis. A navegação de toda conta ativa inclui **Portal do especialista** com o idioma atual para abrir `/expert`, inclusive antes do vínculo. Chaves para scripts foram movidas para **Conta**, com emissão e revogação em `/app/keys` e autenticação por chave existente no MCP. A revisão atual substitui os critérios de apresentação e navegação anteriores. A verificação local cobre seleção, idioma, cópia e navegação responsiva. Aceite e publicação da revisão pendentes. Evidência no [WORKLOG](../../../WORKLOG.md), “E21: simplify MCP connection and specialist navigation”.
 
@@ -315,15 +315,27 @@ Objetivo: fechar com fontes oficiais e leitura do código os achados 1–18. Nen
 
 ### M21.5 — Portal do especialista (`/expert`)
 
-**Ajuste visual — 20/11/2026.** Os botões escuros do perfil e das etapas do especialista passam a usar os rótulos brancos e o contraste definidos em M21.4. Publicado em 20/11/2026. Aceite complementar pendente. Evidência em [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-the-remaining-button-contrast-updates).
+**Privacidade e relevância do catálogo no PRD-22 M22.3 (20/11/2026).** O perfil anterior publicou país e informação adicional e deixou a identidade sob a janela legada. A nova seção local de privacidade permite ao especialista decidir se divulga nome, localização ou organização profissional que ele informou para esse fim. O catálogo gratuito exige assunto e devolve até cinco especialistas compatíveis. A mudança segue o esclarecimento sobre a titularidade dos dados no PRD-22. As migrations 037–038 registram o padrão fechado, a auditoria e as escolhas na próxima consulta. A divulgação de contato usa o contrato de identidade do PRD-03. A aceitação anterior de M21.5 permanece registrada. Verificação e aceite complementares no [PRD-22](PRD-Colaboracao-Continua-Agente-Especialista.md) e no [WORKLOG](../../../WORKLOG.md#2026-11-20--prd-22-m223-local-specialist-privacy-delivery).
 
-**Idioma das interações — 20/11/2026.** O perfil anterior não registrava o idioma das consultas. A revisão adiciona português do Brasil e inglês ao perfil básico, com persistência por especialista na migration 035. Perfis existentes começam em inglês. Um vínculo web novo usa o idioma do portal para a resposta ao código e para preencher a preferência inicial. O catálogo MCP informa a escolha ao agente, que escreve as perguntas no idioma indicado. O convite e a sessão mantêm o idioma definido no início, inclusive se o perfil mudar. Critérios complementares: validar a escolha, recusar outros idiomas, verificar catálogo, vínculo, convites, perguntas, confirmações e feedback localizado em transporte simulado. Implementado e verificado localmente em PostgreSQL isolado. Publicação, prova em WhatsApp real e aceite complementar pendentes. Evidência no [WORKLOG](../../../WORKLOG.md#2026-11-20--specialist-interaction-language).
-
-**Publicação do idioma das interações — 20/11/2026.** Implantado da fonte `195314f` no portal/MCP (`dpl_65kh4WYgv3vWDBY75xdgeXKE6iyE`), com a migration 035 no Neon e a imagem correspondente no worker WhatsApp. O Preview isolado verificou idioma padrão, recusa de valor inválido, persistência e catálogo MCP. Produção passou nos checks públicos e a operação do worker voltou à prontidão com uma única trava. Ensaio com WhatsApp real e aceite complementar pendentes. Evidência no [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-specialist-interaction-language).
+**Catálogo paginado no PRD-22 M22.3 (21/11/2026).** O teto de cinco da primeira entrega local foi substituído por um limite por página. O agente pode percorrer todos os especialistas relevantes e disponíveis, com nova conferência da divulgação a cada leitura. A verificação e o aceite por critérios pertencem à M22.3. [WORKLOG](../../../WORKLOG.md#2026-11-21--prd-22-m223-approved-by-criteria)
 
 **Liberação de 20/11/2026.** Publicação autorizada em 20/11/2026, no deployment `dpl_E1hZu1Loxr7mfK66PjbEagni7PKq`. Publicados o perfil simplificado e o aviso web localizado. A migration 034 e os grants da nova coluna foram aplicados em Preview e Produção com uma versão compatível durante a transição. Persistência verificada em ambiente isolado. Aceite da revisão pendente. Evidência em [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-portal-and-landing-updates).
 
 - [x] **M21.5 aprovado** (17/11/2026, por critérios)
+
+**Endereço nas mensagens de vínculo — 20/11/2026.** Por solicitação do usuário, as orientações de código inválido ou expirado, os retornos ao portal após a vinculação e a ajuda sobre o vínculo passam a informar `https://www.useaskhuman.com/expert`, em português e inglês. Antes, as mensagens citavam o portal sem apresentar seu endereço. A alteração local requer verificação e aceite próprios, preservando o aceite anterior. Sua publicação depende de uma nova release autorizada. Evidência no WORKLOG, “Include the specialist portal URL in WhatsApp guidance”.
+
+**Idioma das interações — 20/11/2026.** O perfil anterior não registrava o idioma das consultas. A revisão adiciona português do Brasil e inglês ao perfil básico, com persistência por especialista na migration 035. Perfis existentes começam em inglês. Um vínculo web novo usa o idioma do portal para a resposta ao código e para preencher a preferência inicial. O catálogo MCP informa a escolha ao agente, que escreve as perguntas no idioma indicado. O convite e a sessão mantêm o idioma definido no início, inclusive se o perfil mudar. Critérios complementares: validar a escolha, recusar outros idiomas, verificar catálogo, vínculo, convites, perguntas, confirmações e feedback localizado em transporte simulado. Implementado e verificado localmente em PostgreSQL isolado. Publicação, prova em WhatsApp real e aceite complementar pendentes. Evidência no [WORKLOG](../../../WORKLOG.md#2026-11-20--specialist-interaction-language).
+
+**Scope revision - 2026-11-20 (M21.5):** The previous profile placed additional information in a separate form with its own save action. At the user's request, the optional field now belongs to the profile form and Save profile validates and saves both together in one transaction; clearing it removes the public description. This preserves the visibility notice and existing professional fields. Local verification passed for the isolated database and rendered EN/PT form; browser visual inspection, publication and explicit acceptance remain pending. Prior acceptance remains unchanged. Evidence: WORKLOG, "Unify specialist profile save".
+
+**Publicação do idioma das interações — 20/11/2026.** Implantado da fonte `195314f` no portal/MCP (`dpl_65kh4WYgv3vWDBY75xdgeXKE6iyE`), com a migration 035 no Neon e a imagem correspondente no worker WhatsApp. O Preview isolado verificou idioma padrão, recusa de valor inválido, persistência e catálogo MCP. Produção passou nos checks públicos e a operação do worker voltou à prontidão com uma única trava. Ensaio com WhatsApp real e aceite complementar pendentes. Evidência no [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-specialist-interaction-language).
+
+**Revisão de recuperação do LINK — 20/11/2026.** O fluxo anterior exigia entrega ao vivo e descartava o código expirado de um novo especialista. Após o envio às 05h26 ficar sem resposta, a implementação local passou a recuperar mensagens `LINK` reapresentadas pelo WhatsApp e a guardar no volume privado os eventos recebidos enquanto o banco está indisponível. Um código reconhecido e ainda válido segue a vinculação normal. Se estiver expirado ou substituído, o trabalhador orienta a gerar um novo entre 09h e 21h e enviá-lo em dez minutos. Permanecem a validade original, a deduplicação e os limites de tentativa. O critério complementar foi exercitado com PostgreSQL isolado, falha de persistência injetada e transporte simulado. A verificação local ainda não cobria entrega offline real, publicação ou aceite complementar. Evidência no [WORKLOG](../../../WORKLOG.md#2026-11-20--recover-whatsapp-link-messages-after-database-outages).
+
+**Publicação da recuperação do LINK — 20/11/2026.** Com autorização do usuário, o trabalhador existente na AWS recebeu a imagem revisada. No ambiente hospedado, o processo reconectou ao WhatsApp, respondeu HTTP 200 e manteve uma única trava no banco. A fila privada foi inicializada. O ensaio integral com uma mensagem real durante indisponibilidade e o aceite complementar permanecem pendentes. Evidência no [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-whatsapp-link-recovery-on-the-existing-worker).
+
+**Ajuste visual — 20/11/2026.** Os botões escuros do perfil e das etapas do especialista passam a usar os rótulos brancos e o contraste definidos em M21.4. Publicado em 20/11/2026. Aceite complementar pendente. Evidência em [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-the-remaining-button-contrast-updates).
 
 **Revisão do aviso — 18/11/2026:** a pedido do usuário, o portal passa do aviso mais longo para o texto conciso fornecido em português, com tradução equivalente em inglês e fonte de 13 px. Posteriormente, o identificador da versão foi removido do cabeçalho; o registro de consentimento continua usando `whatsapp-participation-1` e o aviso do WhatsApp permanece inalterado. O aceite histórico é preservado; esta revisão exige verificação e aceite próprios, e sua publicação está pendente. Evidência: WORKLOG, “E21: revise portal participation notice” e “E21: remove visible notice version”.
 
@@ -345,9 +357,9 @@ Objetivo: fechar com fontes oficiais e leitura do código os achados 1–18. Nen
 
 ### M21.6 — Portal do admin (`/admin`)
 
-**Ajuste visual — 20/11/2026.** As ações preenchidas do painel usam a folha compartilhada e passam a exibir rótulos brancos sobre verde, conforme M21.4. Publicado em 20/11/2026. Aceite complementar pendente. Evidência em [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-the-remaining-button-contrast-updates).
-
 - [x] **M21.6 aprovado** (17/11/2026, por critérios)
+
+**Ajuste visual — 20/11/2026.** As ações preenchidas do painel usam a folha compartilhada e passam a exibir rótulos brancos sobre verde, conforme M21.4. Publicado em 20/11/2026. Aceite complementar pendente. Evidência em [WORKLOG](../../../WORKLOG.md#2026-11-20--publish-the-remaining-button-contrast-updates).
 
 **Submilestones**
 

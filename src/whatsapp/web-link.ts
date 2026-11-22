@@ -24,8 +24,8 @@ const refusalsPt: Record<ConflictCode, string> = {
   account_already_linked: 'Essa conta web do AskHuman já está vinculada a um especialista. Nada foi alterado.',
   identity_inactive: 'Este destino do WhatsApp possui uma identidade salva inativa. O vínculo não pode substituí-la nem reativá-la. Nada foi alterado.',
 };
-const INVALID_PT = 'Este código de vínculo é inválido, expirou ou já foi usado. Abra o portal de especialistas do AskHuman, gere um novo código entre 09:00 e 21:00 (America/Sao_Paulo) e envie a mensagem LINK completa em até 10 minutos.';
-const INVALID = 'This link code is invalid, expired or already used. Open the AskHuman specialist portal, generate a new code between 09:00 and 21:00 (America/Sao_Paulo), and send the full LINK message within 10 minutes.';
+const INVALID_PT = 'Este código de vínculo é inválido, expirou ou já foi usado. Acesse https://www.useaskhuman.com/expert, gere um novo código entre 09:00 e 21:00 (America/Sao_Paulo) e envie a mensagem LINK completa em até 10 minutos.';
+const INVALID = 'This link code is invalid, expired or already used. Open https://www.useaskhuman.com/expert, generate a new code between 09:00 and 21:00 (America/Sao_Paulo), and send the full LINK message within 10 minutes.';
 
 /**
  * Resolves `LINK <code>` for a code that the portal created (`expert_web_link_challenges`). Runs inside the transaction of the
@@ -97,9 +97,9 @@ export async function resolveWebLink(client: DatabaseClient, row: InboxRow): Pro
     destination_account_id=$4,destination_user_id=$5,resolved_at=clock_timestamp() WHERE id=$1`,
   [challenge.id, outcome, expertId, row.business_account_id, row.external_user_id]);
   await reply(pt ? (outcome === 'linked'
-    ? `Seu número do WhatsApp agora está vinculado à conta web do AskHuman ${challenge.account_hint}. Volte ao portal para concluir seu perfil e os termos de participação. Se não foi você, entre em contato com o suporte do AskHuman.`
-    : `Seu cadastro de especialista no AskHuman agora está vinculado à conta web ${challenge.account_hint}. Seu perfil e suas configurações de cobrança e consentimento não foram alterados. Volte ao portal para revisar sua lista de etapas. Se não foi você, entre em contato com o suporte do AskHuman.`) : outcome === 'linked'
-    ? `Your WhatsApp number is now linked to the AskHuman web account ${challenge.account_hint}. Return to the portal to finish your profile and the participation terms. If this was not you, contact AskHuman support.`
-    : `Your existing AskHuman specialist registration is now linked to the web account ${challenge.account_hint}. Your profile, charging and consent settings were not changed. Return to the portal to review your checklist. If this was not you, contact AskHuman support.`);
+    ? `Seu número do WhatsApp agora está vinculado à conta web do AskHuman ${challenge.account_hint}. Volte ao portal https://www.useaskhuman.com/expert para concluir seu perfil e os termos de participação. Se não foi você, entre em contato com o suporte do AskHuman.`
+    : `Seu cadastro de especialista no AskHuman agora está vinculado à conta web ${challenge.account_hint}. Seu perfil e suas configurações de cobrança e consentimento não foram alterados. Volte ao portal https://www.useaskhuman.com/expert para revisar sua lista de etapas. Se não foi você, entre em contato com o suporte do AskHuman.`) : outcome === 'linked'
+    ? `Your WhatsApp number is now linked to the AskHuman web account ${challenge.account_hint}. Return to the portal to finish your profile and the participation terms at https://www.useaskhuman.com/expert. If this was not you, contact AskHuman support.`
+    : `Your existing AskHuman specialist registration is now linked to the web account ${challenge.account_hint}. Your profile, charging and consent settings were not changed. Return to the portal to review your checklist at https://www.useaskhuman.com/expert. If this was not you, contact AskHuman support.`);
   return 'claimed';
 }
