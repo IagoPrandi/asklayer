@@ -6996,3 +6996,21 @@ Padrões conhecidos nos arquivos rastreados: chave privada PEM 0, `sk-` 0, `ghp_
 - Publicação em produção: separada, só com autorização própria (skill `askhuman-production-release`).
 
 ---
+
+## 23/11/2026 — E25 concluída: M25.4 aprovada e Definition of Done assinada
+
+**Branch:** `e25/busca-especialistas`. Commit de entrega da M25.4 `feat(e25): M25.4 — verificação integral e encerramento` e commit de aprovação `docs(e25): M25.4 aprovada; Definition of Done assinada`. O PRD da etapa fica sob a regra local de ignore de `docs/PRDs`; por isso a linha de aprovação também está aqui.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md` e `references/modelo-worklog.md` (§5, encerramento), `.claude/skills/askhuman-production-release/SKILL.md` e `references/coordinated-release.md`, `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` (M25.4, §8) e a entrada “M25.4 — entregue” deste arquivo. Raiz `PRD.md` ausente.
+
+O responsável: “prd25 aprovado, publique”.
+
+- [x] **M25.4 aprovado** (23/11/2026, aceite explícito do responsável)
+
+| Item | Registro |
+|---|---|
+| M25.4 | Aprovada pelo responsável. O critério “nenhuma falha nova em relação a `main`” foi aceito com as 7 falhas pré-existentes reproduzidas em `fed6687`, citadas na entrega |
+| Definition of Done | Assinada: itens marcados com a evidência da entrega, exceto “merge e tag, PRD geral e publicação”, marcado depois da execução |
+| Autorização | “publique” cobre o encerramento (merge `--no-ff` em `main`, tag `e25-busca-especialistas` e push) e a publicação em produção do pacote identificado; os efeitos ficam registrados em entrada própria |
+
+---
