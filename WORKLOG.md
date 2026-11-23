@@ -6539,3 +6539,43 @@ Aprovação por critérios liberada pelo responsável nesta sessão (“libero a
 | 5. Documentos consistentes | `verificar_prd.py` e `check_prds.py` verdes na conferência |
 
 **Pendências:** leitor de tela real não usado (atributos ARIA conferidos no DOM); falhas ambientais anteriores em `payments` (3) e `public-access` (2); logotipo quebrado só no servidor de teste das capturas. Sem push nem publicação.
+
+## 2026-11-23 — E24: M24.5 entregue
+
+**Branch:** `e24/portal-especialista` (HEAD `b700b05` ao iniciar). Sem commit: aguarda a revisão do orquestrador. Sem push nem publicação. Nenhuma caixa do M24.5 nem da Definition of Done foi marcada: ambos exigem o aceite explícito do responsável.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md`, `.claude/skills/askhuman-prd-governance/SKILL.md`, `.claude/skills/askhuman-post-change/SKILL.md`, `.claude/skills/askhuman-design/SKILL.md`, `docs/PRDs/PRD-Geral-Implementacao.md` (seção do PRD-24), PRD E24 inteiro, `docs/portals.md`, `docs/portal-especialista-v2/proposta.html`, `scripts/preview-portal-ui.ts`, `README.md`, `docs/expert-agent-interaction.md`, `docs/whatsapp-baileys.md`, `docs/public-access.md` e as fontes `src/expert-portal/{pages,routes}.ts`, `src/accounts/{pages,config}.ts`. `PRD.md` da raiz ausente (não recriado).
+
+| Submilestone | Entregue |
+|---|---|
+| M24.5.1 | `docs/portals.md` descreve o portal como é (Perfil em `/expert`, Configurações em `/expert/settings`, redirecionamento de `/expert/profile`, painel de ativação condicional e `POST /expert/participation`, desativação que também pausa convites, rodapé e seletor de idioma em todas as páginas) e registra `PORTAL_SUPPORT_EMAIL` na inicialização da função `/admin` (D-E24-10) e os SVG da marca servidos pela landing (`/experts/assets`); duas afirmações antigas corrigidas (divulgação “começa desligada”; informações adicionais “publicadas no diretório”). README, `expert-agent-interaction`, `whatsapp-baileys` e `public-access` conferidos, sem alteração necessária. Skill `askhuman-design` conferida e acrescida de uma linha. Prévia visual com o estado `participacao`, `?state=` nas Configurações e as rotas `/sign-in` e `/consent`. Protótipo conferido: divergências registradas no PRD |
+| M24.5.2 | `tsc`, lint completo, build e suíte completa em PostgreSQL descartável (números abaixo) |
+| M24.5.3 | Varredura visual de 84 configurações, EN/PT, 500, 768 e 1280 px (resultado abaixo) |
+
+- **Arquivos alterados:** `docs/portals.md`, `.claude/skills/askhuman-design/SKILL.md`, `scripts/preview-portal-ui.ts`, `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md` (git-ignorado), `docs/PRDs/PRD-Geral-Implementacao.md` e este WORKLOG. Nenhum código de produto mudou. Não tocados: os arquivos da landing institucional em edição concorrente, `.env`.
+- **Comandos:** `npx tsc --noEmit` saída 0 (16,7 s); `npm run lint` saída 0 (33 s); `npm run build` saída 0 (16 s; `build:portal` incluído, sete arquivos em `dist/accounts/assets`). Suíte completa (`npx vitest run`, PowerShell, contêiner `postgres:17-alpine` novo em `127.0.0.1:55499`, banco `askhuman_e245_test`, `TEST_DATABASE_URL` só no ambiente do comando): 73 arquivos, 66 passaram, 5 falharam, 2 desmarcados; 1.452 testes, **1.435 passaram, 6 falharam, 11 desmarcados**, 24,2 min. Desmarcados: `solana-gateway.integration` (9) e `native-privacy-live` (2).
+- **Falhas e prova** (árvores de trabalho separadas em `190f1ca` e `14d0b00`, mesmo contêiner, nunca a árvore principal; removidas ao fim):
+
+| Falha | Classe | Prova |
+|---|---|---|
+| `calls.integration` “creates a call for an explicitly selected expert” | linha de base | falha igual em `190f1ca` (`interactionLanguage` extra) |
+| `payments.integration` “discovers exact prices…” e dois “maximum rendered free…” (3) | linha de base | as três falham em `190f1ca` (que falhava em outras três que este commit passa) |
+| `public-access.integration` (2, CLI do operador) | linha de base | as duas falham em `190f1ca` |
+| `expert-landing.integration` (arquivo todo) | ambiente | `LANDING_TEST_DATABASE_URL` não definida na suíte; com o banco descartável: 42 de 43 |
+| `expert-landing.integration` “serves English content, real policy link…” (1) | **nova em relação a `190f1ca`, não do E24** | passa em `190f1ca`; falha igual em `14d0b00` (`main`, antes do E24): o rodapé da landing refeito ali traz `/experts/privacy?lang=en` e o teste espera `href="/experts/privacy"`. Não alterado; pergunta no PRD |
+| `expert-portal.integration` `afterAll` do bloco “migration 032…” | teardown instável | os 88 testes passaram na suíte e na 1ª reexecução (que estourou 60 s no `DROP DATABASE … WITH (FORCE)`); 2ª reexecução isolada: 88 de 88 (156 s); o bloco sozinho: 5 de 5 (33 s) |
+
+- **Varredura visual** (`sweep.mjs`, Edge headless via CDP, prévia local com dados fictícios, só leitura): 14 páginas (Perfil em sete estados, Configurações em cinco, `/sign-in`, `/consent`) × EN/PT × 500, 768, 1280 px. Sem overflow horizontal; 0 alvos abaixo de 44 px; 1.638 paradas de Tab, todas com contorno visível, nenhum controle inalcançável, nenhum `tabindex` positivo; botões com rótulo branco sobre fundo escuro (razão mínima 5,5 habilitado, 6,43 com o ponteiro, 4,67 desabilitado), secundário com mínimo 19,6; cabeçalho com monograma, seletor (44 px, nome acessível) e rodapé em todas; sem erro de CSP no console (só o 404 de `favicon.ico` da prévia). **Defeito não corrigido:** em 500 e 768 px o cartão “Como o agente vê você” aparece acima do formulário (`order: -1`) mas é o último no Tab. Opções e recomendação no PRD. Capturas: `C:\Users\iagoo\AppData\Local\Temp\claude\cf3f3b5bed2e4c61\7a97990d-d352-4052-a5fa-500b7b2ff5f4\scratchpad\m245\shots` (84 PNG `<página>-<idioma>-<largura>.png`, `focus\` com 110 recortes, `report-<página>.json`, `footer-scrolled-500.png`, `footer-scrolled-1280.png`, `focus-sheet-perfil-ativo-en-1280.png`).
+- **Credenciais:** `git diff main...HEAD` (73 arquivos), `git log main..HEAD -p`, diff da árvore de trabalho, `git grep` da árvore rastreada e os logs, relatórios e capturas desta tarefa: 0 achados reais (só marcadores de teste do `example.org` e URLs fictícias de nomes de testes). Nenhum arquivo de credencial rastreado; `.env` intacto (31/10/2026). Nenhum valor exibido.
+- **Pendências para o responsável:** (1) aceite do M24.5 e da Definition of Done; (2) decidir o teste de landing (opção A, ajustar a asserção, recomendada) e a ordem do foco do cartão no celular (opção A, mover o `<aside>` antes do formulário no DOM, recomendada); (3) limpeza opcional das rotas `/expert/terms` e `/expert/free` e do parâmetro `interactionLanguage` de `saveProfile` (mantidos, §5.1); (4) antes de publicar, `PORTAL_SUPPORT_EMAIL` precisa chegar à função `/admin`.
+- **Não executado:** leitor de tela real; 390 px (o Edge headless não renderiza abaixo de cerca de 500 px); outros navegadores; o script do navegador de ponta a ponta do M24.4 e as mutações dos milestones anteriores; `solana-gateway.integration` e `native-privacy-live`; qualquer publicação, push ou commit.
+
+## 2026-11-23 — E24: M24.5 revisada pelo orquestrador
+
+**Branch:** `e24/portal-especialista`. Sem push; M24.5 e Definition of Done aguardam o aceite explícito do responsável.
+
+**Documentos abertos antes da tarefa:** relatório do subagente do M24.5, diff de `docs/portals.md`, PRD E24 (`### M24.5`, §8), `src/expert-portal/pages.ts` (`aboutLayout`) e `src/accounts/accounts.css`.
+
+Correção de um defeito achado na varredura (ordem do Tab do cartão “Como o agente vê você” em larguras estreitas), do M24.4: o `<aside>` passa a vir antes do formulário no DOM; o desktop o posiciona por `grid-column`; o `order: -1` saiu. Teste novo em `expert-portal.test.ts` (68 passam em `expert-portal` e `portal-shell`), `tsc` e ESLint limpos, capturas de 1280 e 500 px conferidas. Fica registrado como refino do M24.4, com a aprovação por critérios daquele milestone preservada; vale com o aceite do M24.5.
+
+**Itens para o responsável decidir:** (1) o teste `expert-landing.integration` “serves English content, real policy link…” falha em `main` desde `14d0b00` (rodapé com `/experts/privacy?lang=en`, teste espera `/experts/privacy`); fora do E24 e com edições concorrentes na landing, não foi alterado; (2) rotas `/expert/terms` e `/expert/free` e o parâmetro `interactionLanguage` de `saveProfile` sem uso pela página (§5.1 as mantém).
