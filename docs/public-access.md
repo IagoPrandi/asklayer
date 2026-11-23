@@ -175,7 +175,7 @@ Structural input validation still rejects invalid control characters.
 
 The table below records historical deployment 2. The local MCP 0.5.0 contract replaces `send_followup` with `ask_expert` using `callId`, adds bounded `wait_for_answer`, and requires an invitation summary. This local change has not been published by this task.
 
-In the local free catalog, call `get_consultation_context` with a non-identifying `subject` and an optional `limit` from 1 to 25 (default 5). If `pagination.nextCursor` is present, pass it as `cursor` with the same subject and filters. A null cursor ends the list. Each page rechecks eligibility, availability and disclosure choices. The ordering is stable while the matching profiles and availability stay the same. If the filters change or the cursor refers to a specialist who is no longer available or relevant, start a new search without the previous cursor.
+In the local free catalog, `get_consultation_context` lists the available specialties and searches specialists; see "Specialty directory and search" below. Paging, the ordering and the cursor rules are described there.
 
 | Tools | Authorization and behavior in deployment 2 |
 | --- | --- |
@@ -193,6 +193,34 @@ Calls without a verifiable investigation are excluded even when their UUID exist
 Nested invitation/feedback IDs are checked again by the domain. Cross-owner reads
 cannot consume answers or modify history/feedback. Errors remain sanitized.
 The reviewed legacy profile retains its original contract separately.
+
+### Specialty directory and search — `get_consultation_context`
+
+In the local free catalog, `get_consultation_context` has two modes. The `limit` is optional, from 1 to 25 (default 5).
+
+**Directory (no `subject` and no `specialization`).** Nothing is searched. `experts` is empty, `pagination.nextCursor` is null and `search` carries the specialties available now. Call it first to learn which specialties exist, then search with a term from that list.
+
+**Search (`subject` and/or `specialization`).** A specialist enters the list when a word of the `subject`, or of the requested `specialization`, is also a word of the specialist's published specialty, specializations or practice contexts. Words are compared exactly after ignoring case and accents; common words and one-letter words are dropped. `specialization` therefore qualifies a specialist on its own, even when the `subject` matches nothing. `practiceContext` and `language` only rank the results of a search: alone, they fail with `SEARCH_TERM_REQUIRED`. The server has no synonym list and no translation, so "IA", "AI" and "inteligência artificial" are three different terms.
+
+The `search` object tells how the call went:
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `directory` (no search was made), `matched` (the page has at least one specialist) or `no_match` (no specialist matched on the first page) |
+| `notice` | Present for `directory` and `no_match`. For `no_match` it says that no specialty matches the term and that this does not mean there are no specialists |
+| `availability` | Present for `directory` and `no_match`; absent for `matched` |
+
+`availability` describes the specialists who are eligible and available now, whatever the term of the search: `availableSpecialists` (how many), `specialties` (the distinct specialties with a `count`, most frequent first and then alphabetical, at most 25) and `moreSpecialties` (true when the list was cut at 25). Specialties that differ only by case, accents or spacing are grouped, and the accented spelling is shown. It carries no alias, identifier, name, organization, language, country, region or other personal data, and it never lets an agent consult a specialist: to list specialists, search again with a listed specialty as the `subject`, and the usual authorized disclosure applies to that list.
+
+Guidance for agents (also in the server instructions):
+
+- Call `get_consultation_context` without a `subject` before searching, and search with a term from the list instead of guessing. For a question such as "is there a specialist?", show the user the specialties or ask for the real topic of the question; do not use meta-subjects such as "specialists" or "availability".
+- To connect the user's term to a listed specialty, try the short and the long form (for example an abbreviation and its full name) and the `specialization` parameter. The agent, not the server, does this matching.
+- With `no_match`, choose real terms from `availability`. An empty result does not prove that there are no specialists. If the user's topic matches no listed specialty, say that no compatible specialty is available now, and never consult a specialist whose specialty is incompatible.
+
+Errors: `SEARCH_TERM_REQUIRED` for `practiceContext` or `language` without a `subject` or `specialization`; `INVALID_DIRECTORY_CURSOR` for a `cursor` without a search term, or one that is invalid or issued for other filters. An empty `subject` string is refused by input validation.
+
+Pagination: if `pagination.nextCursor` is present, pass it as `cursor` with the same subject and filters. A null cursor ends the list. Each page rechecks eligibility, availability and disclosure choices. The ordering is stable while the matching profiles and availability stay the same. If the filters change or the cursor refers to a specialist who is no longer available or relevant, start a new search without the previous cursor. A continuation page that no longer has any specialist comes back without `search`.
 
 API and worker must use the same explicit policy; a mismatch refuses dispatch.
 The dedicated free worker needs no native reviewer or `PRIVACY_INSPECTOR_URL`.

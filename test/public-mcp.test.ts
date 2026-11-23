@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import type { DatabasePool } from '../src/db/pool.js';
 import { HttpAskHumanApi } from '../src/mcp/api-client.js';
 import { createMcpFetchHandler } from '../src/mcp/fetch.js';
+import { FREE_CONNECTION_INSTRUCTIONS } from '../src/mcp/instructions.js';
 import { createPublicFunction } from '../src/runtime/public-function.js';
 import { createPublicMcpFunction } from '../src/runtime/public-mcp.js';
 
@@ -136,5 +137,72 @@ describe('M21.3.4 body and time limits apply before any credential is resolved, 
       expect(database.query).not.toHaveBeenCalled();
       expect(network).not.toHaveBeenCalled();
     } finally { vi.useRealTimers(); await app.close(); }
+  });
+});
+
+describe('M25.3 the tool description and the instructions teach the specialty search', () => {
+  const rpc = async (financialTools: boolean, method: string, params: Record<string, unknown> = {}) => {
+    const handle = createMcpFetchHandler({ api: () => new HttpAskHumanApi({ baseUrl: 'https://fixture.invalid' }), authorize: () => true, allowedOrigins: [],
+      financialTools, ...(financialTools ? {} : { instructions: FREE_CONNECTION_INSTRUCTIONS }) });
+    const response = await handle(new Request('https://fixture.invalid/mcp', { method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }));
+    expect(response.status).toBe(200);
+    return (await response.json() as { result: Record<string, unknown> }).result;
+  };
+  const contextTool = async (financialTools: boolean) => {
+    const { tools } = await rpc(financialTools, 'tools/list') as { tools: { name: string; description: string; inputSchema: { properties: { subject: { description?: string } }; required?: string[] } }[] };
+    return tools.find(tool => tool.name === 'get_consultation_context')!;
+  };
+  const flat = (value: string) => value.replace(/\s+/g, ' ');
+
+  it('tells in tools/list that no subject lists the specialties, that the subject filters and that an empty result proves nothing', async () => {
+    const tool = await contextTool(false);
+    const description = flat(tool.description);
+    expect(description).toMatch(/Without a subject or a specialization nothing is searched: the response lists the specialties available now/);
+    expect(description).toMatch(/With a subject, the results are filtered to the specialists whose specialty, specializations or practice contexts share a word with it/);
+    expect(description).toMatch(/specialization filter also qualifies/);
+    expect(description).toMatch(/search with a notice and the availability/);
+    expect(description).toMatch(/an empty result does not prove that there are no specialists/);
+    expect(description).toMatch(/limit \(1-25, default 5\) and nextCursor/);
+    expect(description).toMatch(/No wallet or payment is required/);
+    expect(description).not.toMatch(/synonym|translat/i);
+    const subject = flat(tool.inputSchema.properties.subject.description ?? '');
+    expect(tool.inputSchema.required ?? []).not.toContain('subject');
+    expect(subject).toMatch(/^Optional\./);
+    expect(subject).toMatch(/term from one of the listed specialties or the real topic of the question/);
+    expect(subject).toMatch(/non-identifying, never private user context/);
+    expect(subject).toMatch(/Do not use meta-subjects such as "specialists" or "availability"/);
+  });
+
+  it('keeps the paid tool description as it was', async () => {
+    const tool = await contextTool(true);
+    expect(tool.description).toBe('Discover exact specialties, availability, fixed round price, response windows and persistent general budget before proposing spending. SOL costs are separate.');
+    expect(tool.description).not.toMatch(/subject|specialties available now/);
+  });
+
+  it('instructs the agent to list the specialties before searching, with the real topic, the short and long forms and the no_match path', async () => {
+    const { instructions } = await rpc(false, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'synthetic', version: '1' } }) as { instructions: string };
+    expect(instructions).toBe(FREE_CONNECTION_INSTRUCTIONS);
+    const text = flat(instructions);
+    expect(text).toMatch(/Start by calling get_consultation_context without a subject to learn which specialties exist, then search with a term from that list; do not guess terms/);
+    expect(text).toMatch(/question such as "is there a specialist\?", present the list of specialties to the user or ask for the real topic of the question/);
+    expect(text).toMatch(/matches no listed specialty, say that no compatible specialty is available now instead of trying terms at random/);
+    expect(text).toMatch(/try both the short and the long form \(for example "inteligência artificial" and "IA"\) and the specialization parameter/);
+    expect(text).toMatch(/When search\.status is no_match, use the availability to choose real terms/);
+    expect(text).toMatch(/An empty result does not prove that there are no specialists: never declare that there are none because of it/);
+    expect(text).toMatch(/never consult a specialist whose specialty is incompatible/);
+    expect(text).not.toMatch(/synonym|translat/i);
+  });
+
+  it('keeps the specialist selection rules and the free-release limits in the instructions', () => {
+    const text = flat(FREE_CONNECTION_INSTRUCTIONS);
+    expect(text).toContain('Use only available registered specialists with an enabled channel, current participation consent, charging off and a compatible specialty.');
+    expect(text).toContain('Do not turn charging off or change specialist preferences.');
+    expect(text).toContain('Documents and payments are disabled. Never request a wallet, budget, deposit or financial session.');
+    // The old absence-by-default sentence is gone; absence is reported only after listing and searching.
+    expect(text).not.toContain('If none is available, report that explicitly');
+    expect(text).toMatch(/If no compatible specialist is available after listing and searching, report that explicitly without claiming that the service has no specialists/);
+    expect(text).not.toMatch(/Start with get_consultation_context, supplying/);
   });
 });
