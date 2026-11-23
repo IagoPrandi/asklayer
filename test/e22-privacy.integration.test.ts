@@ -12,7 +12,7 @@ if (!url || !['localhost', '127.0.0.1'].includes(new URL(url).hostname) || !new 
 let pool: DatabasePool;
 const user = `privacy-${randomUUID()}`, other = `privacy-${randomUUID()}`;
 let expert: string, otherExpert: string;
-const settings = { discloseName: true, discloseLocation: false, discloseOrganization: false, publicOrganization: '', acceptDocuments: false, acceptImages: false, acceptAudio: false };
+const settings = { discloseName: true, discloseLocation: false, discloseOrganization: false, publicOrganization: '', acceptDocuments: false, acceptImages: false, acceptAudio: false, discloseEmail: false, discloseLinkedin: false };
 beforeAll(async () => {
   pool = createPool(url);
   await runMigrations(pool);
@@ -26,10 +26,11 @@ beforeAll(async () => {
 afterAll(async () => { await pool?.end(); });
 
 describe('specialist disclosure boundaries', () => {
-  it('defaults both accounts to denial and scopes changes to the owner', async () => {
-    expect(await readOwnPrivacy(pool,user)).toEqual({ discloseName:false, discloseLocation:false, discloseOrganization:false, publicOrganization:'', acceptDocuments:false, acceptImages:false, acceptAudio:false, version:1 });
+  it('defaults new accounts to name and contact shared (D-E24-1) and scopes changes to the owner', async () => {
+    expect(await readOwnPrivacy(pool,user)).toEqual({ discloseName:true, discloseLocation:false, discloseOrganization:false, publicOrganization:'', acceptDocuments:false, acceptImages:false, acceptAudio:false, discloseEmail:true, discloseLinkedin:true, version:1 });
     await saveOwnPrivacy(pool,user,settings);
-    expect((await readOwnPrivacy(pool,other))?.discloseName).toBe(false);
+    expect((await readOwnPrivacy(pool,user))).toMatchObject({ discloseName:true, discloseEmail:false, discloseLinkedin:false });
+    expect((await readOwnPrivacy(pool,other))).toMatchObject({ discloseName:true, discloseEmail:true });
     expect((await pool.query('SELECT 1 FROM expert_privacy_events WHERE expert_id=$1 AND version=2', [expert])).rowCount).toBe(1);
     await expect(pool.query("UPDATE expert_privacy_events SET settings='{}' WHERE expert_id=$1", [expert])).rejects.toThrow(/append-only/);
   });
@@ -72,7 +73,7 @@ describe('specialist disclosure boundaries', () => {
       await client.query('BEGIN');
       await client.query(`SET LOCAL ROLE ${FREE_WORKER_ROLE}`);
       const id = (await client.query<{id:string}>("INSERT INTO experts(name,specialty,telegram_user_id) VALUES('Worker','Test',8001003) RETURNING id")).rows[0]!.id;
-      expect((await client.query<{disclose_name:boolean}>('SELECT disclose_name FROM expert_privacy_settings WHERE expert_id=$1',[id])).rows[0]?.disclose_name).toBe(false);
+      expect((await client.query<{disclose_name:boolean}>('SELECT disclose_name FROM expert_privacy_settings WHERE expert_id=$1',[id])).rows[0]?.disclose_name).toBe(true);
       await client.query('DELETE FROM experts WHERE id=$1',[id]);
       expect((await client.query('SELECT 1 FROM expert_privacy_settings WHERE expert_id=$1',[id])).rowCount).toBe(0);
       await client.query('ROLLBACK');

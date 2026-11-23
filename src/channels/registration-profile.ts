@@ -26,25 +26,6 @@ export function checkRegistrationField(field: Field, raw: string): { value: stri
   return { value };
 }
 
-export function validateRegistrationField(field: Field, raw: string, language: InteractionLanguage = 'en'): { value: string } | { error: string } {
-  const checked = checkRegistrationField(field, raw);
-  if ('value' in checked) return checked;
-  if (language === 'pt-BR') {
-    switch (checked.issue) {
-      case 'control': return { error: 'Envie uma única linha sem caracteres de controle ou invisíveis.' };
-      case 'length': return { error: `Este campo exige de 1 a ${registrationFieldMax(field).toLocaleString('pt-BR')} caracteres.` };
-      case 'email': return { error: 'E-mail inválido. Envie um endereço como nome@exemplo.com.' };
-      case 'phone': return { error: 'Telefone inválido. Inclua + e o código do país, seguidos de 8 a 15 dígitos.' };
-    }
-  }
-  switch (checked.issue) {
-    case 'control': return { error: 'Send a single line without control or invisible characters.' };
-    case 'length': return { error: `This field requires 1 to ${registrationFieldMax(field).toLocaleString('en-US')} characters.` };
-    case 'email': return { error: 'Invalid email. Send an address such as name@example.com.' };
-    case 'phone': return { error: 'Invalid phone. Include + and the country code, followed by 8 to 15 digits.' };
-  }
-}
-
 export function profileSummary(profile: Profile, language: InteractionLanguage = 'en'): string {
   if (language === 'pt-BR') return [
     `Nome completo: ${profile.name ?? 'não informado'}`,

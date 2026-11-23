@@ -54,7 +54,7 @@ const preview = (path: string, render: (language: Language, query: Record<string
 const expertContext = (language: Language) => ({ language, supportEmail, whatsappNumber: '+15550000009' });
 
 app.get('/', (_request, reply) => reply.redirect(`${profilePath}?lang=pt-BR`));
-preview(profilePath, language => profilePage(specialist, expertContext(language), { discloseName: false, discloseLocation: false, discloseOrganization: false, publicOrganization: '', acceptDocuments: false, acceptImages: false, acceptAudio: false, version: 1 }));
+preview(profilePath, language => profilePage(specialist, expertContext(language), { discloseName: false, discloseLocation: false, discloseOrganization: false, publicOrganization: '', acceptDocuments: false, acceptImages: false, acceptAudio: false, discloseEmail: false, discloseLinkedin: false, version: 1 }));
 preview(settingsPath, language => settingsPage(specialist, expertContext(language), specialist.expert.email));
 app.get('/expert/profile', (request, reply) => reply.redirect(request.url.replace('/expert/profile', profilePath)));
 // The visual preview has no MCP endpoint. Display the real public address in its connection examples.

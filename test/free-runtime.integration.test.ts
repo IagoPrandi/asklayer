@@ -91,6 +91,8 @@ async function waitFor(sql:string,expected:number) {
 describe('Free runtime persistence across OS processes',()=>{
   it('discovers a specialist by a two-letter specialty without exposing private fields', async () => {
     await pool.query("UPDATE experts SET specialty='IA' WHERE id=$1", [expertId]);
+    // M24.3: new specialists share the name by default (D-E24-1); this case checks the denial, so it is made explicit.
+    await pool.query('UPDATE expert_privacy_settings SET disclose_name=false,disclose_email=false,disclose_linkedin=false WHERE expert_id=$1', [expertId]);
     const domain = await createFreeApiDomain(pool, account, syntheticPrivacy, () => new Date('2026-11-21T17:00:00Z'));
     const api = domain.api(token);
     const { experts } = await api.getConsultationContext({ subject: 'Validação de IA' });

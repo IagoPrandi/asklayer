@@ -746,7 +746,8 @@ describe('off-chain payment domain', () => {
     });
     expect(invalidSecret.statusCode).toBe(401);
     expect((await pool.query<{ wallet_address: string }>('SELECT wallet_address FROM experts')).rows[0]!.wallet_address).toBe(expertWallet);
-    expect(messenger.notices).toEqual([expect.stringContaining('Register as a specialist with /register')]);
+    // D-E24-12: the bot no longer invites unknown senders to register; registration is only in the portal.
+    expect(messenger.notices).toEqual([]);
   });
 
   it('treats a wallet command sent as Reply as registration, never as a paid answer', async () => {

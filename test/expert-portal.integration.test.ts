@@ -420,7 +420,8 @@ describe('M21.5.2 profile, terms and free mode', () => {
     expect(await page('/expert?lang=en', who)).toMatch(/<option value="pt-BR" selected/);
     await arrive(NUMBER, 'HELP');
     expect(lastReply(NUMBER)).toMatch(/comandos|use|envie/i);
-    expect(lastReply(NUMBER)).toContain('REGISTER');
+    expect(lastReply(NUMBER)).toContain('https://www.useaskhuman.com/expert');
+    expect(lastReply(NUMBER)).not.toContain('REGISTER');
   });
 
   it('refuses every action before the number is linked', async () => {
@@ -818,17 +819,21 @@ describe('M21.5 criterion: suspended, paused, without consent or charging, a spe
   });
 });
 
-describe('M21.5 the old chat registration still works and produces specialists the new rule accepts', () => {
-  it('registers, opts in and turns charging off on the chat; the specialist is pending_review and eligible', async () => {
+describe('M21.5 / D-E24-12 a specialist registered earlier by chat keeps working, and the chat no longer registers', () => {
+  it('ignores REGISTER, and a specialist saved before the removal still opts in and turns charging off on the chat, becoming pending_review and eligible', async () => {
+    await arrive(CHAT_NUMBER, 'REGISTER');
+    expect(await count('SELECT count(*) AS n FROM experts')).toBe(0);
+    expect(await count('SELECT count(*) AS n FROM whatsapp_workflow_sessions')).toBe(0);
+    // What the removed chat flow produced: a saved profile and a linked WhatsApp identity, without any web account.
+    const id = (await owner.query<{ id: string }>(`INSERT INTO experts(name,specialty,education,email,phone,profile_updated_at,preferred_channel)
+      VALUES('Synthetic Chat Specialist','Research','Self-declared laboratory experience','chat@example.test','+15550000002',clock_timestamp(),'whatsapp') RETURNING id`)).rows[0]!.id;
+    await owner.query(`INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id) VALUES($1,'whatsapp',$2,$3)`, [id, account.namespace, CHAT_NUMBER]);
     const reply = async (text: string, sender = CHAT_NUMBER) => {
       const prompt = (await owner.query<{ external_message_id: string }>(`SELECT n.external_message_id FROM whatsapp_workflow_sessions s
         JOIN whatsapp_control_notices n ON n.id=s.prompt_id WHERE s.business_account_id=$1 AND s.external_user_id=$2`, [account.namespace, sender])).rows[0]?.external_message_id;
       if (!prompt) throw new Error('Current prompt required');
       return arrive(sender, text, prompt);
     };
-    await arrive(CHAT_NUMBER, 'REGISTER');
-    for (const field of ['Synthetic Chat Specialist', 'Research', 'Self-declared laboratory experience', 'chat@example.test', '+15550000002']) await reply(field);
-    await reply('CONFIRM');
     await arrive(CHAT_NUMBER, 'CHARGE OFF'); await reply('CONFIRM');
     await arrive(CHAT_NUMBER, 'START'); await reply('CONFIRM');
     const expert = (await owner.query<{ id: string; review_status: string; charges: boolean; profile_updated_at: Date | null }>(
@@ -1090,6 +1095,49 @@ describe('M24.2 Settings, the redirect of the old profile address and the shared
       expect(response.status, file).toBe(200);
       expect(await response.text(), file).toContain('language-picker');
     }
+  });
+});
+
+describe('M24.3 the privacy route with e-mail and LinkedIn', () => {
+  const full = { discloseName: true, discloseLocation: false, discloseOrganization: false, publicOrganization: '', acceptDocuments: false, acceptImages: false,
+    acceptAudio: false, discloseEmail: true, discloseLinkedin: true };
+  const stored = async (who: Person) => (await owner.query<Record<string, boolean | number>>(
+    `SELECT p.disclose_name,p.disclose_email,p.disclose_linkedin,p.version FROM expert_privacy_settings p JOIN expert_accounts a ON a.expert_id=p.expert_id WHERE a.user_id=$1`, [who.userId])).rows[0];
+
+  it('saves the new keys, refuses missing, extra and non-boolean keys, and refuses contact without the name, writing nothing', async () => {
+    const alice = await person('alice@example.org');
+    await onboard(alice);
+    expect(await stored(alice)).toMatchObject({ disclose_name: true, disclose_email: true, disclose_linkedin: true, version: 1 });
+    const saved = await act('/expert/privacy', alice, { ...full, discloseLinkedin: false });
+    expect(saved.status).toBe(200);
+    expect(await stored(alice)).toMatchObject({ disclose_email: true, disclose_linkedin: false, version: 2 });
+    const missing: Record<string, unknown> = { ...full };
+    delete missing.discloseEmail;
+    for (const payload of [missing, { ...full, extra: true }, { ...full, discloseEmail: 'yes' }, { ...full, discloseLinkedin: 1 }]) {
+      const response = await act('/expert/privacy', alice, payload);
+      expect(response.status, JSON.stringify(payload)).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code: 'PRIVACY_INVALID' } });
+    }
+    const forbidden = await act('/expert/privacy', alice, { ...full, discloseName: false });
+    expect(forbidden.status).toBe(400);
+    const body = JSON.stringify(await forbidden.json());
+    expect(body).toContain('PRIVACY_CONTACT_REQUIRES_NAME');
+    expect(body).not.toContain(profile.name);
+    expect(await stored(alice)).toMatchObject({ disclose_name: true, disclose_email: true, disclose_linkedin: false, version: 2 });
+  });
+
+  it('renders the two boxes, enabled only with the name checked, and the translated message', async () => {
+    const alice = await person('alice@example.org');
+    await onboard(alice);
+    const box = (html: string, name: string) => html.match(new RegExp(`<input type="checkbox" name="${name}"[^>]*>`))![0];
+    const on = await page('/expert?lang=en', alice);
+    expect(box(on, 'discloseEmail')).toContain(' checked');
+    expect(box(on, 'discloseEmail')).not.toContain('disabled');
+    await act('/expert/privacy', alice, { ...full, discloseName: false, discloseEmail: false, discloseLinkedin: false });
+    const off = await page('/expert?lang=pt-BR', alice);
+    expect(box(off, 'discloseEmail')).toContain(' disabled');
+    expect(box(off, 'discloseLinkedin')).toContain(' disabled');
+    expect(off).toContain('LinkedIn (só com o nome)');
   });
 });
 

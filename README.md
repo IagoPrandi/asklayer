@@ -92,28 +92,9 @@ The separate public server (default port 3001) serves the institutional landing 
 
 All public resource IDs are UUIDs. A database constraint permits only one open call per expert.
 
-### Register a specialist in the Telegram chat
+### Registering a specialist
 
-Apply migration 013 with `npm run db:migrate`, rebuild with `npm run build` and restart the backend to load the registration flow. The migration adds nullable private fields to existing experts without changing their preferences, identity windows or wallets.
-
-Open the bot's private chat and send `/start`, then `/register`. The bot collects five required fields: full name, specialty, education and qualifications, contact email, and contact phone. Send each value as a single text message. Name and specialty accept up to 120 characters, education up to 1,000, and email up to 200. Phone requires an international country code starting with `+` and 8 to 15 digits; spaces, parentheses, dots and hyphens are accepted and removed before saving. These details are self-declared; registration does not verify credentials, email or phone ownership. Specialty is visible to agents and is used for topic routing.
-
-A message from an unregistered sender in the matching private chat automatically receives a welcome and invitation to use `/register`, including text, unknown specialist commands, Replies and unsupported media. The invitation does not store the message as profile data or create an account/draft. Repeated delivery of the same Telegram update sends at most one invitation. Groups, missing/mismatched private chats and invalid webhook secrets cannot trigger this invitation. Registered experts keep their existing settings and Reply guidance; active drafts keep their current step.
-
-| Command | Behavior |
-|---|---|
-| `/register` | Begin a draft or resume the current step |
-| `/register restart` | Discard draft values and start from the first step |
-| `/back` | Go back one step to revise a value; complete the following steps again |
-| `/confirm` | Save the complete profile after reviewing all five fields |
-| `/cancel` | Discard the draft; preserve any existing profile |
-| `/profile` | View the saved profile in the owner's private chat |
-
-Progress persists across backend restarts. An incomplete draft is never listed as an expert or selected for calls. Confirmation creates exactly one expert for the authenticated Telegram sender, or updates that sender's existing profile while preserving ID, alias, wallet, charging preferences, identity window, separately configured sharing contact and call history. Seed reruns preserve profiles saved through chat. New accounts retain the existing defaults: hidden identity and charging on, requiring `/wallet` for paid questions. Use `/charge off` to accept free questions.
-
-Education, email and phone remain private account data and are omitted from HTTP/MCP agent outputs, including during an active identity window. Name follows the existing identity rules. Registration does not copy email or phone into the sharing field; `/contact` remains a separate explicit choice. Profile/review notices containing personal details are stored in the private Telegram notice queue. Logs and profile audit events do not copy those values. Drafts persist until confirmation or `/cancel`; no automatic retention period or deletion policy is introduced here.
-
-Profile commands must be sent without Reply. Replies to mapped consultation questions keep their existing answer routing during profile editing; replies to registration notices can fill the current field. Invalid values leave the current step intact. Duplicate updates do not advance twice, and older messages are rejected instead of being saved in a later field. Draft/profile writes, update deduplication, audit and notices commit together. Uncertain Telegram notice delivery remains explicit and is never blindly replayed; `/register` resumes the saved step.
+Registration is only through the specialist portal (`/expert`): sign in, link the WhatsApp number and fill in the profile (D-E24-12). The chat registration was removed: WhatsApp `REGISTER`, `REGISTER RESTART` and `BACK`, and the Telegram `/register`, `/back`, `/confirm`, `/cancel` and `/profile` registration commands no longer exist and are handled like any unknown message. START, STOP, CHARGE OFF, `/charge`, `/identity`, `/contact` and consent keep working for specialists registered earlier, who keep their stored settings. WhatsApp HELP and PROFILE point to the portal. A registration draft left in progress is cleared the next time its sender replies and is answered with the portal address. The tables `expert_registration_drafts` and `expert_profile_events` are left in place.
 
 ### Expert identity in outputs (breaking change)
 
@@ -188,7 +169,7 @@ Authentication is outside this hackathon MVP. Keep the endpoint bound to the loc
 2. Generate a random webhook secret containing 16–256 letters, digits, underscores, or hyphens.
 3. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` in the runtime environment.
 4. Apply migrations with `npm run db:migrate`. Optional demo seeds use `SEED_EXPERT_*_TELEGRAM_ID` and `npm run db:seed`; chat registration does not require a seed entry.
-5. Ask each expert to open the bot and send `/start`, then `/register` to register or complete their profile. Telegram does not let a bot initiate a private conversation before this step.
+5. Ask each expert to register in the specialist portal (`/expert`) and to link the number; Telegram specialists registered earlier keep their settings.
 6. Expose only `POST /telegram/webhook` through an HTTPS deployment or a narrowly configured tunnel. Do not expose `/mcp` or the unauthenticated call endpoints to the public internet.
 7. Set `TELEGRAM_WEBHOOK_URL` to the full public HTTPS URL ending in `/telegram/webhook`, then run:
 

@@ -105,7 +105,7 @@ export async function createFreeApiDomain(pool: DatabasePool, binding: BaileysAc
                 + (filters?.practiceContext && p?.practiceContexts?.some(value => overlaps(value, tokens(filters.practiceContext!))) ? 2 : 0)
                 + (filters?.language && [expert.interactionLanguage, ...(p?.languages ?? [])].some(value => value && languageMatches(value, filters.language!)) ? 1 : 0);
               const rest = { ...expert };
-              delete rest.contact; delete rest.name; delete rest.professional;
+              delete rest.contact; delete rest.contactDetails; delete rest.name; delete rest.professional;
               // Free-text profile fields can contain contact details. Only fixed specialization tags and
               // specifically authorized location are returned; the private registration email is never used.
               const country = setting.disclose_location ? safe(p?.country) : undefined;

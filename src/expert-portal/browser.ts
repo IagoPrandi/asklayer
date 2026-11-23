@@ -203,7 +203,7 @@ async function saveProfile(form: HTMLFormElement): Promise<void> {
 async function savePrivacy(form: HTMLFormElement): Promise<void> {
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   await run(submit, async () => {
-    const names = ['discloseName', 'discloseLocation', 'discloseOrganization', 'acceptDocuments', 'acceptImages', 'acceptAudio'];
+    const names = ['discloseName', 'discloseLocation', 'discloseOrganization', 'acceptDocuments', 'acceptImages', 'acceptAudio', 'discloseEmail', 'discloseLinkedin'];
     const payload = Object.fromEntries(names.map(name => [name, form.querySelector<HTMLInputElement>(`[name="${name}"]`)!.checked]));
     const organization = form.querySelector<HTMLInputElement>('[name="publicOrganization"]')!;
     const reply = await send('/expert/privacy', { ...payload, publicOrganization: organization.value });
@@ -295,6 +295,13 @@ document.addEventListener('click', event => {
 document.addEventListener('change', event => {
   const target = event.target;
   if (target instanceof HTMLInputElement && target.id === 's-invites') void toggleInvitations(target);
+  else if (target instanceof HTMLInputElement && target.name === 'discloseName' && target.form?.id === 'privacy-form') {
+    // Contact is shared only with the name: the boxes follow it, and the server enforces the same rule.
+    for (const name of ['discloseEmail', 'discloseLinkedin']) {
+      const box = target.form.querySelector<HTMLInputElement>(`[name="${name}"]`);
+      if (box) { box.disabled = !target.checked; if (!target.checked) box.checked = false; }
+    }
+  }
   else if (target instanceof HTMLSelectElement && target.id === 's-language') void saveConversationLanguage(target);
 });
 document.addEventListener('submit', event => {

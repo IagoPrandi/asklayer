@@ -38,6 +38,7 @@ function scriptMessages(language: Language): string {
     TERMS_VERSION_CHANGED: text('The terms changed. Reload the page and review them.', language),
     PROFESSIONAL_INVALID: text('The public profile has an invalid value. Check the fields and try again.', language),
     PRIVACY_INVALID: language === 'pt-BR' ? 'Informe uma organização válida antes de autorizar a divulgação.' : 'Enter a valid organization before enabling disclosure.',
+    PRIVACY_CONTACT_REQUIRES_NAME: language === 'pt-BR' ? 'Compartilhe seu nome antes de compartilhar seu e-mail ou LinkedIn.' : 'Share your name before sharing your e-mail or LinkedIn.',
     PERSONAL_CONTACT_NOT_ALLOWED: language === 'pt-BR' ? 'Retire e-mail, telefone e links da organização.' : 'Remove email addresses, phone numbers and links from the organization.',
     PROFILE_INVALID: text('Check the highlighted fields and try again.', language),
     ISSUE_additional: text('The public profile has an invalid value. Check the fields and try again.', language),
@@ -169,6 +170,8 @@ ${linked ? `<a class="button secondary" href="#basic-title">${t(view.steps.profi
 <p>${pt ? 'Escolha quais dados seus podem ser divulgados. As alterações valem para a próxima consulta; a revogação também é aplicada nas leituras posteriores.' : 'Choose which of your details may be disclosed. Changes apply to the next consultation; revocation also applies to later reads.'}</p>
 <form id="privacy-form"><fieldset><legend>${pt ? 'Divulgação dos seus dados' : 'Disclosure of your details'}</legend>
 <label class="check"><input type="checkbox" name="discloseName"${privacy.discloseName ? ' checked' : ''}> ${pt ? 'Nome' : 'Name'}</label>
+<label class="check"><input type="checkbox" name="discloseEmail"${privacy.discloseEmail ? ' checked' : ''}${privacy.discloseName ? '' : ' disabled'}> ${pt ? 'E-mail de cadastro (só com o nome)' : 'Registered e-mail (only with your name)'}</label>
+<label class="check"><input type="checkbox" name="discloseLinkedin"${privacy.discloseLinkedin ? ' checked' : ''}${privacy.discloseName ? '' : ' disabled'}> ${pt ? 'LinkedIn (só com o nome)' : 'LinkedIn (only with your name)'}</label>
 <label class="check"><input type="checkbox" name="discloseLocation"${privacy.discloseLocation ? ' checked' : ''}> ${pt ? 'Localização do perfil público' : 'Public profile location'}</label>
 <label for="public-organization">${pt ? 'Organização profissional para divulgação' : 'Professional organization for disclosure'}</label>
 <input id="public-organization" name="publicOrganization" maxlength="120" value="${escapeHtml(privacy.publicOrganization)}" autocomplete="organization">

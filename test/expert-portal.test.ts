@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DatabasePool } from '../src/db/pool.js';
 import { PORTAL_ROLE, ROLE_FUNCTIONS, ROLE_GRANTS } from '../src/db/portal-roles.js';
-import { checkRegistrationField, validateRegistrationField, registrationFieldMax } from '../src/channels/registration-profile.js';
+import { checkRegistrationField, registrationFieldMax } from '../src/channels/registration-profile.js';
 import { PARTICIPATION_NOTICE, WHATSAPP_CONSENT_VERSION } from '../src/whatsapp/participation-notice.js';
 import { WHATSAPP_CONSENT_VERSION as REEXPORTED } from '../src/whatsapp/participation.js';
 import { profilePage, settingsPage, whatsappLink } from '../src/expert-portal/pages.js';
@@ -29,19 +29,17 @@ describe('the participation notice shared by WhatsApp and the web', () => {
   });
 });
 
-describe('the registration field rule, shared by the chat and the portal', () => {
+describe('the registration field rule of the portal', () => {
   it.each([
     ['name', '', 'length'], ['name', 'x'.repeat(121), 'length'], ['name', 'a\nb', 'control'], ['name', 'a​b', 'control'],
     ['education', 'x'.repeat(1001), 'length'], ['email', 'nope', 'email'], ['phone', '12345', 'phone'], ['phone', '+12', 'phone'], ['phone', '+55 (11) abc', 'phone'],
-  ] as const)('classifies %s %j as %s and the chat words the same refusal', (field, raw, issue) => {
+  ] as const)('classifies %s %j as %s', (field, raw, issue) => {
     expect(checkRegistrationField(field, raw)).toEqual({ issue });
-    expect(validateRegistrationField(field, raw)).toHaveProperty('error');
   });
   it('accepts and normalizes the same values as before', () => {
-    expect(validateRegistrationField('phone', '+55 (11) 99999-1234')).toEqual({ value: '+5511999991234' });
+    expect(checkRegistrationField('phone', '+55 (11) 99999-1234')).toEqual({ value: '+5511999991234' });
     expect(checkRegistrationField('name', '  Ana  ')).toEqual({ value: 'Ana' });
     expect(registrationFieldMax('education')).toBe(1000);
-    expect(validateRegistrationField('name', 'x'.repeat(121))).toEqual({ error: 'This field requires 1 to 120 characters.' });
   });
 });
 
