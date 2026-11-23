@@ -6794,3 +6794,74 @@ O responsável: “implemente prd25. autorizo a aprovação de milestones por cr
 | Próximo | M25.3 (texto da ferramenta, instruções e documentação), por subagente novo, depois do portão |
 
 ---
+
+## 23/11/2026 — E25: M25.3 (Texto da ferramenta, instruções e documentação) — entregue
+
+**Branch:** `e25/busca-especialistas`. Sem commit: aguarda a revisão do orquestrador e a aprovação.
+
+**Documentos abertos antes da tarefa:** `AGENTS.md` e `.claude/CLAUDE.md` (idioma, ortografia, nada de fallback que esconda erro, nada de arquivo inútil), `.claude/skills/prd-etapas/SKILL.md` (portão, §3, §5, §7) e `references/modelo-worklog.md` (§2), `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` (inteiro: §5.2, §5.3, §5.4, milestone M25.3, D-E25-4 e achado 5), `WORKLOG.md` (entradas “M25.2 — entregue” e “M25.2 aprovada por critérios”), `src/mcp/server.ts` (registro de `get_consultation_context`), `src/mcp/instructions.ts` (`FREE_CONNECTION_INSTRUCTIONS`), `src/runtime/free-api.ts` (`getConsultationContext`, `DIRECTORY_NOTICE`, `noMatchNotice`, `availability`), `docs/public-access.md`, `test/public-mcp.test.ts`, `test/public-mcp.integration.test.ts`, `test/free-api.integration.test.ts` (uso de `tools/list` e do `createMcpFetchHandler`).
+
+Nenhum custo real: serviços simulados; PostgreSQL descartável local (`askhuman-e25-test`, porta 55436, banco terminado em `_test`) só para a regressão dos dois arquivos de integração. Nenhum dado pessoal nem segredo nos textos nem nos testes.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele. Portão: `verificar_portao.py --etapa E25 --milestone M25.3` deu OK antes de começar.
+
+| Submilestone | Entregue |
+|---|---|
+| M25.3.1 | `src/mcp/server.ts`, só o ramo gratuito: `FREE_CONTEXT_DESCRIPTION` (sem assunto nem especialização lista as especialidades; com assunto filtra por palavras da especialidade, das especializações e dos contextos; `specialization` também qualifica; `search` com aviso e disponibilidade; vazio não prova ausência; `limit` 1–25, `nextCursor`, sem carteira nem pagamento) e `FREE_SUBJECT_DESCRIPTION` (opcional; termo de especialidade listada ou tema real, genérico e sem dado do usuário; sem meta-assuntos). A descrição paga ficou igual |
+| M25.3.2 | `src/mcp/instructions.ts`: a frase de abertura do diretório virou a orientação de listar antes de buscar, tema real, “tem especialista?”, nenhuma especialidade compatível, forma curta e longa mais `specialization`, `no_match` com a disponibilidade, vazio não prova ausência e nenhuma consulta a especialidade incompatível. A frase “If none is available, report that explicitly” foi reescrita. Preservadas: especialistas disponíveis com especialidade compatível, “Do not turn charging off…”, “Documents and payments are disabled…” |
+| M25.3.3 | `docs/public-access.md`: seção “Specialty directory and search — `get_consultation_context`” (diretório, regra de correspondência, tabela de `search`, `availability`, orientação ao agente, erros e paginação); o parágrafo antigo virou um ponteiro para ela. Cada afirmação conferida com `free-api.ts` (palavras sem acento e caixa, palavras comuns e de uma letra descartadas, `specialization` qualifica, `practiceContext` e `language` só ordenam, limite de 25 especialidades, agrupamento por caixa e acento, página de continuação esgotada sem `search`) |
+| Testes | `test/public-mcp.test.ts`: 4 testes novos no bloco `M25.3 the tool description and the instructions teach the specialty search` (descrição e campo `subject` pelo `tools/list`; descrição paga inalterada; instruções pelo `initialize`; regras preservadas) |
+
+### Evidências (critérios da M25.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| `tools/list` mostra que sem `subject` lista as especialidades, que o `subject` filtra e que vazio não prova ausência; as instruções mandam listar antes de buscar, com tema real, forma curta e longa e nova tentativa | `tells in tools/list that no subject lists the specialties, that the subject filters and that an empty result proves nothing` (inclui `limit`, `nextCursor`, “No wallet or payment”, `subject` não obrigatório e a descrição dele); `instructs the agent to list the specialties before searching, with the real topic, the short and long forms and the no_match path` (instruções recebidas no `initialize`, iguais a `FREE_CONNECTION_INSTRUCTIONS`) |
+| Teste verifica as frases-chave; mutação feita | Os 4 testes acima e abaixo; 7 de 7 mutações mortas (ver abaixo) |
+| Documentação descreve `search`, `no_match`, a disponibilidade e `specialization`, sem prometer sinônimos no servidor | Seção nova de `docs/public-access.md`; diz que o servidor não tem lista de sinônimos nem tradução e que o agente liga os termos. Os testes garantem que descrição e instruções não prometem sinônimos nem tradução |
+| Texto sem dado pessoal e com ortografia correta | Só exemplos genéricos (“IA”, “inteligência artificial”); inglês em `src/mcp` e em `docs/public-access.md`; `tsc` e `eslint` sem erro |
+| Versão paga com a descrição antiga | `keeps the paid tool description as it was` (texto exato) e `keeps the specialist selection rules and the free-release limits in the instructions` |
+
+- **Mutações (SKILL.md §7):** 7 de 7 mortas, script `C:\Users\iagoo\AppData\Local\Temp\claude\cf3f3b5bed2e4c61\6a611f48-c923-41d9-b791-f47e7e6546e4\scratchpad\mutar_m25_3.py` (saída em `mutacoes_m25_3.txt` da mesma pasta), rodando só `test/public-mcp.test.ts`: (a) descrição sem “sem assunto lista as especialidades”; (b) instruções sem “listar antes de buscar”; (c1) descrição e (c2) instruções sem “vazio não prova ausência”; (d) instruções sem a regra da especialidade compatível; (e) volta a frase “If none is available, report that explicitly”; (f) campo `subject` sem “Optional”. Em cada uma falhou o teste esperado; código restaurado e `git diff --stat` conferido.
+- **Suíte:** linha de base antes da alteração: `public-mcp.test.ts` e `continuous-consultation.test.ts`, 15 aprovados, 4,6 s; os dois arquivos de integração, 57 aprovados (linha de base da M25.2). Depois: os quatro arquivos, 76 aprovados, 0 pulados, 0 falhados, 148 s (11 de `public-mcp.test.ts`, 4 deles novos; 8 de `continuous-consultation.test.ts`; 57 dos dois arquivos de integração). `npx tsc --noEmit` e `npm run lint` sem erro. Cobertura indisponível (`@vitest/coverage-v8` não instalado). O Vitest rodou pelo PowerShell.
+
+### Decisões de implementação e desvios
+
+- **Idioma da documentação:** `docs/public-access.md` está inteiro em inglês; a seção nova também, para manter um idioma só por documento (a delegação pedia português). Anotado no PRD como refino `*M25.3:*`; se o responsável preferir outro idioma, é só traduzir.
+- **Frase “If none is available, report that explicitly”:** passou a “If no compatible specialist is available after listing and searching, report that explicitly without claiming that the service has no specialists” (achado 5). Refino `*M25.3:*`, sem mudar regra decidida.
+- **Onde ficam os testes:** em `test/public-mcp.test.ts` (sem banco), pelo `tools/list` e pelo `initialize` do `createMcpFetchHandler` com `financialTools: false`; os arquivos de integração não mudaram.
+- **Fora do escopo, intocado:** `src/runtime/free-api.ts` e a lógica de busca, caminho local pago (`CONSULTATION_INSTRUCTIONS` e descrição paga), `/consultation-context`, dependências, CI, migrações, `dist/`, PRD geral.
+
+### Pendente
+
+- Aprovação da M25.3 (e commits `feat(e25): M25.3 — …` e `docs(e25): M25.3 aprovada…`, do orquestrador).
+- M25.4 (verificação integral e encerramento) não iniciada; exige aceite explícito do responsável e a publicação em produção é separada.
+
+---
+
+## 23/11/2026 — E25: M25.3 aprovada por critérios
+
+**Branch:** `e25/busca-especialistas`. Commits de código e de documentação, sem push (não pedido). O PRD da etapa fica sob a regra local de ignore de `docs/PRDs`; por isso a linha de aprovação também está aqui.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md` (portão e aprovação por critérios), `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, linha e seção do PRD-25), `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` (M25.3, §5.4), `WORKLOG.md` (entrada “M25.3 — entregue”), `src/mcp/server.ts`, `src/mcp/instructions.ts`, `docs/public-access.md` e `test/public-mcp.test.ts` (diff completo). Raiz `PRD.md` ausente.
+
+O responsável: “implemente prd25. autorizo a aprovação de milestones por critérios”.
+
+- [x] **M25.3 aprovado** (23/11/2026, por critérios)
+
+| Condição (`prd-etapas` §3) | Conferência do orquestrador |
+|---|---|
+| 1. Milestone elegível | Não é a M25.1 nem o último milestone (M25.4) |
+| 2. Tudo atendido | Os 3 submilestones e os 4 critérios têm evidência (testes nomeados na entrada “M25.3 — entregue”; o critério da documentação foi provado por leitura do orquestrador do diff de `docs/public-access.md` contra `free-api.ts`); nenhum item pendente ou transferido |
+| 3. Suíte limpa | Relatado pelo subagente (não reexecutado): `tsc --noEmit` e `npm run lint` sem erro; `public-mcp.test.ts`, `continuous-consultation.test.ts` e os dois arquivos de integração do diretório e do MCP: 76 aprovados, 0 pulados, 0 falhados; 7 mutações mortas de 7 (`mutar_m25_3.py`). Cobertura indisponível |
+| 4. Nada a decidir | Nenhuma decisão aberta (D-E25-4 já decidida: sinônimos com o agente). Refinos `*M25.3:*`: documentação nova em inglês, como o restante de `public-access.md`; frase final “If none is available…” reescrita para não afirmar ausência de especialistas (achado 5). Nenhum custo real |
+| 5. Documentos consistentes | `verificar_prd.py` OK, `verificar_portao.py --milestone M25.3` OK antes do registro |
+
+**Revisão:** `git diff --stat` mostrou só o escopo da M25.3 (`server.ts`, `instructions.ts`, `public-access.md`, `public-mcp.test.ts` e `WORKLOG.md`); a descrição da versão paga, `free-api.ts`, dependências, CI e migrações intocados, e um teste fixa o texto pago antigo.
+
+| Item | Registro |
+|---|---|
+| PRDs | PRD da E25 (`[x]`, Status) e PRD geral v1.00 (linha, seção e cabeçalho) atualizados |
+| Próximo | M25.4 (verificação integral e encerramento): último milestone, só com o aceite explícito do responsável e a Definition of Done |
+
+---
