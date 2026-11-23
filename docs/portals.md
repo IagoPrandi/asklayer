@@ -196,7 +196,6 @@ WhatsApp. Registration exists only in the portal: the WhatsApp `REGISTER` and Te
 | `POST /expert/settings` | Conversation language, without resaving the profile |
 | `POST /expert/pause`, `/expert/resume` | Pauses or resumes invitations (the Settings switch) |
 | `POST /expert/account/deactivate` | Deactivates the account after the typed e-mail matches; also pauses the invitations in the same transaction (D-E24-9); an administrator's suspension is left as it was |
-| `POST /expert/terms`, `/expert/free` | Still accepted, but the page now uses `/expert/participation` |
 
 Every `POST` takes JSON only, from the portal origin, with a session, and reads and writes only the signed-in account's
 specialist through `expert_accounts`.

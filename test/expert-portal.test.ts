@@ -8,7 +8,7 @@ import { initialsOf, profilePage, settingsPage, whatsappLink } from '../src/expe
 import { agentView, listOf, type AgentViewInput } from '../src/expert-portal/agent-view.js';
 import type { PrivacySettings } from '../src/expert-portal/privacy.js';
 import { expertPortuguese, WEB_PARTICIPATION_NOTICE } from '../src/expert-portal/copy.js';
-import { availabilityOf, linkedinAddress, maskEmail, parseProfessional, saveProfile, type ExpertView } from '../src/expert-portal/service.js';
+import { availabilityOf, linkedinAddress, maskEmail, parseProfessional, saveInteractionLanguage, type ExpertView } from '../src/expert-portal/service.js';
 
 const context = (language: 'en' | 'pt-BR') => ({ language, supportEmail: 'support@askhuman.test', whatsappNumber: '+15550000009' });
 const empty: ExpertView = { link: { kind: 'none' }, steps: { link: false, profile: false, terms: false, free: false }, eligible: false, stopped: false };
@@ -79,11 +79,10 @@ describe('the LinkedIn address and the public profile', () => {
 });
 
 describe('interaction language validation', () => {
-  it('rejects unsupported or malformed choices before writing', async () => {
-    const input = { name: 'Ana', specialty: 'Research', education: 'PhD', email: 'ana@example.test', phone: '+5511999991234' };
-    for (const interactionLanguage of ['pt', '', null, 1]) {
-      const result = await saveProfile({} as DatabasePool, 'user', { ...input, interactionLanguage });
-      expect(result).toEqual({ saved: false, fields: { interactionLanguage: 'language' } });
+  it('rejects unsupported or malformed choices, and any other field, before writing', async () => {
+    for (const input of [{ interactionLanguage: 'pt' }, { interactionLanguage: '' }, { interactionLanguage: null }, { interactionLanguage: 1 }, {},
+      { interactionLanguage: 'en', name: 'Ana' }]) {
+      await expect(saveInteractionLanguage({} as DatabasePool, 'user', input), JSON.stringify(input)).rejects.toMatchObject({ code: 'INTERACTION_LANGUAGE_INVALID' });
     }
   });
 });

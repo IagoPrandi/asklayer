@@ -187,8 +187,8 @@ export function linkedinAddress(raw: string): string | null | undefined {
   } catch { return undefined; }
 }
 
-export type ProfileFieldIssue = FieldIssue | 'linkedin' | 'language' | 'additional';
-type ProfileIssues = Partial<Record<ProfileField | 'linkedin' | 'country' | 'interactionLanguage' | 'additionalInformation', ProfileFieldIssue>>;
+export type ProfileFieldIssue = FieldIssue | 'linkedin' | 'additional';
+type ProfileIssues = Partial<Record<ProfileField | 'linkedin' | 'country' | 'additionalInformation', ProfileFieldIssue>>;
 export type ProfileResult = { saved: true } | { saved: false; fields: ProfileIssues };
 
 /** The five chat fields plus the optional LinkedIn address, validated by the same rule as the chat registration. */
@@ -197,8 +197,6 @@ export async function saveProfile(pool: DatabasePool, userId: string, input: Rec
   const issues: ProfileIssues = {};
   const additional = input.additionalInformation === undefined ? undefined : parseAdditionalInformation(input.additionalInformation);
   if (additional === undefined && input.additionalInformation !== undefined) issues.additionalInformation = 'additional';
-  const interactionLanguage = input.interactionLanguage;
-  if (interactionLanguage !== undefined && !isInteractionLanguage(interactionLanguage)) issues.interactionLanguage = 'language';
   const countryInput = input.country;
   const country = typeof countryInput === 'string' ? countryInput.trim() : '';
   if (countryInput !== undefined) {
@@ -225,8 +223,8 @@ export async function saveProfile(pool: DatabasePool, userId: string, input: Rec
       if ('value' in checked) { values.phone = checked.value; delete issues.phone; }
     }
     if (Object.keys(issues).length > 0) return { saved: false, fields: issues };
-    await client.query(`UPDATE experts SET name=$2,specialty=$3,education=$4,email=$5,phone=$6,linkedin_url=$7,interaction_language=COALESCE($8,interaction_language),profile_updated_at=clock_timestamp()
-      WHERE id=$1`, [expertId, values.name, values.specialty, values.education, values.email, values.phone, linkedin, interactionLanguage ?? null]);
+    await client.query(`UPDATE experts SET name=$2,specialty=$3,education=$4,email=$5,phone=$6,linkedin_url=$7,profile_updated_at=clock_timestamp()
+      WHERE id=$1`, [expertId, values.name, values.specialty, values.education, values.email, values.phone, linkedin]);
     if (countryInput !== undefined) {
       const existing = (await client.query<{ country: string | null }>(
         "SELECT published->>'country' AS country FROM expert_professional_profiles WHERE expert_id=$1", [expertId])).rows[0];
@@ -344,27 +342,6 @@ async function applyFreeMode(client: DatabaseClient, expertId: string): Promise<
 const assertTermsVersion = (version: unknown): void => {
   if (version !== WHATSAPP_CONSENT_VERSION) throw new ConflictError('TERMS_VERSION_CHANGED', 'The terms changed. Reload the page and review them.');
 };
-
-/** Records the consent to the versioned notice. */
-export async function acceptTerms(pool: DatabasePool, userId: string, version: unknown): Promise<{ changed: boolean }> {
-  assertTermsVersion(version);
-  return withTransaction(pool, async client => {
-    const expertId = await ownExpert(client, userId);
-    const changed = await applyTerms(client, await ownIdentity(client, expertId));
-    if (changed) await recordSubmission(client, expertId);
-    return { changed };
-  });
-}
-
-/** Free participation: charging off for future work, recorded like the chat's CHARGE OFF. */
-export async function chooseFreeMode(pool: DatabasePool, userId: string): Promise<{ changed: boolean }> {
-  return withTransaction(pool, async client => {
-    const expertId = await ownExpert(client, userId);
-    const changed = await applyFreeMode(client, expertId);
-    await recordSubmission(client, expertId);
-    return { changed };
-  });
-}
 
 /**
  * The last step of the activation (D-E24-7): the terms and the free participation in one transaction, so the specialist is never

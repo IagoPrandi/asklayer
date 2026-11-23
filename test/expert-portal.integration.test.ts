@@ -130,12 +130,11 @@ const expertOf = async (who: Person) => (await owner.query<{ id: string; name: s
 const count = async (sql: string, parameters: unknown[] = []) => Number((await owner.query<{ n: string }>(sql, parameters)).rows[0]!.n);
 const eligible = async (expertId: string) => (await owner.query<{ ok: boolean }>('SELECT expert_is_eligible($1,$2) AS ok', [expertId, account.namespace])).rows[0]!.ok;
 
-/** A fully onboarded specialist through the portal: link, profile, terms and free mode. */
+/** A fully onboarded specialist through the portal: link, profile, and the terms with the free participation in one step. */
 async function onboard(who: Person, sender = NUMBER) {
   await link(who, sender);
   expect((await act('/expert/profile', who, profile)).status).toBe(200);
-  expect((await act('/expert/terms', who, { version: WHATSAPP_CONSENT_VERSION })).status).toBe(200);
-  expect((await act('/expert/free', who)).status).toBe(200);
+  expect((await act('/expert/participation', who, { version: WHATSAPP_CONSENT_VERSION })).status).toBe(200);
   return (await expertOf(who))!;
 }
 
@@ -426,8 +425,8 @@ describe('M21.5.2 profile, terms and free mode', () => {
 
   it('refuses every action before the number is linked', async () => {
     const alice = await person('alice@example.org');
-    for (const [path, payload] of [['/expert/profile', profile], ['/expert/professional', {}], ['/expert/terms', { version: WHATSAPP_CONSENT_VERSION }],
-      ['/expert/free', {}], ['/expert/participation', { version: WHATSAPP_CONSENT_VERSION }], ['/expert/pause', {}], ['/expert/resume', {}], ['/expert/settings', { interactionLanguage: 'en' }]] as const) {
+    for (const [path, payload] of [['/expert/profile', profile], ['/expert/professional', {}],
+      ['/expert/participation', { version: WHATSAPP_CONSENT_VERSION }], ['/expert/pause', {}], ['/expert/resume', {}], ['/expert/settings', { interactionLanguage: 'en' }]] as const) {
       const response = await act(path, alice, payload);
       expect(response.status, path).toBe(409);
       expect(await response.json()).toMatchObject({ error: { code: 'EXPERT_LINK_REQUIRED' } });
@@ -536,18 +535,18 @@ describe('M21.5.2 profile, terms and free mode', () => {
     const html = await page('/expert', alice);
     expect(html).toContain('AskHuman participation notice:');
     expect(html).toContain('You may receive consultation invitations.');
-    const refused = await act('/expert/terms', alice, { version: 'web-participation-1' });
+    const refused = await act('/expert/participation', alice, { version: 'web-participation-1' });
     expect(refused.status).toBe(409);
     expect(await refused.json()).toMatchObject({ error: { code: 'TERMS_VERSION_CHANGED' } });
     expect(await count(`SELECT count(*) AS n FROM whatsapp_participation_events WHERE kind='opt_in'`)).toBe(0);
 
-    expect(await (await act('/expert/terms', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ accepted: true, changed: true });
+    expect(await (await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ accepted: true, changed: { terms: true } });
     expect((await owner.query('SELECT consent_version,invitation_consent_at IS NOT NULL AS at FROM expert_channel_identities WHERE expert_id=$1', [expert.id])).rows)
       .toEqual([{ consent_version: WHATSAPP_CONSENT_VERSION, at: true }]);
     expect((await owner.query(`SELECT kind,policy,origin,input_event_id FROM whatsapp_participation_events WHERE kind='opt_in'`)).rows)
       .toEqual([{ kind: 'opt_in', policy: WHATSAPP_CONSENT_VERSION, origin: 'web', input_event_id: null }]);
     // Repeating the confirmation is a no-op: a second opt-in would invalidate invitations already open.
-    expect(await (await act('/expert/terms', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ changed: false });
+    expect(await (await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ changed: { terms: false } });
     expect(await count(`SELECT count(*) AS n FROM whatsapp_participation_events WHERE kind='opt_in'`)).toBe(1);
   });
 
@@ -570,11 +569,11 @@ describe('M21.5.2 profile, terms and free mode', () => {
     await link(alice);
     const expert = (await expertOf(alice))!;
     expect(expert.charges).toBe(true);
-    expect(await (await act('/expert/free', alice)).json()).toMatchObject({ free: true, changed: true });
+    expect(await (await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ accepted: true, changed: { free: true } });
     expect((await owner.query('SELECT charges FROM experts WHERE id=$1', [expert.id])).rows).toEqual([{ charges: false }]);
     expect((await owner.query('SELECT setting,old_value,new_value,origin,telegram_update_id FROM expert_preference_events WHERE expert_id=$1', [expert.id])).rows)
       .toEqual([{ setting: 'charges', old_value: 'on', new_value: 'off', origin: 'expert', telegram_update_id: null }]);
-    expect(await (await act('/expert/free', alice)).json()).toMatchObject({ changed: false });
+    expect(await (await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ changed: { free: false } });
     expect(await count('SELECT count(*) AS n FROM expert_preference_events')).toBe(1);
   });
 });
@@ -586,11 +585,12 @@ describe('M21.5.4 status, review note, pause and the activity', () => {
     const expert = (await expertOf(alice))!;
     expect(await eligible(expert.id)).toBe(false);
     expect(await page('/expert', alice)).toContain('Complete the steps below to start receiving invitations.');
+    // The terms alone (here, a consent already on file) do not complete the checklist: charging is still on.
+    await owner.query(`UPDATE expert_channel_identities SET invitation_consent_at=clock_timestamp(),consent_version=$2 WHERE expert_id=$1`, [expert.id, WHATSAPP_CONSENT_VERSION]);
     await act('/expert/profile', alice, profile);
-    await act('/expert/terms', alice, { version: WHATSAPP_CONSENT_VERSION });
     expect(await eligible(expert.id)).toBe(false);
     expect(await count(`SELECT count(*) AS n FROM expert_review_events WHERE kind='submitted'`)).toBe(0);
-    await act('/expert/free', alice);
+    expect(await (await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ changed: { terms: false, free: true } });
     expect(await eligible(expert.id)).toBe(true);
     expect((await expertOf(alice))!.review_status).toBe('pending_review');
     expect((await owner.query(`SELECT actor,to_status FROM expert_review_events WHERE kind='submitted'`)).rows).toEqual([{ actor: 'expert', to_status: 'pending_review' }]);
@@ -657,7 +657,7 @@ describe('M21.5.4 status, review note, pause and the activity', () => {
     expect(html.match(/<li class="step/g)).toHaveLength(1);
     expect(html).toContain('id="participate"');
     expect(await page('/expert/settings', alice)).toContain('You sent STOP on WhatsApp, so invitations are off. Accept the terms again to resume.');
-    expect(await (await act('/expert/terms', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ changed: true });
+    expect(await (await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ changed: { terms: true, free: false } });
     expect(await eligible(expert.id)).toBe(true);
     const resumed = await page('/expert', alice);
     expect(resumed).toContain('Available for invitations');
@@ -717,8 +717,11 @@ describe('M21.5 criterion: suspended, paused, without consent or charging, a spe
       new WhatsAppParticipationService(workerPool, account, invitations, consultations));
     const specialist = await person('language@example.org');
     const { id: expertId } = await onboard(specialist);
-    expect((await act('/expert/profile', specialist, { ...profile, interactionLanguage: 'es' })).status).toBe(400);
-    expect((await act('/expert/profile', specialist, { ...profile, interactionLanguage: 'pt-BR' })).status).toBe(200);
+    expect((await act('/expert/settings', specialist, { interactionLanguage: 'es' })).status).toBe(400);
+    expect((await act('/expert/settings', specialist, { interactionLanguage: 'pt-BR' })).status).toBe(200);
+    // Saving the profile never carries the language: whatever the body says, the stored choice stays.
+    expect((await act('/expert/profile', specialist, { ...profile, interactionLanguage: 'en' })).status).toBe(200);
+    expect((await owner.query('SELECT interaction_language FROM experts WHERE id=$1', [expertId])).rows).toEqual([{ interaction_language: 'pt-BR' }]);
     expect(await page('/expert/settings?lang=en', specialist)).toMatch(/<option value="pt-BR" selected/);
     const service = await api();
     expect((await service.getConsultationContext({ subject: 'Research methods' })).experts).toMatchObject([{ id: expertId, interactionLanguage: 'pt-BR' }]);
@@ -727,7 +730,7 @@ describe('M21.5 criterion: suspended, paused, without consent or charging, a spe
     const invitation = { ...invitationInput(investigationId, expertId), summary: 'Comparar m\u00e9todos de pesquisa', question };
     const invited = await service.interaction!('invite_expert', invitation);
     expect(invited).toMatchObject({ interactionLanguage: 'pt-BR' });
-    expect((await act('/expert/profile', specialist, { ...profile, interactionLanguage: 'en' })).status).toBe(200);
+    expect((await act('/expert/settings', specialist, { interactionLanguage: 'en' })).status).toBe(200);
     expect(await service.interaction!('invite_expert', invitation)).toEqual(invited);
     expect(await outbox.dispatchNext()).toBe(true);
     expect(lastReply(NUMBER)).toContain(invitation.summary);
@@ -884,7 +887,7 @@ describe('M21.5 every account sees and changes only its own specialist', () => {
       expect(response.status, path).toBe(302);
       expect(response.headers.get('location')).toBe(`/sign-in?next=${encodeURIComponent(path)}`);
     }
-    for (const path of ['/expert/link', '/expert/profile', '/expert/professional', '/expert/terms', '/expert/free', '/expert/participation', '/expert/pause', '/expert/resume', '/expert/settings', '/expert/account/deactivate']) {
+    for (const path of ['/expert/link', '/expert/profile', '/expert/professional', '/expert/participation', '/expert/pause', '/expert/resume', '/expert/settings', '/expert/account/deactivate']) {
       const anonymous = await postJson(portal.origin, path, {});
       expect(anonymous.status, `${path} without a session`).toBe(401);
       const foreign = await postJson(portal.origin, path, {}, { cookie: alice.cookie, origin: 'https://evil.example' });
