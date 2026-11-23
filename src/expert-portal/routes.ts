@@ -5,7 +5,7 @@ import { requestLanguage } from '../expert-landing/i18n.js';
 import type { DatabasePool } from '../db/pool.js';
 import { readOwnPrivacy, saveOwnPrivacy } from './privacy.js';
 import { EXPERT_PATH, SETTINGS_PATH, profilePage, settingsPage, whatsappLink } from './pages.js';
-import { acceptTerms, beginWebLink, chooseFreeMode, deactivateExpertAccount, loadExpertView, saveInteractionLanguage, saveProfessional, saveProfile, setPaused } from './service.js';
+import { acceptParticipation, acceptTerms, beginWebLink, chooseFreeMode, deactivateExpertAccount, loadExpertView, saveInteractionLanguage, saveProfessional, saveProfile, setPaused } from './service.js';
 
 /** The profile forms exceed the portal's 4 KiB default (1,000 characters of education alone can take 4 KiB). */
 const FORM_BODY_LIMIT = 16 * 1024;
@@ -64,6 +64,10 @@ export function registerExpertRoutes(app: FastifyInstance, { auth, pool, origin,
   }, FORM_BODY_LIMIT);
   action(`${EXPERT_PATH}/terms`, async ({ userId }, request, reply) => {
     const { changed } = await acceptTerms(pool, userId, jsonBody(request).version);
+    return reply.code(200).send({ accepted: true, changed });
+  });
+  action(`${EXPERT_PATH}/participation`, async ({ userId }, request, reply) => {
+    const changed = await acceptParticipation(pool, userId, jsonBody(request).version);
     return reply.code(200).send({ accepted: true, changed });
   });
   action(`${EXPERT_PATH}/free`, async ({ userId }, _request, reply) => {

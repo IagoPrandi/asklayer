@@ -14,20 +14,32 @@ const origin = `http://${host}:${port}`;
 const profilePath = '/expert';
 const settingsPath = '/expert/settings';
 const supportEmail = 'support@example.test';
-const specialist = {
+const base = {
   link: { kind: 'linked' },
-  steps: { link: true, profile: true, terms: false, free: true },
+  steps: { link: true, profile: true, terms: true, free: true },
   expert: {
     id: 'visual-preview', name: 'Marina Exemplo', specialty: 'Software engineering',
     education: 'Computer science', email: 'marina@example.test', phone: '+5511907274827',
-    linkedin: null, interactionLanguage: 'en', charges: false, reviewStatus: 'pending_review', reviewNote: null, pausedAt: null,
+    linkedin: 'https://www.linkedin.com/in/marina-exemplo', interactionLanguage: 'en', charges: false, reviewStatus: 'approved', reviewNote: null, pausedAt: null,
   },
   number: '••••4827',
   country: 'Brasil',
   phoneCountry: 'BR',
-  eligible: false,
+  eligible: true,
   stopped: false,
 } satisfies ExpertView;
+const specialist = base;
+
+/** The states of the profile, chosen by `?state=`: the example account is shown in each, with no session and no database. */
+const states = {
+  ativo: { ...base, additionalInformation: 'Logistics and inventory planning.', expert: { ...base.expert, reviewStatus: 'needs_information', reviewNote: 'Describe your logistics experience.' } },
+  novo: { ...base, steps: { link: true, profile: false, terms: false, free: false }, eligible: false, expert: { ...base.expert, reviewStatus: 'pending_review' } },
+  pausado: { ...base, eligible: false, expert: { ...base.expert, pausedAt: new Date('2026-11-20T12:00:00Z') } },
+  suspenso: { ...base, eligible: false, expert: { ...base.expert, reviewStatus: 'suspended' } },
+  stop: { ...base, steps: { ...base.steps, terms: false }, eligible: false, stopped: true },
+  semvinculo: { link: { kind: 'none' }, steps: { link: false, profile: false, terms: false, free: false }, eligible: false, stopped: false },
+} satisfies Record<string, ExpertView>;
+const privacy = { discloseName: true, discloseLocation: false, discloseOrganization: true, publicOrganization: 'Exemplo Ltda', acceptDocuments: false, acceptImages: false, acceptAudio: false, discloseEmail: true, discloseLinkedin: true, version: 1 };
 
 const labels = {
   en: 'Visual preview · Sample data · Changes are not saved',
@@ -54,7 +66,10 @@ const preview = (path: string, render: (language: Language, query: Record<string
 const expertContext = (language: Language) => ({ language, supportEmail, whatsappNumber: '+15550000009' });
 
 app.get('/', (_request, reply) => reply.redirect(`${profilePath}?lang=pt-BR`));
-preview(profilePath, language => profilePage(specialist, expertContext(language), { discloseName: false, discloseLocation: false, discloseOrganization: false, publicOrganization: '', acceptDocuments: false, acceptImages: false, acceptAudio: false, discloseEmail: false, discloseLinkedin: false, version: 1 }));
+preview(profilePath, (language, { state }) => {
+  const view: ExpertView = states[(typeof state === 'string' && state in states ? state : 'ativo') as keyof typeof states];
+  return profilePage(view, expertContext(language), view.expert ? privacy : undefined);
+});
 preview(settingsPath, language => settingsPage(specialist, expertContext(language), specialist.expert.email));
 app.get('/expert/profile', (request, reply) => reply.redirect(request.url.replace('/expert/profile', profilePath)));
 // The visual preview has no MCP endpoint. Display the real public address in its connection examples.
@@ -66,7 +81,7 @@ preview('/app/account', language => accountPage({ language, supportEmail, email:
 
 app.get('/preview-controls.js', (_request, reply) => reply.type('application/javascript; charset=utf-8').send(`
   for (const button of document.querySelectorAll(
-    'button[type="submit"], #link-start, #sign-out, #s-invites, #s-language, button[data-action], button[data-revoke-key], button[data-revoke-app]'
+    'button[type="submit"], #link-start, #sign-out, #s-invites, #s-language, #participate, button[data-revoke-key], button[data-revoke-app]'
   )) button.disabled = true;
   document.addEventListener('submit', event => event.preventDefault(), { capture: true });
 `));
@@ -78,4 +93,4 @@ for (const logo of ['askhuman-monogram.svg', 'askhuman-wordmark.svg', 'askhuman-
 await buildAccountAssets();
 registerAssetRoutes(app, new URL('../dist/accounts/assets/', import.meta.url));
 await app.listen({ host, port });
-process.stdout.write(`Visual portal preview: ${origin}${profilePath}?lang=pt-BR\n`);
+process.stdout.write(`Visual portal preview: ${origin}${profilePath}?lang=pt-BR&state=ativo (states: ${Object.keys(states).join(', ')})\n`);

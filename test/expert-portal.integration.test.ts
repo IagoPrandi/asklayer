@@ -218,7 +218,7 @@ describe('M21.5.3 linking the WhatsApp number from the web', () => {
     expect(lastReply(NUMBER)).toContain('now linked to the AskHuman web account a•••@example.org');
     expect(await eligible(created.id)).toBe(false);
     const linked = await page('/expert', alice);
-    expect(linked).toContain('Linked: ••••1234.');
+    expect(linked).toContain('WhatsApp linked <span class="micro">(••••1234)</span>');
     expect(linked).not.toContain(NUMBER);
     // Nothing in the database keeps the code, only its hash.
     expect(JSON.stringify((await owner.query('SELECT * FROM expert_web_link_challenges')).rows)).not.toContain(message.slice(5));
@@ -241,8 +241,8 @@ describe('M21.5.3 linking the WhatsApp number from the web', () => {
     expect(lastReply(NUMBER)).toContain('were not changed');
     // The profile, the terms and the free mode were already done on the chat: the checklist shows them as done.
     const html = await page('/expert', alice);
-    expect(html.match(/<span class="badge done">Done<\/span>/g)).toHaveLength(4);
-    expect(html).toContain('You are eligible');
+    expect(html).toContain('Available for invitations');
+    expect(html).not.toContain('id="activation"');
     expect(await eligible(expert)).toBe(true);
   });
 
@@ -417,7 +417,7 @@ describe('M21.5.2 profile, terms and free mode', () => {
     await arrive(NUMBER, message);
     expect(lastReply(NUMBER)).toContain('Seu número do WhatsApp agora está vinculado');
     expect(lastReply(NUMBER)).toContain('https://www.useaskhuman.com/expert');
-    expect(await page('/expert?lang=en', who)).toMatch(/<option value="pt-BR" selected/);
+    expect(await page('/expert/settings?lang=en', who)).toMatch(/<option value="pt-BR" selected/);
     await arrive(NUMBER, 'HELP');
     expect(lastReply(NUMBER)).toMatch(/comandos|use|envie/i);
     expect(lastReply(NUMBER)).toContain('https://www.useaskhuman.com/expert');
@@ -427,7 +427,7 @@ describe('M21.5.2 profile, terms and free mode', () => {
   it('refuses every action before the number is linked', async () => {
     const alice = await person('alice@example.org');
     for (const [path, payload] of [['/expert/profile', profile], ['/expert/professional', {}], ['/expert/terms', { version: WHATSAPP_CONSENT_VERSION }],
-      ['/expert/free', {}], ['/expert/pause', {}], ['/expert/resume', {}], ['/expert/settings', { interactionLanguage: 'en' }]] as const) {
+      ['/expert/free', {}], ['/expert/participation', { version: WHATSAPP_CONSENT_VERSION }], ['/expert/pause', {}], ['/expert/resume', {}], ['/expert/settings', { interactionLanguage: 'en' }]] as const) {
       const response = await act(path, alice, payload);
       expect(response.status, path).toBe(409);
       expect(await response.json()).toMatchObject({ error: { code: 'EXPERT_LINK_REQUIRED' } });
@@ -435,7 +435,7 @@ describe('M21.5.2 profile, terms and free mode', () => {
     expect(await count('SELECT count(*) AS n FROM experts')).toBe(0);
     const html = await page('/expert', alice);
     expect(html).toContain('Link your WhatsApp number first.');
-    expect(html).not.toContain('<form id="profile-form"');
+    expect(html).not.toContain('<form id="about-form"');
   });
 
   it('validates the profile with the rules of the chat registration and saves LinkedIn only when it is a profile address', async () => {
@@ -463,7 +463,7 @@ describe('M21.5.2 profile, terms and free mode', () => {
     const html = await page('/expert', alice);
     expect(html).toContain('value="A &quot;quoted&quot; &lt;b&gt;name&lt;/b&gt;"');
     expect(html).not.toContain('<b>name</b>');
-    expect(html).toMatch(/<form id="profile-form"[\s\S]*name="country"[^>]*value="Brasil"[\s\S]*<\/form>/);
+    expect(html).toMatch(/<form id="about-form"[\s\S]*name="country"[^>]*value="Brasil"[\s\S]*<\/form>/);
   });
 
   it('saves the optional public profile in the existing schema and publishes exactly what was saved', async () => {
@@ -501,7 +501,7 @@ describe('M21.5.2 profile, terms and free mode', () => {
 
     const description = 'I can advise on logistics.\nEight years of inventory planning.';
     const form = await page('/expert', alice);
-    expect(form).toMatch(/<form id="profile-form"[\s\S]*name="additionalInformation"[\s\S]*Save profile<\/button>[\s\S]*<\/form>/);
+    expect(form).toMatch(/<form id="about-form"[\s\S]*name="additionalInformation"[\s\S]*Save changes<\/button>[\s\S]*<\/form>/);
     expect(form).not.toContain('Save additional information');
     const rejected = await act('/expert/profile', alice, { ...profile, name: 'Should not save', additionalInformation: 'Spoofed\u202e text' });
     expect(rejected.status).toBe(400);
@@ -530,18 +530,21 @@ describe('M21.5.2 profile, terms and free mode', () => {
     const alice = await person('alice@example.org');
     await link(alice);
     const expert = (await expertOf(alice))!;
+    // The notice is on the last step of the activation: it opens once the profile is saved, and goes with the panel (D-E24-8).
+    expect(await page('/expert', alice)).not.toContain('AskHuman participation notice:');
+    expect((await act('/expert/profile', alice, profile)).status).toBe(200);
     const html = await page('/expert', alice);
     expect(html).toContain('AskHuman participation notice:');
     expect(html).toContain('You may receive consultation invitations.');
     const refused = await act('/expert/terms', alice, { version: 'web-participation-1' });
     expect(refused.status).toBe(409);
     expect(await refused.json()).toMatchObject({ error: { code: 'TERMS_VERSION_CHANGED' } });
-    expect(await count('SELECT count(*) AS n FROM whatsapp_participation_events')).toBe(0);
+    expect(await count(`SELECT count(*) AS n FROM whatsapp_participation_events WHERE kind='opt_in'`)).toBe(0);
 
     expect(await (await act('/expert/terms', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ accepted: true, changed: true });
     expect((await owner.query('SELECT consent_version,invitation_consent_at IS NOT NULL AS at FROM expert_channel_identities WHERE expert_id=$1', [expert.id])).rows)
       .toEqual([{ consent_version: WHATSAPP_CONSENT_VERSION, at: true }]);
-    expect((await owner.query('SELECT kind,policy,origin,input_event_id FROM whatsapp_participation_events')).rows)
+    expect((await owner.query(`SELECT kind,policy,origin,input_event_id FROM whatsapp_participation_events WHERE kind='opt_in'`)).rows)
       .toEqual([{ kind: 'opt_in', policy: WHATSAPP_CONSENT_VERSION, origin: 'web', input_event_id: null }]);
     // Repeating the confirmation is a no-op: a second opt-in would invalidate invitations already open.
     expect(await (await act('/expert/terms', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ changed: false });
@@ -551,9 +554,10 @@ describe('M21.5.2 profile, terms and free mode', () => {
   it('shows a single versioned notice in the Portuguese interface', async () => {
     const alice = await person('alice@example.org');
     await link(alice);
+    expect((await act('/expert/profile', alice, profile)).status).toBe(200);
     const html = await (await get('/expert?lang=pt-BR', alice.cookie)).text();
     expect(html).toContain('lang="pt-BR"');
-    expect(html).toContain('Aceite os termos de participação');
+    expect(html).toContain('Aceite os termos e participe gratuitamente');
     expect(html.match(/<blockquote\b[^>]*>/g)).toEqual(['<blockquote>']);
     expect(html).toContain('<blockquote>Aviso de participação do AskHuman:');
     expect(html).toContain('Você pode receber convites para consultas.</blockquote>');
@@ -594,9 +598,9 @@ describe('M21.5.4 status, review note, pause and the activity', () => {
     await act('/expert/profile', alice, { ...profile, specialty: 'Another specialty' });
     expect(await count(`SELECT count(*) AS n FROM expert_review_events WHERE kind='submitted'`)).toBe(1);
     const html = await page('/expert', alice);
-    expect(html).toContain('You are eligible: agents can invite you to consultations.');
-    expect(html).toContain('Pending review');
-    expect(html.match(/<span class="badge done">Done<\/span>/g)).toHaveLength(4);
+    expect(html).toContain('Available for invitations');
+    expect(html).toContain('Profile review: Pending review');
+    expect(html).not.toContain('id="activation"');
   });
 
   it('keeps a specialist who needs to give more information eligible, with the note visible; only suspension removes them', async () => {
@@ -609,15 +613,16 @@ describe('M21.5.4 status, review note, pause and the activity', () => {
     expect(html).toContain('Message from AskHuman: Please add your &lt;b&gt;license&lt;/b&gt; number.');
     expect(html).not.toContain('<b>license</b>');
     expect(html).toContain('You keep receiving invitations while you provide it.');
-    expect(html).toContain('You are eligible');
+    expect(html).toContain('Available for invitations');
     await owner.query(`UPDATE experts SET review_status='approved',review_note=NULL WHERE id=$1`, [expert.id]);
     expect(await eligible(expert.id)).toBe(true);
-    expect(await page('/expert', alice)).toContain('Approved');
+    expect(await page('/expert', alice)).toContain('Profile review: Approved');
     await owner.query(`UPDATE experts SET review_status='suspended' WHERE id=$1`, [expert.id]);
     expect(await eligible(expert.id)).toBe(false);
     const suspended = await page('/expert', alice);
     expect(suspended).toContain('Your participation is suspended by AskHuman.');
-    expect(suspended).not.toContain('You are eligible');
+    expect(suspended).not.toContain('Available for invitations');
+    expect(suspended).toMatch(/<span class="chip warn">Suspended<\/span>/);
   });
 
   it('pauses and resumes invitations, records both, and never touches a suspension', async () => {
@@ -647,13 +652,16 @@ describe('M21.5.4 status, review note, pause and the activity', () => {
     await arrive(NUMBER, 'STOP');
     expect(await eligible(expert.id)).toBe(false);
     const html = await page('/expert', alice);
-    expect(html).toContain('You sent STOP on WhatsApp, so invitations are off. Accept the terms again to resume.');
     expect(html).toContain('You sent STOP on WhatsApp. Accept the terms again to receive invitations.');
-    expect(html.match(/<span class="badge done">Done<\/span>/g)).toHaveLength(3);
-    expect(html).toContain('data-action="terms"');
+    expect(html).toContain('Resume your invitations');
+    expect(html.match(/<li class="step/g)).toHaveLength(1);
+    expect(html).toContain('id="participate"');
+    expect(await page('/expert/settings', alice)).toContain('You sent STOP on WhatsApp, so invitations are off. Accept the terms again to resume.');
     expect(await (await act('/expert/terms', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ changed: true });
     expect(await eligible(expert.id)).toBe(true);
-    expect(await page('/expert', alice)).toContain('You are eligible');
+    const resumed = await page('/expert', alice);
+    expect(resumed).toContain('Available for invitations');
+    expect(resumed).not.toContain('id="activation"');
     expect(await count(`SELECT count(*) AS n FROM whatsapp_participation_events WHERE kind='opt_in'`)).toBe(2);
   });
 
@@ -711,7 +719,7 @@ describe('M21.5 criterion: suspended, paused, without consent or charging, a spe
     const { id: expertId } = await onboard(specialist);
     expect((await act('/expert/profile', specialist, { ...profile, interactionLanguage: 'es' })).status).toBe(400);
     expect((await act('/expert/profile', specialist, { ...profile, interactionLanguage: 'pt-BR' })).status).toBe(200);
-    expect(await page('/expert?lang=en', specialist)).toMatch(/<option value="pt-BR" selected/);
+    expect(await page('/expert/settings?lang=en', specialist)).toMatch(/<option value="pt-BR" selected/);
     const service = await api();
     expect((await service.getConsultationContext({ subject: 'Research methods' })).experts).toMatchObject([{ id: expertId, interactionLanguage: 'pt-BR' }]);
 
@@ -862,8 +870,9 @@ describe('M21.5 every account sees and changes only its own specialist', () => {
     expect(alicePage).not.toContain('bob@example.test');
     expect(bobPage).toContain('bob@example.test');
     expect(bobPage).not.toContain(profile.email);
-    expect(await page('/expert', alice)).toContain('Linked: ••••1234.');
-    expect(await page('/expert', bob)).toContain('Linked: ••••5678.');
+    expect(await page('/expert/settings', alice)).toContain('••••1234');
+    expect(await page('/expert/settings', bob)).toContain('••••5678');
+    expect(await page('/expert/settings', alice)).not.toContain('••••5678');
     expect(await eligible(aliceExpert.id)).toBe(true);
     expect(await eligible(bobExpert.id)).toBe(false);
   });
@@ -875,7 +884,7 @@ describe('M21.5 every account sees and changes only its own specialist', () => {
       expect(response.status, path).toBe(302);
       expect(response.headers.get('location')).toBe(`/sign-in?next=${encodeURIComponent(path)}`);
     }
-    for (const path of ['/expert/link', '/expert/profile', '/expert/professional', '/expert/terms', '/expert/free', '/expert/pause', '/expert/resume', '/expert/settings', '/expert/account/deactivate']) {
+    for (const path of ['/expert/link', '/expert/profile', '/expert/professional', '/expert/terms', '/expert/free', '/expert/participation', '/expert/pause', '/expert/resume', '/expert/settings', '/expert/account/deactivate']) {
       const anonymous = await postJson(portal.origin, path, {});
       expect(anonymous.status, `${path} without a session`).toBe(401);
       const foreign = await postJson(portal.origin, path, {}, { cookie: alice.cookie, origin: 'https://evil.example' });
@@ -901,7 +910,7 @@ describe('M21.5 every account sees and changes only its own specialist', () => {
       expect(response.headers.get('content-security-policy')).not.toContain('unsafe-inline');
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(html).toContain(`<html lang="${lang}">`);
-      expect(html).toContain(`<h1>${heading}</h1>`);
+      expect(html).toMatch(new RegExp(`<h1[^>]*>${heading}</h1>`));
       expect(html.match(/<script\b[^>]*>/g)).toEqual(['<script src="/portal-assets/expert.js" defer>']);
       expect(html).not.toMatch(/\son[a-z]+=/i);
     }
@@ -1129,7 +1138,7 @@ describe('M24.3 the privacy route with e-mail and LinkedIn', () => {
   it('renders the two boxes, enabled only with the name checked, and the translated message', async () => {
     const alice = await person('alice@example.org');
     await onboard(alice);
-    const box = (html: string, name: string) => html.match(new RegExp(`<input type="checkbox" name="${name}"[^>]*>`))![0];
+    const box = (html: string, name: string) => html.match(new RegExp(`<input type="checkbox" role="switch" id="v-[a-z]+" name="${name}"[^>]*>`))![0];
     const on = await page('/expert?lang=en', alice);
     expect(box(on, 'discloseEmail')).toContain(' checked');
     expect(box(on, 'discloseEmail')).not.toContain('disabled');
@@ -1137,7 +1146,221 @@ describe('M24.3 the privacy route with e-mail and LinkedIn', () => {
     const off = await page('/expert?lang=pt-BR', alice);
     expect(box(off, 'discloseEmail')).toContain(' disabled');
     expect(box(off, 'discloseLinkedin')).toContain(' disabled');
-    expect(off).toContain('LinkedIn (só com o nome)');
+    expect(off).toContain('compartilhado junto com o nome');
+  });
+});
+
+describe('M24.4 the last step of the activation: POST /expert/participation', () => {
+  const events = async (expertId: string) => ({
+    optIns: await count(`SELECT count(*) AS n FROM whatsapp_participation_events e JOIN expert_channel_identities i ON i.id=e.identity_id WHERE i.expert_id=$1 AND e.kind='opt_in' AND e.origin='web'`, [expertId]),
+    charges: await count(`SELECT count(*) AS n FROM expert_preference_events WHERE expert_id=$1 AND setting='charges'`, [expertId]),
+    submitted: await count(`SELECT count(*) AS n FROM expert_review_events WHERE expert_id=$1 AND kind='submitted'`, [expertId]),
+  });
+  const consent = async (expertId: string) => (await owner.query<{ at: Date | null; version: string | null }>(
+    `SELECT invitation_consent_at AS at,consent_version AS version FROM expert_channel_identities WHERE expert_id=$1`, [expertId])).rows[0]!;
+  const ready = async (who: Person) => { await link(who); expect((await act('/expert/profile', who, profile)).status).toBe(200); return (await expertOf(who))!; };
+
+  it('records the terms and the free participation together, once, with the audit of each and the submission for review', async () => {
+    const alice = await person('alice@example.org');
+    const expert = await ready(alice);
+    expect(await eligible(expert.id)).toBe(false);
+    const response = await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ accepted: true, changed: { terms: true, free: true } });
+    expect(await eligible(expert.id)).toBe(true);
+    expect((await consent(expert.id)).version).toBe(WHATSAPP_CONSENT_VERSION);
+    expect(await events(expert.id)).toEqual({ optIns: 1, charges: 1, submitted: 1 });
+    expect((await owner.query(`SELECT old_value,new_value,origin FROM expert_preference_events WHERE expert_id=$1`, [expert.id])).rows).toEqual([{ old_value: 'on', new_value: 'off', origin: 'expert' }]);
+    const page1 = await page('/expert', alice);
+    expect(page1).toContain('Available for invitations');
+    expect(page1).not.toMatch(/id="activation"|id="participate"/);
+    // Repeating it changes nothing and records nothing (a newer opt-in would invalidate open invitations).
+    const first = (await consent(expert.id)).at;
+    expect(await (await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toEqual({ accepted: true, changed: { terms: false, free: false } });
+    expect((await consent(expert.id)).at).toEqual(first);
+    expect(await events(expert.id)).toEqual({ optIns: 1, charges: 1, submitted: 1 });
+  });
+
+  it('refuses a version that is not the current one, an absent one, and an account with no number, writing nothing', async () => {
+    const alice = await person('alice@example.org');
+    expect((await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION })).status).toBe(409);
+    const expert = await ready(alice);
+    for (const payload of [{ version: 'whatsapp-participation-0' }, {}, { version: 1 }, { version: null }]) {
+      const response = await act('/expert/participation', alice, payload);
+      expect(response.status, JSON.stringify(payload)).toBe(409);
+      expect(await response.json()).toMatchObject({ error: { code: 'TERMS_VERSION_CHANGED' } });
+    }
+    expect((await consent(expert.id)).at).toBeNull();
+    expect((await expertOf(alice))!.charges).toBe(true);
+    expect(await events(expert.id)).toEqual({ optIns: 0, charges: 0, submitted: 0 });
+  });
+
+  it('is all or nothing: a failure in the free choice leaves no consent behind', async () => {
+    const alice = await person('alice@example.org');
+    const expert = await ready(alice);
+    await owner.query(`CREATE FUNCTION m244_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'm244 injected failure'; END $$`);
+    await owner.query(`CREATE TRIGGER m244_fail BEFORE INSERT ON expert_preference_events FOR EACH ROW EXECUTE FUNCTION m244_fail()`);
+    try {
+      const failed = await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION });
+      expect(failed.status).toBeGreaterThanOrEqual(500);
+    } finally {
+      await owner.query('DROP TRIGGER m244_fail ON expert_preference_events');
+      await owner.query('DROP FUNCTION m244_fail()');
+    }
+    expect((await consent(expert.id)).at).toBeNull();
+    expect((await expertOf(alice))!.charges).toBe(true);
+    expect(await events(expert.id)).toEqual({ optIns: 0, charges: 0, submitted: 0 });
+    expect(await eligible(expert.id)).toBe(false);
+    expect((await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION })).status).toBe(200);
+    expect(await eligible(expert.id)).toBe(true);
+  });
+
+  it('records only the part that is missing: after a STOP the terms, after CHARGE ON the free choice', async () => {
+    const alice = await person('alice@example.org');
+    const expert = await onboard(alice);
+    await arrive(NUMBER, 'STOP');
+    expect(await eligible(expert.id)).toBe(false);
+    expect(await (await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ changed: { terms: true, free: false } });
+    expect(await eligible(expert.id)).toBe(true);
+    expect(await events(expert.id)).toMatchObject({ optIns: 2, charges: 1 });
+    await owner.query(`UPDATE experts SET charges=true WHERE id=$1`, [expert.id]);
+    const charging = await page('/expert', alice);
+    expect(charging).toContain('id="participate"');
+    expect(charging).toContain('2 of 3 steps done');
+    expect(await (await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION })).json()).toMatchObject({ changed: { terms: false, free: true } });
+    expect(await eligible(expert.id)).toBe(true);
+    expect(await events(expert.id)).toMatchObject({ optIns: 2, charges: 2 });
+  });
+
+  it('never lets one account record the participation of another', async () => {
+    const alice = await person('alice@example.org');
+    const bob = await person('bob@example.org');
+    const first = await ready(alice);
+    const second = await (async () => { await link(bob, OTHER_NUMBER); expect((await act('/expert/profile', bob, profile)).status).toBe(200); return (await expertOf(bob))!; })();
+    expect((await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION })).status).toBe(200);
+    expect((await consent(first.id)).at).not.toBeNull();
+    expect((await consent(second.id)).at).toBeNull();
+    expect((await expertOf(bob))!.charges).toBe(true);
+  });
+});
+
+describe('M24.4 the availability chip follows the real eligibility', () => {
+  const chip = async (who: Person) => (await page('/expert?lang=en', who)).match(/<span class="chip[^"]*">([^<]+)<\/span>/)![1]!;
+
+  it('shows Available exactly when expert_is_eligible says so, for each reason that withdraws it', async () => {
+    const alice = await person('alice@example.org');
+    expect(await chip(alice)).toBe('Activation pending');
+    await link(alice);
+    const expert = (await expertOf(alice))!;
+    expect(await chip(alice)).toBe('Activation pending');
+    await act('/expert/profile', alice, profile);
+    expect(await chip(alice)).toBe('Activation pending');
+    await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION });
+
+    const matrix: [string, string | undefined, string, string | undefined][] = [
+      ['eligible', undefined, 'Available for invitations', undefined],
+      ['paused', `UPDATE experts SET self_paused_at=clock_timestamp() WHERE id=$1`, 'Invitations paused', `UPDATE experts SET self_paused_at=NULL WHERE id=$1`],
+      ['suspended', `UPDATE experts SET review_status='suspended' WHERE id=$1`, 'Suspended', `UPDATE experts SET review_status='approved' WHERE id=$1`],
+      ['paused and suspended', `UPDATE experts SET review_status='suspended',self_paused_at=clock_timestamp() WHERE id=$1`, 'Suspended', `UPDATE experts SET review_status='approved',self_paused_at=NULL WHERE id=$1`],
+      ['charging', `UPDATE experts SET charges=true WHERE id=$1`, 'Activation pending', `UPDATE experts SET charges=false WHERE id=$1`],
+      ['needs information', `UPDATE experts SET review_status='needs_information' WHERE id=$1`, 'Available for invitations', `UPDATE experts SET review_status='approved' WHERE id=$1`],
+    ];
+    for (const [name, apply, expected, undo] of matrix) {
+      if (apply) await owner.query(apply, [expert.id]);
+      expect(await chip(alice), name).toBe(expected);
+      expect(await eligible(expert.id), name).toBe(expected === 'Available for invitations');
+      if (undo) await owner.query(undo, [expert.id]);
+    }
+    await arrive(NUMBER, 'STOP');
+    expect(await eligible(expert.id)).toBe(false);
+    expect(await chip(alice)).toBe('Activation pending');
+    expect((await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION })).status).toBe(200);
+    expect(await chip(alice)).toBe('Available for invitations');
+    // The pause the person chooses in Settings shows on the profile, and resuming brings the chip back.
+    await act('/expert/pause', alice);
+    expect(await chip(alice)).toBe('Invitations paused');
+    await act('/expert/resume', alice);
+    expect(await chip(alice)).toBe('Available for invitations');
+  });
+
+  it('removes the activation panel for good once complete and brings back only the step a STOP took away', async () => {
+    const alice = await person('alice@example.org');
+    await link(alice);
+    const early = await page('/expert', alice);
+    expect(early).toContain('id="activation"');
+    expect(early).toContain('id="about-form"');
+    await act('/expert/profile', alice, profile);
+    await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION });
+    expect(await page('/expert', alice)).not.toContain('id="activation"');
+    expect(await page('/expert?lang=pt-BR', alice)).not.toContain('id="activation"');
+    await arrive(NUMBER, 'STOP');
+    const stopped = await page('/expert', alice);
+    expect(stopped).toContain('id="activation"');
+    expect(stopped.match(/<li class="step/g)).toHaveLength(1);
+    expect(stopped).toContain('id="step-participation"');
+    await act('/expert/participation', alice, { version: WHATSAPP_CONSENT_VERSION });
+    expect(await page('/expert', alice)).not.toContain('id="activation"');
+  });
+});
+
+describe('M24.4 saving the details and the visibility with one click', () => {
+  const full = { discloseName: true, discloseLocation: false, discloseOrganization: false, publicOrganization: '', acceptDocuments: false, acceptImages: false,
+    acceptAudio: false, discloseEmail: true, discloseLinkedin: true };
+  const stored = async (who: Person) => (await owner.query<Record<string, string | boolean>>(`SELECT p.disclose_name,p.disclose_email,p.disclose_linkedin,p.disclose_organization,p.public_organization,e.name,e.email
+    FROM experts e JOIN expert_accounts a ON a.expert_id=e.id JOIN expert_privacy_settings p ON p.expert_id=e.id WHERE a.user_id=$1`, [who.userId])).rows[0];
+
+  it('saves both parts when both are valid, and each part on its own when the other has nothing to save', async () => {
+    const alice = await person('alice@example.org');
+    await onboard(alice);
+    expect((await act('/expert/profile', alice, { ...profile, name: 'New Name', country: 'Brasil' })).status).toBe(200);
+    expect((await act('/expert/privacy', alice, { ...full, discloseOrganization: true, publicOrganization: 'Acme', discloseLinkedin: false })).status).toBe(200);
+    expect(await stored(alice)).toMatchObject({ name: 'New Name', disclose_organization: true, public_organization: 'Acme', disclose_linkedin: false, disclose_email: true });
+    const html = await page('/expert', alice);
+    expect(html).toContain('<p id="a-line">Research methods · Acme</p>');
+    expect(html).toContain('<div id="a-email">specialist@example.test</div>');
+    expect(html).toContain('<div id="a-linkedin" hidden></div>');
+    expect(html).toContain('value="New Name"');
+    expect(html).toMatch(/name="discloseOrganization"[^>]* checked/);
+  });
+
+  it('keeps the part that is valid when the other is refused: invalid data does not undo the visibility, and the refusal names its field', async () => {
+    const alice = await person('alice@example.org');
+    await onboard(alice);
+    const privacy = await act('/expert/privacy', alice, { ...full, discloseOrganization: true, publicOrganization: 'Acme' });
+    const data = await act('/expert/profile', alice, { ...profile, name: 'Changed', email: 'not-an-email' });
+    expect(privacy.status).toBe(200);
+    expect(data.status).toBe(400);
+    expect(await data.json()).toMatchObject({ error: { code: 'PROFILE_INVALID' }, fields: { email: 'email' } });
+    expect(await stored(alice)).toMatchObject({ name: profile.name, disclose_organization: true, public_organization: 'Acme' });
+  });
+
+  it('keeps the data that is valid when the visibility is refused, and says which rule refused it', async () => {
+    const alice = await person('alice@example.org');
+    await onboard(alice);
+    const data = await act('/expert/profile', alice, { ...profile, name: 'Changed' });
+    const bad = [
+      [{ ...full, discloseName: false }, 'PRIVACY_CONTACT_REQUIRES_NAME'],
+      [{ ...full, discloseOrganization: true, publicOrganization: '' }, 'PRIVACY_INVALID'],
+      [{ ...full, publicOrganization: 'write me at ana@example.test' }, 'PERSONAL_CONTACT_NOT_ALLOWED'],
+    ] as const;
+    expect(data.status).toBe(200);
+    for (const [payload, code] of bad) {
+      const response = await act('/expert/privacy', alice, payload);
+      expect(response.status, code).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code } });
+    }
+    expect(await stored(alice)).toMatchObject({ name: 'Changed', disclose_name: true, disclose_email: true, disclose_organization: false });
+  });
+
+  it('renders the saved attachment choices as hidden values that the next save carries, with no control for them', async () => {
+    const alice = await person('alice@example.org');
+    await onboard(alice);
+    await act('/expert/privacy', alice, { ...full, acceptDocuments: true, acceptAudio: true });
+    const html = await page('/expert', alice);
+    expect(html).toContain('<input type="hidden" name="acceptDocuments" value="true">');
+    expect(html).toContain('<input type="hidden" name="acceptImages" value="false">');
+    expect(html).toContain('<input type="hidden" name="acceptAudio" value="true">');
+    expect(html).not.toMatch(/type="checkbox"[^>]*name="accept/);
   });
 });
 

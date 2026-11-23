@@ -465,7 +465,7 @@ describe('M21.6.2 the review actions', () => {
     expect(expertPage).toContain('More information requested');
     expect(expertPage).toContain('Please add your registration number and the &lt;i&gt;year&lt;/i&gt; you graduated.');
     expect(expertPage).not.toContain('<i>year</i>');
-    expect(expertPage).toContain('You are eligible');
+    expect(expertPage).toContain('Available for invitations');
     expect((await owner.query<{ ok: boolean }>('SELECT expert_is_eligible($1,$2) AS ok', [expert, account.namespace])).rows[0]!.ok).toBe(true);
     expect(await catalog()).toContain(expert);
     expect((await owner.query(`SELECT action,justification FROM admin_audit_events`)).rows).toEqual([{ action: 'expert_information_requested', justification: message }]);

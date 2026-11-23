@@ -47,6 +47,19 @@ export type ExpertView = {
   additionalInformation?: string;
 };
 
+/** The three steps of the activation: the link, the profile, and the terms with the free participation (D-E24-7). */
+export const participationDone = (steps: Steps): boolean => steps.terms && steps.free;
+export const activationComplete = (steps: Steps): boolean => steps.link && steps.profile && participationDone(steps);
+
+/** What the profile header says about the specialist: it follows the real eligibility, then the reasons that withdraw it. */
+export type Availability = 'available' | 'paused' | 'pending' | 'suspended';
+export function availabilityOf(view: ExpertView): Availability {
+  if (view.expert?.reviewStatus === 'suspended') return 'suspended';
+  if (!activationComplete(view.steps)) return 'pending';
+  if (view.expert?.pausedAt) return 'paused';
+  return view.eligible ? 'available' : 'pending';
+}
+
 /** `••••1234` for a WhatsApp number; undefined when the destination is not a phone number. */
 export const maskDestination = (externalUserId: string): string | undefined => {
   const phone = /^([0-9]+)@s\.whatsapp\.net$/.exec(externalUserId)?.[1];
@@ -313,17 +326,33 @@ async function recordProfessionalChange(
     [expertId, version, publish ? 'publish' : 'hide', fields]);
 }
 
-/** Records the consent to the versioned notice. Repeating it changes nothing (a newer opt-in would invalidate open invitations). */
-export async function acceptTerms(pool: DatabasePool, userId: string, version: unknown): Promise<{ changed: boolean }> {
+/** Records the consent inside the caller's transaction. Repeating it changes nothing (a newer opt-in would invalidate open invitations). */
+async function applyTerms(client: DatabaseClient, identity: IdentityRow): Promise<boolean> {
+  if (consentGiven(identity)) return false;
+  await client.query('UPDATE expert_channel_identities SET invitation_consent_at=clock_timestamp(),consent_version=$2 WHERE id=$1', [identity.id, WHATSAPP_CONSENT_VERSION]);
+  await client.query(`INSERT INTO whatsapp_participation_events(identity_id,kind,policy,origin) VALUES($1,'opt_in',$2,'web')`, [identity.id, WHATSAPP_CONSENT_VERSION]);
+  return true;
+}
+
+/** Free participation inside the caller's transaction: charging off for future work, recorded like the chat's CHARGE OFF. */
+async function applyFreeMode(client: DatabaseClient, expertId: string): Promise<boolean> {
+  const changed = (await client.query('UPDATE experts SET charges=false,preferences_updated_at=clock_timestamp() WHERE id=$1 AND charges RETURNING id', [expertId])).rowCount === 1;
+  if (changed) await client.query(`INSERT INTO expert_preference_events(expert_id,setting,old_value,new_value,origin) VALUES($1,'charges','on','off','expert')`, [expertId]);
+  return changed;
+}
+
+const assertTermsVersion = (version: unknown): void => {
   if (version !== WHATSAPP_CONSENT_VERSION) throw new ConflictError('TERMS_VERSION_CHANGED', 'The terms changed. Reload the page and review them.');
+};
+
+/** Records the consent to the versioned notice. */
+export async function acceptTerms(pool: DatabasePool, userId: string, version: unknown): Promise<{ changed: boolean }> {
+  assertTermsVersion(version);
   return withTransaction(pool, async client => {
     const expertId = await ownExpert(client, userId);
-    const identity = await ownIdentity(client, expertId);
-    if (consentGiven(identity)) return { changed: false };
-    await client.query('UPDATE expert_channel_identities SET invitation_consent_at=clock_timestamp(),consent_version=$2 WHERE id=$1', [identity.id, WHATSAPP_CONSENT_VERSION]);
-    await client.query(`INSERT INTO whatsapp_participation_events(identity_id,kind,policy,origin) VALUES($1,'opt_in',$2,'web')`, [identity.id, WHATSAPP_CONSENT_VERSION]);
-    await recordSubmission(client, expertId);
-    return { changed: true };
+    const changed = await applyTerms(client, await ownIdentity(client, expertId));
+    if (changed) await recordSubmission(client, expertId);
+    return { changed };
   });
 }
 
@@ -331,10 +360,25 @@ export async function acceptTerms(pool: DatabasePool, userId: string, version: u
 export async function chooseFreeMode(pool: DatabasePool, userId: string): Promise<{ changed: boolean }> {
   return withTransaction(pool, async client => {
     const expertId = await ownExpert(client, userId);
-    const changed = (await client.query('UPDATE experts SET charges=false,preferences_updated_at=clock_timestamp() WHERE id=$1 AND charges RETURNING id', [expertId])).rowCount === 1;
-    if (changed) await client.query(`INSERT INTO expert_preference_events(expert_id,setting,old_value,new_value,origin) VALUES($1,'charges','on','off','expert')`, [expertId]);
+    const changed = await applyFreeMode(client, expertId);
     await recordSubmission(client, expertId);
     return { changed };
+  });
+}
+
+/**
+ * The last step of the activation (D-E24-7): the terms and the free participation in one transaction, so the specialist is never
+ * left with half of it. Each part keeps its own rule and its own audit event and changes nothing when it already holds; the
+ * submission for review is recorded once, when the whole checklist is complete.
+ */
+export async function acceptParticipation(pool: DatabasePool, userId: string, version: unknown): Promise<{ terms: boolean; free: boolean }> {
+  assertTermsVersion(version);
+  return withTransaction(pool, async client => {
+    const expertId = await ownExpert(client, userId);
+    const terms = await applyTerms(client, await ownIdentity(client, expertId));
+    const free = await applyFreeMode(client, expertId);
+    await recordSubmission(client, expertId);
+    return { terms, free };
   });
 }
 
