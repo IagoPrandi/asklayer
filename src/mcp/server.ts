@@ -13,6 +13,14 @@ const SERVER_VERSION = '0.5.0';
 // Public free ingress already caps bodies at 16 KiB. Even the widest structured reports fit well under this element count.
 const FREE_TOOL_INPUT_MAX_ELEMENTS = 2_048;
 
+const FREE_CONTEXT_DESCRIPTION = 'Discover registered free specialists, specialties, participation availability and the first-release content policy. '
+  + 'Without a subject or a specialization nothing is searched: the response lists the specialties available now (search.status "directory"). '
+  + 'With a subject, the results are filtered to the specialists whose specialty, specializations or practice contexts share a word with it, and the specialization filter also qualifies a specialist. '
+  + 'The response carries search with a notice and the availability of specialties when nothing matches; an empty result does not prove that there are no specialists, so use the listed specialties to choose a real term. '
+  + 'Use limit (1-25, default 5) and nextCursor to visit all results with unchanged filters. No wallet or payment is required.';
+const FREE_SUBJECT_DESCRIPTION = 'Optional. A term from one of the listed specialties or the real topic of the question: generic and non-identifying, never private user context. '
+  + 'Do not use meta-subjects such as "specialists" or "availability". Omit it to list the available specialties.';
+
 const callIdSchema = z
   .string()
   .uuid()
@@ -60,8 +68,8 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
   });
 
   server.registerTool('get_consultation_context', {
-    title: 'Plan human consultations', description: financialTools ? 'Discover exact specialties, availability, fixed round price, response windows and persistent general budget before proposing spending. SOL costs are separate.' : 'Discover registered free specialists, specialties, participation availability and the first-release content policy. Supply a non-identifying subject; use limit (1-25, default 5) and nextCursor to visit all results with unchanged filters. No wallet or payment is required.',
-    inputSchema: financialTools ? expertFilterSchema.omit({ limit: true, cursor: true }).shape : { ...expertFilterSchema.shape, subject: z.string().trim().min(1).max(200).describe('Non-identifying subject of the consultation; never include private user context.') }, outputSchema: consultationContextSchema.shape,
+    title: 'Plan human consultations', description: financialTools ? 'Discover exact specialties, availability, fixed round price, response windows and persistent general budget before proposing spending. SOL costs are separate.' : FREE_CONTEXT_DESCRIPTION,
+    inputSchema: financialTools ? expertFilterSchema.omit({ limit: true, cursor: true }).shape : { ...expertFilterSchema.shape, subject: z.string().trim().min(1).max(200).optional().describe(FREE_SUBJECT_DESCRIPTION) }, outputSchema: consultationContextSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   }, async (input: ExpertFilters) => { try { const filters=Object.fromEntries(Object.entries(input).filter(([,v])=>v!==undefined)) as ExpertFilters;const result = await api.getConsultationContext(filters); return toolResult(result, modelReadableResult('Current consultation context.', result)); } catch (error) { return publicToolError(error); } });
   if (financialTools) {

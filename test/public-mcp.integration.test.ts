@@ -9,6 +9,7 @@ import { runMigrations } from '../src/db/migrate.js';
 import { FREE_API_ROLE, FREE_IDENTITY_ROLE, installFreeDatabaseRoles } from '../src/db/free-roles.js';
 import { PORTAL_ROLE, installAccountDatabaseRoles } from '../src/db/portal-roles.js';
 import { bindBaileysAccount } from '../src/whatsapp/baileys/identity.js';
+import { WHATSAPP_CONSENT_VERSION } from '../src/whatsapp/participation.js';
 import { issuePublicCredential, revokePublicCredential } from '../src/runtime/public-identity.js';
 import { PUBLIC_LIMITS } from '../src/runtime/public-function.js';
 import { createPublicMcpFunction } from '../src/runtime/public-mcp.js';
@@ -622,4 +623,58 @@ describe('M23.2 public investigation completion', () => {
       await updating;
     }
   });
+});
+
+describe('M25.2 the public MCP answers the specialty directory, the match and the no-match', () => {
+  const specialist = async (name: string, specialty: string, external: string) => {
+    const id = (await owner.query<{ id: string }>(`INSERT INTO experts(name,specialty,charges,preferred_channel,education,email,phone,profile_updated_at)
+      VALUES($1,$2,false,'whatsapp','Synthetic education','synthetic.specialist@example.test','+15550000010',clock_timestamp()) RETURNING id`, [name, specialty])).rows[0]!.id;
+    await owner.query(`INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id,invitation_consent_at,consent_version)
+      VALUES($1,'whatsapp',$2,$3,clock_timestamp(),$4)`, [id, account.namespace, `${external}@s.whatsapp.net`, WHATSAPP_CONSENT_VERSION]);
+    return id;
+  };
+  type Directory = { experts: { id: string }[]; pagination: { nextCursor: string | null };
+    search: { status: string; notice?: string; availability?: { availableSpecialists: number; specialties: { specialty: string; count: number }[]; moreSpecialties: boolean } } };
+
+  it('lists the specialties without a subject, finds by specialization alone and explains an unmatched subject', async () => {
+    const key = (await issuePublicCredential(operator)).token;
+    const app = service(portal.origin);
+    const ia = await specialist('Synthetic IA One', 'IA', '15551000001');
+    await specialist('Synthetic Research One', 'Research', '15551000002');
+    await owner.query('UPDATE expert_privacy_settings SET disclose_name=true');
+
+    // No subject is a valid call: the directory, with nobody searched and nothing personal.
+    const directory = await tool(app, key, 'get_consultation_context');
+    expect(directory.isError).toBe(false);
+    expect(directory.body).toMatchObject({ experts: [], pagination: { nextCursor: null }, search: { status: 'directory', availability: {
+      availableSpecialists: 2, moreSpecialties: false, specialties: [{ specialty: 'IA', count: 1 }, { specialty: 'Research', count: 1 }] } } });
+    expect((directory.body as Directory).search.notice).toContain('specialty directory');
+    expect(JSON.stringify((directory.body as Directory).search)).not.toMatch(/Synthetic|alias|example\.test/);
+
+    // The reported case: a subject unrelated to the specialty, qualified by the specialization.
+    const found = (await tool(app, key, 'get_consultation_context', { subject: 'Weather forecasts', specialization: 'IA' })).body as Directory;
+    expect(found.experts.map(expert => expert.id)).toEqual([ia]);
+    expect(found.search).toEqual({ status: 'matched' });
+
+    // An unmatched subject is explained and lists the real specialties; a listed one then finds the specialist.
+    const missed = await tool(app, key, 'get_consultation_context', { subject: 'Weather forecasts' });
+    expect(missed.isError).toBe(false);
+    const missedBody = missed.body as Directory;
+    expect(missedBody.experts).toEqual([]);
+    expect(missedBody.search.status).toBe('no_match');
+    expect(missedBody.search.notice).toContain('This does not mean there are no specialists');
+    expect(missedBody.search.availability).toEqual({ availableSpecialists: 2, moreSpecialties: false,
+      specialties: [{ specialty: 'IA', count: 1 }, { specialty: 'Research', count: 1 }] });
+    const second = (await tool(app, key, 'get_consultation_context', { subject: missedBody.search.availability!.specialties[0]!.specialty })).body as Directory;
+    expect(second.experts.map(expert => expert.id)).toEqual([ia]);
+    expect(second.search).toEqual({ status: 'matched' });
+
+    // Ranking-only filters and a cursor need a search term, with the explicit errors.
+    const rankingOnly = await tool(app, key, 'get_consultation_context', { language: 'en' });
+    expect(rankingOnly.isError).toBe(true);
+    expect(rankingOnly.raw).toContain('SEARCH_TERM_REQUIRED');
+    const cursorOnly = await tool(app, key, 'get_consultation_context', { cursor: 'unrelated-cursor' });
+    expect(cursorOnly.isError).toBe(true);
+    expect(cursorOnly.raw).toContain('INVALID_DIRECTORY_CURSOR');
+  }, 120_000);
 });

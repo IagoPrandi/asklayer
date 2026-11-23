@@ -65,6 +65,17 @@ export const startSessionSchema = z.object({
   objective: z.string().trim().min(1).max(2000), budgetAmount: amountSchema.refine(v => BigInt(v) > 0n),
   maxWaitSeconds: z.number().int().min(1).max(86400),
 }).strict();
+/** Specialties and counts only: no alias, ID, name, language, location or professional field. */
+const searchAvailabilitySchema = z.object({
+  availableSpecialists: z.number().int().nonnegative(),
+  specialties: z.array(z.object({ specialty: z.string(), count: z.number().int().positive() }).strict()),
+  moreSpecialties: z.boolean(),
+}).strict();
+const searchSchema = z.object({
+  status: z.enum(['directory', 'matched', 'no_match']),
+  notice: z.string().optional(),
+  availability: searchAvailabilitySchema.optional(),
+}).strict();
 export const consultationContextSchema = z.object({
   privacy:z.object({policyVersion:z.string(),contextualInspectionConfigured:z.boolean(),warning:z.string(),documentsEnabled:z.literal(false)}).strict().optional(),
   paymentsEnabled: z.boolean(), buyerWallet: z.string().nullable(),
@@ -72,6 +83,7 @@ export const consultationContextSchema = z.object({
   sessions: z.array(z.object({ sessionId: z.string().uuid(), objective: z.string(), status: z.enum(['active','closed']), waitUntil: z.string() })),
   experts: z.array(contextExpertSchema),
   pagination: z.object({ limit: z.number().int(), nextCursor: z.string().nullable() }).strict().optional(),
+  search: searchSchema.optional(),
   pricing: z.object({ fundAmount: amountSchema, feeAmount: amountSchema, totalAmount: amountSchema,
     decimals: z.literal(6), unit: z.literal('paid_round'), currency: z.literal('devnet_test_token'), fixed: z.literal(true),
   }).nullable(),

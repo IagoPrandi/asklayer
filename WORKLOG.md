@@ -6647,3 +6647,370 @@ Continuação da publicação de E24 e da landing. O responsável pediu “concl
 **Rollback do worker.** Voltar o `image.env` para a cópia `image.env.prd23-backup` e reiniciar o serviço; a imagem `prd23-c370267` segue no host e aceita o esquema atual (a migration 040 é aditiva).
 
 **Pendências reais.** (1) Verificação autenticada do MCP (`get_service_status` e a leitura com `contactDetails`): sem credencial de teste autorizada; uma busca por credencial em arquivos do usuário foi barrada pelo sistema de permissões e não foi repetida. (2) Ensaio real no WhatsApp: não autorizado; não houve envio, consulta ou gasto. (3) O `aws-mcp` não listou ferramentas e a skill oficial do Toolkit não foi usada.
+
+---
+
+## 2026-11-23 — E25: PRD da busca de especialistas no MCP (rascunho)
+
+**Branch:** `e25/busca-especialistas`, criada a partir de `main` (que já contém a E24 e a tag `e24-portal-especialista`). Sem commit: o PRD vai ao git junto da aprovação do M25.1 (os PRDs estão sob a regra local de ignore de `docs/PRDs`; `WORKLOG.md` é rastreado).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/askhuman-prd-governance/SKILL.md`, `.claude/skills/prd-etapas/SKILL.md` e seus modelos de PRD de etapa e de WORKLOG, `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, visão geral, PRD-23, PRD-24 e manutenção), `docs/PRDs/Lancamento/PRD-E23-Feedback-Obrigatorio-MCP.md`, `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md` (cabeçalho, seções 1 a 4), a memória do projeto sobre branches de trabalho, `WORKLOG.md` (entradas de rascunho da E24 e final) e o código de `src/runtime/free-api.ts`, `src/services/call-service.ts`, `src/interactions/schema.ts`, `src/consultations/schema.ts`, `src/mcp/server.ts`, `src/mcp/instructions.ts`, `test/free-api.integration.test.ts` e `docs/public-access.md` (por busca). Raiz `PRD.md` ausente.
+
+Nenhum custo real. Três chamadas somente de leitura ao diretório de produção pelo conector MCP real, com assuntos genéricos (“inteligência artificial”, “IA”, “AI artificial intelligence”); nenhuma investigação criada, nenhum especialista consultado.
+
+O responsável: “sim, abra PRD para: Texto: deixar claro na descrição da ferramenta e nas instruções que o subject filtra o resultado. […] Resposta: incluir na resposta vazia um aviso de que nenhuma especialidade bateu com o assunto, sem afirmar que não há especialistas. Comportamento: permitir uma consulta de disponibilidade sem filtro de assunto quando não foi encontrado especialistas fazendo por busca, devolvendo só especialidades e contagem, sem dados pessoais. Filtro specialization: fazer com que ele também qualifique o especialista, e não só ordene. […] Instrução e resposta vazia: orientar o agente a tentar sinônimos e curto/longo, e fazer a resposta vazia dizer que nenhuma especialidade bateu com aquele assunto.”
+
+| Item | Registro |
+|---|---|
+| Origem | Duas contas de agente receberam `experts: []` em 23/11/2026 (assuntos “disponibilidade de especialistas” e “inteligência artificial” com `specialization: "IA"`). A segunda conta afirmou que o especialista “não aparece mais como disponível” |
+| Diagnóstico | A correspondência exige uma palavra do `subject` em comum com a especialidade (`free-api.ts:101-106`); `specialization` só soma pontos. Produção: “IA” encontra o especialista (`available: true`, especialidade “IA”); “inteligência artificial” e “AI artificial intelligence” voltam vazios |
+| PRD | `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` v0.1, rascunho, 10 achados, milestones M25.1 a M25.4, decisões D-E25-1 a D-E25-4 com proposta padrão |
+| Pedido em quatro frentes | Texto (M25.3), aviso (M25.2), disponibilidade sem assunto como retorno do mesmo `get_consultation_context` (M25.2, D-E25-2), `specialization` qualifica (M25.2, D-E25-1), instrução de sinônimos (M25.3, D-E25-4) |
+| Interpretação a confirmar | “Consulta de disponibilidade sem filtro de assunto quando a busca não encontrou” foi lida como campo `search.availability` no mesmo retorno, e não como ferramenta ou modo novo (D-E25-2) |
+| PRD geral | v0.96, nova linha e seção PRD-25; escopo de 25 PRDs |
+| Portão | `verificar_portao.py` deve dar FALHA até a aprovação; nenhum arquivo de `src/` ou `test/` foi alterado |
+| Reabertura registrada | A regra de relevância do diretório da M22.3 (PRD-22) muda para o MCP público gratuito; o aceite histórico do PRD-22 permanece |
+| Pendência | Aprovação do PRD e das decisões D-E25-1 a D-E25-4 pelo responsável; a tarefa parou na entrega do PRD |
+
+---
+
+## 2026-11-23 — E25: PRD revisado (v0.2) — o agente lista as especialidades antes de buscar
+
+**Branch:** `e25/busca-especialistas`. Sem commit: o PRD aguarda a aprovação do M25.1.
+
+**Documentos abertos antes da tarefa:** `WORKLOG.md` (entrada anterior da E25), `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` (inteiro), `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, linha e seção do PRD-25), `src/runtime/free-api.ts` (início do `getConsultationContext`), `test/free-api.integration.test.ts` (linha 125 e vizinhança) e as skills `askhuman-prd-governance` e `prd-etapas` já carregadas na tarefa anterior. Raiz `PRD.md` ausente.
+
+Nenhum custo real. Nenhuma chamada nova ao MCP nem ao banco.
+
+O responsável: “acredito que primeiro o agente deva perdir a lista de especialistas com as especialidades para saber quais especialidades existem e fazer um busca sem ficar chutando”.
+
+| Item | Registro |
+|---|---|
+| Mudança pedida | O agente passa a conhecer as especialidades antes de buscar, em vez de começar por uma busca com um assunto adivinhado |
+| PRD | v0.1 para v0.2. Novo modo diretório: `subject` opcional; sem `subject` nem `specialization`, o retorno é `search.status = "directory"` com `availability` e sem lista de especialistas. O mesmo bloco `availability` continua no `no_match`. `practiceContext` ou `language` sozinhos dão `SEARCH_TERM_REQUIRED`. Instruções passam a mandar listar as especialidades antes de buscar |
+| Achado novo | 11: o teste atual `free-api.integration.test.ts:125` exige `subject` (`toThrow(/subject/i)`) e muda no M25.2.3 |
+| Decisões | D-E25-2 alterada pelo responsável, com a proposta original preservada; D-E25-5 nova (A: `subject` opcional no mesmo `get_consultation_context`, B: ferramenta própria), proposta A |
+| Interpretação a confirmar | O pedido foi lido como modo de uma só ferramenta (D-E25-5, A). Se o responsável preferir uma ferramenta própria, muda o M25.2 e a descrição do MCP |
+| PRD geral | v0.97; linha e seção do PRD-25 com 11 achados e D-E25-1 a D-E25-5 |
+| Esforço | M25.2 de 0,75 d para 1 d; total ≈ 2,25 dias úteis |
+| Portão | continua FALHA até a aprovação; nenhum arquivo de `src/` ou `test/` alterado |
+| Pendência | Aprovação do PRD e das decisões D-E25-1 a D-E25-5 pelo responsável |
+
+---
+
+## 2026-11-23 — E25: PRD v0.2 e M25.1 aprovados
+
+**Branch:** `e25/busca-especialistas`. Commit `docs(e25): PRD da busca de especialistas no MCP e M25.1 (reconhecimento) aprovada`, sem push (não pedido). O PRD fica sob a regra local de ignore de `docs/PRDs` e não entra no commit; `WORKLOG.md` e o PRD geral entram.
+
+**Documentos abertos antes da tarefa:** `WORKLOG.md` (entradas anteriores da E25), `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` (milestone M25.1, decisões, status), `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, linha e seção do PRD-25) e a skill `prd-etapas` (portão e registro de aprovação). Raiz `PRD.md` ausente.
+
+Nenhum custo real.
+
+O responsável: “aprovo”.
+
+- [x] **M25.1 aprovado** (23/11/2026, aceite explícito do responsável)
+
+| Item | Registro |
+|---|---|
+| Aprovado | PRD v0.2 e M25.1 (reconhecimento), a pedido de “aprove o PRD e responda à D-E25-5; pode responder só ‘aprovado’ para aceitar as propostas padrão” |
+| Decisões | D-E25-1 (`specialization` qualifica, com “ou”), D-E25-2 (modo diretório e `availability` no `no_match`, com a variante do responsável), D-E25-3 (contagem total e até 25 especialidades), D-E25-4 (sinônimos com o agente, por instrução) e D-E25-5 (alternativa A, `subject` opcional na mesma ferramenta) decididas pelas propostas padrão |
+| Registros | PRD: `[x]` em `**M25.1 aprovado**`, nos submilestones e nos critérios, Status e história das decisões. PRD geral v0.98: linha, seção e cabeçalho |
+| Portão | `verificar_portao.py --etapa E25 --milestone M25.2` deve passar a dar OK; nenhum arquivo de `src/` ou `test/` alterado |
+| Próximo | M25.2 (diretório de especialidades, `specialization` qualifica, aviso e disponibilidade), por subagente Sonnet com esforço high. Não iniciado: começa quando o responsável pedir |
+
+---
+
+## 23/11/2026 — E25: M25.2 (Busca e resposta) — entregue
+
+**Branch:** `e25/busca-especialistas`. Sem commit: aguarda a revisão do orquestrador e a aprovação.
+
+**Documentos abertos antes da tarefa:** `AGENTS.md` e `.claude/CLAUDE.md` (idioma, ortografia, nada de fallback que esconda erro), `.claude/skills/prd-etapas/SKILL.md` (§3, §5, §7) e `references/modelo-worklog.md` (§2), `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` (inteiro: §5.1, §5.2, §5.3, §5.5, milestone M25.2, D-E25-1, D-E25-2, D-E25-3, D-E25-5 e achados 1 a 11), `WORKLOG.md` (entradas da E25), `src/runtime/free-api.ts` (`getConsultationContext`), `src/consultations/schema.ts` (`consultationContextSchema`), `src/mcp/server.ts` (registro de `get_consultation_context`), `src/mcp/api-client.ts`, `src/mcp/domain-api.ts`, `src/runtime/public-api.ts`, `src/services/call-service.ts` (só leitura, caminho pago intocado), `src/interactions/schema.ts` (`expertFilterSchema`), `test/free-api.integration.test.ts` e `test/public-mcp.integration.test.ts`. Raiz `PRD.md` ausente. O portão `verificar_portao.py --etapa E25 --milestone M25.2` deu OK antes do código.
+
+Nenhum custo real: serviços simulados, PostgreSQL descartável local (`askhuman-e25-test`, porta 55436, banco terminado em `_test`). Nenhum dado pessoal nem segredo nos testes (dados sintéticos).
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M25.2.1 | `src/runtime/free-api.ts`: o especialista entra se o assunto **ou** a `specialization` pedida compartilha uma palavra com a especialidade, as especializações ou os contextos de atuação (`specializationMatch`); a pontuação (specialization soma 3, também com assunto) e o desempate não mudam; `practiceContext` e `language` só somam |
+| M25.2.2 | `src/runtime/free-api.ts`: `subject` opcional (sai `SUBJECT_REQUIRED`); modo `directory` (sem `subject` e sem `specialization`: nenhuma busca, `experts: []`, `nextCursor` nulo, aviso e `availability`); `matched` sem aviso; `no_match` só na primeira página, com aviso e `availability`; `SEARCH_TERM_REQUIRED` para `practiceContext` ou `language` sem termo; `INVALID_DIRECTORY_CURSOR` para cursor sem termo (antes de qualquer consulta); `availability` com contagem dos mesmos especialistas que a busca considera, especialidades agrupadas sem caixa nem acento, ordem por contagem e alfabética (entre grafias que só diferem por caixa, acento ou espaços, exibe a acentuada, a de maior comprimento após NFD, com desempate pelo menor código), até 25 e `moreSpecialties`. `src/consultations/schema.ts`: `search` opcional, objetos `.strict()`. `src/mcp/server.ts`: `subject` opcional no esquema de entrada (descrição inalterada: M25.3) |
+| M25.2.3 | `test/free-api.integration.test.ts`: 8 testes novos no bloco `M25.2 …` e duas asserções antigas atualizadas (diretório sem `subject`; `Unrelated` agora `no_match`); `test/public-mcp.integration.test.ts`: 1 teste novo pelo MCP público (chave de API, `tools/call`) |
+
+### Evidências (critérios da M25.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| Sem `subject` nem `specialization`: `directory`, sem especialistas, aviso e disponibilidade; `practiceContext` ou `language` sozinhos dão `SEARCH_TERM_REQUIRED` | `lists the specialties with counts and searches nobody when there is no subject and no specialization`; `requires a search term for practiceContext and language, and refuses a cursor without a search, before any query` (o pool espiado não recebe consulta); MCP: `lists the specialties without a subject, finds by specialization alone and explains an unmatched subject` |
+| `specialization: "IA"` com assunto sem relação encontra o especialista “IA” | `lets specialization alone find a specialist, and keeps language and practiceContext as ranking only`: “Weather forecasts” mais “IA”, só “IA” e o caso do relato (“inteligência artificial” mais “IA”) devolvem o especialista; sem a especialização, ou só com `language` e `practiceContext`, dá `no_match`; com assunto e especialização a ordem é a da pontuação; o mesmo caso passa pelo MCP |
+| Assunto sem correspondência: `no_match`, aviso sem afirmar ausência, disponibilidade | `explains an unmatched search with a notice and the availability, without claiming that nobody is available` (aviso com “This does not mean there are no specialists”, forma curta e longa, perguntar o tema real); `Unrelated` do teste de idioma exige `no_match` |
+| Disponibilidade sem dados pessoais e sem inelegíveis, indisponíveis e `safe()` | `lists the specialties with counts…` (chaves exatas; sem alias, ID, nome, organização, idioma; fora: cobrança, pausado, outra conta, especialidade com e-mail; 7 especialistas, contagens e ordem); `drops a specialist who becomes unavailable from the counts` (convite pendente); `shows at most 25 specialties and flags the cut` |
+| `matched` sem aviso nem disponibilidade; cursor inválido continua `INVALID_DIRECTORY_CURSOR` | `answers a match without notice or availability…`; `gives a continuation page no notice, never reports no_match outside the first page and keeps cursor validation`; testes de paginação existentes verdes |
+| Segunda busca com a especialidade devolvida encontra o especialista | `answers a match without notice or availability, and a second search with a listed specialty finds the specialist` (cada especialidade listada, inclusive “Ética”, inserida nas duas ordens, devolve o número da contagem); MCP no teste do primeiro critério |
+
+- **Mutações (SKILL.md §7):** 7 de 7 mortas, script `C:\Users\iagoo\AppData\Local\Temp\claude\cf3f3b5bed2e4c61\6a611f48-c923-41d9-b791-f47e7e6546e4\scratchpad\mutar_m25_2.py` (saída em `mutacoes.txt` da mesma pasta), rodando `test/free-api.integration.test.ts` com `-t M25.2`: (1) sem o OR de `specialization`, falha `lets specialization alone find a specialist…`; (2) sem `no_match`, falham 3 testes; (3) ID na disponibilidade, falham 3; (4) contagem sem filtro de elegibilidade, falham 2; (5) `practiceContext` e `language` sem termo, falha `requires a search term…`; (6) cursor sem busca, falha o mesmo teste; (7) grafia sem acento exibida de novo, falham 2 testes (na primeira rodada, anterior à correção da revisão, a mutação 6 ficou viva, porque `bad` e os cursores de outra busca já eram recusados pela impressão digital; o teste ganhou um cursor bem formado com a impressão digital sem termos, que só a regra nova recusa). Código restaurado após cada mutação; hash do arquivo igual ao anterior ao script e `git diff` conferido.
+- **Suíte:** linha de base antes da alteração, em dois arquivos: 48 aprovados, 0 pulados, 0 falhados, 139 s. Depois, com a correção da revisão: 57 aprovados, 0 pulados, 0 falhados, 98 s. `npx tsc --noEmit` e `npm run lint` sem erro. Cobertura indisponível (`@vitest/coverage-v8` não instalado). O Vitest só rodou pelo PowerShell: pelo Git Bash o carregamento falhou antes de qualquer teste (“Vitest failed to find the current suite”), tanto na linha de base quanto depois, e não é efeito desta entrega.
+
+### Decisões de implementação e desvios
+
+- **Página de continuação esgotada:** o PRD diz que `matched` exige ao menos um especialista e que `no_match` nunca ocorre fora da primeira página. Com cursor válido e nenhum especialista restante (todos os seguintes foram removidos depois da emissão do cursor), a resposta volta sem `search` (`experts: []`, `nextCursor` nulo). Anotado no PRD como refino `*M25.2:*` (d); coberto por teste. Questão aberta abaixo.
+- **`subject` no MCP:** ficou `optional()` com `trim().min(1)`; a cadeia vazia segue sendo erro de validação, e não vira diretório em silêncio. No domínio, assunto ou especialização só com espaços valem como ausentes.
+- **Valor exibido da especialidade (corrigido na revisão do orquestrador):** a primeira versão exibia a menor ocorrência pela ordem dos pontos de código, o que trocava “Ética” por “Etica” (ortografia incorreta na saída). Agora, entre as grafias que só diferem por caixa, acento ou espaços, exibe-se a acentuada (maior comprimento após `normalize('NFD')`), com desempate pelo menor código; contagem, ordem e limite de 25 não mudaram. Testes ajustados para exigir “Ética” com inserção nas duas ordens; mutação 7 acrescentada. Anotado no PRD (§5.3).
+- **Ordem do WORKLOG:** a entrada entra no fim do arquivo, junto das demais entradas da E25 (o arquivo tem entradas de 22/11 no topo e as da E24 e E25 ao fim, em ordem cronológica), e não no topo como pedido na delegação.
+- **Fora do escopo, intocado:** `src/mcp/instructions.ts` e a descrição da ferramenta (M25.3), `docs/public-access.md`, `matchesProfessionalFilters`, `CallService`, `/consultation-context`, dependências, CI, migrações, PRD geral.
+- **Não feito (fora da M25.2):** frases-chave da descrição e das instruções, e a documentação (M25.3).
+
+### Pendente
+
+- Aprovação da M25.2 (e commits `feat(e25): M25.2 — …` e `docs(e25): M25.2 aprovada…`, do orquestrador).
+- Decisão sobre a página de continuação esgotada: manter sem `search` (proposta), ou devolver `{ status: 'matched' }` com lista vazia, ou um aviso próprio de “fim da lista”. Hoje não há impacto nos critérios.
+- M25.3 (texto da ferramenta, instruções e documentação) não iniciada; a descrição atual ainda diz “Supply a non-identifying subject”.
+
+---
+
+## 23/11/2026 — E25: M25.2 aprovada por critérios
+
+**Branch:** `e25/busca-especialistas`. Commits de código e de documentação, sem push (não pedido). O PRD da etapa fica sob a regra local de ignore de `docs/PRDs` e não entra no commit; por isso a linha de aprovação também está aqui.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md` (portão, §3 e aprovação por critérios), `.claude/skills/askhuman-prd-governance/SKILL.md`, `.claude/skills/askhuman-post-change/SKILL.md`, `.claude/skills/prd-etapas/references/modelo-briefing.md` e `modelo-worklog.md`, `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, linha e seção do PRD-25), `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` (inteiro), `WORKLOG.md` (entradas da E25), `src/runtime/free-api.ts`, `src/consultations/schema.ts`, `src/mcp/server.ts` e `src/mcp/instructions.ts`. Raiz `PRD.md` ausente.
+
+O responsável: “implemente prd25. autorizo a aprovação de milestones por critérios”.
+
+- [x] **M25.2 aprovado** (23/11/2026, por critérios)
+
+| Condição (`prd-etapas` §3) | Conferência do orquestrador |
+|---|---|
+| 1. Milestone elegível | Não é a M25.1 nem o último milestone (M25.4) |
+| 2. Tudo atendido | Os 3 submilestones e os 8 critérios têm teste nomeado e evidência na entrada “M25.2 — entregue” e nas notas do PRD; nenhum item pendente ou transferido |
+| 3. Suíte limpa | Relatado pelo subagente (não reexecutado, conforme a Revisão, passo 2): `tsc --noEmit` e `npm run lint` sem erro; os dois arquivos de integração, 57 aprovados, 0 pulados, 0 falhados (linha de base 48) em PostgreSQL descartável; 7 mutações mortas de 7 (`mutar_m25_2.py` e `mutacoes.txt` no rascunho). Cobertura indisponível (`@vitest/coverage-v8` não instalado; o PRD não fixa meta) |
+| 4. Nada a decidir | Nenhuma decisão `D-E25-k` aberta (D-E25-1, D-E25-2, D-E25-3 e D-E25-5 já decididas e implementadas). Refinos anotados `*M25.2:*`, sem mudar regra decidida: página de continuação esgotada volta sem `search`; especialidade exibida com a grafia acentuada; aviso cita “subject”, “specialization” ou ambos. Nenhum custo real |
+| 5. Documentos consistentes | `verificar_prd.py` OK e `verificar_portao.py --milestone M25.2` OK antes do registro |
+
+**Revisão:** `git diff --stat` mostrou só o escopo da M25.2 (`free-api.ts`, `schema.ts`, `server.ts`, os dois arquivos de teste e `WORKLOG.md`); caminho local pago, `/consultation-context`, dependências, CI e migrações intocados. Uma rodada de correção: a primeira versão exibia a especialidade sem acento (“Etica” no lugar de “Ética”); corrigida pelo mesmo subagente, com teste e a 7ª mutação. Ressalva operacional: o Vitest só rodou pelo PowerShell neste ambiente (o Git Bash falha ao carregar a suíte, também na linha de base).
+
+| Item | Registro |
+|---|---|
+| PRDs | PRD da E25 (`[x]`, Status “M25.2 concluída e aprovada por critérios”) e PRD geral v0.99 (linha, seção e cabeçalho) atualizados |
+| Reabertura | O responsável pode reabrir a M25.2; a correção entraria em commit `fix(e25)` |
+| Próximo | M25.3 (texto da ferramenta, instruções e documentação), por subagente novo, depois do portão |
+
+---
+
+## 23/11/2026 — E25: M25.3 (Texto da ferramenta, instruções e documentação) — entregue
+
+**Branch:** `e25/busca-especialistas`. Sem commit: aguarda a revisão do orquestrador e a aprovação.
+
+**Documentos abertos antes da tarefa:** `AGENTS.md` e `.claude/CLAUDE.md` (idioma, ortografia, nada de fallback que esconda erro, nada de arquivo inútil), `.claude/skills/prd-etapas/SKILL.md` (portão, §3, §5, §7) e `references/modelo-worklog.md` (§2), `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` (inteiro: §5.2, §5.3, §5.4, milestone M25.3, D-E25-4 e achado 5), `WORKLOG.md` (entradas “M25.2 — entregue” e “M25.2 aprovada por critérios”), `src/mcp/server.ts` (registro de `get_consultation_context`), `src/mcp/instructions.ts` (`FREE_CONNECTION_INSTRUCTIONS`), `src/runtime/free-api.ts` (`getConsultationContext`, `DIRECTORY_NOTICE`, `noMatchNotice`, `availability`), `docs/public-access.md`, `test/public-mcp.test.ts`, `test/public-mcp.integration.test.ts`, `test/free-api.integration.test.ts` (uso de `tools/list` e do `createMcpFetchHandler`).
+
+Nenhum custo real: serviços simulados; PostgreSQL descartável local (`askhuman-e25-test`, porta 55436, banco terminado em `_test`) só para a regressão dos dois arquivos de integração. Nenhum dado pessoal nem segredo nos textos nem nos testes.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele. Portão: `verificar_portao.py --etapa E25 --milestone M25.3` deu OK antes de começar.
+
+| Submilestone | Entregue |
+|---|---|
+| M25.3.1 | `src/mcp/server.ts`, só o ramo gratuito: `FREE_CONTEXT_DESCRIPTION` (sem assunto nem especialização lista as especialidades; com assunto filtra por palavras da especialidade, das especializações e dos contextos; `specialization` também qualifica; `search` com aviso e disponibilidade; vazio não prova ausência; `limit` 1–25, `nextCursor`, sem carteira nem pagamento) e `FREE_SUBJECT_DESCRIPTION` (opcional; termo de especialidade listada ou tema real, genérico e sem dado do usuário; sem meta-assuntos). A descrição paga ficou igual |
+| M25.3.2 | `src/mcp/instructions.ts`: a frase de abertura do diretório virou a orientação de listar antes de buscar, tema real, “tem especialista?”, nenhuma especialidade compatível, forma curta e longa mais `specialization`, `no_match` com a disponibilidade, vazio não prova ausência e nenhuma consulta a especialidade incompatível. A frase “If none is available, report that explicitly” foi reescrita. Preservadas: especialistas disponíveis com especialidade compatível, “Do not turn charging off…”, “Documents and payments are disabled…” |
+| M25.3.3 | `docs/public-access.md`: seção “Specialty directory and search — `get_consultation_context`” (diretório, regra de correspondência, tabela de `search`, `availability`, orientação ao agente, erros e paginação); o parágrafo antigo virou um ponteiro para ela. Cada afirmação conferida com `free-api.ts` (palavras sem acento e caixa, palavras comuns e de uma letra descartadas, `specialization` qualifica, `practiceContext` e `language` só ordenam, limite de 25 especialidades, agrupamento por caixa e acento, página de continuação esgotada sem `search`) |
+| Testes | `test/public-mcp.test.ts`: 4 testes novos no bloco `M25.3 the tool description and the instructions teach the specialty search` (descrição e campo `subject` pelo `tools/list`; descrição paga inalterada; instruções pelo `initialize`; regras preservadas) |
+
+### Evidências (critérios da M25.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| `tools/list` mostra que sem `subject` lista as especialidades, que o `subject` filtra e que vazio não prova ausência; as instruções mandam listar antes de buscar, com tema real, forma curta e longa e nova tentativa | `tells in tools/list that no subject lists the specialties, that the subject filters and that an empty result proves nothing` (inclui `limit`, `nextCursor`, “No wallet or payment”, `subject` não obrigatório e a descrição dele); `instructs the agent to list the specialties before searching, with the real topic, the short and long forms and the no_match path` (instruções recebidas no `initialize`, iguais a `FREE_CONNECTION_INSTRUCTIONS`) |
+| Teste verifica as frases-chave; mutação feita | Os 4 testes acima e abaixo; 7 de 7 mutações mortas (ver abaixo) |
+| Documentação descreve `search`, `no_match`, a disponibilidade e `specialization`, sem prometer sinônimos no servidor | Seção nova de `docs/public-access.md`; diz que o servidor não tem lista de sinônimos nem tradução e que o agente liga os termos. Os testes garantem que descrição e instruções não prometem sinônimos nem tradução |
+| Texto sem dado pessoal e com ortografia correta | Só exemplos genéricos (“IA”, “inteligência artificial”); inglês em `src/mcp` e em `docs/public-access.md`; `tsc` e `eslint` sem erro |
+| Versão paga com a descrição antiga | `keeps the paid tool description as it was` (texto exato) e `keeps the specialist selection rules and the free-release limits in the instructions` |
+
+- **Mutações (SKILL.md §7):** 7 de 7 mortas, script `C:\Users\iagoo\AppData\Local\Temp\claude\cf3f3b5bed2e4c61\6a611f48-c923-41d9-b791-f47e7e6546e4\scratchpad\mutar_m25_3.py` (saída em `mutacoes_m25_3.txt` da mesma pasta), rodando só `test/public-mcp.test.ts`: (a) descrição sem “sem assunto lista as especialidades”; (b) instruções sem “listar antes de buscar”; (c1) descrição e (c2) instruções sem “vazio não prova ausência”; (d) instruções sem a regra da especialidade compatível; (e) volta a frase “If none is available, report that explicitly”; (f) campo `subject` sem “Optional”. Em cada uma falhou o teste esperado; código restaurado e `git diff --stat` conferido.
+- **Suíte:** linha de base antes da alteração: `public-mcp.test.ts` e `continuous-consultation.test.ts`, 15 aprovados, 4,6 s; os dois arquivos de integração, 57 aprovados (linha de base da M25.2). Depois: os quatro arquivos, 76 aprovados, 0 pulados, 0 falhados, 148 s (11 de `public-mcp.test.ts`, 4 deles novos; 8 de `continuous-consultation.test.ts`; 57 dos dois arquivos de integração). `npx tsc --noEmit` e `npm run lint` sem erro. Cobertura indisponível (`@vitest/coverage-v8` não instalado). O Vitest rodou pelo PowerShell.
+
+### Decisões de implementação e desvios
+
+- **Idioma da documentação:** `docs/public-access.md` está inteiro em inglês; a seção nova também, para manter um idioma só por documento (a delegação pedia português). Anotado no PRD como refino `*M25.3:*`; se o responsável preferir outro idioma, é só traduzir.
+- **Frase “If none is available, report that explicitly”:** passou a “If no compatible specialist is available after listing and searching, report that explicitly without claiming that the service has no specialists” (achado 5). Refino `*M25.3:*`, sem mudar regra decidida.
+- **Onde ficam os testes:** em `test/public-mcp.test.ts` (sem banco), pelo `tools/list` e pelo `initialize` do `createMcpFetchHandler` com `financialTools: false`; os arquivos de integração não mudaram.
+- **Fora do escopo, intocado:** `src/runtime/free-api.ts` e a lógica de busca, caminho local pago (`CONSULTATION_INSTRUCTIONS` e descrição paga), `/consultation-context`, dependências, CI, migrações, `dist/`, PRD geral.
+
+### Pendente
+
+- Aprovação da M25.3 (e commits `feat(e25): M25.3 — …` e `docs(e25): M25.3 aprovada…`, do orquestrador).
+- M25.4 (verificação integral e encerramento) não iniciada; exige aceite explícito do responsável e a publicação em produção é separada.
+
+---
+
+## 23/11/2026 — E25: M25.3 aprovada por critérios
+
+**Branch:** `e25/busca-especialistas`. Commits de código e de documentação, sem push (não pedido). O PRD da etapa fica sob a regra local de ignore de `docs/PRDs`; por isso a linha de aprovação também está aqui.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md` (portão e aprovação por critérios), `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, linha e seção do PRD-25), `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` (M25.3, §5.4), `WORKLOG.md` (entrada “M25.3 — entregue”), `src/mcp/server.ts`, `src/mcp/instructions.ts`, `docs/public-access.md` e `test/public-mcp.test.ts` (diff completo). Raiz `PRD.md` ausente.
+
+O responsável: “implemente prd25. autorizo a aprovação de milestones por critérios”.
+
+- [x] **M25.3 aprovado** (23/11/2026, por critérios)
+
+| Condição (`prd-etapas` §3) | Conferência do orquestrador |
+|---|---|
+| 1. Milestone elegível | Não é a M25.1 nem o último milestone (M25.4) |
+| 2. Tudo atendido | Os 3 submilestones e os 4 critérios têm evidência (testes nomeados na entrada “M25.3 — entregue”; o critério da documentação foi provado por leitura do orquestrador do diff de `docs/public-access.md` contra `free-api.ts`); nenhum item pendente ou transferido |
+| 3. Suíte limpa | Relatado pelo subagente (não reexecutado): `tsc --noEmit` e `npm run lint` sem erro; `public-mcp.test.ts`, `continuous-consultation.test.ts` e os dois arquivos de integração do diretório e do MCP: 76 aprovados, 0 pulados, 0 falhados; 7 mutações mortas de 7 (`mutar_m25_3.py`). Cobertura indisponível |
+| 4. Nada a decidir | Nenhuma decisão aberta (D-E25-4 já decidida: sinônimos com o agente). Refinos `*M25.3:*`: documentação nova em inglês, como o restante de `public-access.md`; frase final “If none is available…” reescrita para não afirmar ausência de especialistas (achado 5). Nenhum custo real |
+| 5. Documentos consistentes | `verificar_prd.py` OK, `verificar_portao.py --milestone M25.3` OK antes do registro |
+
+**Revisão:** `git diff --stat` mostrou só o escopo da M25.3 (`server.ts`, `instructions.ts`, `public-access.md`, `public-mcp.test.ts` e `WORKLOG.md`); a descrição da versão paga, `free-api.ts`, dependências, CI e migrações intocados, e um teste fixa o texto pago antigo.
+
+| Item | Registro |
+|---|---|
+| PRDs | PRD da E25 (`[x]`, Status) e PRD geral v1.00 (linha, seção e cabeçalho) atualizados |
+| Próximo | M25.4 (verificação integral e encerramento): último milestone, só com o aceite explícito do responsável e a Definition of Done |
+
+---
+
+## 23/11/2026 — E25: M25.4 (Verificação integral e encerramento) — entregue
+
+**Branch:** `e25/busca-especialistas`. Sem commit: aguarda a revisão do orquestrador, o aceite do responsável e a assinatura da Definition of Done. Nenhuma operação git que altere o repositório foi feita (só um `git worktree` descartável do commit-base, criado e removido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md` e `AGENTS.md` (idioma, ortografia, nada de fallback que esconda erro), `.claude/skills/prd-etapas/SKILL.md` (§2 “Último milestone”, §3 com “Aprovação por critérios”, §7), `.claude/skills/prd-etapas/references/modelo-briefing.md` (§2) e `modelo-worklog.md` (§2 e §5, só leitura), `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` (inteiro: `### M25.4`, §5.5, §8, §9, §10), `WORKLOG.md` (entradas da E25, “M25.2 — entregue” até “M25.3 aprovada por critérios”), `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, linha e seção do PRD-25; somente leitura, não alterado), `test/free-api.integration.test.ts` e `test/public-mcp.integration.test.ts` (para montar a consulta local). Raiz `PRD.md` ausente.
+
+Nenhum custo real: PostgreSQL descartável local (`askhuman-e25-test`, loopback 55436; bancos `askhuman_e25_test`, `askhuman_e25_dir_test` e `askhuman_e25_landing_test`, criados dentro do mesmo container), dados sintéticos, nenhuma chamada a produção, ao MCP público, ao Neon, à Vercel, à AWS nem ao WhatsApp, nenhuma mensagem enviada. Esta tarefa só alterou o PRD da etapa e este arquivo; nenhum código, teste, configuração, dependência, migração nem o PRD geral.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele. Portão de milestone não aplicável a esta tarefa de verificação (a M25.3 já estava fechada com os commits `c4f4a16` e `1a45865`; `verificar_portao.py --sequencia` dá OK).
+
+| Submilestone | Entregue |
+|---|---|
+| M25.4.1 | `npx tsc --noEmit`, `npm run lint` e `npm run build` com exit 0; suíte completa em PostgreSQL descartável; cada falha reproduzida (ou provada intermitente) no commit-base `fed6687` |
+| M25.4.2 | Script descartável `consulta_diretorio_m25_4.mts` no rascunho: consulta de leitura ao diretório local, três casos do PRD, todos OK |
+| M25.4.3 | `verificar_prd.py`, `check_prds.py`, `verificar_portao.py --sequencia` e `git diff --check` sem FALHA; conferência à mão do PRD geral, do PRD e do WORKLOG |
+| Segredos e intocados | Varredura literal com contagens; `git diff` do caminho pago e da rota HTTP interna vazio |
+
+### Evidências (critérios da M25.4)
+
+| Critério | Evidência |
+|---|---|
+| Nenhuma falha nova em relação a `main`; pré-existentes citadas | Tabela “Suíte” abaixo: das 7 falhas e dos 2 erros de gancho da suíte completa, 6 falham iguais na base, 2 grupos são intermitentes também na base e 1 arquivo não rodou por falta de variável (passa em HEAD). Nenhuma falha existe só em HEAD |
+| Varredura de credenciais sem achados | 0 ocorrências de valores de classe segredo (ver “Varredura de segredos”) |
+| Checklist da §8 completo e assinado | Evidências escritas na §8 do PRD, caixas desmarcadas; assinatura ***pendente de autorização do responsável*** |
+
+### Verificações de código
+
+| Verificação | Resultado |
+|---|---|
+| `npx tsc --noEmit` | exit 0, 15,9 s (saída vazia em `m254_tsc.txt`) |
+| `npm run lint` | exit 0, 29,6 s, sem avisos (`m254_lint.txt`) |
+| `npm run build` | exit 0, 16,3 s; `dist/` é ignorado pelo Git e `git status` ficou limpo (`m254_build.txt`) |
+| Cobertura | Indisponível: `@vitest/coverage-v8` não instalado (nada foi instalado) |
+| Comandos | Vitest rodado pelo PowerShell (pelo Git Bash falha com “Vitest failed to find the current suite”, como já registrado na M25.2); `TEST_DATABASE_URL` aponta para `askhuman_e25_test` |
+
+### Suíte completa (HEAD `1a45865`)
+
+`npx vitest run`, 1622,7 s (27 min), saída em `m254_suite.txt` e `m254_suite.json` do rascunho (`C:\Users\iagoo\AppData\Local\Temp\claude\cf3f3b5bed2e4c61\6a611f48-c923-41d9-b791-f47e7e6546e4\scratchpad`):
+
+- **Arquivos:** 73 (6 falhados, 65 aprovados, 2 pulados). **Testes:** 1466 (1448 aprovados, 11 pulados, 7 falhados). Exit 1.
+- **Pulados:** `native-privacy-live.test.ts` (2 testes, exige sessão nativa real e `NATIVE_PRIVACY_SESSION_FILE`) e `solana-gateway.integration.test.ts` (9 testes, exige `RUN_SOLANA_LOCAL_TESTS`). Não rodaram por falta de pré-requisito, que implicaria sessão real ou validador Solana, fora do escopo.
+- **Arquivos do módulo da etapa, todos aprovados:** `free-api.integration.test.ts` (22), `public-mcp.integration.test.ts` (35), `public-mcp.test.ts` (11), `continuous-consultation.test.ts` (8).
+- **`expert-landing.integration.test.ts` não rodou na suíte** (0 testes): exige `LANDING_TEST_DATABASE_URL` selecionando um banco `_test`. Rodado à parte com `askhuman_e25_landing_test`: 43 de 43 em HEAD, em 4 execuções.
+
+**Falhas e reprodução na base `fed6687`** (worktree descartável em `C:\Users\iagoo\AppData\Local\Temp\e25b`, com `node_modules` ligado por junção, mesmo banco, nunca em paralelo com outra execução; o caminho do rascunho passava do limite de nomes de arquivo do Windows no checkout de `.claude/skills/solana-dev/ext`, e o worktree foi criado num caminho curto). Execuções: os 6 arquivos na base e em HEAD (`m254_cmp_base.json`, `m254_cmp_head.json`), mais repetições de `telegram-preferences` e `expert-landing` (3 por lado) e de `expert-portal` (2 por lado):
+
+| Arquivo e teste | Suíte em HEAD | Base `fed6687` | HEAD isolado | Conclusão |
+|---|---|---|---|---|
+| `calls.integration.test.ts` > `creates a call for an explicitly selected expert` | falhou | falhou igual | falhou igual | Pré-existente. A resposta traz `interactionLanguage` e o `toStrictEqual` (linha 162) não o espera |
+| `payments.integration.test.ts` > `discovers exact prices and specialists, supports independent selection and exposes sessions for resumption` | falhou | falhou igual | falhou igual | Pré-existente. Mesma causa (`interactionLanguage`, linha 326) |
+| `payments.integration.test.ts` > `preserves the maximum rendered free initial within the Telegram limit` | falhou | falhou igual | falhou igual | Pré-existente: “The rendered question exceeds the transport limit” |
+| `payments.integration.test.ts` > `preserves the maximum rendered free followup within the Telegram limit` | falhou | falhou igual | falhou igual | Pré-existente, mesma mensagem |
+| `public-access.integration.test.ts` > `runs the operator CLI with private exclusive delivery, rotation and revocation` | falhou | falhou igual | falhou igual | Pré-existente: `PUBLIC_ACCESS_OPERATION_FAILED` |
+| `public-access.integration.test.ts` > `upgrades an existing M2 database with exclusive operator issuance and explicit grant reconciliation` | falhou | falhou igual | falhou igual | Pré-existente: ENOENT no `unlink` do arquivo de saída |
+| `telegram-preferences.integration.test.ts` > `clears identity overrides at expiry but retains charging overrides` | falhou | falhou em 1 de 4 | passou em 4 de 4 | Intermitente, também na base (mesma asserção “Identity source: locked” contra “Your identity window ended…”) |
+| `expert-portal.integration.test.ts` (gancho `afterAll` de 10 s e do banco temporário de 60 s) | 2 erros de gancho; 88 de 88 testes aprovados | 1 de 3 execuções com erro de gancho, 88 de 88 sempre | 2 de 4 execuções com erro de gancho (inclui a suíte), 88 de 88 sempre | Intermitente, também na base: encerramento lento do portal sob carga do Docker; nenhum teste falha |
+| `expert-landing.integration.test.ts` | não rodou (sem `LANDING_TEST_DATABASE_URL`) | 1 teste falha (503) em 4 de 4 | passa 43 de 43 em 4 de 4 | Sem falha em HEAD. A falha da base é do worktree, que não tem `dist/` (ignorado pelo Git); depois de `npm run build` nele, 43 de 43 |
+
+Histórico conhecido do PRD-21 (“runs the operator CLI…” e “upgrades an existing M2 database…” em `public-access.integration.test.ts`): confirmado por medição própria, nas duas execuções da base e de HEAD. Correção sugerida, fora desta etapa (não aplicada): atualizar os `toStrictEqual` de `calls` e `payments` para incluir `interactionLanguage`; investigar o limite renderizado do Telegram em `payments` e a falha do CLI do operador em `public-access` (na segunda, o teste termina com ENOENT ao apagar o arquivo de saída, o que sugere que o CLI não chegou a gravá-lo, sem que isso tenha sido investigado); dar `hookTimeout` maior ao `afterAll` de `expert-portal` e rever o relógio do teste de expiração de identidade em `telegram-preferences`. Worktree removido (`git worktree remove --force`, junção desfeita com `rmdir` antes); `git worktree list` ficou idêntico ao registrado antes (o repositório principal e os 7 worktrees de publicação que já existiam, nenhum meu).
+
+### Consulta de leitura ao diretório local (M25.4.2)
+
+Script `consulta_diretorio_m25_4.mts` no rascunho (`npx tsx`), saída em `m254_consulta.txt`. Banco `askhuman_e25_dir_test` (descartável, loopback), migrado, com 3 especialistas sintéticos (“IA”, “Research” e “Direito Tributário”), WhatsApp com consentimento, disponíveis, no horário de atendimento; domínio de `createFreeApiDomain` com o papel restrito da API e `PrivacyService.forFreeConnection()`; cada resposta validada por `consultationContextSchema`. Nenhum especialista real, nenhuma investigação, nenhuma mensagem enviada. (O console do Windows mostra os acentos com a codificação trocada no arquivo de saída; os dados estão corretos, e as verificações comparam a cadeia com acentos.)
+
+| Caso | Resposta (resumida, sem dados pessoais) |
+|---|---|
+| (a) sem `subject` | `search.status: "directory"`, `experts: []`, `nextCursor: null`, aviso de diretório, `availableSpecialists: 3`, `specialties`: “Direito Tributário” 1, “IA” 1, “Research” 1, `moreSpecialties: false`. Sem alias, ID, nome, e-mail nem canal |
+| (b) “inteligência artificial” e `specialization: "IA"` | `search.status: "matched"`, 1 especialista, especialidade “IA”, `available: true`; sem aviso e sem disponibilidade |
+| (c) “inteligência artificial”, sem `specialization` | `search.status: "no_match"`, `experts: []`, aviso (“No specialty matches the subject you provided. This does not mean there are no specialists…”, com a orientação de ligar o termo a uma especialidade, tentar a forma curta e a longa e perguntar o tema real) e a mesma disponibilidade da chamada (a) |
+| extra | Recomeçar com “IA”, a especialidade listada, encontra o especialista (`matched`) |
+
+Resultado: 7 verificações, todas OK (“RESULTADO: todas as verificacoes OK”).
+
+### Varredura de segredos
+
+`varredura_segredos_m25_4.py` no rascunho (saída em `m254_segredos.txt`): lê os valores de `.env`, `.env.local`, `.env.preview.local` e das variáveis de ambiente com nome de credencial e imprime só o nome da variável e contagens. 88 fontes lidas, 36 ignoradas (menos de 12 caracteres ou genéricas: `true`, `localhost`, portas), 47 valores distintos avaliados, dos quais 28 de classe segredo (token, senha, URL de banco, chave, por nome ou por URL com usuário e senha) e 19 de configuração pública (origens, e-mail de suporte, identificadores e endereços públicos).
+
+| Alvo | Valores de classe segredo | Valores de configuração pública |
+|---|---|---|
+| 2729 arquivos rastreados (`git ls-files`) | 0 | 180 |
+| `WORKLOG.md` | 0 | 39 |
+| `docs/PRDs/**` (inclui os ignorados pelo Git) | 0 | 28 |
+| Saídas e scripts do rascunho (53 arquivos) | 0 | 2 |
+| `git log --all -p` (28,8 MB) | 0 | 394 |
+
+Padrões conhecidos nos arquivos rastreados: chave privada PEM 0, `sk-` 0, `ghp_`/`gho_`/`github_pat_` 0, JWT 0, `AKIA` 0. Os valores de configuração pública são URLs de origem e de API, e-mail de suporte, versão da política, identificadores de programa e de mint de teste e o nome da branch do banco: não são credenciais. Os scripts do rascunho trazem só a senha sintética do banco descartável local.
+
+### Caminho pago, rota HTTP interna e escopo
+
+- `git diff --stat fed6687..HEAD -- src/http/routes.ts src/services/call-service.ts src/interactions/schema.ts`: **vazio**.
+- `git diff fed6687..HEAD --stat`: 10 arquivos, 647 inserções, 20 remoções: `WORKLOG.md` (218), `docs/PRDs/PRD-Geral-Implementacao.md` (19), `docs/public-access.md` (30), `src/consultations/schema.ts` (12), `src/mcp/instructions.ts` (2), `src/mcp/server.ts` (12), `src/runtime/free-api.ts` (67), `test/free-api.integration.test.ts` (184), `test/public-mcp.integration.test.ts` (55), `test/public-mcp.test.ts` (68). Commits da etapa: `eb171fd`, `60d1453`, `dd61787`, `c4f4a16`, `1a45865`. O PRD da etapa fica ignorado pelo Git (`.gitignore`, `docs/PRDs`).
+- `git status` ao começar: limpo. Ao terminar: só `WORKLOG.md` alterado (o PRD é ignorado pelo Git).
+- `git diff --check`: sem saída.
+
+### Verificadores e coerência (M25.4.3)
+
+- `python .claude/skills/prd-etapas/scripts/verificar_prd.py docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md`: OK.
+- `python .claude/skills/askhuman-prd-governance/scripts/check_prds.py --root .`: PASS, 25 PRDs.
+- `python .claude/skills/prd-etapas/scripts/verificar_portao.py --etapa E25 --prd docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md --sequencia`: OK.
+- Conferência à mão: o Status do PRD da etapa, a linha de “Situação” e a seção PRD-25 do PRD geral e o cabeçalho do PRD geral (v1.00) contam a mesma história: M25.1 aprovado pelo responsável, M25.2 e M25.3 aprovadas por critérios em 23/11/2026, M25.4 aberta. Nenhuma divergência a corrigir agora. Itens do PRD geral que ficam para o orquestrador depois da aceitação: dizer que a M25.4 foi entregue e verificada, o aceite e a DoD, o merge e a tag (a seção ainda diz “Verificação integral e encerramento (M25.4) pendentes”, o que é verdade até o aceite). Os critérios da M25.2 e da M25.3 têm evidência com teste nomeado e mutação (7 de 7 mortas em cada uma); os 76 testes dos quatro arquivos do módulo seguem aprovados na suíte completa.
+
+### Definition of Done (§8 do PRD, caixas desmarcadas)
+
+| Item | Evidência |
+|---|---|
+| Todos os critérios de M25.1 a M25.4 com evidência | M25.1 a M25.3 já fechadas; M25.4 com a evidência acima. Marcação ***pendente de autorização do responsável*** |
+| Listar as especialidades, sem assunto, antes de buscar | Consulta local (a): `directory` com 3 especialidades e contagem; testes da M25.2 e da M25.3 |
+| Busca sem correspondência nunca vazia sem aviso e disponibilidade | Consulta local (c): `no_match` com aviso e disponibilidade; teste da M25.2 |
+| Nenhum dado pessoal pela disponibilidade | Consulta local (a); teste de chaves exatas |
+| `specialization` encontra | Consulta local (b); teste da M25.2 |
+| Descrição e instruções orientam tema real, sinônimos e nova tentativa | Testes da M25.3 (`tools/list` e `initialize`); aviso do `no_match` |
+| Nenhuma credencial | Varredura: 0 de classe segredo em arquivos, WORKLOG, PRDs, rascunho e histórico git |
+| Caminho pago e rota HTTP interna intocados | `git diff` vazio nos três arquivos |
+| Merge e tag; PRD geral; publicação | ***Pendente de autorização do responsável***; publicação em produção fora da etapa |
+
+### Desvios e observações
+
+- **Falhas pré-existentes:** a suíte completa não passa limpa, mas nenhuma falha é nova (tabela acima). As seis falhas determinísticas já existiam na base; duas famílias são intermitentes também na base; uma exigia variável de ambiente local. O critério da M25.4 (“nenhuma falha nova em relação a `main`”) está atendido, e as pré-existentes foram citadas com a reprodução.
+- **Worktree da base em caminho curto:** fora do rascunho, em `C:\Users\iagoo\AppData\Local\Temp\e25b`, por limite de comprimento de caminho no Windows; removido ao final. A primeira tentativa, no rascunho, falhou no checkout e foi desfeita sem efeito no repositório principal (a junção foi removida com `rmdir`, sem tocar `node_modules`).
+- **Bancos criados:** `askhuman_e25_dir_test` e `askhuman_e25_landing_test`, no container `askhuman-e25-test`; permanecem para o responsável remover com o container.
+- **Página de continuação esgotada:** continua como refino `*M25.2:*` (d), sem decisão; sem impacto nos critérios.
+- **Não feito (fora da tarefa):** commit, push, merge, tag, PRD geral, publicação em produção.
+
+### Pendente
+
+- Aceite explícito da M25.4 pelo responsável e assinatura da Definition of Done (§8), com a marcação das caixas.
+- Revisão do orquestrador e commit `docs(e25): M25.4 aprovada; Definition of Done assinada` depois do aceite; merge `--no-ff` em `main`, tag `e25-busca-especialistas`, PRD geral e commit de encerramento (`modelo-worklog.md` §5).
+- Publicação em produção: separada, só com autorização própria (skill `askhuman-production-release`).
+
+---
+
+## 23/11/2026 — E25 concluída: M25.4 aprovada e Definition of Done assinada
+
+**Branch:** `e25/busca-especialistas`. Commit de entrega da M25.4 `feat(e25): M25.4 — verificação integral e encerramento` e commit de aprovação `docs(e25): M25.4 aprovada; Definition of Done assinada`. O PRD da etapa fica sob a regra local de ignore de `docs/PRDs`; por isso a linha de aprovação também está aqui.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md` e `references/modelo-worklog.md` (§5, encerramento), `.claude/skills/askhuman-production-release/SKILL.md` e `references/coordinated-release.md`, `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` (M25.4, §8) e a entrada “M25.4 — entregue” deste arquivo. Raiz `PRD.md` ausente.
+
+O responsável: “prd25 aprovado, publique”.
+
+- [x] **M25.4 aprovado** (23/11/2026, aceite explícito do responsável)
+
+| Item | Registro |
+|---|---|
+| M25.4 | Aprovada pelo responsável. O critério “nenhuma falha nova em relação a `main`” foi aceito com as 7 falhas pré-existentes reproduzidas em `fed6687`, citadas na entrega |
+| Definition of Done | Assinada: itens marcados com a evidência da entrega, exceto “merge e tag, PRD geral e publicação”, marcado depois da execução |
+| Autorização | “publique” cobre o encerramento (merge `--no-ff` em `main`, tag `e25-busca-especialistas` e push) e a publicação em produção do pacote identificado; os efeitos ficam registrados em entrada própria |
+
+---
