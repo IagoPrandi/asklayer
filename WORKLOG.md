@@ -6579,3 +6579,37 @@ Aprovação por critérios liberada pelo responsável nesta sessão (“libero a
 Correção de um defeito achado na varredura (ordem do Tab do cartão “Como o agente vê você” em larguras estreitas), do M24.4: o `<aside>` passa a vir antes do formulário no DOM; o desktop o posiciona por `grid-column`; o `order: -1` saiu. Teste novo em `expert-portal.test.ts` (68 passam em `expert-portal` e `portal-shell`), `tsc` e ESLint limpos, capturas de 1280 e 500 px conferidas. Fica registrado como refino do M24.4, com a aprovação por critérios daquele milestone preservada; vale com o aceite do M24.5.
 
 **Itens para o responsável decidir:** (1) o teste `expert-landing.integration` “serves English content, real policy link…” falha em `main` desde `14d0b00` (rodapé com `/experts/privacy?lang=en`, teste espera `/experts/privacy`); fora do E24 e com edições concorrentes na landing, não foi alterado; (2) rotas `/expert/terms` e `/expert/free` e o parâmetro `interactionLanguage` de `saveProfile` sem uso pela página (§5.1 as mantém).
+
+## 2026-11-23 — E24: limpeza de rotas e parâmetro redundantes
+
+**Branch:** `e24/portal-especialista` (HEAD `8992a2e` ao iniciar). Sem commit: aguarda a revisão do orquestrador. Sem push nem publicação. Nenhuma caixa do M24.5 nem da Definition of Done foi marcada.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md` (§5.1, M24.2, M24.4 e os refinos `*M24.4:*` e `*M24.5:*`), `docs/portals.md` (tabela de rotas do portal do especialista), `src/expert-portal/{routes,service,browser,pages}.ts`, `test/expert-portal.test.ts` e `test/expert-portal.integration.test.ts`.
+
+Limpeza autorizada pelo responsável em 23/11/2026; substitui a parte do §5.1 que mandava manter as rotas e o parâmetro.
+
+- **Removido:** as rotas `POST /expert/terms` e `POST /expert/free`; as funções `acceptTerms` e `chooseFreeMode` (e `assertTermsVersion` segue, usada por `acceptParticipation`); em `saveProfile`, a leitura e a validação de `interactionLanguage`, a chave `interactionLanguage` e o erro `language` de `ProfileIssues`/`ProfileFieldIssue` e o parâmetro do `UPDATE` com o `COALESCE`. Mantidos `applyTerms`, `applyFreeMode`, `POST /expert/participation` e `saveInteractionLanguage`/`POST /expert/settings` (inalterados).
+- **Buscas:** nenhum outro chamador das rotas removidas em `browser.ts`, `pages.ts`, `scripts/`, documentação, WhatsApp ou vínculo web (só registros históricos no PRD e no WORKLOG). A cópia `ISSUE_language` nunca existiu em `pages.ts`. `saveProfile` só atualiza um especialista já criado: o idioma inicial vem de `expert_web_link_challenges.interaction_language` em `src/whatsapp/web-link.ts`, de modo que nenhum idioma de especialista muda.
+- **Arquivos alterados:** `src/expert-portal/service.ts`, `src/expert-portal/routes.ts`, `test/expert-portal.test.ts`, `test/expert-portal.integration.test.ts`, `docs/portals.md`, PRD E24 (git-ignorado: §5.1 e novo refino `*M24.5:*`) e este WORKLOG. Não tocados: os arquivos da landing institucional, a skill de design e o `.env`.
+- **Testes reescritos (sem perder cobertura):** o helper `onboard` e os testes de STOP/retomada, de lista de ações sem vínculo e de guardas (CSRF, origem, JSON e sessão) passam a usar `/expert/participation`; “records the terms with the web origin, once, and refuses another version” e “turns charging off once and records it as a preference event” passam a exercitar `/expert/participation` (auditoria `opt_in`, `changed.terms`/`changed.free` e idempotência); “turns the finished checklist into an eligible specialist…” parte de um consentimento já gravado com a cobrança ligada (checklist incompleto, nenhuma submissão) e depois chama `/expert/participation` (`changed: { terms: false, free: true }`); “uses the saved interaction language through a full WhatsApp consultation…” grava o idioma por `/expert/settings` (400 para `es`) e confirma que salvar o perfil com `interactionLanguage: 'en'` não altera o idioma gravado; o teste unitário de validação do idioma passa a exercitar `saveInteractionLanguage` (`INTERACTION_LANGUAGE_INVALID` para `pt`, vazio, `null`, número, corpo vazio e campo extra).
+- **Verificação:** `npx tsc --noEmit` saída 0; ESLint dos quatro arquivos alterados saída 0; `npm run build:portal` saída 0. Unitários `expert-portal` e `portal-shell`: 68 de 68. Integrações em PostgreSQL descartável (`postgres:17-alpine` novo em `127.0.0.1:55439`, bancos `*_test`, removido ao fim): `expert-portal` 88 de 88 testes passam (a suíte reporta falha só no `afterAll` do bloco “migration 032…”: 60 s no `DROP DATABASE … WITH (FORCE)`, instabilidade conhecida, reproduzida com o bloco isolado: 5 de 5 passam), `e24-contact` 15 de 15, `admin-portal` 52 de 52, `e22-privacy` 4 de 4, `whatsapp-participation` 29 de 29, `expert-landing` 43 de 43 (inclui “serves English content, real policy link…”, com a asserção `href="/experts/privacy?lang=en"` já corrigida pelo orquestrador). `verificar_prd.py` do PRD E24 OK; `check_prds.py --root .` PASS (24 PRDs).
+- **Não executado:** suíte completa e `npm run lint` completo (só os arquivos alterados); script de navegador de ponta a ponta; qualquer publicação, push ou commit.
+
+## 2026-11-23 — E24: M24.5 e Definition of Done aceitas
+
+**Branch:** `e24/portal-especialista`. Commits `feat(e24): M24.5 — teste da landing e limpeza …` e `docs(e24): M24.5 e Definition of Done aceitas`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** relatório do subagente de limpeza, diffs de `src/expert-portal/{routes,service}.ts` e dos testes, PRD E24 (`### M24.5`, §8, §5.1), `.claude/skills/prd-etapas/SKILL.md` §7.
+
+O responsável: “aceito m24.5 e definition of done. faça o teste da lading page e limpeza”.
+
+- [x] **M24.5 aprovado** (23/11/2026, aceite explícito do responsável)
+- [x] **Definition of Done da E24 aceita** (23/11/2026, aceite explícito do responsável)
+
+**Teste da landing:** `expert-landing.integration` passa a esperar `href="/experts/privacy?lang=en"`, como o rodapé da landing renderiza desde `14d0b00`; 43 de 43 em PostgreSQL descartável.
+
+**Limpeza:** removidas as rotas `POST /expert/terms` e `/expert/free` (e `acceptTerms`, `chooseFreeMode`) e o parâmetro `interactionLanguage` de `saveProfile`; a participação fica só em `POST /expert/participation` e o idioma das conversas só em `POST /expert/settings`. O §5.1 mandava manter as rotas; a remoção foi pedida pelo responsável e consta em `*M24.5:*`.
+
+**Verificação:** `tsc`, ESLint dos arquivos alterados e `build:portal` limpos; unitários `expert-portal` e `portal-shell` 68 de 68; integrações em PostgreSQL descartável: `expert-portal` 88 de 88, `e24-contact` 15, `admin-portal` 52, `e22-privacy` 4, `whatsapp-participation` 29, `expert-landing` 43. O orquestrador reexecutou `expert-portal.integration` inteira (88 de 88, 203 s) e o bloco “migration 032 against a scratch database” isolado (passou, 40 s) em contêiner novo, sem o timeout de `afterAll` que o subagente viu duas vezes: a instabilidade parece ambiental (carga local), não causada pela limpeza.
+
+**Pendências (cada uma exige autorização própria):** merge `--no-ff` na `main`, tag, push, CI, publicação, e a conferência de que `PORTAL_SUPPORT_EMAIL` chega à função `/admin` antes de publicar. Limites registrados: sem leitor de tela real, sem medição abaixo de 500 px.
