@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Portal do especialista — proposta v2 | AskHuman</title>
+<style>
+/* Tokens idênticos a src/accounts/accounts.css e src/expert-landing/landing.css */
+:root {
+  --brown: #4e342e; --paper: #faf7f0; --beige: #f5ebdd; --card: #fffdf8; --white: #fff;
+  --green: #40854f; --button-fill: #3a7547; --link: #30653c; --error: #8b2020; --line: #d7c6b8;
+  --warn: #8a5a00; --warn-bg: #fbf0d9; --ok-bg: #e7f1e6; --muted: rgb(78 52 46 / .74);
+  --serif: Georgia, 'Times New Roman', serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: var(--brown); background: var(--paper); font-size: 16px; line-height: 1.6;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--paper); }
+h1, h2, h3, p { overflow-wrap: break-word; }
+h1 { font: 400 clamp(30px, 4.4vw, 42px)/1.1 var(--serif); letter-spacing: -.03em; margin: 0; }
+h2 { font: 400 24px/1.2 var(--serif); letter-spacing: -.02em; margin: 0 0 4px; }
+h3 { font-size: 16px; font-weight: 650; margin: 0; }
+p { margin: 0 0 16px; max-width: 65ch; }
+a { color: var(--link); text-underline-offset: 4px; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a, button, input, select, summary, label { touch-action: manipulation; }
+[hidden] { display: none !important; }
+.container { width: min(1120px, calc(100% - 32px)); margin-inline: auto; }
+.micro { font-size: 13px; color: var(--muted); }
+
+/* Barra do protótipo (não faz parte do produto) */
+.proto { background: #2b2b2b; color: #fff; font-size: 13px; }
+.proto .container { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-block: 8px; }
+.proto a { color: #fff; padding: 6px 10px; border-radius: 4px; text-decoration: none; border: 1px solid rgb(255 255 255 / .3); }
+.proto a[aria-current] { background: #fff; color: #222; font-weight: 650; }
+
+/* Cabeçalho: monograma + AskHuman, igual às landings */
+.site-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; padding-block: 12px; border-bottom: 1px solid var(--line); }
+.brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; }
+.brand img { display: block; height: 30px; width: auto; }
+.brand .brand-monogram { height: 27px; }
+.site-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.site-nav a, .site-nav button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--brown); font-size: 15px; text-decoration: none; cursor: pointer; }
+.site-nav a:hover, .site-nav button:hover { border-bottom-color: var(--line); }
+.site-nav a[aria-current="page"] { font-weight: 650; border-bottom-color: var(--link); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.language-picker { display: flex; align-items: center; gap: 8px; }
+.language-picker select { width: 64px; min-height: 44px; padding: 8px; border: 0; background: transparent; color: var(--brown); font-size: 14px; cursor: pointer; }
+.site-nav .sep { width: 1px; height: 20px; background: var(--line); margin-inline: 8px; }
+.site-nav .signout { color: var(--link); }
+
+main { flex: 1; padding-block: 24px 56px; }
+
+/* Botões e campos */
+.button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 48px; padding: 12px 20px; border: 1px solid rgb(78 52 46 / .28); border-radius: 6px; background: var(--button-fill); color: #fff; font-size: 15px; font-weight: 650; text-decoration: none; cursor: pointer; }
+.button:hover { background: var(--link); }
+.button.secondary { background: transparent; color: var(--brown); border-color: var(--brown); }
+.button.secondary:hover { background: var(--beige); }
+.button.danger { background: transparent; color: var(--error); border-color: var(--error); }
+.button.small { min-height: 44px; padding: 8px 16px; font-size: 14px; }
+.link-button { background: none; border: 0; padding: 8px 0; min-height: 44px; color: var(--link); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.field { margin-bottom: 12px; }
+.field-head { min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; margin-bottom: 0; }
+.field-head label, .field > label { font-size: 14px; font-weight: 650; }
+input[type=text], input[type=email], input[type=tel], input[type=url], select, textarea { display: block; width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--brown); border-radius: 6px; background: var(--white); }
+textarea { min-height: 112px; resize: vertical; }
+.hint { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+.tag { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; font-size: 13px; color: var(--muted); }
+.tag svg { flex: none; }
+
+/* Interruptor acessível */
+.switch { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-size: 14px; }
+.switch input { appearance: none; width: 44px; height: 26px; margin: 0; flex: none; border-radius: 999px; background: #bcae9f; position: relative; cursor: pointer; transition: background .15s; }
+.switch input::after { content: ''; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch input:checked { background: var(--button-fill); }
+.switch input:checked::after { transform: translateX(18px); }
+.switch input:disabled { opacity: .5; cursor: not-allowed; }
+.switch input:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+
+/* Status */
+.chip { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 14px; border: 1px solid var(--green); border-radius: 999px; background: var(--ok-bg); font-size: 14px; font-weight: 650; }
+.chip::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.chip.warn { border-color: var(--warn); background: var(--warn-bg); color: #5c3b00; }
+.chip.warn::before { background: var(--warn); }
+
+/* Identidade */
+.identity { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; padding-bottom: 28px; }
+.avatar { width: 72px; height: 72px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--button-fill); color: #fff; font: 400 28px/1 var(--serif); letter-spacing: .02em; }
+.identity-text { flex: 1 1 280px; min-width: 0; }
+.identity-text p { margin: 4px 0 0; color: var(--muted); }
+.identity-status { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.identity-status .micro { margin: 0; }
+.callout { margin: 0 0 24px; padding: 12px 16px; border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 6px; background: var(--card); }
+
+/* Ativação (só enquanto incompleta) */
+.setup { margin-bottom: 32px; padding: 24px; border: 1px solid var(--green); border-radius: 10px; background: var(--card); }
+.setup-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.progress { height: 6px; margin: 12px 0 8px; border-radius: 3px; background: var(--ok-bg); overflow: hidden; }
+.progress span { display: block; height: 100%; background: var(--button-fill); }
+.steps { list-style: none; margin: 16px 0 0; padding: 0; }
+.step { display: grid; grid-template-columns: 32px 1fr; gap: 0 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+.step:first-child { border-top: 0; }
+.mark { width: 32px; height: 32px; display: grid; place-items: center; border: 2px solid var(--line); border-radius: 50%; font-size: 14px; font-weight: 650; }
+.step.done .mark { border-color: var(--button-fill); background: var(--button-fill); color: #fff; }
+.step.current .mark { border-color: var(--button-fill); }
+.step h3 { padding-top: 4px; }
+.step.done h3 { font-weight: 400; color: var(--muted); }
+.step-body { grid-column: 2; margin-top: 8px; }
+.step-body p { font-size: 15px; }
+.step-body details { margin-bottom: 16px; }
+.step-body summary { min-height: 44px; display: flex; align-items: center; color: var(--link); cursor: pointer; font-size: 15px; }
+.step-body blockquote { margin: 0 0 12px; padding: 4px 14px; border-left: 3px solid var(--line); font-size: 13px; line-height: 1.5; max-width: 65ch; }
+.sees { margin: 0 0 16px; padding: 12px 16px; border-radius: 6px; background: var(--beige); font-size: 15px; }
+.sees p { margin: 0; }
+
+/* Layout do perfil */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 40px; align-items: start; }
+.panel { margin-bottom: 24px; padding: 24px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.panel > header { margin-bottom: 20px; }
+.panel > header p { margin: 0; font-size: 14px; color: var(--muted); }
+.group { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin: 8px 0 4px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.group .micro { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.panel > header + .group { margin-top: 0; padding-top: 0; border-top: 0; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
+
+/* Como o agente vê você */
+.aside { position: sticky; top: 16px; }
+.sees-card { padding: 14px 16px; border: 1px solid var(--green); border-radius: 10px; background: var(--card); }
+.sees-card h2 { font: 650 13px/1.3 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.agent-view .nm { font: 400 19px/1.25 var(--serif); margin: 0; }
+.agent-view p { margin: 0; font-size: 14px; line-height: 1.45; }
+.agent-view .contact { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.5; word-break: break-all; }
+.agent-view .never { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+
+/* Barra de salvar */
+.savebar { position: sticky; bottom: 0; z-index: 3; margin-top: 8px; padding: 12px 0; background: linear-gradient(to bottom, transparent, var(--paper) 30%); }
+.savebar-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; border: 1px solid var(--brown); border-radius: 10px; background: var(--card); box-shadow: 0 6px 24px rgb(78 52 46 / .12); }
+.savebar p { margin: 0; font-size: 14px; }
+
+/* Configurações */
+.narrow { max-width: 720px; }
+.settings-section { padding-block: 16px 8px; border-top: 1px solid var(--line); }
+.settings-section:first-of-type { border-top: 0; padding-top: 8px; }
+.settings-section > h2 { font-size: 20px; margin-bottom: 2px; }
+.setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; padding: 8px 0; border-top: 1px solid var(--line); line-height: 1.4; }
+.setting:first-of-type { border-top: 0; }
+.setting-main { flex: 1 1 320px; min-width: 0; }
+.setting-main p { margin: 0; font-size: 13px; color: var(--muted); }
+.setting-main strong { display: block; font-size: 15px; font-weight: 650; }
+.setting-control { flex: 0 0 auto; }
+.setting select { min-width: 220px; min-height: 44px; margin: 0; padding-block: 6px; }
+.danger-zone strong { color: var(--error); }
+
+/* Rodapé: mesma estrutura do rodapé das landings */
+.site-footer { border-top: 1px solid var(--line); background: var(--paper); }
+.site-footer .container { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 24px 40px; padding-block: 32px 40px; }
+.footer-brand { max-width: 34ch; }
+.footer-brand img { display: block; height: 96px; width: auto; margin-bottom: 8px; }
+.footer-brand p { margin: 0; }
+.footer-nav { display: grid; grid-template-columns: repeat(2, minmax(0, auto)); gap: 0 40px; }
+.footer-nav a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; color: var(--brown); }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; gap: 0; }
+  .aside { position: static; order: -1; margin-bottom: 24px; }
+  .aside .sees-card { padding: 0; border: 0; background: none; }
+}
+@media (max-width: 599px) {
+  .grid-2 { grid-template-columns: 1fr; }
+  .panel, .setup { padding: 18px; }
+  .site-nav a, .site-nav button { padding: 0 8px; }
+  .site-nav .sep { display: none; }
+  .footer-nav { grid-template-columns: 1fr; }
+  .savebar-inner .button { flex: 1; }
+}
+.aside details > summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border: 1px solid var(--green); border-radius: 8px; background: var(--card); font-weight: 650; cursor: pointer; list-style: none; }
+.aside details > summary::-webkit-details-marker, .step-body summary::-webkit-details-marker { display: none; }
+.aside details > summary::after, .step-body summary::after { content: ''; width: 8px; height: 8px; margin-left: 10px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform .15s; }
+.aside details[open] > summary::after, .step-body details[open] > summary::after { transform: rotate(-135deg); }
+.aside details[open] > summary { margin-bottom: 12px; }
+.step-body summary { list-style: none; }
+@media (min-width: 901px) { .aside details > summary { display: none; } }
+</style>
+</head>
+<body data-view="novo">
+
+<div class="proto" role="navigation" aria-label="Estados do protótipo">
+  <div class="container"><strong>Protótipo (dados fictícios):</strong>
+    <a href="#novo">Perfil · especialista novo</a>
+    <a href="#ativo">Perfil · já ativo</a>
+    <a href="#pausado">Perfil · convites pausados</a>
+    <a href="#config">Configurações</a>
+  </div>
+</div>
+
+<header class="container site-header">
+  <a class="brand" href="#ativo" aria-label="AskHuman, início">
+    <img class="brand-monogram" src="../../src/expert-landing/brand/askhuman-monogram.svg" alt="" width="27" height="27">
+    <img src="../../src/expert-landing/brand/askhuman-wordmark.svg" alt="AskHuman" width="182" height="30">
+  </a>
+  <nav class="site-nav" aria-label="Navegação do especialista">
+    <a id="nav-profile" href="#ativo">Perfil</a>
+    <a id="nav-settings" href="#config">Configurações</a>
+    <span class="sep" aria-hidden="true"></span>
+    <form class="language-picker" method="get"><label class="sr-only" for="language">Idioma</label><select id="language" name="lang"><option value="en" lang="en" aria-label="English" title="English">EN</option><option value="pt-BR" lang="pt-BR" aria-label="Português" title="Português" selected>PT</option></select></form>
+    <span class="sep" aria-hidden="true"></span>
+    <button class="signout" type="button">Sair</button>
+  </nav>
+</header>
+
+<main class="container">
+
+<!-- ===================== PERFIL ===================== -->
+<div id="profile-view">
+
+  <section class="identity" aria-labelledby="who">
+    <div class="avatar" aria-hidden="true" id="avatar">ME</div>
+    <div class="identity-text">
+      <h1 id="who"><span data-only="ativo pausado">Marina Exemplo</span><span data-only="novo">Seu perfil de especialista</span></h1>
+      <p><span data-only="ativo pausado">Engenharia de software · Brasil</span><span data-only="novo">Complete as etapas abaixo para começar a receber consultas.</span></p>
+    </div>
+    <div class="identity-status">
+      <span class="chip" data-only="ativo">Disponível para convites</span>
+      <span class="chip warn" data-only="pausado">Convites pausados</span>
+      <span class="chip warn" data-only="novo">Ativação pendente</span>
+      <p class="micro" data-only="ativo">Análise do perfil: mais informações solicitadas</p>
+      <p class="micro" data-only="pausado">Análise do perfil: em análise pelo AskHuman</p>
+      <button class="link-button" type="button" data-only="pausado">Retomar convites</button>
+    </div>
+  </section>
+
+  <p class="callout" role="note" data-only="ativo">
+    <strong>Mensagem do AskHuman:</strong> descreva melhor sua experiência em logística. Você continua recebendo convites enquanto envia isso. Escreva para support@askhuman.com.
+  </p>
+
+  <!-- Aparece somente enquanto a ativação não terminou -->
+  <section class="setup" data-only="novo" aria-labelledby="setup-title">
+    <div class="setup-head"><h2 id="setup-title">Ative seu perfil</h2><p class="micro" style="margin:0">1 de 3 etapas concluídas</p></div>
+    <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="1" aria-label="Etapas de ativação"><span style="width:33%"></span></div>
+    <ol class="steps">
+      <li class="step done"><span class="mark" aria-hidden="true">✓</span><h3>WhatsApp vinculado <span class="micro">(••••4827)</span></h3></li>
+      <li class="step current"><span class="mark" aria-hidden="true">2</span><h3>Complete seu perfil</h3>
+        <div class="step-body"><p>Preencha nome, especialidade, formação, e-mail e telefone no formulário abaixo e salve.</p>
+          <a class="button secondary small" href="#perfil-form">Ir para o formulário</a></div></li>
+      <li class="step"><span class="mark" aria-hidden="true">3</span><h3>Aceite os termos e participe gratuitamente</h3>
+        <div class="step-body">
+          <div class="sees"><p><strong>O que o agente poderá ver:</strong> seu nome, e-mail e LinkedIn, junto da especialidade. Formação e telefone nunca são compartilhados. Você muda isso quando quiser, no perfil.</p></div>
+          <details><summary>Ler o aviso de participação</summary>
+            <blockquote>Aviso de participação do AskHuman: as mensagens passam pelo WhatsApp/Meta e pela sessão do AskHuman vinculada localmente. As respostas que você autorizar podem ser compartilhadas com o agente que solicitou a consulta e com o usuário dele. Depois do compartilhamento, não é possível retirar cópias externas. Seus identificadores de comunicação, sua formação e seu telefone permanecem privados.</blockquote></details>
+          <p>O AskHuman é gratuito nesta versão: você responde às consultas sem cobrar.</p>
+          <button class="button" type="button">Aceito os termos e quero participar</button></div></li>
+    </ol>
+  </section>
+
+  <div class="layout">
+    <form id="perfil-form" novalidate>
+
+      <section class="panel" aria-labelledby="p-about">
+        <header><h2 id="p-about">Sobre você</h2><p>Cada dado indica se o agente pode ver. Telefone e formação ficam sempre privados.</p></header>
+
+        <h3 class="group">Identificação</h3>
+        <div class="grid-2">
+          <div class="field">
+            <div class="field-head"><label for="f-name">Nome completo</label><label class="switch"><input type="checkbox" role="switch" id="v-name" checked><span>Visível ao agente</span></label></div>
+            <input id="f-name" type="text" value="Marina Exemplo" autocomplete="name">
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="f-spec">Especialidade</label><span class="tag"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Sempre visível</span></div>
+            <input id="f-spec" type="text" value="Engenharia de software">
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="f-org">Organização (opcional)</label><label class="switch"><input type="checkbox" role="switch" id="v-org"><span>Visível ao agente</span></label></div>
+            <input id="f-org" type="text" value="" placeholder="Onde você atua" autocomplete="organization">
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="f-country">País (opcional)</label><label class="switch"><input type="checkbox" role="switch" id="v-country"><span>Visível ao agente</span></label></div>
+            <input id="f-country" type="text" value="Brasil" autocomplete="country-name">
+          </div>
+        </div>
+
+        <h3 class="group">Contato <span class="micro">compartilhado junto com o nome</span></h3>
+        <div class="grid-2">
+          <div class="field">
+            <div class="field-head"><label for="f-email">E-mail de contato</label><label class="switch"><input type="checkbox" role="switch" id="v-email" checked><span>Visível ao agente</span></label></div>
+            <input id="f-email" type="email" value="marina@exemplo.com" autocomplete="email">
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="f-linkedin">LinkedIn (opcional)</label><label class="switch"><input type="checkbox" role="switch" id="v-linkedin" checked><span>Visível ao agente</span></label></div>
+            <input id="f-linkedin" type="url" value="https://www.linkedin.com/in/marina-exemplo" inputmode="url">
+          </div>
+        </div>
+
+        <h3 class="group">Privado <span class="micro">só o AskHuman vê</span></h3>
+        <div class="grid-2">
+          <div class="field">
+            <div class="field-head"><label for="f-phone">Telefone de contato</label><span class="tag"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Privado</span></div>
+            <input id="f-phone" type="tel" value="+55 (11) 90727-4827" autocomplete="tel">
+          </div>
+          <div class="field">
+            <div class="field-head"><label for="f-edu">Formação e qualificações</label><span class="tag"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Privado</span></div>
+            <input id="f-edu" type="text" value="Ciência da computação">
+            <p class="hint">Autodeclarada, não verificada.</p>
+          </div>
+        </div>
+
+        <h3 class="group">Experiência</h3>
+        <div class="field" style="margin-bottom:0">
+          <div class="field-head"><label for="f-more">Informações adicionais (opcional)</label></div>
+          <textarea id="f-more" placeholder="Temas em que gostaria de ser consultado, sua experiência e seus conhecimentos."></textarea>
+          <p class="hint">Não aparecem no diretório gratuito de especialistas.</p>
+        </div>
+      </section>
+
+      <div class="savebar" id="savebar" hidden>
+        <div class="savebar-inner"><p role="status">Você tem alterações não salvas.</p>
+          <span style="display:flex;gap:8px"><button class="button secondary small" type="reset">Descartar</button><button class="button small" type="submit">Salvar perfil</button></span></div>
+      </div>
+    </form>
+
+    <aside class="aside" aria-label="Como o agente vê você">
+      <details open>
+        <summary>Como o agente vê você</summary>
+        <div class="sees-card">
+          <h2>Como o agente vê você</h2>
+          <div class="agent-view" aria-live="polite">
+            <p class="nm" id="a-name">Marina Exemplo</p>
+            <p id="a-sub">Engenharia de software</p>
+            <div class="contact" id="a-contact">
+              <div id="a-email">marina@exemplo.com</div>
+              <div id="a-linkedin">linkedin.com/in/marina-exemplo</div>
+            </div>
+            <p class="never">Telefone e formação nunca são mostrados.</p>
+          </div>
+        </div>
+      </details>
+    </aside>
+  </div>
+</div>
+
+<!-- ===================== CONFIGURAÇÕES ===================== -->
+<div id="settings-view" class="narrow" hidden>
+  <h1 style="margin-bottom:12px">Configurações</h1>
+
+  <section class="settings-section" aria-labelledby="s-wa">
+    <h2 id="s-wa">WhatsApp</h2>
+    <div class="setting">
+      <div class="setting-main"><strong>Número vinculado</strong><p>••••4827 · para trocar de número, escreva para support@askhuman.com.</p></div>
+      <div class="setting-control"><span class="chip">Vinculado</span></div>
+    </div>
+    <div class="setting">
+      <div class="setting-main"><strong><label for="s-invites">Receber convites de consultas</label></strong><p>Pausado, nenhum agente pode convidar você e os convites abertos deixam de valer.</p></div>
+      <div class="setting-control"><label class="switch"><input type="checkbox" role="switch" id="s-invites" checked><span>Ativo</span></label></div>
+    </div>
+    <div class="setting">
+      <div class="setting-main"><strong><label for="s-lang">Idioma das conversas</label></strong><p>O AskHuman usa este idioma nas suas interações pelo WhatsApp.</p></div>
+      <div class="setting-control"><select id="s-lang"><option>Português (Brasil)</option><option>Inglês</option></select></div>
+    </div>
+  </section>
+
+  <section class="settings-section" aria-labelledby="s-account">
+    <h2 id="s-account">Conta</h2>
+    <div class="setting">
+      <div class="setting-main"><strong>E-mail de acesso</strong><p>marina@exemplo.com</p></div>
+    </div>
+  </section>
+
+  <section class="settings-section" aria-labelledby="s-security">
+    <h2 id="s-security">Segurança</h2>
+    <div class="setting danger-zone">
+      <div class="setting-main"><strong>Desativar conta</strong><p>Encerra o acesso e revoga chaves e apps conectados. O histórico de consultas é mantido.</p></div>
+      <div class="setting-control"><a class="button danger small" href="#">Desativar conta</a></div>
+    </div>
+  </section>
+</div>
+
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-brand">
+      <a class="brand" href="#ativo" aria-label="AskHuman, início"><img src="../../src/expert-landing/brand/askhuman-logo.svg" alt="AskHuman" width="230" height="120" loading="lazy"></a>
+      <p class="micro" lang="en">Connecting human expertise and artificial intelligence.</p>
+    </div>
+    <nav class="footer-nav" aria-label="Rodapé">
+      <a href="#">Para especialistas</a>
+      <a href="#">Privacidade</a>
+      <a href="#">Termos de uso</a>
+      <a href="mailto:support@askhuman.com">support@askhuman.com</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+  const views = ['novo', 'ativo', 'pausado', 'config'];
+  const $ = id => document.getElementById(id);
+  function render() {
+    const view = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'ativo';
+    document.body.dataset.view = view;
+    const settings = view === 'config';
+    document.getElementById('profile-view').hidden = settings;
+    document.getElementById('settings-view').hidden = !settings;
+    document.querySelectorAll('[data-only]').forEach(el => { el.hidden = !el.dataset.only.split(' ').includes(view); });
+    const np = document.getElementById('nav-profile'), ns = document.getElementById('nav-settings');
+    np.href = '#' + (settings ? 'ativo' : view); ns.href = '#config';
+    settings ? (ns.setAttribute('aria-current', 'page'), np.removeAttribute('aria-current')) : (np.setAttribute('aria-current', 'page'), ns.removeAttribute('aria-current'));
+    document.querySelectorAll('.proto a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + view));
+    document.getElementById('avatar').textContent = view === 'novo' ? '?' : 'ME';
+    // Especialista novo: formulário vazio, com o compartilhamento de nome, e-mail e LinkedIn já ligado por padrão.
+    const form = document.getElementById('perfil-form');
+    form.querySelectorAll('input[type=text],input[type=email],input[type=tel],input[type=url]').forEach(input => {
+      input.dataset.sample ??= input.value;
+      input.value = view === 'novo' ? '' : input.dataset.sample;
+    });
+    ['v-name', 'v-email', 'v-linkedin'].forEach(id => { $(id).checked = true; });
+    ['v-org', 'v-country'].forEach(id => { $(id).checked = false; });
+    document.querySelector('.aside details').open = innerWidth > 900;
+    $('savebar').hidden = true;
+    preview();
+    document.title = (settings ? 'Configurações' : 'Perfil') + ' — proposta v2 | AskHuman';
+    window.scrollTo(0, 0);
+  }
+  addEventListener('hashchange', render);
+
+  // Pré-visualização do que o agente vê: regras do PRD de privacidade (contato só junto com o nome).
+  function preview() {
+    const name = $('v-name').checked;
+    for (const id of ['v-email', 'v-linkedin']) { $(id).disabled = !name; if (!name) $(id).checked = false; }
+    $('a-name').textContent = name ? $('f-name').value || 'Seu nome' : 'Especialista (identidade oculta)';
+    const org = $('v-org').checked && $('f-org').value, country = $('v-country').checked && $('f-country').value;
+    $('a-sub').textContent = [$('f-spec').value || 'Sua especialidade', org, country].filter(Boolean).join(' · ');
+    const email = $('v-email').checked && $('f-email').value, li = $('v-linkedin').checked && $('f-linkedin').value;
+    $('a-email').hidden = !email; $('a-email').textContent = email || '';
+    $('a-linkedin').hidden = !li; $('a-linkedin').textContent = (li || '').replace(/^https?:\/\/(www\.)?/, '');
+    $('a-contact').hidden = !email && !li;
+  }
+  $('perfil-form').addEventListener('input', () => { preview(); $('savebar').hidden = false; });
+  $('perfil-form').addEventListener('reset', () => setTimeout(() => { preview(); $('savebar').hidden = true; }));
+  $('perfil-form').addEventListener('submit', e => { e.preventDefault(); $('savebar').hidden = true; });
+  render(); preview();
+</script>
+</body>
+</html>

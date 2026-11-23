@@ -6280,3 +6280,45 @@ Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, `package.json`, `.claude/
 Separated Claude and Codex delegation instructions, documented environment-specific tool availability, model and effort constraints, inherited context and instruction precedence. Clarified that this task's project instructions require explicit user confirmation for milestone acceptance. Removed Claude-specific frontmatter model/effort fields and shortened the description for Codex skill metadata compatibility; model and effort remain role preferences, subject to session rules. The skill is ignored by Git under `.claude`, so its change remains local unless explicitly added. Documentation-only change: no application rebuild, preview refresh, production change or milestone acceptance.
 
 Validation: Codex skill metadata validator passed with UTF-8 mode; all six referenced local files exist; the skill decoded as UTF-8; `git diff --check -- WORKLOG.md` passed. Reviewed the revised delegation and approval instructions for consistency. No subagent was launched for this documentation task because this session's higher-priority instructions prohibit delegation unless expressly requested.
+
+
+## 2026-11-22 — E24: PRD do portal do especialista v2 (rascunho)
+
+**Branch:** `e24/portal-especialista`, criada a partir de `main`. Sem commit: o PRD vai ao git junto da aprovação do M24.1. A árvore tinha edições não confirmadas de outra sessão em `WORKLOG.md`, `AskHuman-Landing-Page-Institucional.md` e `src/expert-landing/*`, que não foram tocadas.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/askhuman-design/SKILL.md`, `.claude/skills/askhuman-prd-governance/SKILL.md`, `.claude/skills/prd-etapas/SKILL.md` e seu modelo de PRD de etapa e de WORKLOG, `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, visão geral e PRD-21 a PRD-23 por busca), `docs/PRDs/Lancamento/PRD-E23-Feedback-Obrigatorio-MCP.md`, PRD-21 (M21.5, por busca), PRD-22 (D-E22-14, por busca), `docs/PRDs/PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md` (por busca), `docs/portals.md` (início), `WORKLOG.md` (final) e o código de `src/expert-portal/*`, `src/accounts/{pages,accounts.css,app-pages,app-routes,deactivation}.ts`, `src/expert-landing/{navigation,i18n,landing.css}`, `src/runtime/free-api.ts`, `src/preferences/public-expert.ts` e a migration 037. Raiz `PRD.md` ausente.
+
+Nenhum custo real. Prévia local sem banco (`scripts/preview-portal-ui.ts`) e capturas do Edge, sem rede.
+
+O responsável: “o frontend do portal do expert não faz sentido e está confuso.” e, depois das revisões do protótipo, “atualize a skill de design e prossiga para implementação”.
+
+| Item | Registro |
+|---|---|
+| Pedido | Reorganizar `/expert` em Perfil e Configurações, ativação condicional, monograma, rodapé, seletor de idioma da landing, compartilhamento padrão de nome, e-mail e LinkedIn |
+| PRD | `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md` v0.1, rascunho, 13 achados, milestones M24.1 a M24.5, decisões D-E24-1 a D-E24-8 |
+| Protótipo | `docs/portal-especialista-v2/proposta.html`, estático, dados fictícios. Revisões do responsável: cartão do agente compacto, Configurações sem Participação, idioma do portal e Sair; convites dentro de WhatsApp; desativar conta em Segurança; campos de contato e formação dentro de "Sobre você"; seletor de idioma como na landing |
+| Skill de design | `askhuman-design`: nova seção "Portals" com cabeçalho, rodapé, composição do Perfil, ativação e Configurações. A pasta `.claude` está sob ignore do Git, então a alteração permanece local |
+| PRD geral | v0.89, nova linha e seção PRD-24; escopo de 24 PRDs |
+| Portão | `verificar_portao.py` deve dar FALHA até a aprovação; nenhum arquivo de `src/` foi alterado |
+| Reversão registrada | D-E24-1 reabre D-E22-14 e o recorte de 20/11/2026 do PRD-03 para novos especialistas; os aceites históricos permanecem |
+| Pedido de implementação | “prossiga para implementação” não dispensa o portão do PRD (skill `prd-etapas`: só ordem explícita para a etapa). A tarefa parou na entrega do PRD |
+
+---
+
+## 2026-11-22 — E24: PRD do portal do especialista v2 e M24.1 aprovados
+
+**Branch:** `e24/portal-especialista`. Commit `docs(e24): PRD da portal-especialista e M24.1 (reconhecimento) aprovada` nesta tarefa, sem push (não pedido). O PRD fica sob a regra local de ignore de `docs/PRDs`, então o aceite também consta aqui.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md` (Portão e §3), `scripts/verificar_portao.py` (cabeçalho), `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md` e o registro geral.
+
+O responsável: “prossiga. não é preciso pedir autorização para prossiguir com implementação, exceto em situações previstas no prd-etapas”.
+
+- [x] **M24.1 aprovado** (22/11/2026) — PRD v0.2 e decisões D-E24-1 a D-E24-8 com as propostas padrão confirmadas.
+
+| Item | Registro |
+|---|---|
+| Leitura do aceite | “prossiga” responde à entrega do PRD com as propostas; a skill lista “prossiga” como mensagem de aprovação |
+| Decisões | D-E24-1 a D-E24-8 decididas com as propostas padrão; D-E24-1 reabre D-E22-14 e o recorte de 20/11/2026 do PRD-03 só para novos especialistas |
+| Alcance da dispensa | A ordem libera a implementação sem pedir autorização milestone a milestone. Seguem exigindo confirmação explícita: último milestone, Definition of Done, itens pendentes ou decisões abertas, push e publicação |
+
+---
