@@ -14,6 +14,15 @@ import { WhatsAppInvitationService } from '../whatsapp/invitations.js';
 import { assertOperatingHours, assertWorkFitsWindow } from './operating-hours.js';
 import type { AskHumanApi } from '../mcp/api-client.js';
 
+const AVAILABLE_SPECIALTY_LIMIT = 25;
+const DIRECTORY_NOTICE = 'This is the specialty directory: no specialist was searched and the specialist list is empty. '
+  + 'The specialties below belong to the specialists available now. To list specialists, call get_consultation_context again '
+  + 'with a term from one of these specialties as the subject.';
+/** The notice never claims that no specialists exist: only that no specialty matched the search. */
+const noMatchNotice = (searched: string) => `No specialty matches the ${searched} you provided. This does not mean there are no specialists: `
+  + 'the specialties available now are listed in availability. Connect your term to one of those specialties and search again with it, '
+  + 'try both the short and the long form of the term (for example, an abbreviation and its full name), or ask the user for the real topic of the question.';
+
 /** Private M2 composition. No socket, migration, seed, model or background timer. */
 export async function createFreeApiDomain(pool: DatabasePool, binding: BaileysAccount,
   privacy: PrivacyService = new PrivacyService(), now: () => Date = () => new Date(),
@@ -46,10 +55,16 @@ export async function createFreeApiDomain(pool: DatabasePool, binding: BaileysAc
       return {
         getConsultationContext: filters => {
           assertOperatingHours(now());
-          const subject = filters?.subject?.trim();
-          if (!subject) throw new InputError('SUBJECT_REQUIRED', 'Provide a non-identifying consultation subject.');
+          const subject = filters?.subject?.trim() || undefined;
+          const specialization = filters?.specialization?.trim() || undefined;
+          // Without a subject or a specialization nothing is searched: the answer is the specialty directory.
+          const searching = Boolean(subject || specialization);
           const limit = filters?.limit ?? 5;
           if (!Number.isInteger(limit) || limit < 1 || limit > 25) throw new InputError('INVALID_PAGE_LIMIT', 'Page limit must be between 1 and 25.');
+          if (!searching && (filters?.practiceContext || filters?.language))
+            throw new InputError('SEARCH_TERM_REQUIRED', 'Provide a subject or a specialization: practiceContext and language only rank the results of a search.');
+          if (!searching && filters?.cursor !== undefined)
+            throw new InputError('INVALID_DIRECTORY_CURSOR', 'A directory cursor needs the subject or specialization of the search that issued it.');
           const fingerprint = createHash('sha256').update(JSON.stringify([subject, filters?.specialization ?? null, filters?.practiceContext ?? null, filters?.language ?? null, account.namespace])).digest('hex');
           let after: string | undefined;
           if (filters?.cursor !== undefined) {
@@ -83,7 +98,8 @@ export async function createFreeApiDomain(pool: DatabasePool, binding: BaileysAc
               const [aBase, aRegion] = a.split('-'), [bBase, bRegion] = b.split('-');
               return !!aBase && aBase === bBase && (!aRegion || !bRegion);
             };
-            const words = tokens(subject);
+            const words = tokens(subject ?? '');
+            const wantedSpecialization = tokens(specialization ?? '');
             const overlaps = (value: string, wanted: readonly string[]) => tokens(value).some(word => wanted.includes(word));
             const safe = (value: string | undefined): string | undefined => {
               if (!value) return undefined;
@@ -92,16 +108,44 @@ export async function createFreeApiDomain(pool: DatabasePool, binding: BaileysAc
                 throw error;
               }
             };
-            const ranked = context.experts.flatMap(expert => {
+            // The same specialists feed the search and the availability: eligible, available, with a publishable specialty.
+            const candidates = context.experts.flatMap(expert => {
               const setting = eligible.get(expert.id);
-              if (!setting || !expert.available) return [];
+              const specialty = safe(expert.specialty);
+              return setting && expert.available && specialty ? [{ expert, setting, specialty }] : [];
+            });
+            const solCosts = { ...context.solCosts, description: 'This release is free; no wallet, balance, deposit or payment is required.' };
+            // Of the spellings that differ only by case, accents or spacing, show the accented one (the longest after NFD), then the smallest code.
+            const accentedFirst = (a: string, b: string) => {
+              const [la, lb] = [a.normalize('NFD').length, b.normalize('NFD').length];
+              return la !== lb ? la > lb : a < b;
+            };
+            const availability = () => {
+              const groups = new Map<string, { specialty: string; count: number }>();
+              for (const { specialty } of candidates) {
+                const shown = specialty.trim();
+                const key = shown.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('en-US').split(/\s+/u).filter(Boolean).join(' ');
+                const group = groups.get(key);
+                if (!group) groups.set(key, { specialty: shown, count: 1 });
+                else { group.count += 1; if (accentedFirst(shown, group.specialty)) group.specialty = shown; }
+              }
+              const sorted = [...groups.entries()].sort(([ka, a], [kb, b]) => b.count - a.count || (ka < kb ? -1 : ka > kb ? 1 : 0));
+              return { availableSpecialists: candidates.length,
+                specialties: sorted.slice(0, AVAILABLE_SPECIALTY_LIMIT).map(([, group]) => ({ specialty: group.specialty, count: group.count })),
+                moreSpecialties: sorted.length > AVAILABLE_SPECIALTY_LIMIT };
+            };
+            if (!searching)
+              return { ...context, experts: [], pagination: { limit, nextCursor: null }, solCosts,
+                search: { status: 'directory' as const, notice: DIRECTORY_NOTICE, availability: availability() } };
+            const ranked = candidates.flatMap(({ expert, setting }) => {
               const p = expert.professional;
               const searchable = [expert.specialty, ...(p?.specializations ?? []), ...(p?.practiceContexts ?? [])];
-              if (!safe(expert.specialty)) return [];
               const topicScore = words.reduce((sum, word) => sum + (searchable.some(value => overlaps(value, [word])) ? 2 : 0), 0);
-              if (!topicScore) return [];
+              // The requested specialization qualifies a specialist on its own, not only ranks one that matched the subject.
+              const specializationMatch = wantedSpecialization.length > 0 && searchable.some(value => overlaps(value, wantedSpecialization));
+              if (!topicScore && !specializationMatch) return [];
               const score = topicScore
-                + (filters?.specialization && searchable.some(value => overlaps(value, tokens(filters.specialization!))) ? 3 : 0)
+                + (specializationMatch ? 3 : 0)
                 + (filters?.practiceContext && p?.practiceContexts?.some(value => overlaps(value, tokens(filters.practiceContext!))) ? 2 : 0)
                 + (filters?.language && [expert.interactionLanguage, ...(p?.languages ?? [])].some(value => value && languageMatches(value, filters.language!)) ? 1 : 0);
               const rest = { ...expert };
@@ -124,8 +168,11 @@ export async function createFreeApiDomain(pool: DatabasePool, binding: BaileysAc
             const page = remaining.slice(0, limit);
             const last = page.at(-1);
             const nextCursor = remaining.length > limit && last ? Buffer.from(JSON.stringify({ v: 1, f: fingerprint, i: last.value.id })).toString('base64url') : null;
-            return { ...context, experts: page.map(entry => entry.value), pagination: { limit, nextCursor },
-              solCosts: { ...context.solCosts, description: 'This release is free; no wallet, balance, deposit or payment is required.' } };
+            // A continuation page has no notice; an exhausted one (specialists removed after the cursor was issued) has no status at all.
+            const search = page.length > 0 ? { status: 'matched' as const }
+              : after ? undefined
+                : { status: 'no_match' as const, notice: noMatchNotice(subject && specialization ? 'subject or specialization' : subject ? 'subject' : 'specialization'), availability: availability() };
+            return { ...context, experts: page.map(entry => entry.value), pagination: { limit, nextCursor }, solCosts, ...(search ? { search } : {}) };
           });
         },
         startSession: input => { assertOperatingHours(now()); return api.startSession(input); },

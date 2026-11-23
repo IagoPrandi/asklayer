@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPool, withTransaction, type DatabasePool } from '../src/db/pool.js';
@@ -122,7 +122,10 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
 
   it('paginates every relevant specialist while applying current disclosure and eligibility', async () => {
     const bound = (await createFreeApiDomain(apiPool, account, PrivacyService.forFreeConnection(), operatingClock)).api(token);
-    expect(() => bound.getConsultationContext()).toThrow(/subject/i);
+    // M25.2: a call without subject is no longer an error; it is the specialty directory, with no specialist searched.
+    const directory = await bound.getConsultationContext();
+    expect(directory.experts).toEqual([]);
+    expect(directory.search?.status).toBe('directory');
     await owner.query("UPDATE experts SET specialty='Uniqueproofspecialty' WHERE id=$1", [expertId]);
     await owner.query("UPDATE expert_privacy_settings SET disclose_organization=true,public_organization='Synthetic Cooperative' WHERE expert_id=$1", [expertId]);
     const specialist = async () => (await bound.getConsultationContext({ subject:'Uniqueproofspecialty' })).experts.find(item => item.id === expertId);
@@ -215,7 +218,10 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
     expect((await bound.getConsultationContext({subject:'Research',language:'en'})).experts.map(item=>item.id)).toEqual([other,expertId]);
     expect((await bound.getConsultationContext({subject:'Research',language:'pt-BR'})).experts.map(item=>item.id)).toEqual([expertId,other]);
     expect((await bound.getConsultationContext({subject:'Research',language:'English'})).experts.map(item=>item.id)).toEqual([other,expertId]);
-    expect((await bound.getConsultationContext({subject:'Unrelated',language:'en'})).experts).toEqual([]);
+    // M25.2: the empty list is explained (no_match) instead of standing alone.
+    const unmatched = await bound.getConsultationContext({subject:'Unrelated',language:'en'});
+    expect(unmatched.experts).toEqual([]);
+    expect(unmatched.search?.status).toBe('no_match');
   });
 
   it('gates warm domain callers before SQL at closure and rejects late admissions', async () => {
@@ -394,5 +400,177 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
     expect((await handle(rpc({}, { origin: 'https://untrusted.invalid' }))).status).toBe(403);
     expect((await handle(new Request('https://fixture.invalid/calls'))).status).toBe(404);
     expect((await handle(rpc({ oversized: 'x'.repeat(17000) }))).status).toBe(413);
+  });
+});
+
+describe('M25.2 specialty directory, qualifying specialization and the no-match notice', () => {
+  let sequence = 0;
+  const directoryApi = async () => (await createFreeApiDomain(apiPool, account, PrivacyService.forFreeConnection(), operatingClock)).api(token);
+  const addSpecialist = async (name: string, specialty: string, options: { charges?: boolean; paused?: boolean; namespace?: string } = {}) => {
+    const id = (await owner.query<{ id: string }>(`INSERT INTO experts(name,specialty,charges,preferred_channel,education,email,phone,profile_updated_at)
+      VALUES($1,$2,$3,'whatsapp','Synthetic education','synthetic.specialist@example.test','+15550000010',clock_timestamp()) RETURNING id`,
+    [name, specialty, options.charges ?? false])).rows[0]!.id;
+    await owner.query(`INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id,invitation_consent_at,consent_version)
+      VALUES($1,'whatsapp',$2,$3,clock_timestamp(),$4)`,
+    [id, options.namespace ?? account.namespace, `15551${String(++sequence).padStart(6, '0')}@s.whatsapp.net`, WHATSAPP_CONSENT_VERSION]);
+    if (options.paused) await owner.query('UPDATE experts SET self_paused_at=clock_timestamp() WHERE id=$1', [id]);
+    return id;
+  };
+  const thrownCode = (action: () => unknown) => {
+    try { action(); } catch (error) { return (error as { code?: string }).code; }
+    return undefined;
+  };
+  const ids = (context: { experts: { id: string }[] }) => context.experts.map(expert => expert.id);
+
+  it('lists the specialties with counts and searches nobody when there is no subject and no specialization', async () => {
+    const bound = await directoryApi();
+    const iaOne = await addSpecialist('Synthetic IA One', 'IA');
+    await addSpecialist('Synthetic IA Two', 'ia');
+    await addSpecialist('Synthetic IA Three', 'IA');
+    await addSpecialist('Synthetic Ethics One', 'Ética');
+    await addSpecialist('Synthetic Ethics Two', 'Etica');
+    await addSpecialist('Synthetic Logistics', 'Logistics');
+    // None of these belongs in the directory: charging, paused, another account, and a specialty that carries a contact detail.
+    await addSpecialist('Synthetic Charging', 'Excluded charging', { charges: true });
+    await addSpecialist('Synthetic Paused', 'Excluded paused', { paused: true });
+    await addSpecialist('Synthetic Foreign', 'Excluded foreign', { namespace: 'another-account' });
+    await addSpecialist('Synthetic Contact', 'Excluded leak@example.test');
+    await owner.query("UPDATE experts SET interaction_language='pt-BR' WHERE id=$1", [expertId]);
+    await owner.query("UPDATE expert_privacy_settings SET disclose_name=true,disclose_location=true,disclose_organization=true,public_organization='Synthetic Cooperative'");
+    const listed = (await bound.getConsultationContext({ subject: 'Research' })).experts.find(expert => expert.id === expertId)!;
+
+    const result = await bound.getConsultationContext();
+    expect(result.experts).toEqual([]);
+    expect(result.pagination).toEqual({ limit: 5, nextCursor: null });
+    expect(result.search?.status).toBe('directory');
+    expect(result.search?.notice).toMatch(/specialty directory/);
+    expect(result.search?.notice).toMatch(/no specialist was searched/);
+    expect(result.search?.notice).toMatch(/call get_consultation_context again with a term from one of these specialties/);
+    // Counts group the case and accent variants; the shown value is the accented spelling (then the smallest code); order is count, then alphabetical.
+    expect(result.search?.availability).toEqual({ availableSpecialists: 7, moreSpecialties: false, specialties: [
+      { specialty: 'IA', count: 3 }, { specialty: 'Ética', count: 2 }, { specialty: 'Logistics', count: 1 }, { specialty: 'Research', count: 1 }] });
+    // Specialties and counts only: no alias, ID, name, organization, language or location, and nothing excluded.
+    expect(Object.keys(result.search!.availability!).sort()).toEqual(['availableSpecialists', 'moreSpecialties', 'specialties']);
+    for (const entry of result.search!.availability!.specialties) expect(Object.keys(entry).sort()).toEqual(['count', 'specialty']);
+    const serialized = JSON.stringify(result.search);
+    for (const forbidden of [listed.alias, listed.id, iaOne, 'Synthetic', 'Cooperative', 'pt-BR', 'Excluded', 'example.test']) expect(serialized).not.toContain(forbidden);
+  });
+
+  it('drops a specialist who becomes unavailable from the counts', async () => {
+    await addSpecialist('Synthetic IA One', 'IA');
+    const bound = await api();
+    expect((await bound.getConsultationContext()).search?.availability).toEqual({ availableSpecialists: 2, moreSpecialties: false,
+      specialties: [{ specialty: 'IA', count: 1 }, { specialty: 'Research', count: 1 }] });
+    await bound.interaction!('invite_expert', invitation());
+    expect((await bound.getConsultationContext()).search?.availability).toEqual({ availableSpecialists: 1, moreSpecialties: false,
+      specialties: [{ specialty: 'IA', count: 1 }] });
+  });
+
+  it('shows at most 25 specialties and flags the cut', async () => {
+    const bound = await directoryApi();
+    for (let index = 0; index < 26; index++) await addSpecialist(`Synthetic Many ${index}`, `Specialty${String.fromCharCode(97 + index)}`);
+    const availability = (await bound.getConsultationContext()).search!.availability!;
+    expect(availability.availableSpecialists).toBe(27);
+    expect(availability.specialties).toHaveLength(25);
+    expect(availability.moreSpecialties).toBe(true);
+    expect(availability.specialties.every(entry => entry.count === 1)).toBe(true);
+  });
+
+  it('requires a search term for practiceContext and language, and refuses a cursor without a search, before any query', async () => {
+    const bound = await directoryApi();
+    await addSpecialist('Synthetic Research Two', 'Research');
+    await addSpecialist('Synthetic Research Three', 'Research');
+    const first = await bound.getConsultationContext({ subject: 'Research', limit: 1 });
+    const cursor = first.pagination!.nextCursor!;
+    expect(cursor).toBeTruthy();
+    // A search term lets practiceContext and language rank the results, as before.
+    expect((await bound.getConsultationContext({ subject: 'Research', practiceContext: 'Clinic', language: 'en' })).search?.status).toBe('matched');
+    const queries = vi.spyOn(apiPool, 'query');
+    try {
+      expect(thrownCode(() => bound.getConsultationContext({ practiceContext: 'Clinic' }))).toBe('SEARCH_TERM_REQUIRED');
+      expect(thrownCode(() => bound.getConsultationContext({ language: 'en' }))).toBe('SEARCH_TERM_REQUIRED');
+      expect(thrownCode(() => bound.getConsultationContext({ practiceContext: 'Clinic', language: 'en', limit: 2 }))).toBe('SEARCH_TERM_REQUIRED');
+      expect(thrownCode(() => bound.getConsultationContext({ cursor }))).toBe('INVALID_DIRECTORY_CURSOR');
+      expect(thrownCode(() => bound.getConsultationContext({ cursor: 'bad' }))).toBe('INVALID_DIRECTORY_CURSOR');
+      // Even a well-formed cursor whose fingerprint is that of a call without search terms is refused, not silently ignored.
+      const forged = Buffer.from(JSON.stringify({ v: 1, f: createHash('sha256').update(JSON.stringify([null, null, null, null, account.namespace])).digest('hex'), i: expertId })).toString('base64url');
+      expect(thrownCode(() => bound.getConsultationContext({ cursor: forged }))).toBe('INVALID_DIRECTORY_CURSOR');
+      expect(queries).not.toHaveBeenCalled();
+    } finally { queries.mockRestore(); }
+  });
+
+  it('lets specialization alone find a specialist, and keeps language and practiceContext as ranking only', async () => {
+    const bound = await directoryApi();
+    const ia = await addSpecialist('Synthetic IA One', 'IA');
+    // The reported case: the subject has no word in common with the specialty, the specialization does.
+    const unrelated = await bound.getConsultationContext({ subject: 'Weather forecasts', specialization: 'IA' });
+    expect(ids(unrelated)).toEqual([ia]);
+    expect(unrelated.search).toEqual({ status: 'matched' });
+    expect(ids(await bound.getConsultationContext({ specialization: 'IA' }))).toEqual([ia]);
+    expect(ids(await bound.getConsultationContext({ subject: 'inteligência artificial', specialization: 'IA' }))).toEqual([ia]);
+    // Control: without the specialization the same subject finds nobody, and ranking-only filters do not qualify.
+    expect((await bound.getConsultationContext({ subject: 'Weather forecasts' })).search?.status).toBe('no_match');
+    expect((await bound.getConsultationContext({ subject: 'Weather forecasts', language: 'en', practiceContext: 'Clinic' })).search?.status).toBe('no_match');
+    // Qualifying is an OR: the specialization still adds its score to a specialist the subject also reaches.
+    expect(ids(await bound.getConsultationContext({ subject: 'Research', specialization: 'IA' }))).toEqual([ia, expertId]);
+  });
+
+  it('explains an unmatched search with a notice and the availability, without claiming that nobody is available', async () => {
+    const bound = await directoryApi();
+    await addSpecialist('Synthetic IA One', 'IA');
+    const result = await bound.getConsultationContext({ subject: 'Weather forecasts', language: 'en' });
+    expect(result.experts).toEqual([]);
+    expect(result.pagination).toEqual({ limit: 5, nextCursor: null });
+    expect(result.search?.status).toBe('no_match');
+    expect(result.search?.notice).toContain('No specialty matches the subject you provided.');
+    expect(result.search?.notice).toContain('This does not mean there are no specialists');
+    expect(result.search?.notice).toContain('short and the long form');
+    expect(result.search?.notice).toContain('ask the user for the real topic');
+    expect(result.search?.availability).toEqual({ availableSpecialists: 2, moreSpecialties: false,
+      specialties: [{ specialty: 'IA', count: 1 }, { specialty: 'Research', count: 1 }] });
+    expect(JSON.stringify(result.search)).not.toMatch(/Synthetic|alias/);
+    const bySpecialization = await bound.getConsultationContext({ specialization: 'Zzzunmatched' });
+    expect(bySpecialization.search?.status).toBe('no_match');
+    expect(bySpecialization.search?.notice).toContain('No specialty matches the specialization you provided.');
+  });
+
+  it('answers a match without notice or availability, and a second search with a listed specialty finds the specialist', async () => {
+    const bound = await directoryApi();
+    await addSpecialist('Synthetic IA One', 'IA');
+    await addSpecialist('Synthetic IA Two', 'ia');
+    await addSpecialist('Synthetic Ethics One', 'Etica');
+    await addSpecialist('Synthetic Ethics Two', 'Ética');
+    const matched = await bound.getConsultationContext({ subject: 'Research' });
+    expect(matched.search).toEqual({ status: 'matched' });
+    expect(ids(matched)).toEqual([expertId]);
+    const missed = await bound.getConsultationContext({ subject: 'Weather forecasts' });
+    const listed = missed.search!.availability!.specialties;
+    expect(listed.map(entry => entry.specialty)).toEqual(['Ética', 'IA', 'Research']);
+    for (const { specialty, count } of listed) {
+      const second = await bound.getConsultationContext({ subject: specialty, limit: 25 });
+      expect(second.search).toEqual({ status: 'matched' });
+      expect(second.experts).toHaveLength(count);
+      expect(second.experts.every(expert => /^(IA|Etica|Ética|Research)$/i.test(expert.specialty))).toBe(true);
+    }
+  });
+
+  it('gives a continuation page no notice, never reports no_match outside the first page and keeps cursor validation', async () => {
+    const bound = await directoryApi();
+    for (let index = 0; index < 4; index++) await addSpecialist(`Synthetic Research ${index}`, 'Research');
+    const first = await bound.getConsultationContext({ subject: 'Research', limit: 2 });
+    expect(first.search).toEqual({ status: 'matched' });
+    const cursor = first.pagination!.nextCursor!;
+    const second = await bound.getConsultationContext({ subject: 'Research', limit: 2, cursor });
+    expect(second.search).toEqual({ status: 'matched' });
+    const third = await bound.getConsultationContext({ subject: 'Research', limit: 2, cursor: second.pagination!.nextCursor! });
+    expect(third.search).toEqual({ status: 'matched' });
+    expect(third.pagination?.nextCursor).toBeNull();
+    // The cursor still belongs to its search.
+    expect(thrownCode(() => bound.getConsultationContext({ subject: 'Logistics', limit: 2, cursor }))).toBe('INVALID_DIRECTORY_CURSOR');
+    // Specialists removed after the cursor was issued leave an exhausted page: not a match failure, so no notice.
+    for (const id of [...ids(second), ...ids(third)]) await owner.query('UPDATE expert_channel_identities SET active=false WHERE expert_id=$1', [id]);
+    const exhausted = await bound.getConsultationContext({ subject: 'Research', limit: 2, cursor });
+    expect(exhausted.experts).toEqual([]);
+    expect(exhausted.search).toBeUndefined();
   });
 });
