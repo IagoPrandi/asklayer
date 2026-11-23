@@ -7040,3 +7040,9 @@ O responsável: “prd25 aprovado, publique”.
 | Pendências | (1) Leitura em produção do modo sem `subject`, com o conector atualizado. (2) Ensaio com especialista no WhatsApp: não autorizado e fora do escopo (a E25 não altera o canal). (3) A promoção manual precede o push de `main`, que gera nova deployment automática: conferir o alias e repetir os checks nela (registro abaixo, se houver mudança) |
 
 ---
+
+## 23/11/2026 — E25: verificação depois do push de `main`
+
+Continuação da entrada “E25 concluída: merge, tag e publicação em produção”. Push de `e25/busca-especialistas`, `main` (`fed6687..a498cbf`) e da tag `e25-busca-especialistas` feito com a autorização “publique”. Como previsto na pendência 3, o push de `main` gerou uma deployment de Production automática (`dpl_HRY3EvFd2rpQd3JmigGXX1HXfZt6`, 20:18) que tomou o domínio da candidata promovida (`dpl_CGE7L9FvF7xsgf8sjuWJjfSh2Whq`, que continua READY como rollback imediato para o mesmo código). `check-alias` confirmou `www.useaskhuman.com` na nova deployment em READY; 21 de 21 checks sem autenticação da plataforma; 0 registros de erro nos primeiros 15 minutos; a leitura real do diretório em produção (“inteligência artificial” com `specialization: "IA"`) devolveu `matched` com o especialista “IA”. O metadado de commit não veio no JSON da CLI, então a origem foi conferida pelo comportamento novo e pela data do push. Nenhuma migration, nenhum grant e nenhuma troca do worker. Pendência mantida: ler em produção o modo sem `subject` quando o conector atualizar a lista de ferramentas. Esta entrada não foi enviada ao remoto, para não gerar outra deployment só por documentação; segue no próximo push.
+
+---
