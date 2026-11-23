@@ -175,7 +175,7 @@ Considere a resposta no seu contexto e verifique informações importantes antes
 
 ## 08. Encerramento
 
-## A inteligência artificial sabe muito. Juntos, sabemos mais.
+## Acabe com as incertezas da IA. Consulte especialistas.
 
 **CTA principal:** Conecte seu agente
 

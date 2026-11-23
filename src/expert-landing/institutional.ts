@@ -98,7 +98,7 @@ export function institutionalPage(config: LandingConfig, language: Language = 'e
     <div class="protection">${expertBenefits.map(([title, body]) => `<article><h3>${text(title)}</h3><p>${text(body)}</p></article>`).join('')}</div>
     <div class="institutional-section-action">${expertLink('Join the expert network')}</div></div></div></section>
   <section class="beige" id="faq"><div class="container section-grid"><div class="section-heading"><h2>${text('Your questions, answered here.')}</h2></div><div class="faq-list">${questions.map(([question, answer]) => `<details><summary>${text(question)}<span class="faq-toggle" aria-hidden="true"></span></summary><p>${text(answer)}</p></details>`).join('')}</div></div></section>
-  <section class="container institutional-closing"><h2>${text('AI knows a lot. Together, we know more.')}</h2><div class="institutional-actions">${connect()}${becomeExpert}</div></section></main>
+  <section class="container institutional-closing"><h2>${text('End AI’s uncertainty. Consult experts.')}</h2><div class="institutional-actions">${connect()}${becomeExpert}</div></section></main>
   ${landingFooter(language, config.supportEmail)}
   </body></html>`;
 }

@@ -1,5 +1,13 @@
 # Worklog
 
+## 2026-11-22 — Compactação da abertura institucional e novo fecho
+
+Abri `AGENTS.md`, `.claude/CLAUDE.md`, as skills de design e pós-alteração e o `AskHuman-Landing-Page-Institucional.md`. O `PRD.md` da raiz está ausente. A mudança é um ajuste visual e de texto pedido pelo responsável, sem alteração de marco.
+
+A introdução da abertura voltou à escala compartilhada das landings (16 a 20 px), revertendo o override de 18 a 24 px da entrada anterior, a pedido do responsável. O cartão da conversa passou de 460 para 400 px de altura e de 520 para 480 px de largura (500 para 440 px de altura no celular). O espaço entre o cabeçalho e o conteúdo caiu de 64 para 28 px no desktop (44 para 28 px e 32 para 24 px nas faixas menores), e a coluna do cartão deixou de ter recuo superior. O fecho passou de “A inteligência artificial sabe muito. Juntos, sabemos mais.” para “Acabe com as incertezas da IA. Consulte especialistas.”, com a chave em inglês “End AI’s uncertainty. Consult experts.” e o documento da landing atualizado.
+
+TypeScript, ESLint no escopo, `build:experts`, 18 testes de idioma e privacidade e `git diff --check` passaram. Chromium verificou a prévia local visual-only (`output/language-preview.ts`, porta 3101, encerrada ao final) a 1440, 1100 e 390 px: intro de 20 e 16 px, título de 48 e 32 px, sem rolagem horizontal e com o novo fecho em português. `scripts/verify-institutional-landing.mjs` não foi executado, porque o módulo `playwright` não está instalado no checkout. Sem publicação em produção.
+
 ## 2026-11-21 — Publicação das duas landings em produção
 
 Consultei `AGENTS.md`, `.claude/CLAUDE.md`, `.claude/skills`, a skill de publicação, a referência de pós-alteração, o guia das landings, `vercel.json`, `.vercelignore`, `package.json` e o recibo da versão pública anterior. O `PRD.md` da raiz está ausente. O responsável autorizou a publicação com “publqiue em produção”, após solicitar as revisões da landing de especialistas e da abertura institucional.
