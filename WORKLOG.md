@@ -6647,3 +6647,75 @@ Continuação da publicação de E24 e da landing. O responsável pediu “concl
 **Rollback do worker.** Voltar o `image.env` para a cópia `image.env.prd23-backup` e reiniciar o serviço; a imagem `prd23-c370267` segue no host e aceita o esquema atual (a migration 040 é aditiva).
 
 **Pendências reais.** (1) Verificação autenticada do MCP (`get_service_status` e a leitura com `contactDetails`): sem credencial de teste autorizada; uma busca por credencial em arquivos do usuário foi barrada pelo sistema de permissões e não foi repetida. (2) Ensaio real no WhatsApp: não autorizado; não houve envio, consulta ou gasto. (3) O `aws-mcp` não listou ferramentas e a skill oficial do Toolkit não foi usada.
+
+---
+
+## 2026-11-23 — E25: PRD da busca de especialistas no MCP (rascunho)
+
+**Branch:** `e25/busca-especialistas`, criada a partir de `main` (que já contém a E24 e a tag `e24-portal-especialista`). Sem commit: o PRD vai ao git junto da aprovação do M25.1 (os PRDs estão sob a regra local de ignore de `docs/PRDs`; `WORKLOG.md` é rastreado).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/askhuman-prd-governance/SKILL.md`, `.claude/skills/prd-etapas/SKILL.md` e seus modelos de PRD de etapa e de WORKLOG, `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, visão geral, PRD-23, PRD-24 e manutenção), `docs/PRDs/Lancamento/PRD-E23-Feedback-Obrigatorio-MCP.md`, `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md` (cabeçalho, seções 1 a 4), a memória do projeto sobre branches de trabalho, `WORKLOG.md` (entradas de rascunho da E24 e final) e o código de `src/runtime/free-api.ts`, `src/services/call-service.ts`, `src/interactions/schema.ts`, `src/consultations/schema.ts`, `src/mcp/server.ts`, `src/mcp/instructions.ts`, `test/free-api.integration.test.ts` e `docs/public-access.md` (por busca). Raiz `PRD.md` ausente.
+
+Nenhum custo real. Três chamadas somente de leitura ao diretório de produção pelo conector MCP real, com assuntos genéricos (“inteligência artificial”, “IA”, “AI artificial intelligence”); nenhuma investigação criada, nenhum especialista consultado.
+
+O responsável: “sim, abra PRD para: Texto: deixar claro na descrição da ferramenta e nas instruções que o subject filtra o resultado. […] Resposta: incluir na resposta vazia um aviso de que nenhuma especialidade bateu com o assunto, sem afirmar que não há especialistas. Comportamento: permitir uma consulta de disponibilidade sem filtro de assunto quando não foi encontrado especialistas fazendo por busca, devolvendo só especialidades e contagem, sem dados pessoais. Filtro specialization: fazer com que ele também qualifique o especialista, e não só ordene. […] Instrução e resposta vazia: orientar o agente a tentar sinônimos e curto/longo, e fazer a resposta vazia dizer que nenhuma especialidade bateu com aquele assunto.”
+
+| Item | Registro |
+|---|---|
+| Origem | Duas contas de agente receberam `experts: []` em 23/11/2026 (assuntos “disponibilidade de especialistas” e “inteligência artificial” com `specialization: "IA"`). A segunda conta afirmou que o especialista “não aparece mais como disponível” |
+| Diagnóstico | A correspondência exige uma palavra do `subject` em comum com a especialidade (`free-api.ts:101-106`); `specialization` só soma pontos. Produção: “IA” encontra o especialista (`available: true`, especialidade “IA”); “inteligência artificial” e “AI artificial intelligence” voltam vazios |
+| PRD | `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` v0.1, rascunho, 10 achados, milestones M25.1 a M25.4, decisões D-E25-1 a D-E25-4 com proposta padrão |
+| Pedido em quatro frentes | Texto (M25.3), aviso (M25.2), disponibilidade sem assunto como retorno do mesmo `get_consultation_context` (M25.2, D-E25-2), `specialization` qualifica (M25.2, D-E25-1), instrução de sinônimos (M25.3, D-E25-4) |
+| Interpretação a confirmar | “Consulta de disponibilidade sem filtro de assunto quando a busca não encontrou” foi lida como campo `search.availability` no mesmo retorno, e não como ferramenta ou modo novo (D-E25-2) |
+| PRD geral | v0.96, nova linha e seção PRD-25; escopo de 25 PRDs |
+| Portão | `verificar_portao.py` deve dar FALHA até a aprovação; nenhum arquivo de `src/` ou `test/` foi alterado |
+| Reabertura registrada | A regra de relevância do diretório da M22.3 (PRD-22) muda para o MCP público gratuito; o aceite histórico do PRD-22 permanece |
+| Pendência | Aprovação do PRD e das decisões D-E25-1 a D-E25-4 pelo responsável; a tarefa parou na entrega do PRD |
+
+---
+
+## 2026-11-23 — E25: PRD revisado (v0.2) — o agente lista as especialidades antes de buscar
+
+**Branch:** `e25/busca-especialistas`. Sem commit: o PRD aguarda a aprovação do M25.1.
+
+**Documentos abertos antes da tarefa:** `WORKLOG.md` (entrada anterior da E25), `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` (inteiro), `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, linha e seção do PRD-25), `src/runtime/free-api.ts` (início do `getConsultationContext`), `test/free-api.integration.test.ts` (linha 125 e vizinhança) e as skills `askhuman-prd-governance` e `prd-etapas` já carregadas na tarefa anterior. Raiz `PRD.md` ausente.
+
+Nenhum custo real. Nenhuma chamada nova ao MCP nem ao banco.
+
+O responsável: “acredito que primeiro o agente deva perdir a lista de especialistas com as especialidades para saber quais especialidades existem e fazer um busca sem ficar chutando”.
+
+| Item | Registro |
+|---|---|
+| Mudança pedida | O agente passa a conhecer as especialidades antes de buscar, em vez de começar por uma busca com um assunto adivinhado |
+| PRD | v0.1 para v0.2. Novo modo diretório: `subject` opcional; sem `subject` nem `specialization`, o retorno é `search.status = "directory"` com `availability` e sem lista de especialistas. O mesmo bloco `availability` continua no `no_match`. `practiceContext` ou `language` sozinhos dão `SEARCH_TERM_REQUIRED`. Instruções passam a mandar listar as especialidades antes de buscar |
+| Achado novo | 11: o teste atual `free-api.integration.test.ts:125` exige `subject` (`toThrow(/subject/i)`) e muda no M25.2.3 |
+| Decisões | D-E25-2 alterada pelo responsável, com a proposta original preservada; D-E25-5 nova (A: `subject` opcional no mesmo `get_consultation_context`, B: ferramenta própria), proposta A |
+| Interpretação a confirmar | O pedido foi lido como modo de uma só ferramenta (D-E25-5, A). Se o responsável preferir uma ferramenta própria, muda o M25.2 e a descrição do MCP |
+| PRD geral | v0.97; linha e seção do PRD-25 com 11 achados e D-E25-1 a D-E25-5 |
+| Esforço | M25.2 de 0,75 d para 1 d; total ≈ 2,25 dias úteis |
+| Portão | continua FALHA até a aprovação; nenhum arquivo de `src/` ou `test/` alterado |
+| Pendência | Aprovação do PRD e das decisões D-E25-1 a D-E25-5 pelo responsável |
+
+---
+
+## 2026-11-23 — E25: PRD v0.2 e M25.1 aprovados
+
+**Branch:** `e25/busca-especialistas`. Commit `docs(e25): PRD da busca de especialistas no MCP e M25.1 (reconhecimento) aprovada`, sem push (não pedido). O PRD fica sob a regra local de ignore de `docs/PRDs` e não entra no commit; `WORKLOG.md` e o PRD geral entram.
+
+**Documentos abertos antes da tarefa:** `WORKLOG.md` (entradas anteriores da E25), `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` (milestone M25.1, decisões, status), `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, linha e seção do PRD-25) e a skill `prd-etapas` (portão e registro de aprovação). Raiz `PRD.md` ausente.
+
+Nenhum custo real.
+
+O responsável: “aprovo”.
+
+- [x] **M25.1 aprovado** (23/11/2026, aceite explícito do responsável)
+
+| Item | Registro |
+|---|---|
+| Aprovado | PRD v0.2 e M25.1 (reconhecimento), a pedido de “aprove o PRD e responda à D-E25-5; pode responder só ‘aprovado’ para aceitar as propostas padrão” |
+| Decisões | D-E25-1 (`specialization` qualifica, com “ou”), D-E25-2 (modo diretório e `availability` no `no_match`, com a variante do responsável), D-E25-3 (contagem total e até 25 especialidades), D-E25-4 (sinônimos com o agente, por instrução) e D-E25-5 (alternativa A, `subject` opcional na mesma ferramenta) decididas pelas propostas padrão |
+| Registros | PRD: `[x]` em `**M25.1 aprovado**`, nos submilestones e nos critérios, Status e história das decisões. PRD geral v0.98: linha, seção e cabeçalho |
+| Portão | `verificar_portao.py --etapa E25 --milestone M25.2` deve passar a dar OK; nenhum arquivo de `src/` ou `test/` alterado |
+| Próximo | M25.2 (diretório de especialidades, `specialization` qualifica, aviso e disponibilidade), por subagente Sonnet com esforço high. Não iniciado: começa quando o responsável pedir |
+
+---
