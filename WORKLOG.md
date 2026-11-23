@@ -7014,3 +7014,29 @@ O responsável: “prd25 aprovado, publique”.
 | Autorização | “publique” cobre o encerramento (merge `--no-ff` em `main`, tag `e25-busca-especialistas` e push) e a publicação em produção do pacote identificado; os efeitos ficam registrados em entrada própria |
 
 ---
+
+## 23/11/2026 — E25 concluída: merge, tag e publicação em produção
+
+**Branch:** `e25/busca-especialistas` → `main`. Merge `--no-ff` `65a75b1`, tag anotada `e25-busca-especialistas` no merge e commit de encerramento `docs(e25): E25 concluída; merge 65a75b1 e tag e25-busca-especialistas`. Push das duas branches e da tag feito depois da promoção (ver abaixo).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md` e `references/modelo-worklog.md` (§5), `.claude/skills/askhuman-production-release/SKILL.md` e `references/coordinated-release.md`, `vercel.json`, `.vercelignore`, `package.json`, o recibo de E24 deste arquivo, o PRD da E25 (M25.4, §8) e o registro geral (PRD-25). Raiz `PRD.md` ausente.
+
+O responsável: “prd25 aprovado, publique”.
+
+| Item | Registro |
+|---|---|
+| Autorização | “publique” cobre o encerramento (merge, tag e push) e a publicação em produção do pacote identificado: o pacote da E25 (código, testes e documentação já descritos nas entradas anteriores). Sem migration, sem alteração de grants e sem troca do worker |
+| Pacote | Revisão `65a75b1` (merge da E25 em `main`) numa worktree isolada. 451 arquivos; contra o pacote publicado de E24 (manifesto `3cff37fe…`) mudaram 7: `src/runtime/free-api.ts`, `src/consultations/schema.ts`, `src/mcp/server.ts`, `src/mcp/instructions.ts`, `docs/public-access.md`, `WORKLOG.md` e o registro geral. Manifesto SHA-256 `a4b848c1d4446186103dfd5c2cf2e5a50b93fbfa0a4101105a15e45504501bfd` (`output/e25-release/candidate-manifest.json`) |
+| Verificação local | No pacote exato: `npm run build`, `npx tsc --noEmit`, `npm run lint` e `git diff --check` limpos; `public-mcp`, `public-function`, `free-api-config` e `vercel-routing`: 70 testes aprovados. A suíte completa da etapa (1448 aprovados, 7 falhas pré-existentes reproduzidas na base) está na entrada da M25.4 |
+| Por que sem worker | Nenhum arquivo alterado roda no worker WhatsApp: `free-api.ts`, `server.ts` e `instructions.ts` servem só a função do MCP, e o campo `search` do esquema de saída é aditivo e opcional. O worker em serviço segue compatível |
+| Vercel — base | `www.useaskhuman.com` servia `dpl_Hq6rvWagGKp1GGFs3AsG3y4e77TV` (criada às 14:46 por deploy automático do push de `main` da E24), que é o rollback compatível (sem mudança de banco) |
+| Vercel — Preview | `askhuman-landing-41kipxmem`: 11 checks passaram e 9 falharam com 500 nas rotas de portal e OAuth, o mesmo comportamento já registrado nos Previews anteriores (variáveis de Preview que não pertencem ao projeto de interação) |
+| Vercel — candidato | `dpl_CGE7L9FvF7xsgf8sjuWJjfSh2Whq`, Production com `--skip-domain`, READY, proteção ativa: 21 de 21 checks (matriz mais 2 casos desta publicação), alias ainda na base. Promovido às 20:16 (America/Sao_Paulo); `check-alias` confirmou que `www.useaskhuman.com` serve o candidato em READY; 21 de 21 checks no domínio sem autenticação da plataforma |
+| Logs | Consulta de erro da nova deployment nos primeiros 30 minutos: 0 registros |
+| Teste funcional em produção (só leitura, sem contato com especialistas, sem criar investigação, sem custo) | Pelo conector MCP da sessão: `get_service_status` respondeu (janela aberta, pagamentos desativados). `get_consultation_context` com “inteligência artificial” e `specialization: "IA"` devolveu `search.status` igual a `matched` e o especialista de especialidade “IA” (antes da E25 voltava vazio). Com “inteligência artificial” sozinho devolveu `no_match`, com o aviso (“This does not mean there are no specialists…”) e a disponibilidade (2 especialistas, 2 especialidades, sem dados pessoais) |
+| Limite do teste | O modo sem `subject` (diretório) não foi exercitado em produção: o conector da sessão guardava o esquema antigo da ferramenta (`subject` obrigatório) e o cliente recusa a chamada antes de chegar ao servidor. Cobertura local: testes de integração, consulta local da M25.4.2 e o teste de `tools/list` sobre a descrição nova. Pendente: repetir a chamada sem `subject` quando o conector atualizar a lista de ferramentas |
+| Ferramentas | A CLI Vercel 64.3.1 não aceita `--non-interactive` em `smoke.mjs` e `check-alias.mjs`; usei cópias em `output/e25-release/tools/`, sem alterar a skill (mesma solução da E24). Evidências sanitizadas em `output/e25-release/` |
+| Rollback | Promover de volta `dpl_Hq6rvWagGKp1GGFs3AsG3y4e77TV` (`vercel promote`); não há migration nem mudança de grants a desfazer |
+| Pendências | (1) Leitura em produção do modo sem `subject`, com o conector atualizado. (2) Ensaio com especialista no WhatsApp: não autorizado e fora do escopo (a E25 não altera o canal). (3) A promoção manual precede o push de `main`, que gera nova deployment automática: conferir o alias e repetir os checks nela (registro abaixo, se houver mudança) |
+
+---
