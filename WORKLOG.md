@@ -6865,3 +6865,134 @@ O responsável: “implemente prd25. autorizo a aprovação de milestones por cr
 | Próximo | M25.4 (verificação integral e encerramento): último milestone, só com o aceite explícito do responsável e a Definition of Done |
 
 ---
+
+## 23/11/2026 — E25: M25.4 (Verificação integral e encerramento) — entregue
+
+**Branch:** `e25/busca-especialistas`. Sem commit: aguarda a revisão do orquestrador, o aceite do responsável e a assinatura da Definition of Done. Nenhuma operação git que altere o repositório foi feita (só um `git worktree` descartável do commit-base, criado e removido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md` e `AGENTS.md` (idioma, ortografia, nada de fallback que esconda erro), `.claude/skills/prd-etapas/SKILL.md` (§2 “Último milestone”, §3 com “Aprovação por critérios”, §7), `.claude/skills/prd-etapas/references/modelo-briefing.md` (§2) e `modelo-worklog.md` (§2 e §5, só leitura), `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` (inteiro: `### M25.4`, §5.5, §8, §9, §10), `WORKLOG.md` (entradas da E25, “M25.2 — entregue” até “M25.3 aprovada por critérios”), `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, linha e seção do PRD-25; somente leitura, não alterado), `test/free-api.integration.test.ts` e `test/public-mcp.integration.test.ts` (para montar a consulta local). Raiz `PRD.md` ausente.
+
+Nenhum custo real: PostgreSQL descartável local (`askhuman-e25-test`, loopback 55436; bancos `askhuman_e25_test`, `askhuman_e25_dir_test` e `askhuman_e25_landing_test`, criados dentro do mesmo container), dados sintéticos, nenhuma chamada a produção, ao MCP público, ao Neon, à Vercel, à AWS nem ao WhatsApp, nenhuma mensagem enviada. Esta tarefa só alterou o PRD da etapa e este arquivo; nenhum código, teste, configuração, dependência, migração nem o PRD geral.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele. Portão de milestone não aplicável a esta tarefa de verificação (a M25.3 já estava fechada com os commits `c4f4a16` e `1a45865`; `verificar_portao.py --sequencia` dá OK).
+
+| Submilestone | Entregue |
+|---|---|
+| M25.4.1 | `npx tsc --noEmit`, `npm run lint` e `npm run build` com exit 0; suíte completa em PostgreSQL descartável; cada falha reproduzida (ou provada intermitente) no commit-base `fed6687` |
+| M25.4.2 | Script descartável `consulta_diretorio_m25_4.mts` no rascunho: consulta de leitura ao diretório local, três casos do PRD, todos OK |
+| M25.4.3 | `verificar_prd.py`, `check_prds.py`, `verificar_portao.py --sequencia` e `git diff --check` sem FALHA; conferência à mão do PRD geral, do PRD e do WORKLOG |
+| Segredos e intocados | Varredura literal com contagens; `git diff` do caminho pago e da rota HTTP interna vazio |
+
+### Evidências (critérios da M25.4)
+
+| Critério | Evidência |
+|---|---|
+| Nenhuma falha nova em relação a `main`; pré-existentes citadas | Tabela “Suíte” abaixo: das 7 falhas e dos 2 erros de gancho da suíte completa, 6 falham iguais na base, 2 grupos são intermitentes também na base e 1 arquivo não rodou por falta de variável (passa em HEAD). Nenhuma falha existe só em HEAD |
+| Varredura de credenciais sem achados | 0 ocorrências de valores de classe segredo (ver “Varredura de segredos”) |
+| Checklist da §8 completo e assinado | Evidências escritas na §8 do PRD, caixas desmarcadas; assinatura ***pendente de autorização do responsável*** |
+
+### Verificações de código
+
+| Verificação | Resultado |
+|---|---|
+| `npx tsc --noEmit` | exit 0, 15,9 s (saída vazia em `m254_tsc.txt`) |
+| `npm run lint` | exit 0, 29,6 s, sem avisos (`m254_lint.txt`) |
+| `npm run build` | exit 0, 16,3 s; `dist/` é ignorado pelo Git e `git status` ficou limpo (`m254_build.txt`) |
+| Cobertura | Indisponível: `@vitest/coverage-v8` não instalado (nada foi instalado) |
+| Comandos | Vitest rodado pelo PowerShell (pelo Git Bash falha com “Vitest failed to find the current suite”, como já registrado na M25.2); `TEST_DATABASE_URL` aponta para `askhuman_e25_test` |
+
+### Suíte completa (HEAD `1a45865`)
+
+`npx vitest run`, 1622,7 s (27 min), saída em `m254_suite.txt` e `m254_suite.json` do rascunho (`C:\Users\iagoo\AppData\Local\Temp\claude\cf3f3b5bed2e4c61\6a611f48-c923-41d9-b791-f47e7e6546e4\scratchpad`):
+
+- **Arquivos:** 73 (6 falhados, 65 aprovados, 2 pulados). **Testes:** 1466 (1448 aprovados, 11 pulados, 7 falhados). Exit 1.
+- **Pulados:** `native-privacy-live.test.ts` (2 testes, exige sessão nativa real e `NATIVE_PRIVACY_SESSION_FILE`) e `solana-gateway.integration.test.ts` (9 testes, exige `RUN_SOLANA_LOCAL_TESTS`). Não rodaram por falta de pré-requisito, que implicaria sessão real ou validador Solana, fora do escopo.
+- **Arquivos do módulo da etapa, todos aprovados:** `free-api.integration.test.ts` (22), `public-mcp.integration.test.ts` (35), `public-mcp.test.ts` (11), `continuous-consultation.test.ts` (8).
+- **`expert-landing.integration.test.ts` não rodou na suíte** (0 testes): exige `LANDING_TEST_DATABASE_URL` selecionando um banco `_test`. Rodado à parte com `askhuman_e25_landing_test`: 43 de 43 em HEAD, em 4 execuções.
+
+**Falhas e reprodução na base `fed6687`** (worktree descartável em `C:\Users\iagoo\AppData\Local\Temp\e25b`, com `node_modules` ligado por junção, mesmo banco, nunca em paralelo com outra execução; o caminho do rascunho passava do limite de nomes de arquivo do Windows no checkout de `.claude/skills/solana-dev/ext`, e o worktree foi criado num caminho curto). Execuções: os 6 arquivos na base e em HEAD (`m254_cmp_base.json`, `m254_cmp_head.json`), mais repetições de `telegram-preferences` e `expert-landing` (3 por lado) e de `expert-portal` (2 por lado):
+
+| Arquivo e teste | Suíte em HEAD | Base `fed6687` | HEAD isolado | Conclusão |
+|---|---|---|---|---|
+| `calls.integration.test.ts` > `creates a call for an explicitly selected expert` | falhou | falhou igual | falhou igual | Pré-existente. A resposta traz `interactionLanguage` e o `toStrictEqual` (linha 162) não o espera |
+| `payments.integration.test.ts` > `discovers exact prices and specialists, supports independent selection and exposes sessions for resumption` | falhou | falhou igual | falhou igual | Pré-existente. Mesma causa (`interactionLanguage`, linha 326) |
+| `payments.integration.test.ts` > `preserves the maximum rendered free initial within the Telegram limit` | falhou | falhou igual | falhou igual | Pré-existente: “The rendered question exceeds the transport limit” |
+| `payments.integration.test.ts` > `preserves the maximum rendered free followup within the Telegram limit` | falhou | falhou igual | falhou igual | Pré-existente, mesma mensagem |
+| `public-access.integration.test.ts` > `runs the operator CLI with private exclusive delivery, rotation and revocation` | falhou | falhou igual | falhou igual | Pré-existente: `PUBLIC_ACCESS_OPERATION_FAILED` |
+| `public-access.integration.test.ts` > `upgrades an existing M2 database with exclusive operator issuance and explicit grant reconciliation` | falhou | falhou igual | falhou igual | Pré-existente: ENOENT no `unlink` do arquivo de saída |
+| `telegram-preferences.integration.test.ts` > `clears identity overrides at expiry but retains charging overrides` | falhou | falhou em 1 de 4 | passou em 4 de 4 | Intermitente, também na base (mesma asserção “Identity source: locked” contra “Your identity window ended…”) |
+| `expert-portal.integration.test.ts` (gancho `afterAll` de 10 s e do banco temporário de 60 s) | 2 erros de gancho; 88 de 88 testes aprovados | 1 de 3 execuções com erro de gancho, 88 de 88 sempre | 2 de 4 execuções com erro de gancho (inclui a suíte), 88 de 88 sempre | Intermitente, também na base: encerramento lento do portal sob carga do Docker; nenhum teste falha |
+| `expert-landing.integration.test.ts` | não rodou (sem `LANDING_TEST_DATABASE_URL`) | 1 teste falha (503) em 4 de 4 | passa 43 de 43 em 4 de 4 | Sem falha em HEAD. A falha da base é do worktree, que não tem `dist/` (ignorado pelo Git); depois de `npm run build` nele, 43 de 43 |
+
+Histórico conhecido do PRD-21 (“runs the operator CLI…” e “upgrades an existing M2 database…” em `public-access.integration.test.ts`): confirmado por medição própria, nas duas execuções da base e de HEAD. Correção sugerida, fora desta etapa (não aplicada): atualizar os `toStrictEqual` de `calls` e `payments` para incluir `interactionLanguage`; investigar o limite renderizado do Telegram em `payments` e a falha do CLI do operador em `public-access` (na segunda, o teste termina com ENOENT ao apagar o arquivo de saída, o que sugere que o CLI não chegou a gravá-lo, sem que isso tenha sido investigado); dar `hookTimeout` maior ao `afterAll` de `expert-portal` e rever o relógio do teste de expiração de identidade em `telegram-preferences`. Worktree removido (`git worktree remove --force`, junção desfeita com `rmdir` antes); `git worktree list` ficou idêntico ao registrado antes (o repositório principal e os 7 worktrees de publicação que já existiam, nenhum meu).
+
+### Consulta de leitura ao diretório local (M25.4.2)
+
+Script `consulta_diretorio_m25_4.mts` no rascunho (`npx tsx`), saída em `m254_consulta.txt`. Banco `askhuman_e25_dir_test` (descartável, loopback), migrado, com 3 especialistas sintéticos (“IA”, “Research” e “Direito Tributário”), WhatsApp com consentimento, disponíveis, no horário de atendimento; domínio de `createFreeApiDomain` com o papel restrito da API e `PrivacyService.forFreeConnection()`; cada resposta validada por `consultationContextSchema`. Nenhum especialista real, nenhuma investigação, nenhuma mensagem enviada. (O console do Windows mostra os acentos com a codificação trocada no arquivo de saída; os dados estão corretos, e as verificações comparam a cadeia com acentos.)
+
+| Caso | Resposta (resumida, sem dados pessoais) |
+|---|---|
+| (a) sem `subject` | `search.status: "directory"`, `experts: []`, `nextCursor: null`, aviso de diretório, `availableSpecialists: 3`, `specialties`: “Direito Tributário” 1, “IA” 1, “Research” 1, `moreSpecialties: false`. Sem alias, ID, nome, e-mail nem canal |
+| (b) “inteligência artificial” e `specialization: "IA"` | `search.status: "matched"`, 1 especialista, especialidade “IA”, `available: true`; sem aviso e sem disponibilidade |
+| (c) “inteligência artificial”, sem `specialization` | `search.status: "no_match"`, `experts: []`, aviso (“No specialty matches the subject you provided. This does not mean there are no specialists…”, com a orientação de ligar o termo a uma especialidade, tentar a forma curta e a longa e perguntar o tema real) e a mesma disponibilidade da chamada (a) |
+| extra | Recomeçar com “IA”, a especialidade listada, encontra o especialista (`matched`) |
+
+Resultado: 7 verificações, todas OK (“RESULTADO: todas as verificacoes OK”).
+
+### Varredura de segredos
+
+`varredura_segredos_m25_4.py` no rascunho (saída em `m254_segredos.txt`): lê os valores de `.env`, `.env.local`, `.env.preview.local` e das variáveis de ambiente com nome de credencial e imprime só o nome da variável e contagens. 88 fontes lidas, 36 ignoradas (menos de 12 caracteres ou genéricas: `true`, `localhost`, portas), 47 valores distintos avaliados, dos quais 28 de classe segredo (token, senha, URL de banco, chave, por nome ou por URL com usuário e senha) e 19 de configuração pública (origens, e-mail de suporte, identificadores e endereços públicos).
+
+| Alvo | Valores de classe segredo | Valores de configuração pública |
+|---|---|---|
+| 2729 arquivos rastreados (`git ls-files`) | 0 | 180 |
+| `WORKLOG.md` | 0 | 39 |
+| `docs/PRDs/**` (inclui os ignorados pelo Git) | 0 | 28 |
+| Saídas e scripts do rascunho (53 arquivos) | 0 | 2 |
+| `git log --all -p` (28,8 MB) | 0 | 394 |
+
+Padrões conhecidos nos arquivos rastreados: chave privada PEM 0, `sk-` 0, `ghp_`/`gho_`/`github_pat_` 0, JWT 0, `AKIA` 0. Os valores de configuração pública são URLs de origem e de API, e-mail de suporte, versão da política, identificadores de programa e de mint de teste e o nome da branch do banco: não são credenciais. Os scripts do rascunho trazem só a senha sintética do banco descartável local.
+
+### Caminho pago, rota HTTP interna e escopo
+
+- `git diff --stat fed6687..HEAD -- src/http/routes.ts src/services/call-service.ts src/interactions/schema.ts`: **vazio**.
+- `git diff fed6687..HEAD --stat`: 10 arquivos, 647 inserções, 20 remoções: `WORKLOG.md` (218), `docs/PRDs/PRD-Geral-Implementacao.md` (19), `docs/public-access.md` (30), `src/consultations/schema.ts` (12), `src/mcp/instructions.ts` (2), `src/mcp/server.ts` (12), `src/runtime/free-api.ts` (67), `test/free-api.integration.test.ts` (184), `test/public-mcp.integration.test.ts` (55), `test/public-mcp.test.ts` (68). Commits da etapa: `eb171fd`, `60d1453`, `dd61787`, `c4f4a16`, `1a45865`. O PRD da etapa fica ignorado pelo Git (`.gitignore`, `docs/PRDs`).
+- `git status` ao começar: limpo. Ao terminar: só `WORKLOG.md` alterado (o PRD é ignorado pelo Git).
+- `git diff --check`: sem saída.
+
+### Verificadores e coerência (M25.4.3)
+
+- `python .claude/skills/prd-etapas/scripts/verificar_prd.py docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md`: OK.
+- `python .claude/skills/askhuman-prd-governance/scripts/check_prds.py --root .`: PASS, 25 PRDs.
+- `python .claude/skills/prd-etapas/scripts/verificar_portao.py --etapa E25 --prd docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md --sequencia`: OK.
+- Conferência à mão: o Status do PRD da etapa, a linha de “Situação” e a seção PRD-25 do PRD geral e o cabeçalho do PRD geral (v1.00) contam a mesma história: M25.1 aprovado pelo responsável, M25.2 e M25.3 aprovadas por critérios em 23/11/2026, M25.4 aberta. Nenhuma divergência a corrigir agora. Itens do PRD geral que ficam para o orquestrador depois da aceitação: dizer que a M25.4 foi entregue e verificada, o aceite e a DoD, o merge e a tag (a seção ainda diz “Verificação integral e encerramento (M25.4) pendentes”, o que é verdade até o aceite). Os critérios da M25.2 e da M25.3 têm evidência com teste nomeado e mutação (7 de 7 mortas em cada uma); os 76 testes dos quatro arquivos do módulo seguem aprovados na suíte completa.
+
+### Definition of Done (§8 do PRD, caixas desmarcadas)
+
+| Item | Evidência |
+|---|---|
+| Todos os critérios de M25.1 a M25.4 com evidência | M25.1 a M25.3 já fechadas; M25.4 com a evidência acima. Marcação ***pendente de autorização do responsável*** |
+| Listar as especialidades, sem assunto, antes de buscar | Consulta local (a): `directory` com 3 especialidades e contagem; testes da M25.2 e da M25.3 |
+| Busca sem correspondência nunca vazia sem aviso e disponibilidade | Consulta local (c): `no_match` com aviso e disponibilidade; teste da M25.2 |
+| Nenhum dado pessoal pela disponibilidade | Consulta local (a); teste de chaves exatas |
+| `specialization` encontra | Consulta local (b); teste da M25.2 |
+| Descrição e instruções orientam tema real, sinônimos e nova tentativa | Testes da M25.3 (`tools/list` e `initialize`); aviso do `no_match` |
+| Nenhuma credencial | Varredura: 0 de classe segredo em arquivos, WORKLOG, PRDs, rascunho e histórico git |
+| Caminho pago e rota HTTP interna intocados | `git diff` vazio nos três arquivos |
+| Merge e tag; PRD geral; publicação | ***Pendente de autorização do responsável***; publicação em produção fora da etapa |
+
+### Desvios e observações
+
+- **Falhas pré-existentes:** a suíte completa não passa limpa, mas nenhuma falha é nova (tabela acima). As seis falhas determinísticas já existiam na base; duas famílias são intermitentes também na base; uma exigia variável de ambiente local. O critério da M25.4 (“nenhuma falha nova em relação a `main`”) está atendido, e as pré-existentes foram citadas com a reprodução.
+- **Worktree da base em caminho curto:** fora do rascunho, em `C:\Users\iagoo\AppData\Local\Temp\e25b`, por limite de comprimento de caminho no Windows; removido ao final. A primeira tentativa, no rascunho, falhou no checkout e foi desfeita sem efeito no repositório principal (a junção foi removida com `rmdir`, sem tocar `node_modules`).
+- **Bancos criados:** `askhuman_e25_dir_test` e `askhuman_e25_landing_test`, no container `askhuman-e25-test`; permanecem para o responsável remover com o container.
+- **Página de continuação esgotada:** continua como refino `*M25.2:*` (d), sem decisão; sem impacto nos critérios.
+- **Não feito (fora da tarefa):** commit, push, merge, tag, PRD geral, publicação em produção.
+
+### Pendente
+
+- Aceite explícito da M25.4 pelo responsável e assinatura da Definition of Done (§8), com a marcação das caixas.
+- Revisão do orquestrador e commit `docs(e25): M25.4 aprovada; Definition of Done assinada` depois do aceite; merge `--no-ff` em `main`, tag `e25-busca-especialistas`, PRD geral e commit de encerramento (`modelo-worklog.md` §5).
+- Publicação em produção: separada, só com autorização própria (skill `askhuman-production-release`).
+
+---
