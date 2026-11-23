@@ -13,14 +13,16 @@ describe('vercel.json routing', () => {
     ['/admin', '/api/admin'], ['/admin/', '/api/admin'], ['/admin/experts', '/api/admin'], ['/admin/experts/9f/approve', '/api/admin'],
     ['/sign-in', '/api/portal'], ['/sign-in?next=/app', '/api/portal'], ['/consent', '/api/portal'],
     ['/app', '/api/portal'], ['/app/keys', '/api/portal'], ['/app/apps/3/revoke', '/api/portal'],
-    ['/expert', '/api/portal'], ['/expert/profile', '/api/portal'],
+    ['/expert', '/api/portal'], ['/expert/profile', '/api/portal'], ['/expert/settings', '/api/portal'], ['/expert/account/deactivate', '/api/portal'],
     ['/api/auth/sign-in/magic-link', '/api/portal'], ['/api/auth/callback/google', '/api/portal'], ['/api/auth/jwks', '/api/portal'],
     ['/.well-known/oauth-authorization-server/api/auth', '/api/portal'], ['/.well-known/oauth-protected-resource/mcp', '/api/portal'],
-    ['/portal-assets/sign-in.js', '/api/portal'], ['/portal-assets/admin.js', '/api/portal'],
+    ['/portal-assets/sign-in.js', '/api/portal'], ['/portal-assets/admin.js', '/api/portal'], ['/portal-assets/language.js', '/api/portal'],
   ])('sends %s to %s', (path, expected) => expect(destination(path)).toBe(expected));
 
   it.each([
     '/', '/?lang=pt-BR', '/experts', '/experts?lang=en', '/experts/', '/experts/privacy', '/experts/assets/landing.css', '/terms',
+    // The brand files of the portal header and footer are the landing's, served on the same origin by the catch-all.
+    '/experts/assets/askhuman-monogram.svg', '/experts/assets/askhuman-wordmark.svg', '/experts/assets/askhuman-logo.svg',
     '/public/expert-pre-registrations', '/public/mcp-waitlist', '/internal/maintenance',
     // Names that only start like a portal path belong to the landing: no prefix collision.
     '/expertise', '/appendix', '/administrator', '/mcp-guide', '/sign-in-help', '/consents', '/portal-assets-old',

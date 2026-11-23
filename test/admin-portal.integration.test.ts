@@ -17,7 +17,7 @@ import { WhatsAppOperations } from '../src/whatsapp/operations.js';
 import { digest } from '../src/interactions/privacy.js';
 import { withTransaction } from '../src/db/pool.js';
 import { syntheticPrivacy } from './helpers/privacy.js';
-import { CapturingMailer, TEST_SECRET, freshAddress, postJson, signInWithLink, startAdmin, startPortal, type RunningPortal } from './helpers/portal-server.js';
+import { CapturingMailer, TEST_SECRET, TEST_SUPPORT_EMAIL, freshAddress, postJson, signInWithLink, startAdmin, startPortal, type RunningPortal } from './helpers/portal-server.js';
 
 // This fixture migrates and truncates. It must never select a hosted or existing product database.
 const url = process.env.TEST_DATABASE_URL;
@@ -244,7 +244,7 @@ describe('M21.6.1 the admin role and the startup verification', () => {
     await owner.query(grant);
     try {
       await expect(assertAccountDatabaseRole(adminPool, ADMIN_WEB_ROLE)).rejects.toThrow(/ACCOUNT_DATABASE_ROLE_(EXCESS_PRIVILEGE|PRIVILEGED)/);
-      await expect(buildAdminApp({ pool: adminPool, config: { origin: admin.origin, secret: TEST_SECRET }, logger: false }))
+      await expect(buildAdminApp({ pool: adminPool, config: { origin: admin.origin, secret: TEST_SECRET, supportEmail: TEST_SUPPORT_EMAIL }, logger: false }))
         .rejects.toThrow(/ACCOUNT_DATABASE_ROLE_(EXCESS_PRIVILEGE|PRIVILEGED)/);
     } finally { await owner.query(revoke); }
     await installAccountDatabaseRoles(owner);
@@ -253,7 +253,7 @@ describe('M21.6.1 the admin role and the startup verification', () => {
 
   it('refuses the owner credential and any other role in place of the admin role', async () => {
     for (const pool of [owner, portalPool, apiPool, operatorPool])
-      await expect(buildAdminApp({ pool, config: { origin: admin.origin, secret: TEST_SECRET }, logger: false })).rejects.toThrow('ACCOUNT_DATABASE_ROLE_MISMATCH');
+      await expect(buildAdminApp({ pool, config: { origin: admin.origin, secret: TEST_SECRET, supportEmail: TEST_SUPPORT_EMAIL }, logger: false })).rejects.toThrow('ACCOUNT_DATABASE_ROLE_MISMATCH');
   });
 });
 
@@ -465,7 +465,7 @@ describe('M21.6.2 the review actions', () => {
     expect(expertPage).toContain('More information requested');
     expect(expertPage).toContain('Please add your registration number and the &lt;i&gt;year&lt;/i&gt; you graduated.');
     expect(expertPage).not.toContain('<i>year</i>');
-    expect(expertPage).toContain('You are eligible');
+    expect(expertPage).toContain('Available for invitations');
     expect((await owner.query<{ ok: boolean }>('SELECT expert_is_eligible($1,$2) AS ok', [expert, account.namespace])).rows[0]!.ok).toBe(true);
     expect(await catalog()).toContain(expert);
     expect((await owner.query(`SELECT action,justification FROM admin_audit_events`)).rows).toEqual([{ action: 'expert_information_requested', justification: message }]);

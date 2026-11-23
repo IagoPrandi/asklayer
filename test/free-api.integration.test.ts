@@ -141,6 +141,8 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
       VALUES('Unrelated','Logistics',false,'whatsapp','Training','private@example.test','+15550000010',clock_timestamp()) RETURNING id`)).rows[0]!.id;
     await owner.query(`INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id,invitation_consent_at,consent_version)
       VALUES($1,'whatsapp',$2,'15550000999@s.whatsapp.net',clock_timestamp(),$3)`, [unrelated, account.namespace, WHATSAPP_CONSENT_VERSION]);
+    // M24.3: new specialists share the name by default (D-E24-1); this case checks the denial, so it is made explicit.
+    await owner.query('UPDATE expert_privacy_settings SET disclose_name=false,disclose_email=false,disclose_linkedin=false');
     const result = await bound.getConsultationContext({ subject:'Research', language:'en' });
     expect(result.experts).toHaveLength(5);
     expect(result.pagination?.nextCursor).toBeTruthy();
@@ -173,6 +175,15 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
     const target = next.experts[0]!.id;
     await owner.query("UPDATE expert_privacy_settings SET disclose_name=true WHERE expert_id=$1", [target]);
     expect((await bound.getConsultationContext({subject:'Research', language:'en', cursor})).experts.find(item => item.id === target)).toHaveProperty('name');
+    // M24.3: the directory never carries contact, even with name, e-mail and LinkedIn all authorized and registered.
+    await owner.query("UPDATE experts SET email='directory.leak@example.test',linkedin_url='https://www.linkedin.com/in/directory-leak' WHERE id=$1", [target]);
+    await owner.query("UPDATE expert_privacy_settings SET disclose_email=true,disclose_linkedin=true WHERE expert_id=$1", [target]);
+    const shownInDirectory = (await bound.getConsultationContext({subject:'Research', language:'en', cursor})).experts.find(item => item.id === target)!;
+    expect(shownInDirectory).toHaveProperty('name'); expect(shownInDirectory).not.toHaveProperty('contact'); expect(shownInDirectory).not.toHaveProperty('contactDetails');
+    expect(JSON.stringify(shownInDirectory)).not.toMatch(/directory\.leak|directory-leak/);
+    const mcpDirectory = await call({subject:'Research', language:'en', cursor});
+    expect(JSON.stringify(mcpDirectory)).not.toMatch(/directory\.leak|directory-leak|contactDetails/);
+    await owner.query("UPDATE expert_privacy_settings SET disclose_email=false,disclose_linkedin=false WHERE expert_id=$1", [target]);
     await owner.query("UPDATE expert_privacy_settings SET disclose_name=false WHERE expert_id=$1", [target]);
     expect((await bound.getConsultationContext({subject:'Research', language:'en', cursor})).experts.find(item => item.id === target)).not.toHaveProperty('name');
     await owner.query("UPDATE expert_channel_identities SET active=false WHERE expert_id=$1", [target]);

@@ -71,10 +71,17 @@ async function specialist(sender = user) {
     `SELECT e.*,i.id identity_id,i.consent_version FROM experts e JOIN expert_channel_identities i ON i.expert_id=e.id
     WHERE i.business_account_id=$1 AND i.external_user_id=$2`, [account.namespace,sender])).rows[0]!;
 }
+/** D-E24-12: a specialist is created by the portal. This writes what the portal link flow and profile form produce. */
 async function register(sender = user) {
-  await send('REGISTER',undefined,sender);
-  for (const field of fields) await reply(field,sender);
-  await reply('CONFIRM',sender); return specialist(sender);
+  const existing = (await pool.query('SELECT 1 FROM expert_channel_identities WHERE business_account_id=$1 AND external_user_id=$2',[account.namespace,sender])).rowCount;
+  if (!existing) {
+    await withTransaction(pool, async client => {
+      const id = (await client.query<{ id: string }>(`INSERT INTO experts(name,specialty,education,email,phone,profile_updated_at,preferred_channel)
+        VALUES($1,$2,$3,$4,$5,clock_timestamp(),'whatsapp') RETURNING id`, fields)).rows[0]!.id;
+      await client.query(`INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id) VALUES($1,'whatsapp',$2,$3)`, [id,account.namespace,sender]);
+    });
+  }
+  return specialist(sender);
 }
 async function participate(sender = user) {
   const expert = await register(sender);
@@ -114,7 +121,7 @@ describe('WhatsApp M3 authenticated registration and participation', () => {
     try {
       await app.ready(); await vi.waitFor(()=>expect(runtime.session.status().connection).toBe('connected'));
       ev.emit('messages.upsert',{type:'notify',messages:[{key:{id:randomUUID(),fromMe:false,remoteJid:other},
-        messageTimestamp:Math.floor(Date.now()/1000),message:{conversation:'REGISTER'}}]});
+        messageTimestamp:Math.floor(Date.now()/1000),message:{conversation:'HELP'}}]});
       await runtime.session.flushIngress();
       await vi.waitFor(()=>expect(socket.sendMessage).toHaveBeenCalled(),{timeout:5000});
       const response=await app.inject({method:'POST',url:`/investigations/${id}/invitations`,headers:{authorization:`Bearer ${token}`},
@@ -122,76 +129,37 @@ describe('WhatsApp M3 authenticated registration and participation', () => {
       expect(response.statusCode).toBe(200);
       await vi.waitFor(async ()=>expect((await pool.query('SELECT state FROM channel_outbox')).rows).toEqual([{state:'accepted'}]),{timeout:5000});
       expect(socket.sendMessage).toHaveBeenCalledTimes(2);
-      expect(JSON.stringify(emit.mock.calls)).not.toMatch(/771@lid|772@lid|Synthetic Specialist|REGISTER/);
+      expect(JSON.stringify(emit.mock.calls)).not.toMatch(/771@lid|772@lid|Synthetic Specialist/);
       expect((await pool.query('SELECT 1 FROM calls')).rowCount).toBe(0);
     } finally { await app.close(); start.mockRestore(); await runtime.stop(); }
     expect(socket.end).toHaveBeenCalled();
   });
-  it('ignores unrelated personal traffic and begins only from an explicit registration command', async () => {
+  it('ignores unrelated personal traffic and the removed registration commands, creating no specialist, session or stored content', async () => {
     expect(await send('Personal conversation')).toMatchObject({ ignored: 1 });
     expect(await send('START')).toMatchObject({ ignored: 1 });
+    for (const command of ['REGISTER', 'REGISTER RESTART', '/register']) expect(await send(command)).toMatchObject({ ignored: 1 });
     expect((await pool.query('SELECT 1 FROM channel_inbox_events')).rowCount).toBe(0);
-    await send('/register');
-    expect(lastText()).toContain('step 1 of 5'); expect(lastText()).toContain('Reply');
     expect((await pool.query('SELECT 1 FROM experts')).rowCount).toBe(0);
-    expect((await pool.query('SELECT content FROM channel_inbox_events')).rows).toEqual([{ content: null }]);
-  });
-  it('requires exact current prompts, validates fields, reviews and confirms without a fictitious Telegram identity', async () => {
-    await send('REGISTER'); const old = (await prompt())!;
-    await reply(fields[0]!); await send(fields[1]!,old);
-    expect(lastText()).toContain('latest AskHuman prompt');
-    expect((await pool.query('SELECT step FROM whatsapp_workflow_sessions')).rows).toEqual([{ step: 1 }]);
-    await reply('Research'); await reply(fields[2]!); await reply('invalid-email');
-    expect(lastText()).toContain('Invalid email');
-    await reply(fields[3]!); await reply(fields[4]!);
-    expect(lastText()).toContain('Review your specialist profile');
-    expect((await pool.query('SELECT 1 FROM experts')).rowCount).toBe(0);
-    await send('CONFIRM'); expect((await pool.query('SELECT 1 FROM experts')).rowCount).toBe(0);
-    await reply('CONFIRM');
-    expect(await specialist()).toMatchObject({ telegram_user_id: null, charges: true, consent_version: null });
-    expect((await pool.query('SELECT 1 FROM expert_channel_identities')).rowCount).toBe(1);
-    expect((await pool.query('SELECT kind FROM whatsapp_participation_events')).rows).toEqual([{ kind: 'registered' }]);
-    expect((await pool.query('SELECT 1 FROM messages')).rowCount).toBe(0);
-  });
-  it('keeps account, fields, draft references and confirmations isolated by sender and namespace', async () => {
-    await send('REGISTER'); const current = (await prompt())!;
-    expect(await send('Not the owner',current,other)).toMatchObject({ ignored: 1 });
-    await send('REGISTER',undefined,other); await reply('Other Specialist',other);
-    await reply(fields[0]!); await send('CANCEL');
-    expect((await pool.query('SELECT external_user_id,step FROM whatsapp_workflow_sessions')).rows).toEqual([{external_user_id:other,step:1}]);
-  });
-  it('persists drafts across worker restart, supports back/restart and expires them explicitly', async () => {
-    await send('REGISTER'); await reply(fields[0]!);
-    inbox = new WhatsAppInbox(pool,account.namespace,account,new WhatsAppParticipationService(pool,account,invitations));
-    await send('REGISTER'); expect(lastText()).toContain('step 2');
-    await send('BACK'); expect(lastText()).toContain('step 1');
-    await send('REGISTER RESTART');
-    await pool.query("UPDATE whatsapp_workflow_sessions SET expires_at=clock_timestamp()-interval '1 second'");
-    const before = transport.send.mock.calls.length;
-    await send('An expired field',await prompt()); expect(transport.send).toHaveBeenCalledTimes(before);
-    await invitations.sweep(); expect((await pool.query('SELECT 1 FROM whatsapp_workflow_sessions')).rowCount).toBe(0);
-  });
-  it('deduplicates concurrent input and prevents two replies to one prompt from advancing two fields', async () => {
-    const start = event('REGISTER'); await Promise.all([inbox.persist(start),inbox.persist(start)]); await drain(); await controls.dispatchNext();
-    const one = event(fields[0]!,await prompt()); await Promise.all([inbox.persist(one),inbox.persist(one)]);
-    await Promise.all([inbox.processOne(),inbox.processOne()]); await controls.dispatchNext();
-    expect((await pool.query('SELECT step FROM whatsapp_workflow_sessions')).rows).toEqual([{step:1}]);
-    expect((await pool.query('SELECT 1 FROM whatsapp_control_notices')).rowCount).toBe(2);
-  });
-  it('preserves an existing linked profile, wallet, alias and preferences when updating', async () => {
-    const original = await register();
-    await pool.query("UPDATE experts SET charges=false,wallet_address='11111111111111111111111111111112' WHERE id=$1",[original.id]);
-    await register();
-    expect(await specialist()).toMatchObject({ id:original.id,alias:original.alias,charges:false });
-    expect((await pool.query('SELECT wallet_address FROM experts')).rows).toEqual([{wallet_address:'11111111111111111111111111111112'}]);
-  });
-  it('rejects registration of an inactive historical destination without reactivating or duplicating its expert', async () => {
-    const original=await register();
-    await pool.query('UPDATE expert_channel_identities SET active=false WHERE id=$1',[original.identity_id]);
-    await send('REGISTER'); expect(lastText()).toContain('inactive saved identity');
-    expect((await pool.query('SELECT 1 FROM experts')).rowCount).toBe(1);
     expect((await pool.query('SELECT 1 FROM whatsapp_workflow_sessions')).rowCount).toBe(0);
-    expect((await pool.query('SELECT active FROM expert_channel_identities')).rows).toEqual([{active:false}]);
+  });
+  it('answers HELP with portal guidance and without the removed commands, in both languages', async () => {
+    await send('HELP');
+    expect(lastText()).toContain('https://www.useaskhuman.com/expert');
+    expect(lastText()).not.toMatch(/REGISTER|BACK/);
+    await register(); await pool.query("UPDATE experts SET interaction_language='pt-BR'");
+    await send('HELP');
+    expect(lastText()).toContain('portal de especialistas'); expect(lastText()).not.toMatch(/REGISTER|BACK/);
+    await send('PROFILE'); expect(lastText()).toContain('https://www.useaskhuman.com/expert'); expect(lastText()).not.toContain('REGISTER');
+  });
+  it('clears a registration draft left by the removed flow and points to the portal, without creating or changing a specialist', async () => {
+    const original = await register();
+    await pool.query(`INSERT INTO whatsapp_workflow_sessions(business_account_id,external_user_id,revision,kind,step,profile,prompt_id)
+      VALUES($1,$2,$3,'registration',2,'{}',NULL)`, [account.namespace, user, randomUUID()]);
+    await send('Some field value', 'AHB-LEGACY-PROMPT', user);
+    expect(lastText()).toContain('no longer available'); expect(lastText()).toContain('https://www.useaskhuman.com/expert');
+    expect((await pool.query('SELECT 1 FROM whatsapp_workflow_sessions')).rowCount).toBe(0);
+    expect((await pool.query('SELECT name FROM experts')).rows).toEqual([{ name: fields[0] }]);
+    expect(await specialist()).toMatchObject({ id: original.id, consent_version: null });
   });
   it.each([
     {language:'en',start:'START',stop:'STOP'},
@@ -213,31 +181,31 @@ describe('WhatsApp M3 authenticated registration and participation', () => {
     await send(start); await reply('CONFIRM'); expect((await specialist()).consent_version).toBe(WHATSAPP_CONSENT_VERSION);
   });
   it('does not resend uncertain command responses and can resume with a fresh explicit command', async () => {
-    await inbox.persist(event('REGISTER')); await drain();
+    await register(); await inbox.persist(event('START')); await drain();
     transport.send.mockRejectedValueOnce(new ChannelSendError('delivery_unknown'));
     await controls.dispatchNext(); await controls.dispatchNext();
     expect(transport.send).toHaveBeenCalledTimes(1);
     expect((await pool.query('SELECT state,content FROM whatsapp_control_notices')).rows).toEqual([{state:'delivery_unknown',content:null}]);
-    await send('REGISTER'); expect(lastText()).toContain('step 1');
+    await send('START'); expect(lastText()).toContain('WhatsApp/Meta');
   });
   it('records exact control receipts without treating read as confirmation or consent', async () => {
-    await send('REGISTER'); const id = (await prompt())!;
+    await register(); await send('START'); const id = (await prompt())!;
     await inbox.persist([{key:'control-read',kind:'status',messageId:id,userId:user,status:'read'}]); await drain();
     expect((await pool.query('SELECT status FROM whatsapp_control_delivery_evidence')).rows).toEqual([{status:'read'}]);
     expect((await pool.query('SELECT step FROM whatsapp_workflow_sessions')).rows).toEqual([{step:0}]);
-    expect((await pool.query('SELECT 1 FROM experts')).rowCount).toBe(0);
+    expect((await specialist()).consent_version).toBeNull();
   });
-  it('rolls back activation and its audit when its durable confirmation cannot be queued, then recovers the same inbox event', async () => {
-    await send('REGISTER'); for (const field of fields) await reply(field);
+  it('rolls back consent and its audit when its durable confirmation cannot be queued, then recovers the same inbox event', async () => {
+    await register(); await send('START');
     await inbox.persist(event('CONFIRM',await prompt()));
     await pool.query(`CREATE FUNCTION synthetic_control_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic queue failure'; END $$;
       CREATE TRIGGER synthetic_control_failure BEFORE INSERT ON whatsapp_control_notices FOR EACH ROW EXECUTE FUNCTION synthetic_control_failure()`);
     try { await expect(inbox.processOne()).rejects.toThrow('synthetic queue failure'); }
     finally { await pool.query('DROP TRIGGER synthetic_control_failure ON whatsapp_control_notices; DROP FUNCTION synthetic_control_failure()'); }
-    expect((await pool.query('SELECT 1 FROM experts')).rowCount).toBe(0);
+    expect((await specialist()).consent_version).toBeNull();
     expect((await pool.query('SELECT 1 FROM whatsapp_participation_events')).rowCount).toBe(0);
-    expect((await pool.query('SELECT step FROM whatsapp_workflow_sessions')).rows).toEqual([{step:5}]);
-    await drain(); expect(await specialist()).toMatchObject({charges:true,telegram_user_id:null});
+    expect((await pool.query('SELECT step FROM whatsapp_workflow_sessions')).rows).toEqual([{step:0}]);
+    await drain(); expect((await specialist()).consent_version).toBe(WHATSAPP_CONSENT_VERSION);
   });
   it('keeps profile data and transport identities out of public projections and preserves the unavailable M4 call gate', async () => {
     const expert = await participate(); const app = buildApp({pool,privacy});
@@ -406,7 +374,7 @@ describe('WhatsApp M3 invitation gates and exact acceptance', () => {
     const client=await pool.connect();
     const dependentDown=await readFile(new URL('../src/db/migrations/025_whatsapp_consultations.down.sql',import.meta.url),'utf8');
     try { await client.query('BEGIN'); await client.query(dependentDown); await client.query(down); await client.query(up); await client.query('ROLLBACK');
-      await send('REGISTER'); await client.query('BEGIN'); await expect(client.query(down)).rejects.toThrow('Retain WhatsApp onboarding');
+      await register(); await send('START'); await client.query('BEGIN'); await expect(client.query(down)).rejects.toThrow('Retain WhatsApp onboarding');
     } finally { await client.query('ROLLBACK'); client.release(); }
   });
 });

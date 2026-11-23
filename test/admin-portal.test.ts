@@ -72,6 +72,8 @@ describe('the admin role definition', () => {
   });
 });
 
+const SUPPORT = 'support@askhuman.test';
+
 describe('the pages', () => {
   const summary = (overrides: Partial<ExpertSummary> = {}): ExpertSummary => ({ id: '11111111-1111-4111-8111-111111111111', name: 'Ada <img src=x onerror=alert(1)>',
     specialty: 'Analysis "engines"', linkedin: 'https://www.linkedin.com/in/ada/', status: 'pending_review', note: null, profileSaved: true,
@@ -89,13 +91,13 @@ describe('the pages', () => {
     specialists: { pending_review: 1, approved: 2, needs_information: 3, suspended: 4 }, ...overrides });
 
   const renders = (language: 'en' | 'pt-BR') => [
-    queuePage({ language, queue: { items: [summary(), summary({ profileSaved: false, submittedAt: null })], page: 1, hasNext: true } }),
-    expertsPage({ language, result: { items: [summary()], page: 2, hasNext: false }, status: 'approved', specialty: 'Ana "x"' }),
-    expertPage({ language, expert: detail() }), expertPage({ language, expert: detail({ status: 'suspended' }) }),
-    usersPage({ language, result: { items: [user()], page: 1, hasNext: false }, query: 'bob<' }),
-    userPage({ language, user: user() }), userPage({ language, user: user({ role: 'admin' }) }), userPage({ language, user: user({ deactivatedAt: new Date('2026-11-10T00:00:00Z') }) }),
-    operationsPage({ language, view: operations() }), operationsPage({ language, view: operations({ accepting_work: false, lastInboundAt: new Date('2026-11-16T10:30:00Z'), changedAt: new Date('2026-11-16T10:30:00Z') }), runbookUrl: 'https://docs.example.test/runbook' }),
-    accessDeniedPage({ language }), sessionExpiredPage({ language }), adminNoticePage({ language, code: 'EXPERT_NOT_FOUND' }), adminNoticePage({ language, code: 'SOMETHING_NEW' }),
+    queuePage({ language, supportEmail: SUPPORT, queue: { items: [summary(), summary({ profileSaved: false, submittedAt: null })], page: 1, hasNext: true } }),
+    expertsPage({ language, supportEmail: SUPPORT, result: { items: [summary()], page: 2, hasNext: false }, status: 'approved', specialty: 'Ana "x"' }),
+    expertPage({ language, supportEmail: SUPPORT, expert: detail() }), expertPage({ language, supportEmail: SUPPORT, expert: detail({ status: 'suspended' }) }),
+    usersPage({ language, supportEmail: SUPPORT, result: { items: [user()], page: 1, hasNext: false }, query: 'bob<' }),
+    userPage({ language, supportEmail: SUPPORT, user: user() }), userPage({ language, supportEmail: SUPPORT, user: user({ role: 'admin' }) }), userPage({ language, supportEmail: SUPPORT, user: user({ deactivatedAt: new Date('2026-11-10T00:00:00Z') }) }),
+    operationsPage({ language, supportEmail: SUPPORT, view: operations() }), operationsPage({ language, supportEmail: SUPPORT, view: operations({ accepting_work: false, lastInboundAt: new Date('2026-11-16T10:30:00Z'), changedAt: new Date('2026-11-16T10:30:00Z') }), runbookUrl: 'https://docs.example.test/runbook' }),
+    accessDeniedPage({ language, supportEmail: SUPPORT }), sessionExpiredPage({ language, supportEmail: SUPPORT }), adminNoticePage({ language, supportEmail: SUPPORT, code: 'EXPERT_NOT_FOUND' }), adminNoticePage({ language, supportEmail: SUPPORT, code: 'SOMETHING_NEW' }),
   ];
 
   it.each(['en', 'pt-BR'] as const)('carry one external script and no inline script, handler or style in %s', language => {
@@ -134,24 +136,24 @@ describe('the pages', () => {
   });
 
   it('offer the decisions of the status, a role that cannot be edited, and the guard for an administrator or a deactivated account', () => {
-    const pending = expertPage({ language: 'en', expert: detail() });
+    const pending = expertPage({ language: 'en', supportEmail: SUPPORT, expert: detail() });
     expect(pending).toContain('/approve"');
     expect(pending).toContain('/request-information"');
     expect(pending).toContain('/suspend"');
     expect(pending).not.toContain('/reactivate"');
-    const suspended = expertPage({ language: 'en', expert: detail({ status: 'suspended' }) });
+    const suspended = expertPage({ language: 'en', supportEmail: SUPPORT, expert: detail({ status: 'suspended' }) });
     expect(suspended).toContain('/reactivate"');
     expect(suspended).not.toContain('/approve"');
-    const approved = expertPage({ language: 'en', expert: detail({ status: 'approved' }) });
+    const approved = expertPage({ language: 'en', supportEmail: SUPPORT, expert: detail({ status: 'approved' }) });
     expect(approved).toContain('/suspend"');
     expect(approved).not.toContain('/approve"');
-    expect(userPage({ language: 'en', user: user() })).toContain('/users/u1/deactivate"');
-    expect(userPage({ language: 'en', user: user({ role: 'admin' }) })).not.toContain('/deactivate"');
-    expect(userPage({ language: 'en', user: user({ deactivatedAt: new Date() }) })).not.toContain('/deactivate"');
-    expect(userPage({ language: 'en', user: user() })).not.toMatch(/name="role"/);
+    expect(userPage({ language: 'en', supportEmail: SUPPORT, user: user() })).toContain('/users/u1/deactivate"');
+    expect(userPage({ language: 'en', supportEmail: SUPPORT, user: user({ role: 'admin' }) })).not.toContain('/deactivate"');
+    expect(userPage({ language: 'en', supportEmail: SUPPORT, user: user({ deactivatedAt: new Date() }) })).not.toContain('/deactivate"');
+    expect(userPage({ language: 'en', supportEmail: SUPPORT, user: user() })).not.toMatch(/name="role"/);
     // Intake: pausing offers the pause, a paused intake offers the resume.
-    expect(operationsPage({ language: 'en', view: operations() })).toContain('data-accepting="false"');
-    expect(operationsPage({ language: 'en', view: operations({ accepting_work: false }) })).toContain('data-accepting="true"');
+    expect(operationsPage({ language: 'en', supportEmail: SUPPORT, view: operations() })).toContain('data-accepting="false"');
+    expect(operationsPage({ language: 'en', supportEmail: SUPPORT, view: operations({ accepting_work: false }) })).toContain('data-accepting="true"');
   });
 
   it('give the administrator session a limit of exactly 12 hours', () => {
@@ -160,15 +162,15 @@ describe('the pages', () => {
 });
 
 describe('the admin function configuration', () => {
-  const environment = { PORTAL_ORIGIN: 'https://www.example.org', BETTER_AUTH_SECRET: 'x'.repeat(32), ADMIN_DATABASE_URL: 'postgresql://admin:secret@db.example.org/askhuman' };
+  const environment = { PORTAL_ORIGIN: 'https://www.example.org', BETTER_AUTH_SECRET: 'x'.repeat(32), ADMIN_DATABASE_URL: 'postgresql://admin:secret@db.example.org/askhuman', PORTAL_SUPPORT_EMAIL: 'support@example.org' };
 
-  it('needs the origin, the secret and the admin database, and takes the runbook address as the one optional value', () => {
-    expect(loadAdminConfig(environment)).toEqual({ origin: 'https://www.example.org', secret: 'x'.repeat(32), databaseUrl: environment.ADMIN_DATABASE_URL });
+  it('needs the origin, the secret, the admin database and the support address, and takes the runbook address as the one optional value', () => {
+    expect(loadAdminConfig(environment)).toEqual({ origin: 'https://www.example.org', secret: 'x'.repeat(32), databaseUrl: environment.ADMIN_DATABASE_URL, supportEmail: 'support@example.org' });
     expect(loadAdminConfig({ ...environment, ADMIN_RUNBOOK_URL: ' https://docs.example.org/runbook ' })).toMatchObject({ runbookUrl: 'https://docs.example.org/runbook' });
     expect(loadAdminConfig({ ...environment, ADMIN_RUNBOOK_URL: '   ' })).not.toHaveProperty('runbookUrl');
   });
 
-  it.each(['PORTAL_ORIGIN', 'BETTER_AUTH_SECRET', 'ADMIN_DATABASE_URL'] as const)('stops the startup without %s', key => {
+  it.each(['PORTAL_ORIGIN', 'BETTER_AUTH_SECRET', 'ADMIN_DATABASE_URL', 'PORTAL_SUPPORT_EMAIL'] as const)('stops the startup without %s', key => {
     const { [key]: _removed, ...rest } = environment;
     void _removed;
     expect(() => loadAdminConfig(rest)).toThrow(`${key} is required`);
@@ -177,6 +179,7 @@ describe('the admin function configuration', () => {
 
   it.each([
     [{ BETTER_AUTH_SECRET: 'short' }, 'BETTER_AUTH_SECRET must have at least 32 characters'],
+    [{ PORTAL_SUPPORT_EMAIL: 'support' }, 'PORTAL_SUPPORT_EMAIL is invalid'],
     [{ ADMIN_DATABASE_URL: 'mysql://db/x' }, 'ADMIN_DATABASE_URL must be a PostgreSQL URL'],
     [{ ADMIN_DATABASE_URL: 'not a url' }, 'ADMIN_DATABASE_URL must be a PostgreSQL URL'],
     [{ PORTAL_ORIGIN: 'http://www.example.org' }, 'PORTAL_ORIGIN must be an HTTPS origin'],

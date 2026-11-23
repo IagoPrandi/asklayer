@@ -1,4 +1,5 @@
 /** Behavior of the /app pages. Bundled to dist/accounts/assets/app.js; the pages never carry inline script. */
+import './language-picker.js';
 type Messages = Record<'COPIED' | 'COPY_FAILED' | 'NETWORK' | 'GENERIC' | 'SIGN_OUT' | 'LABEL_INVALID' | 'KEY_LIMIT' | 'EMAIL_MISMATCH' | 'KEY_REVOKED' | 'APP_REVOKED', string>;
 type Reply = { ok: boolean; status: number; body: { error?: { code?: string }; token?: string } };
 

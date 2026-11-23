@@ -5,6 +5,7 @@ import { AppError, ConflictError, InputError } from '../domain/errors.js';
 import { isInteractionLanguage, type InteractionLanguage } from '../channels/interaction-language.js';
 import { checkRegistrationField, profileFields, type FieldIssue, type ProfileField } from '../channels/registration-profile.js';
 import { additionalInformationSchema, professionalFields, professionalProfileSchema, type ProfessionalProfile } from '../interactions/schema.js';
+import { confirmsEmail, revokeAccountAccess } from '../accounts/deactivation.js';
 import { digest } from '../runtime/public-identity.js';
 import { WHATSAPP_CONSENT_VERSION } from '../whatsapp/participation-notice.js';
 import { completeLinkedinAddress, countryCode, formatContactPhone, whatsappCountry } from './profile-format.js';
@@ -44,8 +45,20 @@ export type ExpertView = {
   /** STOP on WhatsApp withdrew a consent that was given: the terms step is pending again. */
   stopped: boolean;
   additionalInformation?: string;
-  counts: { invitations: number; answered: number };
 };
+
+/** The three steps of the activation: the link, the profile, and the terms with the free participation (D-E24-7). */
+export const participationDone = (steps: Steps): boolean => steps.terms && steps.free;
+export const activationComplete = (steps: Steps): boolean => steps.link && steps.profile && participationDone(steps);
+
+/** What the profile header says about the specialist: it follows the real eligibility, then the reasons that withdraw it. */
+export type Availability = 'available' | 'paused' | 'pending' | 'suspended';
+export function availabilityOf(view: ExpertView): Availability {
+  if (view.expert?.reviewStatus === 'suspended') return 'suspended';
+  if (!activationComplete(view.steps)) return 'pending';
+  if (view.expert?.pausedAt) return 'paused';
+  return view.eligible ? 'available' : 'pending';
+}
 
 /** `••••1234` for a WhatsApp number; undefined when the destination is not a phone number. */
 export const maskDestination = (externalUserId: string): string | undefined => {
@@ -81,8 +94,7 @@ export async function loadExpertView(pool: DatabasePool, userId: string): Promis
     let link: LinkState = { kind: 'none' };
     if (latest?.conflict_code) link = { kind: 'conflict', code: latest.conflict_code };
     else if (latest?.state === 'pending') link = latest.valid ? { kind: 'waiting', expiresAt: latest.expires_at } : { kind: 'expired', expiredAt: latest.expires_at };
-    return { link, steps: { link: false, profile: false, terms: false, free: false }, eligible: false, stopped: false,
-      counts: { invitations: 0, answered: 0 } };
+    return { link, steps: { link: false, profile: false, terms: false, free: false }, eligible: false, stopped: false };
   }
   const identity = (await pool.query<IdentityRow>(`SELECT id,business_account_id,external_user_id,invitation_consent_at,consent_version
     FROM expert_channel_identities WHERE expert_id=$1 AND channel='whatsapp' AND active`, [expert.id])).rows[0];
@@ -91,9 +103,6 @@ export async function loadExpertView(pool: DatabasePool, userId: string): Promis
   const eligible = identity ? (await pool.query<{ eligible: boolean }>('SELECT expert_is_eligible($1,$2) AS eligible', [expert.id, identity.business_account_id])).rows[0]!.eligible : false;
   const profile = (await pool.query<{ country: string | null; additional_information: string | null }>(
     "SELECT published->>'country' AS country,additional_information FROM expert_professional_profiles WHERE expert_id=$1", [expert.id])).rows[0];
-  const counts = (await pool.query<{ invitations: string; answered: string }>(`SELECT
-    (SELECT count(*) FROM whatsapp_invitations WHERE expert_id=$1) AS invitations,
-    (SELECT count(DISTINCT c.id) FROM calls c JOIN messages m ON m.call_id=c.id AND m.author='expert' WHERE c.expert_id=$1) AS answered`, [expert.id])).rows[0]!;
   const number = identity && maskDestination(identity.external_user_id);
   const phoneCountry = whatsappCountry(identity?.external_user_id);
   const country = profile?.country;
@@ -109,7 +118,6 @@ export async function loadExpertView(pool: DatabasePool, userId: string): Promis
     ...(identity?.invitation_consent_at ? { consentedAt: identity.invitation_consent_at } : {}),
     stopped: last?.kind === 'stop',
     ...(profile?.additional_information ? { additionalInformation: profile.additional_information } : {}),
-    counts: { invitations: Number(counts.invitations), answered: Number(counts.answered) },
   };
 }
 
@@ -179,8 +187,8 @@ export function linkedinAddress(raw: string): string | null | undefined {
   } catch { return undefined; }
 }
 
-export type ProfileFieldIssue = FieldIssue | 'linkedin' | 'language' | 'additional';
-type ProfileIssues = Partial<Record<ProfileField | 'linkedin' | 'country' | 'interactionLanguage' | 'additionalInformation', ProfileFieldIssue>>;
+export type ProfileFieldIssue = FieldIssue | 'linkedin' | 'additional';
+type ProfileIssues = Partial<Record<ProfileField | 'linkedin' | 'country' | 'additionalInformation', ProfileFieldIssue>>;
 export type ProfileResult = { saved: true } | { saved: false; fields: ProfileIssues };
 
 /** The five chat fields plus the optional LinkedIn address, validated by the same rule as the chat registration. */
@@ -189,8 +197,6 @@ export async function saveProfile(pool: DatabasePool, userId: string, input: Rec
   const issues: ProfileIssues = {};
   const additional = input.additionalInformation === undefined ? undefined : parseAdditionalInformation(input.additionalInformation);
   if (additional === undefined && input.additionalInformation !== undefined) issues.additionalInformation = 'additional';
-  const interactionLanguage = input.interactionLanguage;
-  if (interactionLanguage !== undefined && !isInteractionLanguage(interactionLanguage)) issues.interactionLanguage = 'language';
   const countryInput = input.country;
   const country = typeof countryInput === 'string' ? countryInput.trim() : '';
   if (countryInput !== undefined) {
@@ -217,8 +223,8 @@ export async function saveProfile(pool: DatabasePool, userId: string, input: Rec
       if ('value' in checked) { values.phone = checked.value; delete issues.phone; }
     }
     if (Object.keys(issues).length > 0) return { saved: false, fields: issues };
-    await client.query(`UPDATE experts SET name=$2,specialty=$3,education=$4,email=$5,phone=$6,linkedin_url=$7,interaction_language=COALESCE($8,interaction_language),profile_updated_at=clock_timestamp()
-      WHERE id=$1`, [expertId, values.name, values.specialty, values.education, values.email, values.phone, linkedin, interactionLanguage ?? null]);
+    await client.query(`UPDATE experts SET name=$2,specialty=$3,education=$4,email=$5,phone=$6,linkedin_url=$7,profile_updated_at=clock_timestamp()
+      WHERE id=$1`, [expertId, values.name, values.specialty, values.education, values.email, values.phone, linkedin]);
     if (countryInput !== undefined) {
       const existing = (await client.query<{ country: string | null }>(
         "SELECT published->>'country' AS country FROM expert_professional_profiles WHERE expert_id=$1", [expertId])).rows[0];
@@ -318,39 +324,80 @@ async function recordProfessionalChange(
     [expertId, version, publish ? 'publish' : 'hide', fields]);
 }
 
-/** Records the consent to the versioned notice. Repeating it changes nothing (a newer opt-in would invalidate open invitations). */
-export async function acceptTerms(pool: DatabasePool, userId: string, version: unknown): Promise<{ changed: boolean }> {
+/** Records the consent inside the caller's transaction. Repeating it changes nothing (a newer opt-in would invalidate open invitations). */
+async function applyTerms(client: DatabaseClient, identity: IdentityRow): Promise<boolean> {
+  if (consentGiven(identity)) return false;
+  await client.query('UPDATE expert_channel_identities SET invitation_consent_at=clock_timestamp(),consent_version=$2 WHERE id=$1', [identity.id, WHATSAPP_CONSENT_VERSION]);
+  await client.query(`INSERT INTO whatsapp_participation_events(identity_id,kind,policy,origin) VALUES($1,'opt_in',$2,'web')`, [identity.id, WHATSAPP_CONSENT_VERSION]);
+  return true;
+}
+
+/** Free participation inside the caller's transaction: charging off for future work, recorded like the chat's CHARGE OFF. */
+async function applyFreeMode(client: DatabaseClient, expertId: string): Promise<boolean> {
+  const changed = (await client.query('UPDATE experts SET charges=false,preferences_updated_at=clock_timestamp() WHERE id=$1 AND charges RETURNING id', [expertId])).rowCount === 1;
+  if (changed) await client.query(`INSERT INTO expert_preference_events(expert_id,setting,old_value,new_value,origin) VALUES($1,'charges','on','off','expert')`, [expertId]);
+  return changed;
+}
+
+const assertTermsVersion = (version: unknown): void => {
   if (version !== WHATSAPP_CONSENT_VERSION) throw new ConflictError('TERMS_VERSION_CHANGED', 'The terms changed. Reload the page and review them.');
+};
+
+/**
+ * The last step of the activation (D-E24-7): the terms and the free participation in one transaction, so the specialist is never
+ * left with half of it. Each part keeps its own rule and its own audit event and changes nothing when it already holds; the
+ * submission for review is recorded once, when the whole checklist is complete.
+ */
+export async function acceptParticipation(pool: DatabasePool, userId: string, version: unknown): Promise<{ terms: boolean; free: boolean }> {
+  assertTermsVersion(version);
   return withTransaction(pool, async client => {
     const expertId = await ownExpert(client, userId);
-    const identity = await ownIdentity(client, expertId);
-    if (consentGiven(identity)) return { changed: false };
-    await client.query('UPDATE expert_channel_identities SET invitation_consent_at=clock_timestamp(),consent_version=$2 WHERE id=$1', [identity.id, WHATSAPP_CONSENT_VERSION]);
-    await client.query(`INSERT INTO whatsapp_participation_events(identity_id,kind,policy,origin) VALUES($1,'opt_in',$2,'web')`, [identity.id, WHATSAPP_CONSENT_VERSION]);
+    const terms = await applyTerms(client, await ownIdentity(client, expertId));
+    const free = await applyFreeMode(client, expertId);
     await recordSubmission(client, expertId);
-    return { changed: true };
+    return { terms, free };
   });
 }
 
-/** Free participation: charging off for future work, recorded like the chat's CHARGE OFF. */
-export async function chooseFreeMode(pool: DatabasePool, userId: string): Promise<{ changed: boolean }> {
-  return withTransaction(pool, async client => {
+/**
+ * The language of the WhatsApp conversations, on its own (Settings). The one field `interactionLanguage` is the whole input: any
+ * other field, or a language the service does not speak, is refused before anything is read or written.
+ */
+export async function saveInteractionLanguage(pool: DatabasePool, userId: string, input: Record<string, unknown>): Promise<void> {
+  const language = input.interactionLanguage;
+  if (Object.keys(input).length !== 1 || !isInteractionLanguage(language))
+    throw new InputError('INTERACTION_LANGUAGE_INVALID', 'Select a supported language.');
+  await withTransaction(pool, async client => {
     const expertId = await ownExpert(client, userId);
-    const changed = (await client.query('UPDATE experts SET charges=false,preferences_updated_at=clock_timestamp() WHERE id=$1 AND charges RETURNING id', [expertId])).rowCount === 1;
-    if (changed) await client.query(`INSERT INTO expert_preference_events(expert_id,setting,old_value,new_value,origin) VALUES($1,'charges','on','off','expert')`, [expertId]);
-    await recordSubmission(client, expertId);
-    return { changed };
+    await client.query('UPDATE experts SET interaction_language=$2 WHERE id=$1', [expertId, language]);
   });
+}
+
+/** The pause itself, inside the caller's transaction. Changes nothing, and records nothing, when the state is already the one asked for. */
+async function applyPause(client: DatabaseClient, expertId: string, paused: boolean): Promise<{ changed: boolean }> {
+  const changed = (await client.query(paused
+    ? 'UPDATE experts SET self_paused_at=clock_timestamp() WHERE id=$1 AND self_paused_at IS NULL RETURNING id'
+    : 'UPDATE experts SET self_paused_at=NULL WHERE id=$1 AND self_paused_at IS NOT NULL RETURNING id', [expertId])).rowCount === 1;
+  if (changed) await client.query(`INSERT INTO expert_review_events(expert_id,kind,actor) VALUES($1,$2,'expert')`, [expertId, paused ? 'paused' : 'resumed']);
+  return { changed };
 }
 
 /** Pauses or resumes invitations. Only the specialist's own switch; a suspension is the administrator's and is untouched. */
 export async function setPaused(pool: DatabasePool, userId: string, paused: boolean): Promise<{ changed: boolean }> {
-  return withTransaction(pool, async client => {
-    const expertId = await ownExpert(client, userId);
-    const changed = (await client.query(paused
-      ? 'UPDATE experts SET self_paused_at=clock_timestamp() WHERE id=$1 AND self_paused_at IS NULL RETURNING id'
-      : 'UPDATE experts SET self_paused_at=NULL WHERE id=$1 AND self_paused_at IS NOT NULL RETURNING id', [expertId])).rowCount === 1;
-    if (changed) await client.query(`INSERT INTO expert_review_events(expert_id,kind,actor) VALUES($1,$2,'expert')`, [expertId, paused ? 'paused' : 'resumed']);
-    return { changed };
+  return withTransaction(pool, async client => applyPause(client, await ownExpert(client, userId), paused));
+}
+
+/**
+ * Deactivates the account of a specialist (D-E24-9). The typed e-mail is checked before anything is written; then, in one
+ * transaction, the invitations are paused (when a specialist is linked) and the account access is revoked, so a failure in
+ * either step leaves both undone. A suspension by the administrator is not touched.
+ */
+export async function deactivateExpertAccount(pool: DatabasePool, userId: string, ownerId: string, email: string, typedEmail: unknown): Promise<void> {
+  if (!confirmsEmail(typedEmail, email)) throw new InputError('EMAIL_CONFIRMATION_MISMATCH', 'Type the e-mail of this account to confirm.');
+  await withTransaction(pool, async client => {
+    const linked = (await client.query<{ id: string }>(`SELECT e.id FROM expert_accounts a JOIN experts e ON e.id=a.expert_id
+      WHERE a.user_id=$1 FOR UPDATE OF e`, [userId])).rows[0];
+    if (linked) await applyPause(client, linked.id, true);
+    await revokeAccountAccess(client, userId, ownerId);
   });
 }

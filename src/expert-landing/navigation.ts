@@ -18,12 +18,13 @@ export function landingHeader(language: Language, links: readonly string[]): str
   </header>`;
 }
 
-export function landingFooter(language: Language, supportEmail: string): string {
+/** `howItWorks` is false off the landing: the anchor exists only on its pages (the portal reuses this footer). */
+export function landingFooter(language: Language, supportEmail: string, { howItWorks = true }: { howItWorks?: boolean } = {}): string {
   const email = escapeCopy(supportEmail);
   return `<footer class="container landing-footer">
     <div class="landing-footer-brand"><a class="brand brand-lockup" data-language-link href="/?lang=${language}" ${copyAttribute('aria-label', 'AskHuman home', language)}><img src="/experts/assets/askhuman-logo.svg" alt="AskHuman" width="230" height="120" loading="lazy"></a><p class="micro" lang="en">Connecting human expertise and artificial intelligence.</p></div>
     <nav ${copyAttribute('aria-label', 'Footer navigation', language)}>
-      <a href="#how-it-works">${copyText('How it works', language)}</a>
+      ${howItWorks ? `<a href="#how-it-works">${copyText('How it works', language)}</a>` : ''}
       <a data-language-link href="/experts?lang=${language}">${copyText('For experts', language)}</a>
       <a data-language-link href="${PRIVACY_PATH}?lang=${language}">${copyText('Privacy', language)}</a>
       <a data-language-link href="/terms?lang=${language}">${copyText('Terms of use', language)}</a>

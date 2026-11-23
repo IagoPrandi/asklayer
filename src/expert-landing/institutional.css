@@ -1,10 +1,10 @@
 /* The institutional page follows the expert landing; all additions stay scoped. */
 .institutional .institutional-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 24px; }
-.institutional .hero > .hero-inner { grid-template-columns: 1.05fr 1fr; padding-block: 64px 48px; gap: 72px; }
-.institutional .hero h1 { margin-bottom: 32px; }
-.institutional .hero-side { padding-top: 8px; }
+.institutional .hero > .hero-inner { grid-template-columns: 1.05fr 1fr; padding-block: 28px 40px; gap: 72px; }
+.institutional .hero h1 { margin-bottom: 24px; }
+.institutional .hero-side { padding-top: 0; }
 .institutional .hero-copy .intro { margin-bottom: 0; }
-.institutional .hero .intro { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: clamp(1.125rem, 2.2vw, 1.5rem); }
+.institutional .hero .intro { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
 .institutional .hero-side .hero-actions { margin-top: 28px; }
 .institutional .section-heading h2 { max-width: 24ch; }
 .institutional .section-grid .section-heading h2 { max-width: 17ch; }
@@ -18,7 +18,7 @@
 .institutional .medallion-stipple { fill: none; stroke: var(--brown); stroke-opacity: .35; stroke-width: .8; stroke-dasharray: .6 2.2; stroke-linecap: round; }
 
 /* The illustrative chat loops with JavaScript and stays readable as a static transcript without it. */
-.institutional .conversation { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; height: 460px; max-width: 520px; margin: 0; border: 1px solid var(--line); border-radius: 8px; background: rgb(255 255 255 / .78); box-shadow: 0 18px 40px -28px rgb(78 52 46 / .45); overflow: hidden; }
+.institutional .conversation { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; height: 400px; max-width: 480px; margin: 0; border: 1px solid var(--line); border-radius: 8px; background: rgb(255 255 255 / .78); box-shadow: 0 18px 40px -28px rgb(78 52 46 / .45); overflow: hidden; }
 .institutional .conversation p { max-width: none; margin: 0; font-size: 14.4px; line-height: 1.5; }
 .institutional .conversation .speaker { margin-bottom: 4px; font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; opacity: .75; }
 .institutional .conversation-bar { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 20px; border-bottom: 1px solid var(--line); color: var(--link); font-size: 14px; font-weight: 650; }
@@ -93,7 +93,7 @@
   .institutional .areas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 58.75em) {
-  .institutional .hero > .hero-inner { display: flex; flex-direction: column; gap: 0; padding-block: 44px 32px; }
+  .institutional .hero > .hero-inner { display: flex; flex-direction: column; gap: 0; padding-block: 28px 32px; }
   .institutional .hero-copy, .institutional .hero-side { display: contents; }
   .institutional .hero-heading { order: 0; }
   .institutional .hero .intro { order: 1; margin-bottom: 24px; }
@@ -111,10 +111,10 @@
   .institutional .institutional-closing h2 { font-size: 38px; }
 }
 @media (max-width: 45em) {
-  .institutional .hero > .hero-inner { padding-block: 32px 28px; }
+  .institutional .hero > .hero-inner { padding-block: 24px 28px; }
   .institutional .hero h1 { margin-bottom: 20px; }
   .institutional .hero-actions { gap: 8px; }
-  .institutional .conversation { height: 500px; }
+  .institutional .conversation { height: 440px; }
   .institutional .conversation-window { padding: 16px; }
   .institutional .areas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 28px; }
   .institutional .areas > li { padding: 20px 10px; }

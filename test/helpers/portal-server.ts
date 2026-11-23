@@ -54,7 +54,7 @@ export async function startPortal(options: { pool: DatabasePool; mailer: Mailer;
 export async function startAdmin(options: { pool: DatabasePool; runbookUrl?: string; assets?: URL }): Promise<RunningPortal> {
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
-  const app = await buildAdminApp({ pool: options.pool, logger: false, config: { origin, secret: TEST_SECRET },
+  const app = await buildAdminApp({ pool: options.pool, logger: false, config: { origin, secret: TEST_SECRET, supportEmail: TEST_SUPPORT_EMAIL },
     ...(options.runbookUrl ? { runbookUrl: options.runbookUrl } : {}), ...(options.assets ? { assets: options.assets } : {}) });
   await app.listen({ port, host: '127.0.0.1' });
   return { origin, app, close: () => app.close() };

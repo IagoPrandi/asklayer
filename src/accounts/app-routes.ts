@@ -9,7 +9,7 @@ import { deactivateAccount } from './deactivation.js';
 import { jsonBody, sessionGuards } from './guards.js';
 import { issueAccountKey, keyLabel, listActiveKeys, revokeAccountKey } from './keys.js';
 
-export type AppRouteOptions = { auth: Auth; pool: DatabasePool; origin: string };
+export type AppRouteOptions = { auth: Auth; pool: DatabasePool; origin: string; supportEmail: string };
 
 const PAGE_PARAMETER = /^[1-9][0-9]{0,5}$/;
 
@@ -17,27 +17,27 @@ const PAGE_PARAMETER = /^[1-9][0-9]{0,5}$/;
  * The signed-in person's pages and actions (PRD-21 M21.4). Every route needs a session (see `sessionGuards`), and everything
  * is scoped by the session's user and that user's owner.
  */
-export function registerAppRoutes(app: FastifyInstance, { auth, pool, origin }: AppRouteOptions): void {
-  const { page, action } = sessionGuards(app, { auth, pool, origin });
+export function registerAppRoutes(app: FastifyInstance, { auth, pool, origin, supportEmail }: AppRouteOptions): void {
+  const { page, action } = sessionGuards(app, { auth, pool, origin, supportEmail });
   page(APP_PATH, (_account, request) => {
     const { client } = request.query as Record<string, unknown>;
-    return Promise.resolve(language => connectPage({ language, origin, client }));
+    return Promise.resolve(language => connectPage({ language, supportEmail, origin, client }));
   });
   page(`${APP_PATH}/keys`, async ({ owner }) => {
     const keys = await listActiveKeys(pool, owner.id);
-    return language => keysPage({ language, keys });
+    return language => keysPage({ language, supportEmail, keys });
   });
   page(`${APP_PATH}/apps`, async ({ userId }) => {
     const apps = await listConnectedApps(pool, userId);
-    return language => appsPage({ language, apps });
+    return language => appsPage({ language, supportEmail, apps });
   });
   page(`${APP_PATH}/activity`, async ({ owner }, request) => {
     const requested = (request.query as Record<string, unknown>).page;
     if (requested !== undefined && !(typeof requested === 'string' && PAGE_PARAMETER.test(requested))) throw new InputError('INVALID_PAGE', 'The page number is invalid.');
     const result = await listActivity(pool, owner.domainToken, requested === undefined ? 1 : Number(requested));
-    return language => activityPage({ language, activity: result });
+    return language => activityPage({ language, supportEmail, activity: result });
   });
-  page(`${APP_PATH}/account`, ({ email }) => Promise.resolve(language => accountPage({ language, email })));
+  page(`${APP_PATH}/account`, ({ email }) => Promise.resolve(language => accountPage({ language, supportEmail, email })));
 
   const body = jsonBody;
 

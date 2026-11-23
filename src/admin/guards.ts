@@ -9,7 +9,7 @@ import { accessDeniedPage, adminNoticePage, sessionExpiredPage } from './pages.j
 /** An administrator session is valid for at most 12 hours from sign-in (PRD-21 §5.7); after that a new sign-in is required. */
 export const ADMIN_SESSION_MAX_MS = 12 * 60 * 60 * 1000;
 
-export type GuardOptions = { auth: SessionAuth; pool: DatabasePool; origin: string };
+export type GuardOptions = { auth: SessionAuth; pool: DatabasePool; origin: string; supportEmail: string };
 export type Administrator = { userId: string; email: string };
 
 type Access =
@@ -32,7 +32,7 @@ export const jsonBody = (request: FastifyRequest): Record<string, unknown> =>
  * database on every request, never from the cookie, so removing it from the command line takes effect at once. Origin and
  * cross-site checks for the POSTs are the app-wide onRequest hook; the actions also accept JSON only.
  */
-export function adminGuards(app: FastifyInstance, { auth, pool, origin }: GuardOptions) {
+export function adminGuards(app: FastifyInstance, { auth, pool, origin, supportEmail }: GuardOptions) {
   const { negotiate, html } = portalResponders(origin.startsWith('https:'));
 
   const accessOf = async (request: FastifyRequest): Promise<Access> => {
@@ -49,14 +49,14 @@ export function adminGuards(app: FastifyInstance, { auth, pool, origin }: GuardO
       const language = negotiate(request, reply);
       const access = await accessOf(request);
       if (access.kind === 'anonymous') return reply.redirect(`${SIGN_IN_PATH}?next=${encodeURIComponent(request.url)}`);
-      if (access.kind === 'forbidden') return html(reply, language, accessDeniedPage({ language }), 403);
-      if (access.kind === 'expired') return html(reply, language, sessionExpiredPage({ language }), 401);
+      if (access.kind === 'forbidden') return html(reply, language, accessDeniedPage({ language, supportEmail }), 403);
+      if (access.kind === 'expired') return html(reply, language, sessionExpiredPage({ language, supportEmail }), 401);
       try {
         return html(reply, language, (await render(access.admin, request))(language));
       } catch (error) {
         // A missing record or a bad filter is an answer for the administrator; anything else is an outage for the shared handler.
         if (!(error instanceof AppError)) throw error;
-        return html(reply, language, adminNoticePage({ language, code: error.code }), error.statusCode);
+        return html(reply, language, adminNoticePage({ language, supportEmail, code: error.code }), error.statusCode);
       }
     });
 

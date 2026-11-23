@@ -69,7 +69,7 @@ describe('expert landing capture', () => {
   it('serves English content, real policy link, no launch announcement, assets and isolated public routes', async () => {
     const page = await app.inject('/experts?utm_source=linkedin&email=private@example.org');
     expect(page.statusCode).toBe(200);
-    expect(page.body).toContain('lang="en"'); expect(page.body).toContain('href="/experts/privacy"');
+    expect(page.body).toContain('lang="en"'); expect(page.body).toContain('href="/experts/privacy?lang=en"');
     expect(page.body).not.toMatch(/November 20, 2026|launch|data-launch/i);
     expect(page.body).not.toContain('private@example.org');
     expect(page.headers['content-security-policy']).toContain("script-src 'self'");

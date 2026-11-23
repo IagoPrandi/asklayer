@@ -5,7 +5,6 @@ import { telegramUpdateBodySchema } from '../http/schemas.js';
 import type { IdentityWindowService } from '../identity-windows/service.js';
 import type { PreferenceService } from '../preferences/service.js';
 import { parsePreferenceCommand } from './preference-commands.js';
-import type { TelegramRegistrationService } from './registration.js';
 import type { ProfessionalProfileService } from '../interactions/professional-profile.js';
 import type { FeedbackReceiptService } from '../interactions/feedback-receipts.js';
 import type { TelegramChannelLinkService } from './channel-link.js';
@@ -27,7 +26,6 @@ export function registerTelegramWebhook(
   webhookSecret?: string,
   identityWindows?: IdentityWindowService,
   preferences?: PreferenceService,
-  registration?: TelegramRegistrationService,
   professional?: ProfessionalProfileService,
   feedbackReceipts?: FeedbackReceiptService,
   channelLinks?: TelegramChannelLinkService,
@@ -52,11 +50,7 @@ export function registerTelegramWebhook(
       const content = message?.text?.trim();
       const privateChat = message?.chat?.type === 'private' && message.chat.id === telegramUserId;
       let outcome: string = 'ignored_unsupported_update';
-      const sessionText=content?.toUpperCase();
-      const profileInput=content && telegramUserId !== undefined && privateChat && !content.startsWith('/') && replyToMessageId === undefined
-        && await registration?.hasDraft(String(telegramUserId)) && !['ACCEPT','DECLINE'].includes(sessionText ?? '')
-        && !(['YES','NO'].includes(sessionText ?? '') && await callService.hasTelegramAnswerDraft(String(telegramUserId)));
-      if (content && telegramUserId !== undefined && privateChat && !content.startsWith('/') && !profileInput && await callService.handleTelegramSession({
+      if (content && telegramUserId !== undefined && privateChat && !content.startsWith('/') && await callService.handleTelegramSession({
         updateId:request.body.update_id,telegramUserId:String(telegramUserId),content,receivedAt,
         ...(replyToMessageId !== undefined ? {replyToMessageId}:{}),
       })) return reply.code(200).send({ok:true});
@@ -75,20 +69,6 @@ export function registerTelegramWebhook(
       if (message && telegramUserId !== undefined && content && professional && await professional.handle({
         updateId:request.body.update_id,telegramUserId:String(telegramUserId),privateChat,text:content,reply:replyToMessageId !== undefined,
       })) return reply.code(200).send({ok:true});
-
-      if (message && telegramUserId !== undefined && registration) {
-        const registrationOutcome = await registration.handle({
-          updateId: request.body.update_id, messageId: message.message_id,
-          telegramUserId: String(telegramUserId), privateChat,
-          ...(message.text !== undefined ? { text: message.text } : {}),
-          ...(replyToMessageId !== undefined ? { replyToMessageId } : {}),
-        });
-        if (registrationOutcome !== null) {
-          request.log.info({ updateId: request.body.update_id, reason: registrationOutcome },
-            'Processed Telegram registration update');
-          return reply.code(200).send({ ok: true });
-        }
-      }
 
       if (message && telegramUserId !== undefined && content && /^\/unlock(?:@[A-Za-z0-9_]+)?(?:\s|$)/.test(content)) {
         if (privateChat && identityWindows) {

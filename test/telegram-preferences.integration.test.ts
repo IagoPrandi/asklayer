@@ -368,8 +368,8 @@ describe('Telegram specialist preference commands', () => {
       await send(command, { user: 799999 });
       expect((await send(command, { secret: 'incorrect' })).statusCode).toBe(401);
     }
-    expect(deliveries).toHaveLength(5);
-    expect(deliveries.every(item => item.user === '799999' && item.content.includes('/register'))).toBe(true);
+    // D-E24-12: an unknown sender is no longer invited to register on the chat; nothing is delivered and nothing is audited.
+    expect(deliveries).toHaveLength(0);
     expect(await audit()).toHaveLength(0);
     await send('/charge off', { chatId: userId + 1 });
     expect(lastNotice()).toContain('only in your private chat');

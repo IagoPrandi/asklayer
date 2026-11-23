@@ -292,8 +292,7 @@ launch with the user's intended scope”.
 
 ## Specialist onboarding after worker activation
 
-Use the existing WhatsApp chat registration: `REGISTER`, answer each field prompt,
-and `CONFIRM` the profile review. Select `CHARGE OFF` and confirm the exact free
+Register in the specialist portal (`/expert`) and link the number there. The chat does not register specialists (D-E24-12). Select `CHARGE OFF` and confirm the exact free
 participation choice; use `START` and confirm the current participation notice.
 `STOP` pauses invitations. During a session, `ACCEPT` accepts an invitation; write
 the answer normally and use `YES` to confirm sending or `NO` to edit. This is

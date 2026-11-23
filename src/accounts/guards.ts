@@ -7,7 +7,7 @@ import { deactivatedPage } from './app-pages.js';
 import { ensureOwner, type AccountOwner } from './owners.js';
 import { fetchHeaders, portalResponders } from './routes.js';
 
-export type GuardOptions = { auth: Auth; pool: DatabasePool; origin: string };
+export type GuardOptions = { auth: Auth; pool: DatabasePool; origin: string; supportEmail: string };
 export type Account = { userId: string; email: string; owner: AccountOwner };
 
 /** Shapes an application error like every other portal JSON error; anything else is an outage for the shared handler. */
@@ -24,7 +24,7 @@ export const jsonBody = (request: FastifyRequest): Record<string, unknown> =>
  * a deactivated account sees only its notice. Origin and cross-site checks for the POSTs are the portal-wide onRequest hook;
  * the actions also accept JSON only, so a plain form post never reaches them.
  */
-export function sessionGuards(app: FastifyInstance, { auth, pool, origin }: GuardOptions) {
+export function sessionGuards(app: FastifyInstance, { auth, pool, origin, supportEmail }: GuardOptions) {
   const { negotiate, html } = portalResponders(origin.startsWith('https:'));
   const accountOf = async (request: FastifyRequest): Promise<Account | undefined> => {
     const session = await auth.api.getSession({ headers: fetchHeaders(request) });
@@ -37,7 +37,7 @@ export function sessionGuards(app: FastifyInstance, { auth, pool, origin }: Guar
       const language = negotiate(request, reply);
       const account = await accountOf(request);
       if (!account) return reply.redirect(`${SIGN_IN_PATH}?next=${encodeURIComponent(path)}`);
-      if (account.owner.disabled) return html(reply, language, deactivatedPage({ language }), 403);
+      if (account.owner.disabled) return html(reply, language, deactivatedPage({ language, supportEmail }), 403);
       return html(reply, language, (await render(account, request))(language));
     });
 

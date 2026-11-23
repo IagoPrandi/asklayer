@@ -1,5 +1,13 @@
 # Worklog
 
+## 2026-11-22 — Compactação da abertura institucional e novo fecho
+
+Abri `AGENTS.md`, `.claude/CLAUDE.md`, as skills de design e pós-alteração e o `AskHuman-Landing-Page-Institucional.md`. O `PRD.md` da raiz está ausente. A mudança é um ajuste visual e de texto pedido pelo responsável, sem alteração de marco.
+
+A introdução da abertura voltou à escala compartilhada das landings (16 a 20 px), revertendo o override de 18 a 24 px da entrada anterior, a pedido do responsável. O cartão da conversa passou de 460 para 400 px de altura e de 520 para 480 px de largura (500 para 440 px de altura no celular). O espaço entre o cabeçalho e o conteúdo caiu de 64 para 28 px no desktop (44 para 28 px e 32 para 24 px nas faixas menores), e a coluna do cartão deixou de ter recuo superior. O fecho passou de “A inteligência artificial sabe muito. Juntos, sabemos mais.” para “Acabe com as incertezas da IA. Consulte especialistas.”, com a chave em inglês “End AI’s uncertainty. Consult experts.” e o documento da landing atualizado.
+
+TypeScript, ESLint no escopo, `build:experts`, 18 testes de idioma e privacidade e `git diff --check` passaram. Chromium verificou a prévia local visual-only (`output/language-preview.ts`, porta 3101, encerrada ao final) a 1440, 1100 e 390 px: intro de 20 e 16 px, título de 48 e 32 px, sem rolagem horizontal e com o novo fecho em português. `scripts/verify-institutional-landing.mjs` não foi executado, porque o módulo `playwright` não está instalado no checkout. Sem publicação em produção.
+
 ## 2026-11-21 — Publicação das duas landings em produção
 
 Consultei `AGENTS.md`, `.claude/CLAUDE.md`, `.claude/skills`, a skill de publicação, a referência de pós-alteração, o guia das landings, `vercel.json`, `.vercelignore`, `package.json` e o recibo da versão pública anterior. O `PRD.md` da raiz está ausente. O responsável autorizou a publicação com “publqiue em produção”, após solicitar as revisões da landing de especialistas e da abertura institucional.
@@ -6280,3 +6288,350 @@ Opened `AGENTS.md`, `.claude/CLAUDE.md`, `WORKLOG.md`, `package.json`, `.claude/
 Separated Claude and Codex delegation instructions, documented environment-specific tool availability, model and effort constraints, inherited context and instruction precedence. Clarified that this task's project instructions require explicit user confirmation for milestone acceptance. Removed Claude-specific frontmatter model/effort fields and shortened the description for Codex skill metadata compatibility; model and effort remain role preferences, subject to session rules. The skill is ignored by Git under `.claude`, so its change remains local unless explicitly added. Documentation-only change: no application rebuild, preview refresh, production change or milestone acceptance.
 
 Validation: Codex skill metadata validator passed with UTF-8 mode; all six referenced local files exist; the skill decoded as UTF-8; `git diff --check -- WORKLOG.md` passed. Reviewed the revised delegation and approval instructions for consistency. No subagent was launched for this documentation task because this session's higher-priority instructions prohibit delegation unless expressly requested.
+
+
+## 2026-11-22 — E24: PRD do portal do especialista v2 (rascunho)
+
+**Branch:** `e24/portal-especialista`, criada a partir de `main`. Sem commit: o PRD vai ao git junto da aprovação do M24.1. A árvore tinha edições não confirmadas de outra sessão em `WORKLOG.md`, `AskHuman-Landing-Page-Institucional.md` e `src/expert-landing/*`, que não foram tocadas.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/askhuman-design/SKILL.md`, `.claude/skills/askhuman-prd-governance/SKILL.md`, `.claude/skills/prd-etapas/SKILL.md` e seu modelo de PRD de etapa e de WORKLOG, `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, visão geral e PRD-21 a PRD-23 por busca), `docs/PRDs/Lancamento/PRD-E23-Feedback-Obrigatorio-MCP.md`, PRD-21 (M21.5, por busca), PRD-22 (D-E22-14, por busca), `docs/PRDs/PRD-MVP-Privacidade-e-Cobranca-do-Especialista.md` (por busca), `docs/portals.md` (início), `WORKLOG.md` (final) e o código de `src/expert-portal/*`, `src/accounts/{pages,accounts.css,app-pages,app-routes,deactivation}.ts`, `src/expert-landing/{navigation,i18n,landing.css}`, `src/runtime/free-api.ts`, `src/preferences/public-expert.ts` e a migration 037. Raiz `PRD.md` ausente.
+
+Nenhum custo real. Prévia local sem banco (`scripts/preview-portal-ui.ts`) e capturas do Edge, sem rede.
+
+O responsável: “o frontend do portal do expert não faz sentido e está confuso.” e, depois das revisões do protótipo, “atualize a skill de design e prossiga para implementação”.
+
+| Item | Registro |
+|---|---|
+| Pedido | Reorganizar `/expert` em Perfil e Configurações, ativação condicional, monograma, rodapé, seletor de idioma da landing, compartilhamento padrão de nome, e-mail e LinkedIn |
+| PRD | `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md` v0.1, rascunho, 13 achados, milestones M24.1 a M24.5, decisões D-E24-1 a D-E24-8 |
+| Protótipo | `docs/portal-especialista-v2/proposta.html`, estático, dados fictícios. Revisões do responsável: cartão do agente compacto, Configurações sem Participação, idioma do portal e Sair; convites dentro de WhatsApp; desativar conta em Segurança; campos de contato e formação dentro de "Sobre você"; seletor de idioma como na landing |
+| Skill de design | `askhuman-design`: nova seção "Portals" com cabeçalho, rodapé, composição do Perfil, ativação e Configurações. A pasta `.claude` está sob ignore do Git, então a alteração permanece local |
+| PRD geral | v0.89, nova linha e seção PRD-24; escopo de 24 PRDs |
+| Portão | `verificar_portao.py` deve dar FALHA até a aprovação; nenhum arquivo de `src/` foi alterado |
+| Reversão registrada | D-E24-1 reabre D-E22-14 e o recorte de 20/11/2026 do PRD-03 para novos especialistas; os aceites históricos permanecem |
+| Pedido de implementação | “prossiga para implementação” não dispensa o portão do PRD (skill `prd-etapas`: só ordem explícita para a etapa). A tarefa parou na entrega do PRD |
+
+---
+
+## 2026-11-22 — E24: PRD do portal do especialista v2 e M24.1 aprovados
+
+**Branch:** `e24/portal-especialista`. Commit `docs(e24): PRD da portal-especialista e M24.1 (reconhecimento) aprovada` nesta tarefa, sem push (não pedido). O PRD fica sob a regra local de ignore de `docs/PRDs`, então o aceite também consta aqui.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md` (Portão e §3), `scripts/verificar_portao.py` (cabeçalho), `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md` e o registro geral.
+
+O responsável: “prossiga. não é preciso pedir autorização para prossiguir com implementação, exceto em situações previstas no prd-etapas”.
+
+- [x] **M24.1 aprovado** (22/11/2026) — PRD v0.2 e decisões D-E24-1 a D-E24-8 com as propostas padrão confirmadas.
+
+| Item | Registro |
+|---|---|
+| Leitura do aceite | “prossiga” responde à entrega do PRD com as propostas; a skill lista “prossiga” como mensagem de aprovação |
+| Decisões | D-E24-1 a D-E24-8 decididas com as propostas padrão; D-E24-1 reabre D-E22-14 e o recorte de 20/11/2026 do PRD-03 só para novos especialistas |
+| Alcance da dispensa | A ordem libera a implementação sem pedir autorização milestone a milestone. Seguem exigindo confirmação explícita: último milestone, Definition of Done, itens pendentes ou decisões abertas, push e publicação |
+
+---
+
+---
+
+## 2026-11-22 — E24: M24.2 (Estrutura do portal, quadro compartilhado e Configurações) — entregue
+
+**Branch:** `e24/portal-especialista`. Sem commit: aguarda revisão do orquestrador e aprovação. A árvore tinha edições alheias (`AskHuman-Landing-Page-Institucional.md`, `src/expert-landing/institutional*`, linhas 3–10 deste arquivo, skill de design, `docs/portal-especialista-v2/`) que não foram tocadas.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md` (§3, §5, §7) e `references/modelo-worklog.md` (§2), `.claude/skills/askhuman-design/SKILL.md` (Portals, Button contrast), `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md` (inteiro), `docs/portal-especialista-v2/proposta.html`, `docs/free-runtime.md` e `docs/portals.md` (padrão do PostgreSQL de teste), código e testes de partida listados na tarefa.
+
+**Implementação:** subagente por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M24.2.1 | `src/accounts/pages.ts`: `shell()` com monograma + logotipo, navegação, `languagePicker`, Sair e rodapé `landingFooter` (sem a âncora “How it works”); `supportEmail` obrigatório em `shell`, `signInPage`, `consentPage`, `noticePage`, páginas de `/app` e de `/admin` (de `PortalConfig` e de `AdminConfig`, que agora exige `PORTAL_SUPPORT_EMAIL`). `src/accounts/language-picker.ts` (novo): envia o formulário do seletor ao mudar; importado por todos os scripts e empacotado sozinho como `language.js` para a página de aviso. `accounts.css`: cabeçalho, rodapé, seletor, Configurações, interruptor |
+| M24.2.2 | `src/expert-portal/{pages,routes,service}.ts`: `/expert` é o Perfil (composição provisória), `/expert/profile` responde 302 para `/expert` com a query inteira, `/expert/settings`; navegação Perfil e Configurações; `counts` e suas duas consultas removidos |
+| M24.2.3 | `settingsPage`; `POST /expert/settings` (`saveInteractionLanguage`: só `interactionLanguage`, valida com `isInteractionLanguage`, escopo por `ownExpert`), `POST /expert/account/deactivate` (`deactivateAccount`); `browser.ts`: interruptor, select que salva ao mudar e formulário de desativação, com mensagens |
+| M24.2.4 | `expert-portal/copy.ts` (chaves novas, mortas removidas), `scripts/preview-portal-ui.ts` e `scripts/lib/preview-site.ts`, testes |
+
+Arquivos de `src/expert-landing/` tocados (mínimo): `i18n.ts` (`languagePicker` aceita `action` e campos ocultos opcionais; sem argumentos, a saída da landing é idêntica) e `navigation.ts` (`landingFooter` aceita `howItWorks: false`). Também `src/accounts/{app,app-pages,app-routes,build,config,guards,routes,browser,app-browser,consent-browser}.ts`, `src/admin/{app,guards,pages,routes,browser}.ts`, `api/admin.ts` (comentário).
+
+### Evidências (critérios do M24.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| Sem Visão geral, contadores ou item para `/app` | `expert-portal.test.ts` “lists two links, no overview…” (EN e PT); integração “shows no counters and no overview” |
+| Monograma, seletor e rodapé em toda página, EN e PT, sem erro de CSP | `portal-shell.test.ts` (13 páginas × 2 idiomas, um script por página); integração (6 URLs × 2); console do Edge via CDP nas capturas: sem erro de CSP (único erro: 404 de `favicon.ico` da prévia) |
+| Pausar, retomar, idioma e desativar, com mensagem e isolamento | `expert-portal.integration.test.ts`: 73 passaram em PostgreSQL 17 descartável (bloco “M24.2 Settings…”: redirecionamento, idioma, recusas 400/409/401, estado do interruptor, conta sem vínculo, desativação) |
+| Capturas sem overflow | 11 capturas (390 e 1280 px; EN e PT), `scrollWidth` = `clientWidth` em todas: `scratchpad/m242/*.png` |
+
+- **Mutações** (`scratchpad/mutar_m24_2.py`): 5 de 5 mortas — sem escopo por conta em `POST /expert/settings`, sem `isInteractionLanguage`, sem conferência do e-mail na desativação, sem sessão em rota nova, redirecionamento sem `lang`; código restaurado.
+- **Comandos:** `npx tsc --noEmit` limpo; ESLint dos 37 arquivos alterados e novos, limpo; `npm run build:portal` ok. Vitest (PowerShell; no Git Bash o Vitest falha por diferença de caixa no caminho): `expert-portal.test`, `portal-shell.test`, `accounts.test`, `accounts-app.test`, `admin-portal.test`, `vercel-routing.test`, `expert-landing-language.test`, `institutional-landing.test`: 220 passaram, 0 pulados, 12,2 s. Integrações com PostgreSQL isolado: `expert-portal.integration` 73 passaram (152 s); `accounts-app`, `accounts`, `admin-portal`, `e22-privacy` e `accounts-oauth`/`vercel-functions` (corrigidos): 191 passaram, 0 pulados, ~320 s no total das seis; após as correções, `accounts-oauth` + `vercel-functions` 61 passaram em 36 s.
+- **PostgreSQL:** contêiner `askhuman-m242-pg` (postgres:17-alpine, `127.0.0.1:55439`, banco `askhuman_m242_test`), `TEST_DATABASE_URL` só no ambiente dos comandos; removido ao fim. Os contêineres que já existiam não foram tocados.
+
+### Decisões de implementação e desvios
+
+- **SVG da marca não copiados:** o portal usa `/experts/assets/…`, servido pela função da landing (rewrite `/(.*)`); a cópia para `dist/accounts/assets` prevista no §5.2 do PRD não foi feita, pois duplicaria o arquivo. Se o responsável preferir a cópia, é mudança pequena. Registrado no PRD.
+- **Seletor sem script embutido:** formulário GET com campos ocultos; mudar a escolha envia o formulário. Preserva `next` e a consulta OAuth assinada com e sem JavaScript.
+- **`PORTAL_SUPPORT_EMAIL` agora obrigatório no `/admin`** (rodapé). A variável já existe para o portal; confirmar que a função de administração a recebe antes da publicação.
+- **Só dois `POST` novos** (`/expert/settings`, `/expert/account/deactivate`): `/expert/participation` é do M24.4.
+- **Dúvida:** desativar a conta não pausa nem retira o especialista dos convites pelo WhatsApp (`deactivateAccount` só atua na conta web). O texto de Segurança não promete isso; proposta: pausar os convites na mesma transação da desativação do especialista, a decidir.
+- **Não verificado:** o script do navegador (interruptor, select, desativação) não foi exercitado de ponta a ponta num navegador com banco; a prévia é somente leitura. Cobertos: mensagens do script, HTTP das ações, markup.
+
+## 2026-11-22 — E24: M24.2 revisada; D-E24-9 e D-E24-10 propostas
+
+**Branch:** `e24/portal-especialista`. Sem commit: o M24.2 está entregue e revisado, mas não aprovado.
+
+**Documentos abertos antes da tarefa:** relatório do subagente implementador, diff de `src/accounts/{config,guards}.ts`, `src/admin/app.ts`, `api/admin.ts`, `src/expert-portal/{routes,service}.ts` e `src/accounts/language-picker.ts`, capturas de `/expert` e `/expert/settings` e o PRD E24 (§5.2, M24.2, §9).
+
+| Conferência do orquestrador | Resultado |
+|---|---|
+| Escopo | Só arquivos do M24.2; edições alheias intocadas (`institutional*`, linhas 3–10 do WORKLOG) |
+| Evidências do subagente (não reexecutadas, conforme a skill) | 220 testes unitários, 73 + 191 de integração com PostgreSQL isolado, tsc, ESLint e `build:portal` verdes; mutações 5/5 mortas |
+| `verificar_prd.py`, `verificar_portao.py --milestone M24.2` | OK |
+| Condição 4 de “Aprovação por critérios” | **Não atendida:** `PORTAL_SUPPORT_EMAIL` obrigatória na função `/admin` (configuração) e SVG não copiados (refino do §5.2). Mais uma dúvida de comportamento: a desativação não pausa convites |
+| Decisões propostas | D-E24-9 (pausar convites ao desativar) e D-E24-10 (variável obrigatória no `/admin` e SVG servidos pela landing), ambas em aberto |
+
+O milestone aguarda a resposta do responsável a D-E24-9 e D-E24-10; M24.3 não foi iniciado.
+
+---
+
+---
+
+## 2026-11-22 — E24: M24.2 — correção D-E24-9 entregue
+
+**Branch:** `e24/portal-especialista`. Sem commit. O responsável aprovou D-E24-9 (desativar a conta do especialista pausa os convites na mesma transação) e D-E24-10 (sem mudança no entregue).
+
+| Item | Registro |
+|---|---|
+| `src/expert-portal/service.ts` | `applyPause(client, expertId, paused)` extraída de `setPaused` (mesmo SQL e evento, sem duplicar); `deactivateExpertAccount`: confere o e-mail (`confirmsEmail`) antes de escrever; numa transação, pausa se há especialista vinculado e chama `revokeAccountAccess`. `deactivateAccount` e suas assinaturas não mudaram |
+| `src/expert-portal/routes.ts` | `POST /expert/account/deactivate` usa `deactivateExpertAccount` |
+| Textos | Segurança, EN e PT: “…and pauses your invitations on WhatsApp” / “…e pausa seus convites no WhatsApp” (`pages.ts`, `copy.ts`) |
+| Permissões | A role do portal já escreve `experts.self_paused_at` e `expert_review_events`; `src/db/*` intacto |
+| Testes | `expert-portal.integration.test.ts` (+2: pausa única, e-mail errado sem escrita, atomicidade por falha injetada na revogação, sem evento duplicado, suspensão intocada, conta sem vínculo, elegibilidade falsa); `expert-portal.test.ts` (+1, texto nos dois idiomas) |
+
+- **Números:** `tsc` e ESLint limpos; `build:portal` ok; `expert-portal.test`, `accounts-app.test`, `accounts.test`, `portal-shell.test`: 109 passaram; integrações `expert-portal` (75), `accounts-app` e `e22-privacy`: 116 passaram no total, 0 pulados, 260 s; PostgreSQL 17 descartável `askhuman-m242-pg`, removido ao fim.
+- **Mutações:** 6 de 6 mortas (as cinco anteriores, com a do e-mail agora no serviço, mais a remoção da pausa); código restaurado.
+
+## 2026-11-22 — E24: M24.2 aprovada por critérios
+
+**Branch:** `e24/portal-especialista`. Commits `feat(e24): M24.2 — …` e `docs(e24): M24.2 aprovada por critérios`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** relatórios do subagente (entrega e correção D-E24-9), diff de `src/expert-portal/service.ts`, PRD E24 (`### M24.2`, §9), `.claude/skills/prd-etapas/SKILL.md` §3.
+
+O responsável: “aprovo as propostas, prossiga” e, depois de o sistema de permissões bloquear a primeira tentativa de registro, “libero a aprovação por critérios nesta sessão”.
+
+- [x] **M24.2 aprovado** (22/11/2026, por critérios)
+
+| Condição (§3) | Conferência do orquestrador |
+|---|---|
+| 1. Milestone elegível | Intermediário: não é M24.1 nem o último |
+| 2. Tudo atendido | 4 submilestones e 4 critérios com evidência nomeada no PRD; nada pendente ou transferido |
+| 3. Suíte limpa | Relatado pelo subagente: tsc, ESLint dos arquivos alterados e `build:portal` verdes; 220 testes unitários (primeira entrega), 109 após a correção; integrações em PostgreSQL isolado 73 + 191 e depois 116; mutações 6/6 mortas. Não reexecutado (milestone intermediário); suíte completa e `npm run lint` completo ficam para M24.5 |
+| 4. Nada a decidir | D-E24-9 e D-E24-10 decididas pelo responsável e implementadas; refino do §5.2 (SVG servidos pela landing) registrado em `*M24.2:*` |
+| 5. Documentos consistentes | `verificar_prd.py` e `check_prds.py` sem falha; portão do M24.2 OK antes da entrega |
+
+Limite conhecido: o script do navegador (interruptor, seletor e formulário de desativação) não foi exercitado ponta a ponta; está coberto por testes de HTTP, mensagens e marcação. Publicação exigirá confirmar `PORTAL_SUPPORT_EMAIL` na função `/admin` (D-E24-10).
+
+---
+
+## 2026-11-22 — E24: M24.3 — entregue em parte (parada por conflito de tipo)
+
+**Branch:** `e24/portal-especialista`. Sem commit: aguarda a revisão do orquestrador. M24.3.1 e M24.3.2 entregues; M24.3.3 e M24.3.4 não iniciados, porque a instrução manda parar quando `PublicExpert` já tem um `contact` de outro tipo.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`; PRD E24 inteiro (§2.1 achados 4 a 7, §3, §4, §5.4, §5.7, M24.3, D-E24-1 a D-E24-3, riscos); `src/expert-portal/privacy.ts`, `src/preferences/public-expert.ts`, `src/preferences/domain.ts`, `src/runtime/free-api.ts`, migrations 037 e 038, `portal-roles.ts`, `free-roles.ts`, `pages.ts`, `browser.ts`, `routes.ts`, e os testes de partida. Não foram reabertos neste turno as skills `prd-etapas`, `security-threat-checklist` e `askhuman-post-change`, o PRD-03 (D2) e o M22.3, nem as instruções do MCP.
+
+| Item | Registro |
+|---|---|
+| `src/db/migrations/040_expert_contact_disclosure.{up,down}.sql` | colunas de e-mail e LinkedIn (existentes `false`, novas `true`), `disclose_name` padrão `true` só para novas, gerações, `calls.privacy_*_generation` com `-1`, `snapshot_expert_privacy` atualizado; `down` reverte tudo |
+| `src/db/portal-roles.ts` | UPDATE nas quatro colunas novas; `free-roles.ts` sem mudança (leitura da tabela inteira) |
+| `src/expert-portal/privacy.ts` | campos novos, `PRIVACY_CONTACT_REQUIRES_NAME`, gerações |
+| `pages.ts`, `browser.ts` | caixas provisórias “E-mail” e “LinkedIn”, mensagem EN/PT, caixas seguem o nome |
+| `scripts/preview-portal-ui.ts` | campos novos na prévia |
+| Testes | novo `e24-contact.integration.test.ts` (8); `expert-portal.integration.test.ts` (+2, 77 no arquivo); ajustados por padrão de nome agora `true`: `e22-privacy`, `free-api`, `free-runtime` |
+
+- **Números:** `tsc` e ESLint dos arquivos alterados limpos; `build:portal` ok; unitários `expert-portal`, `portal-shell`, `accounts-app`, `admin-portal`: 98 passaram; integrações em PostgreSQL 17 descartável (`askhuman-m243-pg`, porta 55440): `e24-contact` 8, `e22-privacy` 4, `expert-portal` 77, `free-api` 14, `free-runtime` 5, `identity-redaction`, `public-mcp`, `admin-portal` passaram. `public-access.integration` falha em 2 testes (CLI do operador, `PUBLIC_ACCESS_OPERATION_FAILED`); a falha se repete sem a migration 040 em banco novo, portanto é anterior e ambiental.
+- **Mutações:** 5 de 5 mortas (regra do contato com o nome; padrão `true` na migration; geração de e-mail e de LinkedIn sem incremento; snapshot sem a geração). As mutações 1, 2 e 5 do pedido dependem do M24.3.3.
+- **Pendente (decisão):** conflito de tipo de `contact` (ver PRD, refino `*M24.3:*`); efeito do novo padrão sobre cadastros pelo chat.
+
+## 2026-11-22 — E24: M24.3 entregue em parte; D-E24-11 e D-E24-12 propostas
+
+**Branch:** `e24/portal-especialista`. Sem commit: o M24.3 está incompleto.
+
+**Documentos abertos antes da tarefa:** relatório do subagente implementador do M24.3 e as seções do PRD E24 que ele atualizou (§5.4, M24.3, §9).
+
+O subagente entregou M24.3.1 (migration 040, roles) e M24.3.2 (`saveOwnPrivacy`, interface provisória) com 8 + 77 + outros testes de integração e 5 mutações mortas, e parou antes de M24.3.3 por conflito de tipo de `contact`. Relatou também que os cadastros por chat (WhatsApp e Telegram) receberiam os novos padrões. Duas decisões ficam em aberto com o responsável: D-E24-11 (chave `contactDetails`) e D-E24-12 (padrão só para especialistas criados pelo portal). Falha pré-existente de ambiente: dois testes de `public-access`, reproduzidos sem a migration 040.
+
+---
+
+## 2026-11-23 — E24: D-E24-11 e D-E24-12 decididas; M24.3 retomado
+
+**Branch:** `e24/portal-especialista`. Sem commit: o M24.3 segue em implementação.
+
+**Documentos abertos antes da tarefa:** `docs/PRDs/PRD-Geral-Implementacao.md`, `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md` (§5.4, M24.3, §9) e os pontos de cadastro por chat (`src/whatsapp/participation.ts`, `src/whatsapp/web-link.ts`, `src/telegram/registration.ts`).
+
+**D-E24-11:** o responsável escolheu a alternativa A, depois de pedir a explicação da B. O caminho gratuito devolve `contactDetails: { email?, linkedin? }` só com `identity: "name"`; `contact` continua texto único dos caminhos pago e Telegram.
+
+**D-E24-12:** o responsável decidiu que o cadastro é só pelo portal e que os comandos de registro são removidos (REGISTER no WhatsApp, `/register` no Telegram). Resolução diferente da proposta (padrão desligado nos cadastros por chat): o cadastro por chat deixa de existir, e o padrão ligado vale para toda linha nova. Quem já se cadastrou pelo chat mantém a configuração (D-E24-2). Escopo acrescentado ao M24.3 como M24.3.5; o REGISTER também editava o perfil de quem já tinha cadastro, e isso passa a ser só pelo portal.
+
+## 2026-11-23 — E24: M24.3 — entregue
+
+**Branch:** `e24/portal-especialista`. Sem commit: aguarda a revisão do orquestrador. Continuação da entrada de 22/11 (entrega parcial), depois das decisões D-E24-11 (proposta A) e D-E24-12 (cadastro só pelo portal) de 23/11/2026.
+
+**Documentos abertos antes da tarefa:** PRD E24 atualizado (§5.4, M24.3, §9), `src/preferences/{public-expert,domain}.ts`, `src/consultations/schema.ts`, `src/mcp/instructions.ts`, `src/telegram/{registration,webhook,preference-commands}.ts`, `src/whatsapp/participation.ts`, `src/app.ts`, README e docs de WhatsApp e acesso público, e os testes de partida. As skills `prd-etapas`, `security-threat-checklist` e `askhuman-post-change` e o PRD-03 não foram reabertos neste turno.
+
+| Submilestone | Entregue |
+|---|---|
+| M24.3.3 | `readPublicExpert` (freePrivacy): `contactDetails { email?, linkedin? }` só com nome e campo autorizados agora e na criação (gerações), valores revalidados (e-mail por `parseContact`; LinkedIn https de linkedin.com/in, de `experts.linkedin_url`); `PublicExpert.contactDetails`; schema MCP: chave opcional, só com `identity: 'name'`, nunca vazia, recusada no diretório; instruções ao agente; `docs/expert-agent-interaction.md`; `free-api.ts` sem `contact` e sem `contactDetails` |
+| M24.3.5 | Removidos WhatsApp `REGISTER`/`REGISTER RESTART`/`BACK` e o fluxo `registration`; Telegram `TelegramRegistrationService` inteiro, `hasTelegramAnswerDraft`, o convite de boas-vindas a desconhecidos; testes de registro; README, `docs/whatsapp-baileys.md`, `docs/public-access.md`, `scripts/live-test.ts`; HELP/PROFILE/ajuda do Telegram apontam para `/expert` em EN e PT; rascunho `registration` pendente é apagado na próxima resposta com a orientação ao portal; sem migration |
+| M24.3.4 | `e24-contact.integration.test.ts` (15 testes: padrões, existentes `false`, gerações, auditoria, recusa sem escrita, roles, migration up/down, projeção, vazamento nas 8 combinações), `e24-contact.test.ts` (3), rota `POST /expert/privacy` (+2), diretório sem contato (API e MCP) em `free-api.integration.test.ts` |
+
+- **Comandos e números:** `tsc` e ESLint dos arquivos alterados limpos; `build:portal` ok; unitários `expert-portal`, `portal-shell`, `accounts-app`, `admin-portal`, `e24-contact`, `public-mcp`, `preferences`: 188 passaram (7 arquivos). Integrações em PostgreSQL 17 descartável (`askhuman-m243-pg`, porta 55440, banco `askhuman_m243_test`): `expert-portal` 77, `e24-contact`, `e22-privacy`, `free-api` 14, `free-runtime` 5, `identity-redaction`, `public-mcp`, `admin-portal`, `whatsapp-participation` e `telegram-preferences` passaram; em `payments`, 3 falhas anteriores a esta tarefa (`discovers exact prices…` por `interactionLanguage` extra, e os dois `maximum rendered free…` por `QUESTION_TOO_LONG`), nenhuma toca privacidade ou cadastro. Uma execução de `expert-portal.integration` falhou só no `afterAll` do banco de rascunho (timeout de 60 s do `DROP DATABASE`), e passou limpa em duas repetições.
+- **Mutações:** 10 de 10 mortas (`mutar_m24_3.py`): contato sem nome em `saveOwnPrivacy`; padrão `true` na migration; geração sem incremento (e-mail e LinkedIn); snapshot sem a geração; nome não exigido (e-mail e LinkedIn); geração congelada removida (e-mail e LinkedIn); `contactDetails` no diretório.
+- **Testes ajustados pelo padrão novo (nome ligado):** `e22-privacy`, `free-api`, `free-runtime`. Por D-E24-12: `payments` (desconhecido não recebe mais convite a `/register`), `telegram-preferences` (idem), `expert-portal.integration` (HELP e o teste do chat), `whatsapp-participation` (reescrito).
+- **Desvios:** o LinkedIn vem de `experts.linkedin_url`, não do perfil profissional (que não o tem). Telegram `/start` e `/profile` saíram junto com o serviço, pois só ele os tratava.
+- **Pendente:** aprovação do M24.3; confirmar o efeito do nome ligado por padrão no diretório gratuito (o nome já aparecia com `disclose_name` verdadeiro).
+
+## 2026-11-23 — E24: M24.3 aprovada por critérios
+
+**Branch:** `e24/portal-especialista`. Commits `feat(e24): M24.3 — …` e `docs(e24): M24.3 aprovada por critérios`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** relatório do subagente, diffs de `src/preferences/public-expert.ts`, `src/consultations/schema.ts`, `src/whatsapp/participation.ts`, `src/telegram/webhook.ts`, PRD E24 (`### M24.3`, §9) e `.claude/skills/prd-etapas/SKILL.md` §3.
+
+Revisão do orquestrador: removi `validateRegistrationField` e seus usos em teste, sem uso depois da remoção do cadastro por chat (`tsc`, ESLint e os 38 testes de `expert-portal.test.ts` e `e24-contact.test.ts` verdes depois da remoção). Aprovação por critérios liberada pelo responsável nesta sessão (“libero a aprovação por critérios nesta sessão”).
+
+- [x] **M24.3 aprovado** (23/11/2026, por critérios)
+
+| Condição (§3) | Conferência do orquestrador |
+|---|---|
+| 1. Milestone elegível | Intermediário: não é M24.1 nem o último |
+| 2. Tudo atendido | 5 submilestones e 5 critérios com evidência nomeada no PRD; nada pendente ou transferido |
+| 3. Suíte limpa | Relatado pelo subagente: `tsc`, ESLint dos arquivos alterados e `build:portal` verdes; 188 unitários; 362 integrações em PostgreSQL isolado, com 3 falhas em `payments` anteriores a esta tarefa (`discovers exact prices…`, dois `maximum rendered free…`), registradas no WORKLOG antes do M24.3; 10 de 10 mutações mortas. Não reexecutado (milestone intermediário); suíte completa e `npm run lint` completo ficam para o M24.5 |
+| 4. Nada a decidir | D-E24-11 (proposta A) e D-E24-12 (remoção do cadastro por chat) decididas pelo responsável em 23/11/2026; refino do M24.3.5 (`/start` e `/profile` do Telegram saíram com o serviço) registrado em `*M24.3:*` |
+| 5. Documentos consistentes | `verificar_prd.py` e `check_prds.py` na conferência abaixo |
+
+**Pendências:** o script do navegador com as caixas de e-mail e LinkedIn não foi exercitado de ponta a ponta (a tela definitiva vem no M24.4); `public-access.integration` com 2 falhas ambientais anteriores. Sem push nem publicação.
+
+## 2026-11-23 — E24: M24.4 entregue
+
+**Branch:** `e24/portal-especialista` (HEAD `8885eed` ao iniciar). Sem commit: aguarda a revisão do orquestrador. Sem push nem publicação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md`, `docs/PRDs/PRD-Geral-Implementacao.md` (seção do PRD-24), PRD E24 inteiro (§2, §5.1–5.7, M24.4, §9, §10), `.claude/skills/askhuman-design/SKILL.md` (seção Portals), `docs/portal-especialista-v2/proposta.html`, `src/expert-portal/{pages,routes,service,privacy,browser,copy}.ts`, `src/accounts/{pages,accounts.css,guards,build,copy}`, `test/expert-portal*.test.ts`, `test/portal-shell.test.ts`, `test/e24-contact.integration.test.ts`, `scripts/preview-portal-ui.ts`. O gate `verificar_portao.py --milestone M24.4` deu `OK` antes do primeiro arquivo.
+
+| Submilestone | Entregue |
+|---|---|
+| M24.4.1 | Cabeçalho de identidade (avatar com iniciais, nome, especialidade e país), chip de disponibilidade por `availabilityOf` (suspenso, ativação pendente, pausado, disponível só com `expert_is_eligible`), linha de análise e mensagem do AskHuman |
+| M24.4.2 | Painel de ativação condicional (`<progress>`, etapas concluídas resumidas, a atual expandida; vínculo, perfil, termos e participação gratuita numa só etapa que diz o que o agente verá); some quando completo; após STOP, só a etapa de participação. `POST /expert/participation` (`acceptParticipation`): uma transação, mesma validação, auditoria e guardas dos mecanismos existentes |
+| M24.4.3 | “Sobre você”: quatro grupos, interruptor por campo, contato só com o nome (servidor e navegador), cabeçalhos de campo de 44 px, barra de salvar fixa só com alteração, salvamento de dados e visibilidade com falha parcial que aponta a parte e mantém o digitado |
+| M24.4.4 | Cartão “Como o agente vê você” compacto, ao vivo e com `aria-live`; regra única em `src/expert-portal/agent-view.ts` (servidor e navegador); retorno parcial do painel após STOP |
+
+- **Arquivos:** criado `src/expert-portal/agent-view.ts`; alterados `pages.ts`, `service.ts`, `routes.ts`, `browser.ts`, `copy.ts` (chaves novas em EN/PT; chaves da composição provisória removidas), `src/accounts/accounts.css` (bloco do portal reescrito; regras mortas removidas), `scripts/preview-portal-ui.ts` (`?state=`), `test/expert-portal.test.ts`, `test/expert-portal.integration.test.ts`, `test/admin-portal.integration.test.ts` (asserção do chip). Nenhum arquivo apagado. Nada nos arquivos em edição concorrente, na migration 040, no contrato do agente nem nas mensagens de WhatsApp e Telegram.
+- **Comandos e números:** `tsc --noEmit` e ESLint de `src/expert-portal`, `src/accounts`, `scripts/preview-portal-ui.ts` e dos dois arquivos de teste limpos; `npm run build:portal` ok. Unitários: `expert-portal.test.ts` 59 testes (26 novos de “M24.4”) e `portal-shell.test.ts` 8; suíte sem integrações (`vitest run --exclude "**/*.integration.test.ts"`): 700 passaram, 2 desmarcados, 40 arquivos (1 pulado). Integrações em PostgreSQL 17 descartável (`m244-pg`, porta 55444, bancos `askhuman_m244_test` e `askhuman_m244e2e_test`, removido ao fim): `expert-portal.integration` 88 de 88 (11 novos: participação 5, chip 2, salvamento 4); com `e24-contact.integration` e `admin-portal.integration` 155 passaram; `e22-privacy`, `accounts-app`, `whatsapp-participation`, `vercel-functions` e `preview-site` integrações passaram (262 no total da primeira rodada, depois das duas asserções ajustadas). Ressalva: rodando vários arquivos de integração juntos, o `afterAll` do bloco “migration 032 against a scratch database” (DROP DATABASE … FORCE) estourou 60 s duas vezes, e o e24-contact estourou um gancho de 60 s numa rodada sob carga; cada um passa isolado (88 de 88 sozinho, bloco isolado em 34 s). Ambiental, não da entrega.
+- **Script do navegador de ponta a ponta** (nunca exercitado no M24.2/M24.3): Edge headless via CDP contra o portal real (rotas e PostgreSQL de verdade, role do portal) com um servidor de controle que troca o especialista entre os estados (`e2e-server.mts`, `e2e-run.mjs` no rascunho). 62 de 62 verificações: barra de salvar só com alteração; cartão ao vivo; Espaço nos interruptores; contato desabilitado e desligado sem o nome e restaurado ao religá-lo; um clique salva dados e visibilidade; falha parcial nos dois sentidos (dados recusados com visibilidade salva; visibilidade recusada com dados salvos), com o digitado mantido, o erro no campo, a mensagem dizendo qual parte falhou e a nova tentativa só da parte que falhou; especialista novo salva o perfil, a etapa 3 abre, a frase do que o agente verá acompanha as alterações, aceitar remove o painel e leva o foco ao título; STOP traz um só passo; nomes acessíveis, `role="switch"`, alvos de 44 px e cabeçalhos de campo de mesma altura; contraste de botão (branco sobre fundo escuro em normal, hover e desabilitado).
+- **Capturas** (EN e PT, 500 e 1280 px, ativação pendente, disponível, pausado, suspenso e STOP, mais a falha parcial em PT), 22 arquivos em `C:\Users\iagoo\AppData\Local\Temp\claude\cf3f3b5bed2e4c61\7a97990d-d352-4052-a5fa-500b7b2ff5f4\scratchpad\m244`, sem overflow horizontal (`report.json` na mesma pasta). Os 404 do console são os três SVG da marca, que em produção a função da landing serve na mesma origem e o servidor do teste não serve (o logotipo aparece quebrado nas capturas reais; a prévia `preview-portal-ui` os serve); o único 400 é a falha parcial provocada de propósito.
+- **Mutações** (14 de 14 mortas; scripts `mutar_m24_4.py` e `mutar_browser.py`): painel renderizado com a ativação completa; chip ignora pausa; chip ignora suspensão; chip ignora a elegibilidade real (`eligible`); STOP não reduz o painel a uma etapa; interruptores de contato habilitados sem o nome (página); cartão mostra contato sem o nome; `/expert/participation` sem validar a versão; sem a auditoria do aceite; sem a participação gratuita; fora de uma transação única; no navegador: regra do contato sem o nome desligada, salvar descartando o digitado em falha parcial e mensagem que não aponta a parte que falhou.
+- **Refinos** anotados no PRD como `*M24.4:*` (11): precedência do chip e nota quando completa mas não elegível; “Sobre você” e cartão só depois do vínculo; aviso de participação só depois do perfil salvo (D-E24-8); frase do que o agente verá vinda das escolhas; idioma das conversas fora do formulário do perfil; barra sem “Descartar” e com confirmação de 4 s; `role="switch"` e `<progress>`; anexos como campos ocultos; recarga ao concluir o vínculo; `EXPERT_PRIVACY_SETTINGS_MISSING`; prévia por `?state=`.
+- **Falhas pré-existentes:** `public-access.integration` (2) e `payments.integration` (3), ambientais e anteriores; não foram reexecutadas.
+- **Pendências:** aprovação do M24.4 (caixas do PRD desmarcadas); `docs/portals.md` e a skill de design (M24.5.1; a skill está em edição concorrente e não foi tocada); suíte completa e varredura de três larguras no M24.5; leitor de tela real não usado (atributos ARIA conferidos no DOM); `saveProfile` ainda aceita `interactionLanguage` e as rotas `/expert/terms` e `/expert/free` continuam sem uso pela página (§5.1 as mantém): a decisão de removê-las fica com o responsável.
+
+## 2026-11-23 — E24: M24.4 aprovada por critérios
+
+**Branch:** `e24/portal-especialista`. Commits `feat(e24): M24.4 — …` e `docs(e24): M24.4 aprovada por critérios`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** relatório do subagente, diffs de `src/expert-portal/{pages,service,routes,browser}.ts`, capturas `novo-pt-BR-1280`, `ativo-pt-BR-1280`, `ativo-en-500`, `falha-parcial-pt-500` e `stop-pt-BR-1280`, PRD E24 (`### M24.4`, §5.1, §5.3) e `.claude/skills/prd-etapas/SKILL.md` §3.
+
+Aprovação por critérios liberada pelo responsável nesta sessão (“libero a aprovação por critérios nesta sessão”).
+
+- [x] **M24.4 aprovado** (23/11/2026, por critérios)
+
+| Condição (§3) | Conferência do orquestrador |
+|---|---|
+| 1. Milestone elegível | Intermediário: não é M24.1 nem o último (M24.5) |
+| 2. Tudo atendido | 4 submilestones e 5 critérios com evidência nomeada no PRD; nada pendente ou transferido |
+| 3. Suíte limpa | Relatado pelo subagente: `tsc`, ESLint dos arquivos alterados e `build:portal` verdes; suíte unitária 700 passaram; integrações em PostgreSQL isolado (`expert-portal` 88 de 88 sozinho, mais `e24-contact`, `admin-portal`, `e22-privacy`, `accounts-app`, `whatsapp-participation` e outras); script do navegador de ponta a ponta 62 de 62; 14 de 14 mutações mortas; capturas EN/PT, 500 e 1280 px, cinco estados, sem overflow. O orquestrador reexecutou só `tsc` (limpo) e conferiu cinco capturas. Suíte completa e `npm run lint` completo ficam para o M24.5 |
+| 4. Nada a decidir | Nenhuma decisão `D-E24-k` aberta. Onze refinos `*M24.4:*` sem mudar regra decidida. A pergunta do subagente (rotas `/expert/terms` e `/expert/free` sem uso pela página) já tem resposta no §5.1, que as mantém; fica como item de limpeza para o M24.5 se o responsável quiser removê-las |
+| 5. Documentos consistentes | `verificar_prd.py` e `check_prds.py` verdes na conferência |
+
+**Pendências:** leitor de tela real não usado (atributos ARIA conferidos no DOM); falhas ambientais anteriores em `payments` (3) e `public-access` (2); logotipo quebrado só no servidor de teste das capturas. Sem push nem publicação.
+
+## 2026-11-23 — E24: M24.5 entregue
+
+**Branch:** `e24/portal-especialista` (HEAD `b700b05` ao iniciar). Sem commit: aguarda a revisão do orquestrador. Sem push nem publicação. Nenhuma caixa do M24.5 nem da Definition of Done foi marcada: ambos exigem o aceite explícito do responsável.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md`, `.claude/skills/askhuman-prd-governance/SKILL.md`, `.claude/skills/askhuman-post-change/SKILL.md`, `.claude/skills/askhuman-design/SKILL.md`, `docs/PRDs/PRD-Geral-Implementacao.md` (seção do PRD-24), PRD E24 inteiro, `docs/portals.md`, `docs/portal-especialista-v2/proposta.html`, `scripts/preview-portal-ui.ts`, `README.md`, `docs/expert-agent-interaction.md`, `docs/whatsapp-baileys.md`, `docs/public-access.md` e as fontes `src/expert-portal/{pages,routes}.ts`, `src/accounts/{pages,config}.ts`. `PRD.md` da raiz ausente (não recriado).
+
+| Submilestone | Entregue |
+|---|---|
+| M24.5.1 | `docs/portals.md` descreve o portal como é (Perfil em `/expert`, Configurações em `/expert/settings`, redirecionamento de `/expert/profile`, painel de ativação condicional e `POST /expert/participation`, desativação que também pausa convites, rodapé e seletor de idioma em todas as páginas) e registra `PORTAL_SUPPORT_EMAIL` na inicialização da função `/admin` (D-E24-10) e os SVG da marca servidos pela landing (`/experts/assets`); duas afirmações antigas corrigidas (divulgação “começa desligada”; informações adicionais “publicadas no diretório”). README, `expert-agent-interaction`, `whatsapp-baileys` e `public-access` conferidos, sem alteração necessária. Skill `askhuman-design` conferida e acrescida de uma linha. Prévia visual com o estado `participacao`, `?state=` nas Configurações e as rotas `/sign-in` e `/consent`. Protótipo conferido: divergências registradas no PRD |
+| M24.5.2 | `tsc`, lint completo, build e suíte completa em PostgreSQL descartável (números abaixo) |
+| M24.5.3 | Varredura visual de 84 configurações, EN/PT, 500, 768 e 1280 px (resultado abaixo) |
+
+- **Arquivos alterados:** `docs/portals.md`, `.claude/skills/askhuman-design/SKILL.md`, `scripts/preview-portal-ui.ts`, `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md` (git-ignorado), `docs/PRDs/PRD-Geral-Implementacao.md` e este WORKLOG. Nenhum código de produto mudou. Não tocados: os arquivos da landing institucional em edição concorrente, `.env`.
+- **Comandos:** `npx tsc --noEmit` saída 0 (16,7 s); `npm run lint` saída 0 (33 s); `npm run build` saída 0 (16 s; `build:portal` incluído, sete arquivos em `dist/accounts/assets`). Suíte completa (`npx vitest run`, PowerShell, contêiner `postgres:17-alpine` novo em `127.0.0.1:55499`, banco `askhuman_e245_test`, `TEST_DATABASE_URL` só no ambiente do comando): 73 arquivos, 66 passaram, 5 falharam, 2 desmarcados; 1.452 testes, **1.435 passaram, 6 falharam, 11 desmarcados**, 24,2 min. Desmarcados: `solana-gateway.integration` (9) e `native-privacy-live` (2).
+- **Falhas e prova** (árvores de trabalho separadas em `190f1ca` e `14d0b00`, mesmo contêiner, nunca a árvore principal; removidas ao fim):
+
+| Falha | Classe | Prova |
+|---|---|---|
+| `calls.integration` “creates a call for an explicitly selected expert” | linha de base | falha igual em `190f1ca` (`interactionLanguage` extra) |
+| `payments.integration` “discovers exact prices…” e dois “maximum rendered free…” (3) | linha de base | as três falham em `190f1ca` (que falhava em outras três que este commit passa) |
+| `public-access.integration` (2, CLI do operador) | linha de base | as duas falham em `190f1ca` |
+| `expert-landing.integration` (arquivo todo) | ambiente | `LANDING_TEST_DATABASE_URL` não definida na suíte; com o banco descartável: 42 de 43 |
+| `expert-landing.integration` “serves English content, real policy link…” (1) | **nova em relação a `190f1ca`, não do E24** | passa em `190f1ca`; falha igual em `14d0b00` (`main`, antes do E24): o rodapé da landing refeito ali traz `/experts/privacy?lang=en` e o teste espera `href="/experts/privacy"`. Não alterado; pergunta no PRD |
+| `expert-portal.integration` `afterAll` do bloco “migration 032…” | teardown instável | os 88 testes passaram na suíte e na 1ª reexecução (que estourou 60 s no `DROP DATABASE … WITH (FORCE)`); 2ª reexecução isolada: 88 de 88 (156 s); o bloco sozinho: 5 de 5 (33 s) |
+
+- **Varredura visual** (`sweep.mjs`, Edge headless via CDP, prévia local com dados fictícios, só leitura): 14 páginas (Perfil em sete estados, Configurações em cinco, `/sign-in`, `/consent`) × EN/PT × 500, 768, 1280 px. Sem overflow horizontal; 0 alvos abaixo de 44 px; 1.638 paradas de Tab, todas com contorno visível, nenhum controle inalcançável, nenhum `tabindex` positivo; botões com rótulo branco sobre fundo escuro (razão mínima 5,5 habilitado, 6,43 com o ponteiro, 4,67 desabilitado), secundário com mínimo 19,6; cabeçalho com monograma, seletor (44 px, nome acessível) e rodapé em todas; sem erro de CSP no console (só o 404 de `favicon.ico` da prévia). **Defeito não corrigido:** em 500 e 768 px o cartão “Como o agente vê você” aparece acima do formulário (`order: -1`) mas é o último no Tab. Opções e recomendação no PRD. Capturas: `C:\Users\iagoo\AppData\Local\Temp\claude\cf3f3b5bed2e4c61\7a97990d-d352-4052-a5fa-500b7b2ff5f4\scratchpad\m245\shots` (84 PNG `<página>-<idioma>-<largura>.png`, `focus\` com 110 recortes, `report-<página>.json`, `footer-scrolled-500.png`, `footer-scrolled-1280.png`, `focus-sheet-perfil-ativo-en-1280.png`).
+- **Credenciais:** `git diff main...HEAD` (73 arquivos), `git log main..HEAD -p`, diff da árvore de trabalho, `git grep` da árvore rastreada e os logs, relatórios e capturas desta tarefa: 0 achados reais (só marcadores de teste do `example.org` e URLs fictícias de nomes de testes). Nenhum arquivo de credencial rastreado; `.env` intacto (31/10/2026). Nenhum valor exibido.
+- **Pendências para o responsável:** (1) aceite do M24.5 e da Definition of Done; (2) decidir o teste de landing (opção A, ajustar a asserção, recomendada) e a ordem do foco do cartão no celular (opção A, mover o `<aside>` antes do formulário no DOM, recomendada); (3) limpeza opcional das rotas `/expert/terms` e `/expert/free` e do parâmetro `interactionLanguage` de `saveProfile` (mantidos, §5.1); (4) antes de publicar, `PORTAL_SUPPORT_EMAIL` precisa chegar à função `/admin`.
+- **Não executado:** leitor de tela real; 390 px (o Edge headless não renderiza abaixo de cerca de 500 px); outros navegadores; o script do navegador de ponta a ponta do M24.4 e as mutações dos milestones anteriores; `solana-gateway.integration` e `native-privacy-live`; qualquer publicação, push ou commit.
+
+## 2026-11-23 — E24: M24.5 revisada pelo orquestrador
+
+**Branch:** `e24/portal-especialista`. Sem push; M24.5 e Definition of Done aguardam o aceite explícito do responsável.
+
+**Documentos abertos antes da tarefa:** relatório do subagente do M24.5, diff de `docs/portals.md`, PRD E24 (`### M24.5`, §8), `src/expert-portal/pages.ts` (`aboutLayout`) e `src/accounts/accounts.css`.
+
+Correção de um defeito achado na varredura (ordem do Tab do cartão “Como o agente vê você” em larguras estreitas), do M24.4: o `<aside>` passa a vir antes do formulário no DOM; o desktop o posiciona por `grid-column`; o `order: -1` saiu. Teste novo em `expert-portal.test.ts` (68 passam em `expert-portal` e `portal-shell`), `tsc` e ESLint limpos, capturas de 1280 e 500 px conferidas. Fica registrado como refino do M24.4, com a aprovação por critérios daquele milestone preservada; vale com o aceite do M24.5.
+
+**Itens para o responsável decidir:** (1) o teste `expert-landing.integration` “serves English content, real policy link…” falha em `main` desde `14d0b00` (rodapé com `/experts/privacy?lang=en`, teste espera `/experts/privacy`); fora do E24 e com edições concorrentes na landing, não foi alterado; (2) rotas `/expert/terms` e `/expert/free` e o parâmetro `interactionLanguage` de `saveProfile` sem uso pela página (§5.1 as mantém).
+
+## 2026-11-23 — E24: limpeza de rotas e parâmetro redundantes
+
+**Branch:** `e24/portal-especialista` (HEAD `8992a2e` ao iniciar). Sem commit: aguarda a revisão do orquestrador. Sem push nem publicação. Nenhuma caixa do M24.5 nem da Definition of Done foi marcada.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md` (§5.1, M24.2, M24.4 e os refinos `*M24.4:*` e `*M24.5:*`), `docs/portals.md` (tabela de rotas do portal do especialista), `src/expert-portal/{routes,service,browser,pages}.ts`, `test/expert-portal.test.ts` e `test/expert-portal.integration.test.ts`.
+
+Limpeza autorizada pelo responsável em 23/11/2026; substitui a parte do §5.1 que mandava manter as rotas e o parâmetro.
+
+- **Removido:** as rotas `POST /expert/terms` e `POST /expert/free`; as funções `acceptTerms` e `chooseFreeMode` (e `assertTermsVersion` segue, usada por `acceptParticipation`); em `saveProfile`, a leitura e a validação de `interactionLanguage`, a chave `interactionLanguage` e o erro `language` de `ProfileIssues`/`ProfileFieldIssue` e o parâmetro do `UPDATE` com o `COALESCE`. Mantidos `applyTerms`, `applyFreeMode`, `POST /expert/participation` e `saveInteractionLanguage`/`POST /expert/settings` (inalterados).
+- **Buscas:** nenhum outro chamador das rotas removidas em `browser.ts`, `pages.ts`, `scripts/`, documentação, WhatsApp ou vínculo web (só registros históricos no PRD e no WORKLOG). A cópia `ISSUE_language` nunca existiu em `pages.ts`. `saveProfile` só atualiza um especialista já criado: o idioma inicial vem de `expert_web_link_challenges.interaction_language` em `src/whatsapp/web-link.ts`, de modo que nenhum idioma de especialista muda.
+- **Arquivos alterados:** `src/expert-portal/service.ts`, `src/expert-portal/routes.ts`, `test/expert-portal.test.ts`, `test/expert-portal.integration.test.ts`, `docs/portals.md`, PRD E24 (git-ignorado: §5.1 e novo refino `*M24.5:*`) e este WORKLOG. Não tocados: os arquivos da landing institucional, a skill de design e o `.env`.
+- **Testes reescritos (sem perder cobertura):** o helper `onboard` e os testes de STOP/retomada, de lista de ações sem vínculo e de guardas (CSRF, origem, JSON e sessão) passam a usar `/expert/participation`; “records the terms with the web origin, once, and refuses another version” e “turns charging off once and records it as a preference event” passam a exercitar `/expert/participation` (auditoria `opt_in`, `changed.terms`/`changed.free` e idempotência); “turns the finished checklist into an eligible specialist…” parte de um consentimento já gravado com a cobrança ligada (checklist incompleto, nenhuma submissão) e depois chama `/expert/participation` (`changed: { terms: false, free: true }`); “uses the saved interaction language through a full WhatsApp consultation…” grava o idioma por `/expert/settings` (400 para `es`) e confirma que salvar o perfil com `interactionLanguage: 'en'` não altera o idioma gravado; o teste unitário de validação do idioma passa a exercitar `saveInteractionLanguage` (`INTERACTION_LANGUAGE_INVALID` para `pt`, vazio, `null`, número, corpo vazio e campo extra).
+- **Verificação:** `npx tsc --noEmit` saída 0; ESLint dos quatro arquivos alterados saída 0; `npm run build:portal` saída 0. Unitários `expert-portal` e `portal-shell`: 68 de 68. Integrações em PostgreSQL descartável (`postgres:17-alpine` novo em `127.0.0.1:55439`, bancos `*_test`, removido ao fim): `expert-portal` 88 de 88 testes passam (a suíte reporta falha só no `afterAll` do bloco “migration 032…”: 60 s no `DROP DATABASE … WITH (FORCE)`, instabilidade conhecida, reproduzida com o bloco isolado: 5 de 5 passam), `e24-contact` 15 de 15, `admin-portal` 52 de 52, `e22-privacy` 4 de 4, `whatsapp-participation` 29 de 29, `expert-landing` 43 de 43 (inclui “serves English content, real policy link…”, com a asserção `href="/experts/privacy?lang=en"` já corrigida pelo orquestrador). `verificar_prd.py` do PRD E24 OK; `check_prds.py --root .` PASS (24 PRDs).
+- **Não executado:** suíte completa e `npm run lint` completo (só os arquivos alterados); script de navegador de ponta a ponta; qualquer publicação, push ou commit.
+
+## 2026-11-23 — E24: M24.5 e Definition of Done aceitas
+
+**Branch:** `e24/portal-especialista`. Commits `feat(e24): M24.5 — teste da landing e limpeza …` e `docs(e24): M24.5 e Definition of Done aceitas`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** relatório do subagente de limpeza, diffs de `src/expert-portal/{routes,service}.ts` e dos testes, PRD E24 (`### M24.5`, §8, §5.1), `.claude/skills/prd-etapas/SKILL.md` §7.
+
+O responsável: “aceito m24.5 e definition of done. faça o teste da lading page e limpeza”.
+
+- [x] **M24.5 aprovado** (23/11/2026, aceite explícito do responsável)
+- [x] **Definition of Done da E24 aceita** (23/11/2026, aceite explícito do responsável)
+
+**Teste da landing:** `expert-landing.integration` passa a esperar `href="/experts/privacy?lang=en"`, como o rodapé da landing renderiza desde `14d0b00`; 43 de 43 em PostgreSQL descartável.
+
+**Limpeza:** removidas as rotas `POST /expert/terms` e `/expert/free` (e `acceptTerms`, `chooseFreeMode`) e o parâmetro `interactionLanguage` de `saveProfile`; a participação fica só em `POST /expert/participation` e o idioma das conversas só em `POST /expert/settings`. O §5.1 mandava manter as rotas; a remoção foi pedida pelo responsável e consta em `*M24.5:*`.
+
+**Verificação:** `tsc`, ESLint dos arquivos alterados e `build:portal` limpos; unitários `expert-portal` e `portal-shell` 68 de 68; integrações em PostgreSQL descartável: `expert-portal` 88 de 88, `e24-contact` 15, `admin-portal` 52, `e22-privacy` 4, `whatsapp-participation` 29, `expert-landing` 43. O orquestrador reexecutou `expert-portal.integration` inteira (88 de 88, 203 s) e o bloco “migration 032 against a scratch database” isolado (passou, 40 s) em contêiner novo, sem o timeout de `afterAll` que o subagente viu duas vezes: a instabilidade parece ambiental (carga local), não causada pela limpeza.
+
+**Pendências (cada uma exige autorização própria):** merge `--no-ff` na `main`, tag, push, CI, publicação, e a conferência de que `PORTAL_SUPPORT_EMAIL` chega à função `/admin` antes de publicar. Limites registrados: sem leitor de tela real, sem medição abaixo de 500 px.
+
+## 2026-11-23 — E24 e landing: publicação em produção (Vercel e Neon; worker pendente)
+
+Abri `AGENTS.md`, `.claude/CLAUDE.md`, as skills de publicação, de pós-alteração e de governança de PRDs, o registro geral, o PRD-E24, `docs/portals.md`, `docs/neon-interaction.md`, `docs/aws-worker.md` e a referência de publicações coordenadas, `vercel.json` e `.vercelignore`. O `PRD.md` da raiz está ausente. Autorização literal do responsável: “publique a E24 em produção, juntamente com a landing page atualizada”.
+
+**Pacote.** Revisão `91c68f5` da branch `e24/portal-especialista` (E24 mais o commit da landing atualizada, que traz o fecho “Acabe com as incertezas da IA. Consulte especialistas.” e a abertura compacta). Pacote em worktree isolada, 451 arquivos, manifesto SHA-256 `3cff37fef3848c0143729baa6750161cbd83a2d92f9febe45011b3259757a566` (E24 mais landing contra o pacote de `14d0b00`: 5 arquivos acrescentados, 1 removido — `src/telegram/registration.ts` —, 52 alterados). Contra a produção de 21/11/2026, `14d0b00` já trazia 12 arquivos de `src/` ainda não publicados (comandos de convite, informações adicionais do perfil, endereço do portal nas mensagens de vínculo): seguem junto. Build, `tsc`, lint completo e `git diff --check` limpos no pacote; unitários 701 passaram (2 desmarcados); integrações em PostgreSQL descartável já verdes sobre o mesmo código (ver as entradas do E24). Sem segredos no pacote (os nomes com `key`/`baileys` são código-fonte já publicado).
+
+**Vercel.** Base em serviço `dpl_AjzLqvakFGuq24FCqfEDxJ8Cjx54` mais as landings de 21/11. Preview `dpl_3MWqv9etYbw9v6RCqTv1BswZQKx8`: 12 checks passaram e 11 falharam com 500 nas rotas de portal e OAuth, o mesmo comportamento já registrado nos Previews anteriores (a credencial de Preview não pertence ao projeto de interação). Candidato Production `dpl_41wSMRF9ENk74PS2hneni9KN2Rcb` com `--skip-domain`: 24 de 24 checks (matriz mais 5 casos desta publicação) antes e depois da migration; a deployment antiga também passou 19 de 19 no domínio com o esquema novo. Promovido às 14:30 (America/Sao_Paulo); `check-alias` confirmou que `www.useaskhuman.com` serve o candidato em READY, e os 24 checks passaram sem autenticação da plataforma. Logs de erro da nova deployment nos primeiros vinte minutos: zero registros. Para a CLI Vercel 64 usei cópias temporárias de `smoke.mjs` e `check-alias.mjs` sem a opção `--non-interactive`, fora do repositório.
+
+**Neon** (projeto `askhuman-interaction`, branch `interaction-dev`, banco `askhuman_interaction_dev`, papel `askhuman_migrator`, conexão direta com TLS). Antes: ledger até 039, 2 especialistas, 4 consultas `closed`, nenhuma aberta. Apliquei só a migration 040 numa transação com a trava e a linha do ledger (17:29 UTC): os 2 especialistas existentes ficaram com e-mail e LinkedIn desligados (D-E24-2); linhas novas passam a nascer com nome, e-mail e LinkedIn ligados. Ordem escolhida para não derrubar a versão antiga: migration sem grants do portal, promoção do candidato, e só então `prepare-portal-database --install` (17:31 UTC), porque o guarda de inicialização do portal antigo recusaria os novos grants. Depois: ledger com 040; `askhuman_portal` pode atualizar as quatro colunas novas; API, worker e admin não podem atualizá-las; API e worker leem as colunas. Rollback do código sem desfazer o banco: a deployment anterior só volta com `REVOKE UPDATE` das quatro colunas ao portal (o guarda antigo recusaria o excesso); nenhum down aplicado.
+
+**Variável de `/admin`.** `PORTAL_SUPPORT_EMAIL` existe no projeto em Production e Preview (D-E24-10) e `/admin` respondeu no domínio público; o valor não foi lido.
+
+**Pendente.** (1) Worker AWS: a sessão do perfil `askhuman` expirou e o `aws login` é interativo; a imagem `free-worker` do mesmo pacote ainda não foi construída nem trocada, e o worker em serviço ainda executa o `REGISTER` antigo (cria especialista com os padrões novos até o corte). (2) Verificação autenticada do MCP (`get_service_status` e leitura com `contactDetails`) não foi feita: sem credencial de teste autorizada nesta tarefa. (3) Ensaio real no WhatsApp não autorizado. (4) Merge `--no-ff`, tag e push, registrados abaixo quando feitos. Evidências sanitizadas em `output/e24-release/`.

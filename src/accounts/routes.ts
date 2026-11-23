@@ -73,7 +73,7 @@ export function setSecurityHeaders(reply: FastifyReply, secure: boolean): void {
 }
 
 const ASSET_FILES = [['sign-in.js', 'application/javascript'], ['consent.js', 'application/javascript'], ['app.js', 'application/javascript'],
-  ['expert.js', 'application/javascript'], ['admin.js', 'application/javascript'], ['accounts.css', 'text/css']] as const;
+  ['expert.js', 'application/javascript'], ['admin.js', 'application/javascript'], ['language.js', 'application/javascript'], ['accounts.css', 'text/css']] as const;
 
 /** Serves the bundled scripts and the stylesheet under /portal-assets (the portal and /admin each serve them). */
 export function registerAssetRoutes(app: FastifyInstance, assets: URL): void {
@@ -81,10 +81,10 @@ export function registerAssetRoutes(app: FastifyInstance, assets: URL): void {
     app.get(`${ASSET_PATH}/${file}`, async (_request, reply) => reply.type(`${type}; charset=utf-8`).send(await readFile(new URL(file, assets))));
 }
 
-export type PortalRouteOptions = { auth: Auth; origin: string; secret: string; assets: URL;
+export type PortalRouteOptions = { auth: Auth; origin: string; secret: string; assets: URL; supportEmail: string;
   googleEnabled: boolean; localMailDirectory?: string | undefined };
 
-export function registerPortalRoutes(app: FastifyInstance, { auth, origin, secret, assets, googleEnabled, localMailDirectory }: PortalRouteOptions): void {
+export function registerPortalRoutes(app: FastifyInstance, { auth, origin, secret, assets, supportEmail, googleEnabled, localMailDirectory }: PortalRouteOptions): void {
   const secure = origin.startsWith('https:');
   app.addHook('onRequest', async (request, reply) => {
     setSecurityHeaders(reply, secure);
@@ -117,14 +117,14 @@ export function registerPortalRoutes(app: FastifyInstance, { auth, origin, secre
 
   const { negotiate, html } = portalResponders(secure);
   const refuse = (reply: FastifyReply, language: Language, message: AccountMessage, path: string, status = 400) =>
-    html(reply, language, noticePage({ language, message, path }), status);
+    html(reply, language, noticePage({ language, supportEmail, message, path }), status);
 
   app.get(SIGN_IN_PATH, async (request, reply) => {
     const query = request.query as Record<string, unknown>;
     const language = negotiate(request, reply);
     const session = await auth.api.getSession({ headers: fetchHeaders(request) });
     const error = queryErrorMessage(typeof query.error === 'string' ? query.error : undefined, language);
-    const page = { language, error, signedInAs: session?.user.email, googleEnabled, localMailDirectory };
+    const page = { language, supportEmail, error, signedInAs: session?.user.email, googleEnabled, localMailDirectory };
     if (!hasAuthorizationQuery(request.url))
       return html(reply, language, signInPage({ ...page, next: safeNextPath(query.next) }));
     // An application sent the person here to authorize it: after sign-in the same request resumes and reaches consent.
@@ -159,7 +159,7 @@ export function registerPortalRoutes(app: FastifyInstance, { auth, origin, secre
       throw error;
     }
     const scopes = (params.get('scope') ?? '').split(' ').filter(scope => scope.length > 0);
-    return html(reply, language, consentPage({ language, oauthQuery, clientName: client.client_name || undefined, redirectHost, scopes, email: session.user.email }));
+    return html(reply, language, consentPage({ language, supportEmail, oauthQuery, clientName: client.client_name || undefined, redirectHost, scopes, email: session.user.email }));
   });
 
   registerAssetRoutes(app, assets);

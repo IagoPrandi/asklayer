@@ -29,7 +29,7 @@ const portalEnv = (): Record<string, string> => ({
   RESEND_API_KEY: 'test-resend-key', PORTAL_EMAIL_FROM: 'AskHuman <login@notify.askhuman.test>',
   PORTAL_SUPPORT_EMAIL: 'support@askhuman.test', PORTAL_WHATSAPP_NUMBER: '+15550000009',
 });
-const adminEnv = (): Record<string, string> => ({ PORTAL_ORIGIN, BETTER_AUTH_SECRET: SECRET, ADMIN_DATABASE_URL: roleUrls[ADMIN_WEB_ROLE]! });
+const adminEnv = (): Record<string, string> => ({ PORTAL_ORIGIN, BETTER_AUTH_SECRET: SECRET, ADMIN_DATABASE_URL: roleUrls[ADMIN_WEB_ROLE]!, PORTAL_SUPPORT_EMAIL: 'support@askhuman.test' });
 const mcpEnv = (): Record<string, string> => ({
   PORTAL_ORIGIN, FREE_API_DATABASE_URL: roleUrls[FREE_API_ROLE]!, PAYMENTS_ENABLED: 'false', WHATSAPP_PAID_ENABLED: 'false',
   WHATSAPP_ACCOUNT_NAMESPACE: `baileys:${randomUUID()}`, WHATSAPP_ACCOUNT_JID: '15550000001@s.whatsapp.net',

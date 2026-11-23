@@ -89,6 +89,8 @@ export interface PublicExpert {
   identity: IdentityDisclosure;
   name?: string;
   contact?: string;
+  /** Free path only (D-E24-11): registered e-mail and LinkedIn, present only with a name authorized at creation and now. */
+  contactDetails?: { email?: string; linkedin?: string };
 }
 
 /**

@@ -63,7 +63,7 @@ export const institutionalPortuguese = {
   'Consultations in the pilot are free.': 'As consultas no piloto são gratuitas.',
   'Can I trust the answers?': 'Posso confiar nas respostas?',
   'Consider the answer in context and verify important information before acting on it.': 'Considere a resposta no seu contexto e verifique informações importantes antes de agir.',
-  'AI knows a lot. Together, we know more.': 'A inteligência artificial sabe muito. Juntos, sabemos mais.',
+  'End AI’s uncertainty. Consult experts.': 'Acabe com as incertezas da IA. Consulte especialistas.',
   'Become an expert': 'Torne-se especialista',
   'Privacy': 'Privacidade',
   'Terms of use': 'Termos de uso',

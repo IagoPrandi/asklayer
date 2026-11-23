@@ -15,8 +15,8 @@ concrete deployment, as in `.claude/skills/askhuman-post-change/references/produ
 | Public path | Function (`vercel.json` rewrite) | Database role | Purpose |
 | --- | --- | --- | --- |
 | `/mcp` | `api/mcp.ts` | `askhuman_interaction_api` | `POST /mcp`: `ah_` keys and OAuth access tokens, 24 hours (consultations only 09:00–21:00 America/Sao_Paulo) |
-| `/admin`, `/admin/*` | `api/admin.ts` | `askhuman_admin_web` | Review queue, specialists, accounts, operation, audit |
-| `/sign-in`, `/consent`, `/app`, `/app/*`, `/expert`, `/expert/*`, `/api/auth/*`, `/.well-known/*`, `/portal-assets/*` | `api/portal.ts` | `askhuman_portal` | Sign-in (Google and e-mail link), OAuth server, the person's pages and the specialist checklist |
+| `/admin`, `/admin/*` | `api/admin.ts` | `askhuman_admin_web` | Review queue, specialists, accounts, operation, audit. It shares the portal header and footer, so it also needs `PORTAL_SUPPORT_EMAIL` at startup (D-E24-10) |
+| `/sign-in`, `/consent`, `/app`, `/app/*`, `/expert`, `/expert/*`, `/api/auth/*`, `/.well-known/*`, `/portal-assets/*` | `api/portal.ts` | `askhuman_portal` | Sign-in (Google and e-mail link), OAuth server, the person's pages and the specialist portal (Profile and Settings) |
 | everything else (`/`, `/experts/*`, `/terms`, `/public/*`, `/internal/maintenance`) | `api/index.ts` | landing roles, own database | Unchanged landing |
 
 `/experts` belongs to the landing and `/expert` to the portal: the rewrites match whole path segments, so neither captures the
@@ -46,7 +46,7 @@ projects is the way to isolate them further; it is not done here.
 | --- | --- | --- |
 | `api/index.ts` (landing) | unchanged: `EXPERT_LANDING_*`, `CRON_SECRET` (see [expert-landing.md](expert-landing.md)) | — |
 | `api/portal.ts` | Deployment origin, `BETTER_AUTH_SECRET` (32 characters or more), `PORTAL_DATABASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY`, `PORTAL_EMAIL_FROM`, `PORTAL_SUPPORT_EMAIL`, `PORTAL_WHATSAPP_NUMBER` (E.164) | — |
-| `api/admin.ts` | Deployment origin, `BETTER_AUTH_SECRET` (same value as the portal to share the session cookie), `ADMIN_DATABASE_URL` | `ADMIN_RUNBOOK_URL` (HTTPS address of a published runbook; unset, the operation page names `docs/expert-landing.md`) |
+| `api/admin.ts` | Deployment origin, `BETTER_AUTH_SECRET` (same value as the portal to share the session cookie), `ADMIN_DATABASE_URL`, `PORTAL_SUPPORT_EMAIL` (same value as the portal; the footer of every portal page shows it, D-E24-10) | `ADMIN_RUNBOOK_URL` (HTTPS address of a published runbook; unset, the operation page names `docs/expert-landing.md`) |
 | `api/mcp.ts` | Deployment origin, `FREE_API_DATABASE_URL` (role `askhuman_interaction_api`, pooled host, TLS), `PAYMENTS_ENABLED=false`, `WHATSAPP_PAID_ENABLED=false`, `WHATSAPP_ACCOUNT_NAMESPACE`, `WHATSAPP_ACCOUNT_JID` (the pinned account) | `FREE_PUBLIC_ALLOWED_ORIGINS` (JSON array; default none, which is right for server-side clients such as Claude and ChatGPT) |
 | Operator machine only, never Vercel | `ACCOUNT_OPERATOR_DATABASE_URL` (role `askhuman_account_operator`) for `admin:grant` | — |
 
@@ -59,6 +59,14 @@ The Vercel project must not define `DATABASE_URL` or `DATABASE_URL_UNPOOLED` wit
 `PORTAL_EMAIL_FROM` is `AskHuman <login@notify.useaskhuman.com>` or another address of the verified sending domain. Set credentials
 as sensitive variables in the intended Vercel environment using standard input or the dashboard. Keep owner, worker and operator
 credentials outside Vercel, and keep credentials and session traces out of the release evidence.
+
+Every portal page, `/admin` included, ends with the landing footer, which shows the support address. `api/admin.ts` therefore
+refuses to start without `PORTAL_SUPPORT_EMAIL` (`loadAdminConfig`), as `api/portal.ts` already does. The Vercel project keeps one
+set of variables for all its functions, so `/admin` receives the value the portal uses; confirm that it is set in the target
+environment before any release, because a missing value stops the `/admin` function. The header and footer brand files
+(`askhuman-monogram.svg`, `askhuman-wordmark.svg`, `askhuman-logo.svg`) are not copied into `dist/accounts/assets`: portal pages
+reference them at `/experts/assets/…`, which the landing function serves on the same origin (`test/vercel-routing.test.ts`
+covers the three files). Only the portal's own CSS and scripts, including `language.js` for the language picker, are built there.
 
 ## Release order
 
@@ -166,18 +174,69 @@ gets instructions to generate a new code in the specialist portal between 09:00 
 10 minutes. Delivery of offline messages depends on WhatsApp. Hosted readiness and reconnection were verified. An end-to-end
 test with a real message queued during a database outage is pending.
 
-The web portal displays one concise participation notice in the page language, English or Brazilian Portuguese. Its wording differs from the longer WhatsApp notice. Both languages use
-the same consent version as WhatsApp.
+The participation notice is shown in the page language, English or Brazilian Portuguese, inside the last activation step. Its
+wording differs from the longer WhatsApp notice, and both use the same consent version (`WHATSAPP_CONSENT_VERSION`, unchanged
+by E24, D-E24-3). After the activation is complete the portal no longer shows the notice (D-E24-8).
 
+### Specialist portal (E24)
+
+[PRD-24](PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md) reorganized `/expert` into two areas, **Profile** and **Settings**.
+There is no overview page, no counter of invitations or consultations and no link to `/app` in the specialist's navigation.
 Every signed-in account can open `/expert` from the **Specialist portal** link on any `/app` page, including before linking
-WhatsApp. In the specialist's basic information,
-the optional country is published when saved and helps format a national phone number. The contact number is stored in
-international form. In the separate Additional information field, saving publishes the text to the specialist directory and
-saving it empty hides it. Existing structured profile values retain their draft and publication state.
+WhatsApp. Registration exists only in the portal: the WhatsApp `REGISTER` and Telegram `/register` commands were removed
+(D-E24-12).
 
-In the local PRD-22 preview, `/expert` adds independent disclosure controls for the specialist's name, location and an organization they explicitly enter for disclosure. Each starts off. The organization field rejects contact details and control characters. Registration email is private. Changes apply to new consultations and revocation takes effect on later reads. Incoming attachment preferences are separate and delivery awaits the media workflow. The free directory requires a non-identifying subject, checks disclosure on every page and returns a cursor while more relevant, available specialists remain. The settings and their audit require migrations 037 and 038 and updated restricted-role grants.
+| Path | What it does |
+| --- | --- |
+| `GET /expert` | Profile: identity header, activation panel (only while incomplete), "About you" and the card "How the agent sees you" |
+| `GET /expert/profile` | 302 to `/expert`, keeping the query (including `lang`), so old links keep working |
+| `GET /expert/settings` | Settings: WhatsApp, Account and Security |
+| `POST /expert/link`, `/expert/profile`, `/expert/professional`, `/expert/privacy` | Link code, profile data, professional profile and visibility of each detail |
+| `POST /expert/participation` | Accepts the terms and chooses free participation in one transaction (the last activation step) |
+| `POST /expert/settings` | Conversation language, without resaving the profile |
+| `POST /expert/pause`, `/expert/resume` | Pauses or resumes invitations (the Settings switch) |
+| `POST /expert/account/deactivate` | Deactivates the account after the typed e-mail matches; also pauses the invitations in the same transaction (D-E24-9); an administrator's suspension is left as it was |
 
-The profile also allows each specialist to choose English or Brazilian Portuguese for interactions. The directory reports
+Every `POST` takes JSON only, from the portal origin, with a session, and reads and writes only the signed-in account's
+specialist through `expert_accounts`.
+
+**Profile.** The identity header shows the initials avatar, name, specialty and country, a status chip and the profile review
+line, with AskHuman's message when more information was requested. The chip reads *Available for invitations* only when
+`expert_is_eligible` says so; otherwise it reads *Invitations paused*, *Activation pending* or *Suspended*. The activation panel
+has three steps: link the WhatsApp number, complete the profile, and accept the terms with free participation. It shows a
+progress bar, the finished steps summarized and the current one open. Once the three steps hold, the panel is not rendered; a
+later `STOP` on WhatsApp brings back only the step it took away (*Resume your invitations*). "About you" groups Identification
+(name, specialty, organization, country), Contact (e-mail, LinkedIn), Private (phone, education) and Experience. Each detail
+shows a switch (*Visible to the agent*), *Always visible* (specialty) or *Private* (phone and education). The contact switches are
+disabled and off while the name is not shared, enforced by the server (`PRIVACY_CONTACT_REQUIRES_NAME`) and by the page. A sticky
+bar appears only when something changed; one click saves the data (`/expert/profile`) and the visibility (`/expert/privacy`),
+reports each part separately and keeps what was typed. The saved country goes into the published professional profile and
+helps format a national phone number, which is stored in international form. The Additional information text is not shown in the
+free specialist directory (the page says so next to the field); saving it empty clears it. Existing structured profile values
+retain their draft and publication state.
+
+**Sharing.** The switches cover name, e-mail, LinkedIn, organization and location, each with its own generation. New
+specialists start with name, e-mail and LinkedIn shared (migration 040; D-E24-1), and because registration is only through the
+portal every new row gets these defaults; location and organization start off. Specialists that existed before migration 040
+keep their stored choices, with e-mail and LinkedIn off (D-E24-2). The agent receives `contactDetails` (`email` and/or
+`linkedin`) when it reads a consultation, only for the fields whose switch was on when the consultation was created and still is,
+and only together with the name; the directory never carries contact details, and education and phone are never shared.
+Revocation applies to the next read, and authorizing again does not reopen an earlier consultation. The organization field
+rejects contact details and control characters. The attachment choices have no control until attachments exist and their saved
+values travel with each save (D-E24-4). The settings and their audit require migrations 037, 038 and 040 and the updated
+restricted-role grants.
+
+**Settings.** *WhatsApp* holds the masked linked number, the switch *Receive consultation invitations* and the conversation
+language. *Account* shows the sign-in e-mail. *Security* deactivates the account: the specialist types the account e-mail, access
+ends, every key and connected app is revoked and the invitations are paused. Settings has no participation section, portal
+language, sign-out or attachment options.
+
+**Header and footer.** Every portal page (sign-in, consent, `/app`, `/expert`, `/admin`) uses the shared `shell()` of
+`src/accounts/pages.ts`: the AH monogram and wordmark, the navigation and sign-out in the same row, the landing's language
+picker (a GET form that keeps the path and query, so it works without JavaScript) and the landing footer with Privacy, Terms,
+the specialist page and the support e-mail.
+
+The conversation language is chosen in Settings between English and Brazilian Portuguese. The directory reports
 `interactionLanguage` to the agent, which writes the question in that language. The invitation and call keep the language
 they started with. WhatsApp management replies use the current saved choice. A new web link uses the page language for its
 reply and the initial preference of a new specialist. Existing profiles use English until edited.
@@ -194,11 +253,14 @@ can continue serving their previous fields during rollout.
 
 ## Visual portal preview
 
-Run `npm run preview:portal-ui` and open [the specialist profile](http://127.0.0.1:3101/expert/profile?lang=pt-BR)
-or [the MCP connection guide](http://127.0.0.1:3101/app?lang=pt-BR).
-The local server uses the portal's templates and browser assets. It opens the specialist profile, participation checklist and
-user portal directly with fictional data. The form fields can be edited to check formatting and layout. Actions that change data
-are disabled and the server accepts only reads. The visual preview starts without OAuth, e-mail or a database.
+Run `npm run preview:portal-ui` and open [the specialist profile](http://127.0.0.1:3101/expert?lang=pt-BR&state=ativo),
+[the settings](http://127.0.0.1:3101/expert/settings?lang=pt-BR) or [the MCP connection guide](http://127.0.0.1:3101/app?lang=pt-BR).
+The local server uses the portal's templates and browser assets and serves the three brand files from their sources at
+`/experts/assets/`, as the landing function does in production. It opens the specialist portal and the user portal directly
+with fictional data, plus `/sign-in` and `/consent` for the shared header and footer. `?state=` chooses the specialist state on
+`/expert` and `/expert/settings`: `ativo` (the default), `novo` (profile step pending), `participacao` (terms step pending),
+`pausado`, `suspenso`, `stop` and `semvinculo` (no specialist yet, link step pending). The form fields can be edited to check formatting and layout. Actions
+that change data are disabled and the server accepts only reads. The visual preview starts without OAuth, e-mail or a database.
 
 The command watches portal sources and rebuilds assets on restart. Use the authenticated preview below to test persistence,
 sign-in and authorization.
@@ -288,5 +350,7 @@ consultations stay inside the window. Read the project's month-to-date compute h
 `test/vercel-routing.test.ts` (routing table, no collisions, packaging), `test/vercel-functions.integration.test.ts` (the three
 entries with real roles, missing configuration, wrong role), `test/fastify-function.test.ts`,
 `test/preview-site.integration.test.ts` (preview and file mailer) and
-`test/prepare-portal-database.integration.test.ts` (target checks, install, issue, rotate) run on a throwaway loopback `_test`
+`test/prepare-portal-database.integration.test.ts` (target checks, install, issue, rotate), and for the specialist portal
+`test/portal-shell.test.ts`, `test/expert-portal.test.ts`, `test/expert-portal.integration.test.ts` and
+`test/e24-contact.integration.test.ts` run on a throwaway loopback `_test`
 database. They prove behavior of the source, not of the hosted environment.

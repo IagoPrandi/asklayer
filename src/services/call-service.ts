@@ -526,11 +526,6 @@ export class CallService {
     if(config.maxDispatchAttempts>1) await this.privacyService.approveEnvelope(paidQuestionEnvelope(content,config,config.maxDispatchAttempts,language),content);
   }
 
-  async hasTelegramAnswerDraft(userId:string):Promise<boolean> {
-    return !!(await this.pool.query(`SELECT 1 FROM expert_answer_drafts d JOIN expert_channel_identities i ON i.id=d.identity_id
-      WHERE i.channel='telegram' AND i.business_account_id='legacy' AND i.external_user_id=$1 AND i.active`,[userId])).rowCount;
-  }
-
   async handleTelegramSession(input: {updateId:number;telegramUserId:string;content:string;receivedAt?:Date;replyToMessageId?:number}): Promise<boolean> {
     let dispatch: string | undefined;
     const receivedAt = input.receivedAt ?? new Date();

@@ -1,7 +1,7 @@
 import type { Language } from '../expert-landing/i18n.js';
 import { escapeHtml, text, type AccountMessage } from './copy.js';
 import { AUTH_BASE_PATH, SIGN_IN_PATH } from './auth.js';
-import { shell, scopeLabels } from './pages.js';
+import { shell, scopeLabels, type PortalNav } from './pages.js';
 import { CREDENTIAL_LIFETIME_DAYS } from '../runtime/public-identity.js';
 import { MAX_ACTIVE_KEYS, KEY_LABEL_MAX, type ApiKey } from './keys.js';
 import type { ConnectedApp } from './apps.js';
@@ -22,7 +22,7 @@ const titles: Record<AppSection, AccountMessage> = {
   activity: 'Activity | AskHuman', account: 'Account | AskHuman',
 };
 
-export type AppPageContext = { language: Language };
+export type AppPageContext = { language: Language; supportEmail: string };
 
 const day = (language: Language) => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' });
 const moment = (language: Language) => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
@@ -50,18 +50,18 @@ function scriptMessages(language: Language): string {
   }));
 }
 
-function appNav(language: Language, current: AppSection | undefined): string {
+function appNav(language: Language, current: AppSection | undefined): PortalNav {
   const t = (message: AccountMessage) => escapeHtml(text(message, language));
-  const items = APP_SECTIONS.map(section =>
-    `<li><a href="${section.path}"${section.id === current ? ' aria-current="page"' : ''}>${t(section.label)}</a></li>`).join('');
-  return `<nav class="app-nav container" aria-label="${t('App navigation')}"><ul>${items}<li class="app-nav-expert"><a href="/expert?lang=${language}">${t('Specialist portal')}</a></li><li><button class="link-button" type="button" id="sign-out">${t('Sign out')}</button></li></ul></nav>`;
+  const links = APP_SECTIONS.map(section =>
+    `<a href="${section.path}"${section.id === current ? ' aria-current="page"' : ''}>${t(section.label)}</a>`).join('');
+  return { label: 'App navigation', links: `${links}<a class="nav-expert" href="/expert?lang=${language}">${t('Specialist portal')}</a>` };
 }
 
 type Frame = AppPageContext & { current: AppSection | undefined; title: AccountMessage; body: string; languageHref: (language: Language) => string };
 
-function frame({ language, current, title, body, languageHref }: Frame): string {
+function frame({ language, supportEmail, current, title, body, languageHref }: Frame): string {
   const main = `<div id="app-root" data-auth="${AUTH_BASE_PATH}" data-sign-in="${SIGN_IN_PATH}" data-messages="${scriptMessages(language)}">${body}</div>`;
-  return shell({ language, title, main, script: 'app.js', languageHref, nav: appNav(language, current), wide: true });
+  return shell({ language, title, main, script: 'app.js', languageHref, supportEmail, nav: appNav(language, current), wide: true });
 }
 
 function codeBlock(language: Language, id: string, what: AccountMessage, content: string): string {
@@ -81,7 +81,7 @@ const CLIENTS = [
 type ClientId = (typeof CLIENTS)[number]['id'];
 
 /** Query links keep the selected OAuth guide bookmarkable and usable without JavaScript. */
-export function connectPage({ language, origin, client }: AppPageContext & { origin: string; client?: unknown }): string {
+export function connectPage({ language, supportEmail, origin, client }: AppPageContext & { origin: string; client?: unknown }): string {
   const t = (message: AccountMessage) => escapeHtml(text(message, language));
   const url = mcpResource(origin);
   const selected = CLIENTS.find(item => item.id === client) ?? CLIENTS[0];
@@ -135,10 +135,10 @@ export function connectPage({ language, origin, client }: AppPageContext & { ori
 ${action}<ol class="connect-steps">${steps}</ol>${help}
 <p class="field-error" id="form-error" role="alert" hidden></p><p class="status" id="status" role="status" aria-live="polite"></p>
 </section></div>`;
-  return frame({ language, current: 'connect', title: titles.connect, body, languageHref: lang => href(selected.id, lang) });
+  return frame({ language, supportEmail, current: 'connect', title: titles.connect, body, languageHref: lang => href(selected.id, lang) });
 }
 
-export function keysPage({ language, keys }: AppPageContext & { keys: readonly ApiKey[] }): string {
+export function keysPage({ language, supportEmail, keys }: AppPageContext & { keys: readonly ApiKey[] }): string {
   const t = (message: AccountMessage, params?: Record<string, string>) => escapeHtml(text(message, language, params));
   const full = keys.length >= MAX_ACTIVE_KEYS;
   const rows = keys.map(key => {
@@ -166,10 +166,10 @@ ${codeBlock(language, 'new-key-value', 'the new key', '')}
 <p class="status" id="status" role="status" aria-live="polite"></p>
 <h2>${t('Active keys')}</h2>
 <div id="key-list" data-refresh>${rows ? `<ul class="rows">${rows}</ul>` : `<p>${t('You have no active keys.')}</p>`}</div>`;
-  return frame({ language, current: undefined, title: 'API keys | AskHuman', body, languageHref: lang => `${APP_PATH}/keys?lang=${encodeURIComponent(lang)}` });
+  return frame({ language, supportEmail, current: undefined, title: 'API keys | AskHuman', body, languageHref: lang => `${APP_PATH}/keys?lang=${encodeURIComponent(lang)}` });
 }
 
-export function appsPage({ language, apps }: AppPageContext & { apps: readonly ConnectedApp[] }): string {
+export function appsPage({ language, supportEmail, apps }: AppPageContext & { apps: readonly ConnectedApp[] }): string {
   const t = (message: AccountMessage, params?: Record<string, string>) => escapeHtml(text(message, language, params));
   const rows = apps.map(app => {
     const name = app.name || text('Unnamed application', language);
@@ -183,14 +183,14 @@ export function appsPage({ language, apps }: AppPageContext & { apps: readonly C
 <p>${t('Revoking an application removes your consent and ends its ability to renew access. Access it already holds stops within 15 minutes.')}</p>
 <p class="field-error" id="form-error" role="alert" hidden></p><p class="status" id="status" role="status" aria-live="polite"></p>
 <div id="app-list" data-refresh>${rows ? `<ul class="rows">${rows}</ul>` : `<p>${t('No application is connected. Applications appear here after you allow them.')}</p>`}</div>`;
-  return frame({ language, current: 'apps', title: titles.apps, body, languageHref: lang => `${APP_PATH}/apps?lang=${encodeURIComponent(lang)}` });
+  return frame({ language, supportEmail, current: 'apps', title: titles.apps, body, languageHref: lang => `${APP_PATH}/apps?lang=${encodeURIComponent(lang)}` });
 }
 
 const stateLabels: Readonly<Record<string, AccountMessage>> = {
   draft: 'Draft', active: 'Active', paused: 'Paused', completed: 'Completed', cancelled: 'Cancelled',
 };
 
-export function activityPage({ language, activity }: AppPageContext & { activity: ActivityPage }): string {
+export function activityPage({ language, supportEmail, activity }: AppPageContext & { activity: ActivityPage }): string {
   const t = (message: AccountMessage, params?: Record<string, string>) => escapeHtml(text(message, language, params));
   const rows = activity.items.map(item => `<li class="row"><div class="row-main"><span class="objective">${escapeHtml(item.objective)}</span>
 <span class="meta"><span class="state">${stateLabels[item.state] ? t(stateLabels[item.state]!) : escapeHtml(item.state)}</span> · ${withDate('Started {date}', language, item.createdAt, true)}</span></div></li>`).join('');
@@ -201,10 +201,10 @@ export function activityPage({ language, activity }: AppPageContext & { activity
     : '';
   const body = `<h1>${t('Activity')}</h1><p class="intro">${t('Your consultations from connected agents, newest first. This list is read only.')}</p>
 ${rows ? `<ul class="rows">${rows}</ul>` : `<p>${t('No consultations yet. They appear here after your agent starts one.')}</p>`}${pager}`;
-  return frame({ language, current: 'activity', title: titles.activity, body, languageHref: lang => `${APP_PATH}/activity?page=${activity.page}&lang=${encodeURIComponent(lang)}` });
+  return frame({ language, supportEmail, current: 'activity', title: titles.activity, body, languageHref: lang => `${APP_PATH}/activity?page=${activity.page}&lang=${encodeURIComponent(lang)}` });
 }
 
-export function accountPage({ language, email }: AppPageContext & { email: string }): string {
+export function accountPage({ language, supportEmail, email }: AppPageContext & { email: string }): string {
   const t = (message: AccountMessage, params?: Record<string, string>) => escapeHtml(text(message, language, params));
   const body = `<h1>${t('Account')}</h1><p class="intro">${t('You are signed in as {email}.', { email })}</p>
 <p class="actions-row"><a href="${APP_PATH}/keys?lang=${language}">${t('Manage API keys for scripts')}</a></p>
@@ -216,16 +216,16 @@ export function accountPage({ language, email }: AppPageContext & { email: strin
 <button class="button danger" type="submit" data-working="${escapeHtml(text('Deactivating…', language))}">${t('Deactivate account')}</button>
 </form>
 <p class="field-error" id="form-error" role="alert" hidden></p>`;
-  return frame({ language, current: 'account', title: titles.account, body, languageHref: lang => `${APP_PATH}/account?lang=${encodeURIComponent(lang)}` });
+  return frame({ language, supportEmail, current: 'account', title: titles.account, body, languageHref: lang => `${APP_PATH}/account?lang=${encodeURIComponent(lang)}` });
 }
 
 /** Every /app page of a deactivated account: nothing to manage, only the way out. */
-export function deactivatedPage({ language }: AppPageContext): string {
+export function deactivatedPage({ language, supportEmail }: AppPageContext): string {
   const t = (message: AccountMessage) => escapeHtml(text(message, language));
   const body = `<h1>${t('Account deactivated')}</h1><p class="field-error" role="alert">${t('This account is deactivated. Its keys and connected apps were revoked.')}</p>
 <p class="field-error" id="form-error" role="alert" hidden></p>
 <p><button class="button secondary" type="button" id="sign-out">${t('Sign out')}</button></p>`;
   const main = `<div id="app-root" data-auth="${AUTH_BASE_PATH}" data-sign-in="${SIGN_IN_PATH}" data-messages="${scriptMessages(language)}">${body}</div>`;
-  return shell({ language, title: 'Account deactivated | AskHuman', main, script: 'app.js', wide: true,
+  return shell({ language, title: 'Account deactivated | AskHuman', main, script: 'app.js', wide: true, supportEmail,
     languageHref: lang => `${APP_PATH}?lang=${encodeURIComponent(lang)}` });
 }
