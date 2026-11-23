@@ -4,8 +4,8 @@ import { jsonBody, sessionGuards } from '../accounts/guards.js';
 import { requestLanguage } from '../expert-landing/i18n.js';
 import type { DatabasePool } from '../db/pool.js';
 import { readOwnPrivacy, saveOwnPrivacy } from './privacy.js';
-import { EXPERT_PATH, overviewPage, profilePage, whatsappLink } from './pages.js';
-import { acceptTerms, beginWebLink, chooseFreeMode, loadExpertView, saveProfessional, saveProfile, setPaused } from './service.js';
+import { EXPERT_PATH, SETTINGS_PATH, profilePage, settingsPage, whatsappLink } from './pages.js';
+import { acceptTerms, beginWebLink, chooseFreeMode, deactivateExpertAccount, loadExpertView, saveInteractionLanguage, saveProfessional, saveProfile, setPaused } from './service.js';
 
 /** The profile forms exceed the portal's 4 KiB default (1,000 characters of education alone can take 4 KiB). */
 const FORM_BODY_LIMIT = 16 * 1024;
@@ -17,17 +17,22 @@ export type ExpertRouteOptions = { auth: Auth; pool: DatabasePool; origin: strin
  * portal Origin, and every read and write scoped to the session's account through `expert_accounts`.
  */
 export function registerExpertRoutes(app: FastifyInstance, { auth, pool, origin, whatsappNumber, supportEmail }: ExpertRouteOptions): void {
-  const { page, action } = sessionGuards(app, { auth, pool, origin });
+  const { page, action } = sessionGuards(app, { auth, pool, origin, supportEmail });
   const context = (language: 'en' | 'pt-BR') => ({ language, supportEmail, whatsappNumber });
 
   page(EXPERT_PATH, async ({ userId }) => {
     const view = await loadExpertView(pool, userId);
     const privacy = await readOwnPrivacy(pool, userId);
-    return language => overviewPage(view, context(language), privacy);
+    return language => profilePage(view, context(language), privacy);
   });
-  page(`${EXPERT_PATH}/profile`, async ({ userId }) => {
+  page(SETTINGS_PATH, async ({ userId, email }) => {
     const view = await loadExpertView(pool, userId);
-    return language => profilePage(view, context(language));
+    return language => settingsPage(view, context(language), email);
+  });
+  // The Profile used to live here: bookmarks and old links keep working, with the language choice and any other parameter.
+  app.get(`${EXPERT_PATH}/profile`, (request, reply) => {
+    const query = request.url.indexOf('?');
+    return reply.redirect(`${EXPERT_PATH}${query < 0 ? '' : request.url.slice(query)}`);
   });
 
   action(`${EXPERT_PATH}/link`, async ({ userId, email }, request, reply) => {
@@ -45,6 +50,14 @@ export function registerExpertRoutes(app: FastifyInstance, { auth, pool, origin,
     if (!result.saved) return reply.code(400).send({ error: { code: 'PROFILE_INVALID', message: 'The profile has invalid fields.' }, fields: result.fields });
     return reply.code(200).send({ saved: true });
   }, FORM_BODY_LIMIT);
+  action(SETTINGS_PATH, async ({ userId }, request, reply) => {
+    await saveInteractionLanguage(pool, userId, jsonBody(request));
+    return reply.code(200).send({ saved: true });
+  });
+  action(`${EXPERT_PATH}/account/deactivate`, async ({ userId, owner, email }, request, reply) => {
+    await deactivateExpertAccount(pool, userId, owner.id, email, jsonBody(request).email);
+    return reply.code(200).send({ deactivated: true });
+  });
   action(`${EXPERT_PATH}/professional`, async ({ userId }, request, reply) => {
     await saveProfessional(pool, userId, jsonBody(request));
     return reply.code(200).send({ saved: true });

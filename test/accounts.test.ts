@@ -93,7 +93,7 @@ describe('Resend delivery', () => {
 
 describe('sign-in page markup', () => {
   it('has no inline script, one external script and escapes everything it echoes', () => {
-    const html = signInPage({ language: 'en', next: '/app?a="b"&c=<d>', error: '<img src=x onerror=alert(1)>', signedInAs: '<b>mallory</b>@example.org' });
+    const html = signInPage({ language: 'en', supportEmail: 'support@askhuman.test', next: '/app?a="b"&c=<d>', error: '<img src=x onerror=alert(1)>', signedInAs: '<b>mallory</b>@example.org' });
     expect(html.match(/<script\b[^>]*>/g)).toEqual(['<script src="/portal-assets/sign-in.js" defer>']);
     expect(html).not.toContain('<img src=x');
     expect(html).not.toContain('<b>mallory');
@@ -103,7 +103,7 @@ describe('sign-in page markup', () => {
   it('offers the Google button, the e-mail form, the sent state and consent links in both languages', () => {
     for (const [language, expected] of [['en', ['Continue with Google', 'Email me a sign-in link', 'Check your email', 'Terms of Use', 'Privacy Notice']],
       ['pt-BR', ['Continuar com o Google', 'Enviar link de acesso por e-mail', 'Verifique seu e-mail', 'Termos de Uso', 'Aviso de Privacidade']]] as const) {
-      const html = signInPage({ language, next: '/app' });
+      const html = signInPage({ language, supportEmail: 'support@askhuman.test', next: '/app' });
       for (const text of expected) expect(html).toContain(text);
       expect(html).toContain('id="email-form"');
       expect(html).toContain('id="sent"');

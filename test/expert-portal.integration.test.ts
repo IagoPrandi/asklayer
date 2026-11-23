@@ -417,7 +417,7 @@ describe('M21.5.2 profile, terms and free mode', () => {
     await arrive(NUMBER, message);
     expect(lastReply(NUMBER)).toContain('Seu número do WhatsApp agora está vinculado');
     expect(lastReply(NUMBER)).toContain('https://www.useaskhuman.com/expert');
-    expect(await page('/expert/profile?lang=en', who)).toMatch(/<option value="pt-BR" selected/);
+    expect(await page('/expert?lang=en', who)).toMatch(/<option value="pt-BR" selected/);
     await arrive(NUMBER, 'HELP');
     expect(lastReply(NUMBER)).toMatch(/comandos|use|envie/i);
     expect(lastReply(NUMBER)).toContain('REGISTER');
@@ -426,13 +426,13 @@ describe('M21.5.2 profile, terms and free mode', () => {
   it('refuses every action before the number is linked', async () => {
     const alice = await person('alice@example.org');
     for (const [path, payload] of [['/expert/profile', profile], ['/expert/professional', {}], ['/expert/terms', { version: WHATSAPP_CONSENT_VERSION }],
-      ['/expert/free', {}], ['/expert/pause', {}], ['/expert/resume', {}]] as const) {
+      ['/expert/free', {}], ['/expert/pause', {}], ['/expert/resume', {}], ['/expert/settings', { interactionLanguage: 'en' }]] as const) {
       const response = await act(path, alice, payload);
       expect(response.status, path).toBe(409);
       expect(await response.json()).toMatchObject({ error: { code: 'EXPERT_LINK_REQUIRED' } });
     }
     expect(await count('SELECT count(*) AS n FROM experts')).toBe(0);
-    const html = await page('/expert/profile', alice);
+    const html = await page('/expert', alice);
     expect(html).toContain('Link your WhatsApp number first.');
     expect(html).not.toContain('<form id="profile-form"');
   });
@@ -459,7 +459,7 @@ describe('M21.5.2 profile, terms and free mode', () => {
     expect((await owner.query('SELECT linkedin_url FROM experts')).rows).toEqual([{ linkedin_url: null }]);
     // The form is prefilled with the saved values, escaped.
     await owner.query(`UPDATE experts SET name='A "quoted" <b>name</b>'`);
-    const html = await page('/expert/profile', alice);
+    const html = await page('/expert', alice);
     expect(html).toContain('value="A &quot;quoted&quot; &lt;b&gt;name&lt;/b&gt;"');
     expect(html).not.toContain('<b>name</b>');
     expect(html).toMatch(/<form id="profile-form"[\s\S]*name="country"[^>]*value="Brasil"[\s\S]*<\/form>/);
@@ -483,7 +483,7 @@ describe('M21.5.2 profile, terms and free mode', () => {
     expect(row).toEqual({ draft: expected, published: expected, version: 2 });
     expect((await owner.query('SELECT version,action,fields FROM professional_profile_events WHERE expert_id=$1', [expert.id])).rows)
       .toEqual([{ version: 2, action: 'publish', fields: Object.keys(expected) }]);
-    expect(await page('/expert/profile', alice)).not.toContain('value="São Paulo"');
+    expect(await page('/expert', alice)).not.toContain('value="São Paulo"');
     // Emptying the form hides everything again and the version moves.
     expect((await act('/expert/professional', alice, {})).status).toBe(200);
     expect((await owner.query('SELECT published,version FROM expert_professional_profiles')).rows).toEqual([{ published: {}, version: 3 }]);
@@ -499,7 +499,7 @@ describe('M21.5.2 profile, terms and free mode', () => {
     await owner.query(`UPDATE expert_professional_profiles SET draft=draft || '{"region":"Unpublished region"}' WHERE expert_id=$1`, [expert.id]);
 
     const description = 'I can advise on logistics.\nEight years of inventory planning.';
-    const form = await page('/expert/profile', alice);
+    const form = await page('/expert', alice);
     expect(form).toMatch(/<form id="profile-form"[\s\S]*name="additionalInformation"[\s\S]*Save profile<\/button>[\s\S]*<\/form>/);
     expect(form).not.toContain('Save additional information');
     const rejected = await act('/expert/profile', alice, { ...profile, name: 'Should not save', additionalInformation: 'Spoofed\u202e text' });
@@ -517,7 +517,7 @@ describe('M21.5.2 profile, terms and free mode', () => {
     expect((await directory()).find(entry => entry.id === expert.id)?.professional).not.toHaveProperty('region');
     expect((await directory()).find(entry => entry.id === expert.id)?.professional).not.toHaveProperty('additionalInformation');
     expect((await directory()).find(entry => entry.id === expert.id)?.professional).not.toHaveProperty('country');
-    expect(await page('/expert/profile', alice)).toContain(description);
+    expect(await page('/expert', alice)).toContain(description);
     expect((await owner.query('SELECT draft,published,additional_information FROM expert_professional_profiles WHERE expert_id=$1', [expert.id])).rows[0])
       .toEqual({ draft: { country: 'Portugal', publicEducation: 'Original public education', region: 'Unpublished region' },
         published: { country: 'Portugal', publicEducation: 'Original public education' }, additional_information: description });
@@ -625,10 +625,13 @@ describe('M21.5.4 status, review note, pause and the activity', () => {
     expect(await (await act('/expert/pause', alice)).json()).toMatchObject({ paused: true, changed: true });
     expect(await eligible(expert.id)).toBe(false);
     expect(await page('/expert', alice)).toContain('You paused invitations.');
-    expect(await page('/expert', alice)).toContain('Resume invitations');
+    const paused = await page('/expert/settings', alice);
+    expect(paused).toMatch(/<input type="checkbox" role="switch" id="s-invites" aria-describedby="invites-hint">/);
+    expect(paused).toContain('data-off="Off">Off</span>');
     expect(await (await act('/expert/pause', alice)).json()).toMatchObject({ changed: false });
     expect(await (await act('/expert/resume', alice)).json()).toMatchObject({ paused: false, changed: true });
     expect(await eligible(expert.id)).toBe(true);
+    expect(await page('/expert/settings', alice)).toMatch(/<input type="checkbox" role="switch" id="s-invites" aria-describedby="invites-hint" checked>/);
     expect((await owner.query(`SELECT kind FROM expert_review_events WHERE kind IN ('paused','resumed') ORDER BY created_at,id`)).rows).toEqual([{ kind: 'paused' }, { kind: 'resumed' }]);
     await owner.query(`UPDATE experts SET review_status='suspended' WHERE id=$1`, [expert.id]);
     await act('/expert/resume', alice);
@@ -653,27 +656,14 @@ describe('M21.5.4 status, review note, pause and the activity', () => {
     expect(await count(`SELECT count(*) AS n FROM whatsapp_participation_events WHERE kind='opt_in'`)).toBe(2);
   });
 
-  it('counts the invitations received and the consultations answered, without any text', async () => {
+  it('shows no counters: the page neither reads nor shows invitations received or consultations answered', async () => {
     const alice = await person('alice@example.org');
-    const expert = await onboard(alice);
-    const investigation = (await owner.query<{ id: string }>(`INSERT INTO investigations(owner_hash,request_id,input_hash,objective,dossier,state,max_rounds,wait_until)
-      VALUES($1,$2,'synthetic','Compare approaches','{}','active',10,clock_timestamp()+interval '1 hour') RETURNING id`, [digest(token), randomUUID()])).rows[0]!.id;
-    const api = (await createFreeApiDomain(apiPool, account, syntheticPrivacy, operatingClock)).api(token);
-    const invited = await api.interaction!('invite_expert', { investigationId: investigation, expertId: expert.id, requestId: randomUUID(), investigationVersion: 1, summary: 'Compare research methods', question: 'Which approach?' }) as { invitationId: string };
-    const identity = (await owner.query<{ id: string }>('SELECT id FROM expert_channel_identities WHERE expert_id=$1', [expert.id])).rows[0]!.id;
-    // A consultation exists only for a consumed invitation (database guard): consume it for the fixture.
-    await owner.query(`UPDATE whatsapp_invitations SET state='consumed' WHERE id=$1`, [invited.invitationId]);
-    const call = randomUUID(), question = randomUUID();
-    await withTransaction(owner, async client => {
-      await client.query(`INSERT INTO calls(id,expert_id,original_question,topic,status,channel_identity_id,investigation_id,whatsapp_invitation_id,original_message_id,pending_message_id)
-        VALUES($1,$2,'Which approach?','t','closed',$3,$4,$5,$6,NULL)`, [call, expert.id, identity, investigation, invited.invitationId, question]);
-      await client.query(`INSERT INTO messages(id,call_id,author,content) VALUES($1,$2,'user','SECRET QUESTION TEXT')`, [question, call]);
-      await client.query(`INSERT INTO messages(call_id,author,content) VALUES($1,'expert','SECRET ANSWER TEXT')`, [call]);
-    });
-    const html = await page('/expert', alice);
-    expect(html).toMatch(/Invitations received<\/span><span class="row-value">1</);
-    expect(html).toMatch(/Consultations answered<\/span><span class="row-value">1</);
-    expect(html).not.toContain('SECRET');
+    await onboard(alice);
+    for (const path of ['/expert', '/expert/settings']) {
+      const html = await page(`${path}?lang=en`, alice);
+      expect(html, path).not.toMatch(/Invitations received|Consultations answered|class="row-value">\d+</);
+      expect(await page(`${path}?lang=pt-BR`, alice), path).not.toMatch(/Convites recebidos|Consultas respondidas|Visão geral/);
+    }
   });
 });
 
@@ -720,7 +710,7 @@ describe('M21.5 criterion: suspended, paused, without consent or charging, a spe
     const { id: expertId } = await onboard(specialist);
     expect((await act('/expert/profile', specialist, { ...profile, interactionLanguage: 'es' })).status).toBe(400);
     expect((await act('/expert/profile', specialist, { ...profile, interactionLanguage: 'pt-BR' })).status).toBe(200);
-    expect(await page('/expert/profile?lang=en', specialist)).toMatch(/<option value="pt-BR" selected/);
+    expect(await page('/expert?lang=en', specialist)).toMatch(/<option value="pt-BR" selected/);
     const service = await api();
     expect((await service.getConsultationContext({ subject: 'Research methods' })).experts).toMatchObject([{ id: expertId, interactionLanguage: 'pt-BR' }]);
 
@@ -862,7 +852,7 @@ describe('M21.5 every account sees and changes only its own specialist', () => {
     await act('/expert/pause', bob);
     const aliceRow = (await owner.query<{ name: string }>('SELECT name,email,self_paused_at FROM experts WHERE id=$1', [aliceExpert.id])).rows[0];
     expect(aliceRow).toMatchObject({ name: profile.name, email: profile.email, self_paused_at: null });
-    const alicePage = await page('/expert/profile', alice), bobPage = await page('/expert/profile', bob);
+    const alicePage = await page('/expert', alice), bobPage = await page('/expert', bob);
     expect(alicePage).toContain(profile.email);
     expect(alicePage).not.toContain('bob@example.test');
     expect(bobPage).toContain('bob@example.test');
@@ -875,12 +865,12 @@ describe('M21.5 every account sees and changes only its own specialist', () => {
 
   it('refuses a request without a session, from another origin, that is not JSON, or from a deactivated account', async () => {
     const alice = await person('alice@example.org');
-    for (const path of ['/expert', '/expert/profile']) {
+    for (const path of ['/expert', '/expert/settings']) {
       const response = await get(path);
       expect(response.status, path).toBe(302);
       expect(response.headers.get('location')).toBe(`/sign-in?next=${encodeURIComponent(path)}`);
     }
-    for (const path of ['/expert/link', '/expert/profile', '/expert/professional', '/expert/terms', '/expert/free', '/expert/pause', '/expert/resume']) {
+    for (const path of ['/expert/link', '/expert/profile', '/expert/professional', '/expert/terms', '/expert/free', '/expert/pause', '/expert/resume', '/expert/settings', '/expert/account/deactivate']) {
       const anonymous = await postJson(portal.origin, path, {});
       expect(anonymous.status, `${path} without a session`).toBe(401);
       const foreign = await postJson(portal.origin, path, {}, { cookie: alice.cookie, origin: 'https://evil.example' });
@@ -897,8 +887,8 @@ describe('M21.5 every account sees and changes only its own specialist', () => {
 
   it('renders the pages in English and Portuguese under the strict CSP with one external script', async () => {
     const alice = await person('alice@example.org');
-    for (const [path, lang, heading] of [['/expert', 'en', 'Specialist portal'], ['/expert', 'pt-BR', 'Portal do especialista'],
-      ['/expert/profile', 'en', 'Specialist profile'], ['/expert/profile', 'pt-BR', 'Perfil do especialista']] as const) {
+    for (const [path, lang, heading] of [['/expert', 'en', 'Specialist profile'], ['/expert', 'pt-BR', 'Perfil do especialista'],
+      ['/expert/settings', 'en', 'Settings'], ['/expert/settings', 'pt-BR', 'Configurações']] as const) {
       const response = await get(`${path}?lang=${lang}`, alice.cookie);
       const html = await response.text();
       expect(response.status).toBe(200);
@@ -914,6 +904,192 @@ describe('M21.5 every account sees and changes only its own specialist', () => {
     expect(script.status).toBe(200);
     expect(script.headers.get('content-type')).toContain('application/javascript');
     expect((await script.text()).length).toBeGreaterThan(1000);
+  });
+});
+
+describe('M24.2 Settings, the redirect of the old profile address and the shared frame', () => {
+  const interactionOf = async (who: Person) => (await owner.query<{ interaction_language: string }>(
+    'SELECT e.interaction_language FROM experts e JOIN expert_accounts a ON a.expert_id=e.id WHERE a.user_id=$1', [who.userId])).rows[0]!.interaction_language;
+
+  it('sends /expert/profile to /expert with the language and every other parameter, with or without a session', async () => {
+    const alice = await person('alice@example.org');
+    for (const cookie of [undefined, alice.cookie]) {
+      const response = await get('/expert/profile?lang=pt-BR&utm=a%20b', cookie);
+      expect(response.status).toBe(302);
+      expect(response.headers.get('location')).toBe('/expert?lang=pt-BR&utm=a%20b');
+    }
+    expect((await get('/expert/profile')).headers.get('location')).toBe('/expert');
+  });
+
+  it('changes the conversation language on its own, and only for the signed-in account', async () => {
+    const alice = await person('alice@example.org');
+    const bob = await person('bob@example.org');
+    await onboard(alice, NUMBER);
+    await onboard(bob, OTHER_NUMBER);
+    expect(await interactionOf(alice)).toBe('en');
+    const changed = await act('/expert/settings', alice, { interactionLanguage: 'pt-BR' });
+    expect(changed.status).toBe(200);
+    expect(await changed.json()).toEqual({ saved: true });
+    expect(await interactionOf(alice)).toBe('pt-BR');
+    expect(await interactionOf(bob)).toBe('en');
+    expect(await page('/expert/settings?lang=en', alice)).toMatch(/<option value="pt-BR" selected>Portuguese \(Brazil\)<\/option>/);
+    // The rest of the specialist is not written: only the language.
+    expect(await expertOf(alice)).toMatchObject({ name: profile.name, charges: false });
+    await act('/expert/settings', bob, { interactionLanguage: 'pt-BR' });
+    await act('/expert/settings', alice, { interactionLanguage: 'en' });
+    expect([await interactionOf(alice), await interactionOf(bob)]).toEqual(['en', 'pt-BR']);
+  });
+
+  it('refuses an unsupported language, extra fields and an account without a number, and writes nothing', async () => {
+    const alice = await person('alice@example.org');
+    const unlinked = await person('unlinked@example.org');
+    await onboard(alice);
+    for (const payload of [{ interactionLanguage: 'fr' }, { interactionLanguage: 'pt' }, { interactionLanguage: '' }, { interactionLanguage: null }, { interactionLanguage: 1 }, {},
+      { interactionLanguage: 'pt-BR', charges: true }, { interactionLanguage: 'pt-BR', name: 'Other' }, { language: 'pt-BR' }]) {
+      const response = await act('/expert/settings', alice, payload);
+      expect(response.status, JSON.stringify(payload)).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code: 'INTERACTION_LANGUAGE_INVALID' } });
+    }
+    expect(await interactionOf(alice)).toBe('en');
+    const refused = await act('/expert/settings', unlinked, { interactionLanguage: 'pt-BR' });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: { code: 'EXPERT_LINK_REQUIRED' } });
+    expect((await postJson(portal.origin, '/expert/settings', { interactionLanguage: 'pt-BR' })).status).toBe(401);
+    expect(await interactionOf(alice)).toBe('en');
+  });
+
+  it('shows the real state of the invitations switch: on, paused, suspended and stopped', async () => {
+    const alice = await person('alice@example.org');
+    const expert = await onboard(alice);
+    const state = async () => page('/expert/settings?lang=en', alice);
+    const switchOf = (html: string) => html.match(/<input type="checkbox" role="switch" id="s-invites"[^>]*>/)![0];
+    expect(switchOf(await state())).toContain(' checked');
+    expect(switchOf(await state())).not.toContain('disabled');
+    await act('/expert/pause', alice);
+    expect(switchOf(await state())).not.toContain('checked');
+    await act('/expert/resume', alice);
+    await owner.query(`UPDATE experts SET review_status='suspended' WHERE id=$1`, [expert.id]);
+    const suspended = await state();
+    expect(switchOf(suspended)).toContain(' disabled');
+    expect(switchOf(suspended)).not.toContain('checked');
+    expect(suspended).toContain('Your participation is suspended by AskHuman.');
+    await owner.query(`UPDATE experts SET review_status='pending_review' WHERE id=$1`, [expert.id]);
+    await arrive(NUMBER, 'STOP');
+    const stopped = await state();
+    expect(switchOf(stopped)).toContain(' disabled');
+    expect(stopped).toContain('You sent STOP on WhatsApp, so invitations are off.');
+  });
+
+  it('shows an account without a number only the notice, the e-mail and the deactivation', async () => {
+    const alice = await person('alice@example.org');
+    const html = await page('/expert/settings?lang=pt-BR', alice);
+    expect(html).toContain('Vincule seu número de WhatsApp primeiro.');
+    expect(html).toContain('href="/expert">Ir para o perfil</a>');
+    expect(html).not.toContain('id="s-invites"');
+    expect(html).not.toContain('id="s-language"');
+    expect(html).toContain('<p>alice@example.org</p>');
+    expect(html).toContain('id="deactivate-form"');
+  });
+
+  it('deactivates the account only when the e-mail is typed, ends the session and touches no other account', async () => {
+    const alice = await person('alice@example.org');
+    const bob = await person('bob@example.org');
+    await onboard(alice, NUMBER);
+    const disabled = async (who: Person) => (await owner.query<{ disabled_at: Date | null }>('SELECT disabled_at FROM public_owners WHERE user_id=$1', [who.userId])).rows[0]?.disabled_at ?? null;
+    for (const payload of [{}, { email: '' }, { email: 'bob@example.org' }, { email: 'alice@example.org.evil' }, { email: 7 }]) {
+      const refused = await act('/expert/account/deactivate', alice, payload);
+      expect(refused.status, JSON.stringify(payload)).toBe(400);
+      expect(await refused.json()).toMatchObject({ error: { code: 'EMAIL_CONFIRMATION_MISMATCH' } });
+    }
+    expect(await disabled(alice)).toBeNull();
+    expect((await get('/expert/settings', alice.cookie)).status).toBe(200);
+    const done = await act('/expert/account/deactivate', alice, { email: ' Alice@Example.org ' });
+    expect(done.status).toBe(200);
+    expect(await done.json()).toEqual({ deactivated: true });
+    expect(await disabled(alice)).not.toBeNull();
+    expect(await disabled(bob)).toBeNull();
+    expect(await count('SELECT count(*) AS n FROM session s JOIN "user" u ON u.id=s."userId" WHERE u.email=$1', ['alice@example.org'])).toBe(0);
+    expect((await get('/expert/settings', alice.cookie)).status).toBe(302);
+    expect((await act('/expert/account/deactivate', alice, { email: 'alice@example.org' })).status).toBe(401);
+    expect((await get('/expert/settings', bob.cookie)).status).toBe(200);
+    // An account with no number can deactivate too.
+    const unlinked = await person('unlinked@example.org');
+    expect((await act('/expert/account/deactivate', unlinked, { email: 'unlinked@example.org' })).status).toBe(200);
+    expect(await disabled(unlinked)).not.toBeNull();
+  });
+
+  it('pauses the invitations when the specialist deactivates the account (D-E24-9), once, in the same transaction', async () => {
+    const alice = await person('alice@example.org');
+    const bob = await person('bob@example.org');
+    const expert = await onboard(alice, NUMBER);
+    const bobExpert = await onboard(bob, OTHER_NUMBER);
+    const row = async (id: string) => (await owner.query<{ self_paused_at: Date | null; review_status: string }>('SELECT self_paused_at,review_status FROM experts WHERE id=$1', [id])).rows[0]!;
+    const paused = (id: string) => count(`SELECT count(*) AS n FROM expert_review_events WHERE expert_id=$1 AND kind='paused'`, [id]);
+    expect(await eligible(expert.id)).toBe(true);
+    // A wrong e-mail writes nothing: no pause, no deactivation.
+    expect((await act('/expert/account/deactivate', alice, { email: 'bob@example.org' })).status).toBe(400);
+    expect((await row(expert.id)).self_paused_at).toBeNull();
+    expect(await paused(expert.id)).toBe(0);
+    expect((await get('/expert/settings', alice.cookie)).status).toBe(200);
+    // Atomicity: a failure in the revocation (an owner that is not this account's) leaves the pause undone.
+    const { deactivateExpertAccount } = await import('../src/expert-portal/service.js');
+    await expect(deactivateExpertAccount(portalPool, alice.userId, randomUUID(), alice.email, alice.email)).rejects.toMatchObject({ code: 'ACCOUNT_DEACTIVATED' });
+    expect((await row(expert.id)).self_paused_at).toBeNull();
+    expect(await paused(expert.id)).toBe(0);
+    expect(await count('SELECT count(*) AS n FROM public_owners WHERE user_id=$1 AND disabled_at IS NOT NULL', [alice.userId])).toBe(0);
+    // The real thing: paused once, ineligible, the other specialist untouched.
+    expect((await act('/expert/account/deactivate', alice, { email: alice.email })).status).toBe(200);
+    expect((await row(expert.id)).self_paused_at).not.toBeNull();
+    expect(await paused(expert.id)).toBe(1);
+    expect(await eligible(expert.id)).toBe(false);
+    expect((await owner.query(`SELECT actor FROM expert_review_events WHERE expert_id=$1 AND kind='paused'`, [expert.id])).rows).toEqual([{ actor: 'expert' }]);
+    expect((await row(bobExpert.id)).self_paused_at).toBeNull();
+    expect(await eligible(bobExpert.id)).toBe(true);
+  });
+
+  it('does not duplicate the pause event, does not touch a suspension, and deactivates an account with no number', async () => {
+    const alice = await person('alice@example.org');
+    const carol = await person('carol@example.org');
+    const unlinked = await person('unlinked@example.org');
+    const expert = await onboard(alice, NUMBER);
+    const suspended = await onboard(carol, OTHER_NUMBER);
+    await act('/expert/pause', alice);
+    expect((await act('/expert/account/deactivate', alice, { email: alice.email })).status).toBe(200);
+    expect(await count(`SELECT count(*) AS n FROM expert_review_events WHERE expert_id=$1 AND kind='paused'`, [expert.id])).toBe(1);
+    await owner.query(`UPDATE experts SET review_status='suspended' WHERE id=$1`, [suspended.id]);
+    expect((await act('/expert/account/deactivate', carol, { email: carol.email })).status).toBe(200);
+    expect((await owner.query('SELECT review_status,self_paused_at FROM experts WHERE id=$1', [suspended.id])).rows[0]).toMatchObject({ review_status: 'suspended' });
+    expect((await act('/expert/account/deactivate', unlinked, { email: unlinked.email })).status).toBe(200);
+    expect(await count('SELECT count(*) AS n FROM public_owners WHERE disabled_at IS NOT NULL')).toBe(3);
+  });
+
+  it('gives every portal page the monogram, the landing language picker and the footer, in English and Portuguese', async () => {
+    const alice = await person('alice@example.org');
+    await onboard(alice);
+    const pages: [string, string | undefined][] = [['/expert', alice.cookie], ['/expert/settings', alice.cookie], ['/app', alice.cookie], ['/app/account', alice.cookie],
+      ['/sign-in', undefined], ['/consent?client_id=x', undefined]];
+    for (const [path, cookie] of pages) for (const lang of ['en', 'pt-BR']) {
+      const label = `${path} ${lang}`;
+      const response = await get(`${path}${path.includes('?') ? '&' : '?'}lang=${lang}`, cookie);
+      const html = await response.text();
+      expect([200, 400], label).toContain(response.status);
+      expect(html, label).toContain('<img class="brand-monogram" src="/experts/assets/askhuman-monogram.svg" alt="" width="27" height="27">');
+      expect(html, label).toContain('<form class="language-picker" method="get"');
+      expect(html, label).toContain(`<option value="${lang}" lang="${lang}"`);
+      expect(html, label).toContain('<footer class="container landing-footer">');
+      expect(html, label).toContain(`mailto:${TEST_SUPPORT_EMAIL}`);
+      expect(html, label).toContain('src="/experts/assets/askhuman-logo.svg"');
+      expect(html, label).not.toMatch(/Overview|Visão geral|Your agent|Seu agente/);
+      expect(html.match(/<script\b[^>]*>/g)?.length, label).toBe(1);
+    }
+  });
+
+  it('serves the script of the language picker next to the others', async () => {
+    for (const file of ['language.js', 'sign-in.js', 'consent.js', 'app.js', 'expert.js', 'admin.js']) {
+      const response = await get(`/portal-assets/${file}`);
+      expect(response.status, file).toBe(200);
+      expect(await response.text(), file).toContain('language-picker');
+    }
   });
 });
 

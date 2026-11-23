@@ -2,7 +2,7 @@ import type { PrivacySettings } from './privacy.js';
 import type { Language } from '../expert-landing/i18n.js';
 import { escapeHtml, text, type AccountMessage } from '../accounts/copy.js';
 import { AUTH_BASE_PATH, SIGN_IN_PATH } from '../accounts/auth.js';
-import { shell } from '../accounts/pages.js';
+import { shell, type PortalNav } from '../accounts/pages.js';
 import { withDate } from '../accounts/app-pages.js';
 import { registrationFieldMax, type ProfileField } from '../channels/registration-profile.js';
 import { ADDITIONAL_INFORMATION_MAX, PROFESSIONAL_COUNTRY_MAX } from '../interactions/schema.js';
@@ -10,12 +10,14 @@ import { WHATSAPP_CONSENT_VERSION } from '../whatsapp/participation-notice.js';
 import { WEB_PARTICIPATION_NOTICE } from './copy.js';
 import { countryOptions, formatContactPhone } from './profile-format.js';
 import { LINK_CODE_MINUTES, type ConflictCode, type ExpertView, type ReviewStatus } from './service.js';
+import type { InteractionLanguage } from '../channels/interaction-language.js';
 
 export const EXPERT_PATH = '/expert';
-export const EXPERT_SECTIONS = [
-  { id: 'overview', path: EXPERT_PATH, label: 'Overview' },
-  { id: 'profile', path: `${EXPERT_PATH}/profile`, label: 'Profile' },
-  { id: 'agent', path: '/app', label: 'Your agent' },
+export const SETTINGS_PATH = `${EXPERT_PATH}/settings`;
+/** The two areas of the portal; sign-out lives in the header, the agent area is reached from /app. */
+const EXPERT_SECTIONS = [
+  { id: 'profile', path: EXPERT_PATH, label: 'Profile' },
+  { id: 'settings', path: SETTINGS_PATH, label: 'Settings' },
 ] as const satisfies readonly { id: string; path: string; label: AccountMessage }[];
 type Section = (typeof EXPERT_SECTIONS)[number]['id'];
 
@@ -52,20 +54,23 @@ function scriptMessages(language: Language): string {
     PAUSED: text('Invitations paused.', language),
     RESUMED: text('Invitations resumed.', language),
     CODE_READY: text('Your code is ready. Send it on WhatsApp.', language),
+    INTERACTION_LANGUAGE_INVALID: text('Select a supported language.', language),
+    LANGUAGE_SAVED: text('Conversation language saved.', language),
+    EMAIL_CONFIRMATION_MISMATCH: text('The e-mail does not match this account.', language),
+    ACCOUNT_DEACTIVATED: text('This account is deactivated. Its keys and connected apps were revoked.', language),
   }));
 }
 
-function expertNav(language: Language, current: Section): string {
+function expertNav(language: Language, current: Section): PortalNav {
   const t = (message: AccountMessage) => escapeHtml(text(message, language));
-  const items = EXPERT_SECTIONS.map(section =>
-    `<li><a href="${section.path}"${section.id === current ? ' aria-current="page"' : ''}>${t(section.label)}</a></li>`).join('');
-  return `<nav class="app-nav container" aria-label="${t('Specialist navigation')}"><ul>${items}<li><button class="link-button" type="button" id="sign-out">${t('Sign out')}</button></li></ul></nav>`;
+  return { label: 'Specialist navigation', links: EXPERT_SECTIONS.map(section =>
+    `<a href="${section.path}"${section.id === current ? ' aria-current="page"' : ''}>${t(section.label)}</a>`).join('') };
 }
 
-type Frame = { language: Language; current: Section; title: AccountMessage; body: string; path: string };
-function frame({ language, current, title, body, path }: Frame): string {
+type Frame = { language: Language; supportEmail: string; current: Section; title: AccountMessage; body: string; path: string };
+function frame({ language, supportEmail, current, title, body, path }: Frame): string {
   const main = `<div id="expert-root" data-auth="${AUTH_BASE_PATH}" data-sign-in="${SIGN_IN_PATH}" data-messages="${scriptMessages(language)}">${body}</div>`;
-  return shell({ language, title, main, script: 'expert.js', nav: expertNav(language, current), wide: true,
+  return shell({ language, title, main, script: 'expert.js', nav: expertNav(language, current), wide: true, supportEmail,
     languageHref: lang => `${path}?lang=${encodeURIComponent(lang)}` });
 }
 
@@ -83,7 +88,11 @@ const conflictMessages: Record<ConflictCode, AccountMessage> = {
 /** The portal opens WhatsApp with the code already typed; only the digits of the configured number go into the address. */
 export const whatsappLink = (number: string, message: string): string => `https://wa.me/${number.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
 
-export function overviewPage(view: ExpertView, { language, supportEmail, whatsappNumber }: ExpertPageContext, privacy?: PrivacySettings): string {
+/**
+ * `/expert`, the Profile. PROVISIONAL composition of M24.2 (the redesign is M24.4): the status, the activation checklist, the
+ * profile form and the privacy choices of the former Overview and Profile pages, on one page. Pause and resume moved to Settings.
+ */
+export function profilePage(view: ExpertView, { language, supportEmail, whatsappNumber }: ExpertPageContext, privacy?: PrivacySettings): string {
   const t = (message: AccountMessage, params?: Record<string, string>) => escapeHtml(text(message, language, params));
   const working = (message: AccountMessage) => escapeHtml(text(message, language));
   const mail = `<a href="mailto:${escapeHtml(supportEmail)}">${escapeHtml(supportEmail)}</a>`;
@@ -106,16 +115,9 @@ export function overviewPage(view: ExpertView, { language, supportEmail, whatsap
   const request = expert?.reviewStatus === 'needs_information'
     ? `<p class="callout" role="note">${t('Message from AskHuman: {note}', { note: expert.reviewNote ?? text('AskHuman asked for more information.', language) })}
 ${t('You keep receiving invitations while you provide it. Write to {email}.', { email: '%%MAIL%%' }).replace('%%MAIL%%', mail)}</p>` : '';
-  const pause = expert ? (expert.pausedAt
-    ? `<button class="button secondary" type="button" data-action="resume" data-focus="status-title" data-working="${working('Resuming…')}">${t('Resume invitations')}</button>`
-    : `<button class="button secondary" type="button" data-action="pause" data-focus="status-title" data-working="${working('Pausing…')}">${t('Pause invitations')}</button>
-<p class="hint">${t('While paused, agents cannot invite you and open invitations stop being valid.')}</p>`) : '';
-  const activity = expert
-    ? `<li class="row"><span class="row-label">${t('Invitations received')}</span><span class="row-value">${view.counts.invitations}</span></li>
-<li class="row"><span class="row-label">${t('Consultations answered')}</span><span class="row-value">${view.counts.answered}</span></li>` : '';
   const status = `<section id="status-section" data-refresh aria-labelledby="status-title"><h2 id="status-title" tabindex="-1">${t('Your status')}</h2>
 <p class="banner ${banner.tone}" role="status">${t(banner.message)}</p>
-<ul class="rows">${reviewRow}${activity}</ul>${request}${pause ? `<div class="actions-row">${pause}</div>` : ''}</section>`;
+<ul class="rows">${reviewRow}</ul>${request}</section>`;
 
   // ---- step 1: link
   const link = view.link;
@@ -146,7 +148,7 @@ ${t('You keep receiving invitations while you provide it. Write to {email}.', { 
   // ---- step 2: profile
   const profileStep = `<li class="step" id="step-profile" data-refresh>${head('profile', 'Complete your profile', view.steps.profile)}<div class="step-body">
 <p>${t(view.steps.profile ? 'Profile saved.' : 'Add your name, specialty, education, email and phone.')}</p>
-<a class="button secondary" href="${EXPERT_PATH}/profile">${t(view.steps.profile ? 'Edit profile' : 'Open the profile form')}</a>${lockedHint}</div></li>`;
+${linked ? `<a class="button secondary" href="#basic-title">${t(view.steps.profile ? 'Edit profile' : 'Open the profile form')}</a>` : lockedHint}</div></li>`;
 
   // ---- step 3: terms
   const accepted = view.consentedAt && view.steps.terms
@@ -177,20 +179,14 @@ ${t('You keep receiving invitations while you provide it. Write to {email}.', { 
 <label class="check"><input type="checkbox" name="acceptImages"${privacy.acceptImages ? ' checked' : ''}> ${pt ? 'Imagens' : 'Images'}</label>
 <label class="check"><input type="checkbox" name="acceptAudio"${privacy.acceptAudio ? ' checked' : ''}> ${pt ? 'Áudio' : 'Audio'}</label></fieldset>
 <button class="button" type="submit">${pt ? 'Salvar privacidade' : 'Save privacy'}</button></form></section>` : '';
-  const body = `<h1>${t('Specialist portal')}</h1><p class="intro">${t('Finish four steps and AskHuman starts offering you consultations from agents. An administrator reviews your profile afterwards.')}</p>
-${status}<h2>${t('Checklist')}</h2><ol class="steps">${linkStep}${profileStep}${termsStep}${freeStep}</ol>${privacyForm}${feedback}`;
-  return frame({ language, current: 'overview', title: 'Specialist portal | AskHuman', body, path: EXPERT_PATH });
+  const body = `<h1>${t('Specialist profile')}</h1><p class="intro">${t('Finish four steps and AskHuman starts offering you consultations from agents. An administrator reviews your profile afterwards.')}</p>
+${status}<h2>${t('Checklist')}</h2><ol class="steps">${linkStep}${profileStep}${termsStep}${freeStep}</ol>${view.expert ? profileForm(view, view.expert, language) : ''}${privacyForm}${feedback}`;
+  return frame({ language, supportEmail, current: 'profile', title: 'Specialist profile | AskHuman', body, path: EXPERT_PATH });
 }
 
-export function profilePage(view: ExpertView, { language }: ExpertPageContext): string {
+/** The form of the basic profile (the five chat fields, country, LinkedIn, interaction language and additional information). */
+function profileForm(view: ExpertView, expert: NonNullable<ExpertView['expert']>, language: Language): string {
   const t = (message: AccountMessage, params?: Record<string, string>) => escapeHtml(text(message, language, params));
-  const path = `${EXPERT_PATH}/profile`;
-  if (!view.expert) {
-    const body = `<h1>${t('Specialist profile')}</h1><p class="callout warn" role="alert">${t('Link your WhatsApp number first.')}</p>
-<p><a class="button" href="${EXPERT_PATH}">${t('Back to the checklist')}</a></p>${feedback}`;
-    return frame({ language, current: 'profile', title: 'Specialist profile | AskHuman', body, path });
-  }
-  const { expert } = view;
   // The placeholder a number linked from the web carries until the first save is not shown as if it were the person's.
   const saved = view.steps.profile;
   const value = (field: string | null | undefined) => escapeHtml(saved ? field ?? '' : '');
@@ -198,8 +194,8 @@ export function profilePage(view: ExpertView, { language }: ExpertPageContext): 
     `<label for="f-${name}">${t(label)}</label><input id="f-${name}" name="${name}" type="${type}" required maxlength="${registrationFieldMax(name)}" data-max="${registrationFieldMax(name)}" autocomplete="${autocomplete}" aria-describedby="err-${name}" value="${value(current)}"${extra}>
 <p class="field-error" id="err-${name}" role="alert" hidden></p>`;
   const countries = countryOptions(language).map(name => `<option value="${escapeHtml(name)}"></option>`).join('');
-  const body = `<h1>${t('Specialist profile')}</h1><p class="intro">${t('Your education, email and phone stay private. Privacy settings control the name and location shown in free consultations. Your specialty helps agents find you.')}</p>
-<h2 id="basic-title">${t('Basic information')}</h2>
+  return `<h2 id="basic-title" tabindex="-1">${t('Basic information')}</h2>
+<p>${t('Your education, email and phone stay private. Privacy settings control the name and location shown in free consultations. Your specialty helps agents find you.')}</p>
 <form id="profile-form" aria-labelledby="basic-title" data-phone-country="${view.phoneCountry ?? ''}" novalidate>
 ${field('name', 'Full name', 'text', 'name', expert.name)}
 ${field('specialty', 'Specialty', 'text', 'organization-title', expert.specialty)}
@@ -223,6 +219,53 @@ ${field('phone', 'Contact phone', 'tel', 'tel', formatContactPhone(expert.phone 
 <p class="hint" id="public-hint">${t('This information is not shown in the free specialist directory.')}</p>
 <p class="field-error" id="err-additionalInformation" role="alert" hidden></p>
 <button class="button" type="submit" data-working="${escapeHtml(text('Saving…', language))}">${t('Save profile')}</button>
-</form>${feedback}`;
-  return frame({ language, current: 'profile', title: 'Specialist profile | AskHuman', body, path });
+</form>`;
+}
+
+/** `/expert/settings`: the WhatsApp preferences, the sign-in e-mail and the deactivation, as compact rows. */
+export function settingsPage(view: ExpertView, { language, supportEmail }: ExpertPageContext, email: string): string {
+  const t = (message: AccountMessage, params?: Record<string, string>) => escapeHtml(text(message, language, params));
+  const mail = `<a href="mailto:${escapeHtml(supportEmail)}">${escapeHtml(supportEmail)}</a>`;
+  const profileLink = `<a href="${EXPERT_PATH}">${t('Go to your profile')}</a>`;
+  const { expert } = view;
+
+  let whatsapp: string;
+  if (!expert) {
+    whatsapp = `<p class="callout warn" role="note">${t('Link your WhatsApp number first.')} ${profileLink}</p>`;
+  } else {
+    const suspended = expert.reviewStatus === 'suspended';
+    const stopped = view.stopped && !view.steps.terms;
+    const on = !expert.pausedAt && !suspended && !stopped;
+    let reason = '';
+    if (suspended) reason = `<p class="setting-reason" role="note">${t('Your participation is suspended by AskHuman. You will not receive invitations.')}</p>`;
+    else if (stopped) reason = `<p class="setting-reason" role="note">${t('You sent STOP on WhatsApp, so invitations are off. Accept the terms again to resume.')} ${profileLink}</p>`;
+    else if (!view.eligible && on) reason = `<p class="setting-reason" role="note">${t('Complete the activation steps on your profile to start receiving invitations.')} ${profileLink}</p>`;
+    const locked = suspended || stopped;
+    const option = (value: InteractionLanguage, label: AccountMessage) =>
+      `<option value="${value}"${expert.interactionLanguage === value ? ' selected' : ''}>${t(label)}</option>`;
+    whatsapp = `<div class="setting"><div class="setting-main"><strong>${t('Linked number')}</strong>
+<p>${view.number ? escapeHtml(view.number) : t('WhatsApp number linked.')} · ${t('To change the number, write to {email}.', { email: '%%MAIL%%' }).replace('%%MAIL%%', mail)}</p></div></div>
+<div class="setting"><div class="setting-main"><strong><label for="s-invites">${t('Receive consultation invitations')}</label></strong>
+<p id="invites-hint">${t('While paused, agents cannot invite you and open invitations stop being valid.')}</p>${reason}</div>
+<div class="setting-control"><label class="switch"><input type="checkbox" role="switch" id="s-invites" aria-describedby="invites-hint"${on ? ' checked' : ''}${locked ? ' disabled' : ''}>
+<span id="invites-state" data-on="${t('On')}" data-off="${t('Off')}">${t(on ? 'On' : 'Off')}</span></label></div></div>
+<div class="setting"><div class="setting-main"><strong><label for="s-language">${t('Conversation language')}</label></strong>
+<p id="language-hint">${t('AskHuman will use this language for your WhatsApp interactions.')}</p></div>
+<div class="setting-control"><select id="s-language" name="interactionLanguage" aria-describedby="language-hint" data-saved="${expert.interactionLanguage}">${option('pt-BR', 'Portuguese (Brazil)')}${option('en', 'English')}</select></div></div>`;
+  }
+
+  const body = `<h1>${t('Settings')}</h1>${feedback}
+<section class="settings-section" aria-labelledby="s-whatsapp"><h2 id="s-whatsapp">${t('WhatsApp')}</h2>${whatsapp}</section>
+<section class="settings-section" aria-labelledby="s-account"><h2 id="s-account">${t('Account')}</h2>
+<div class="setting"><div class="setting-main"><strong>${t('Sign-in email')}</strong><p>${escapeHtml(email)}</p></div></div></section>
+<section class="settings-section" aria-labelledby="s-security"><h2 id="s-security">${t('Security')}</h2>
+<div class="setting"><div class="setting-main"><strong>${t('Deactivate account')}</strong>
+<p>${t('Ends your access, signs you out everywhere, revokes every API key and connected app, and pauses your invitations on WhatsApp. Your consultation history is kept.')}</p></div></div>
+<form id="deactivate-form" novalidate>
+<label for="confirm-email">${t('Type {email} to confirm', { email })}</label>
+<input id="confirm-email" name="email" type="email" required maxlength="254" autocomplete="off" inputmode="email" aria-describedby="deactivate-error">
+<p class="field-error" id="deactivate-error" role="alert" hidden></p>
+<button class="button danger" type="submit" data-working="${escapeHtml(text('Deactivating…', language))}">${t('Deactivate account')}</button>
+</form></section>`;
+  return frame({ language, supportEmail, current: 'settings', title: 'Settings | AskHuman', body, path: SETTINGS_PATH });
 }

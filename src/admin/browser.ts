@@ -1,4 +1,5 @@
 /** Behavior of the /admin pages. Bundled to dist/accounts/assets/admin.js; the pages never carry inline script. */
+import '../accounts/language-picker.js';
 type Messages = Record<'NETWORK' | 'GENERIC' | 'SIGN_OUT' | 'DONE' | 'JUSTIFICATION_REQUIRED' | 'INVALID_REVIEW_TRANSITION' | 'ADMIN_ACCOUNT_PROTECTED'
   | 'NOT_FOUND' | 'SESSION_ENDED' | 'ADMIN_REQUIRED' | 'NO_ACCOUNT', string>;
 type Reply = { ok: boolean; status: number; body: { error?: { code?: string } } };

@@ -1,4 +1,5 @@
 /** Sign-in page behavior. Bundled to dist/accounts/assets/sign-in.js; the page never carries inline script. */
+import './language-picker.js';
 type Messages = Record<'EMAIL_DELIVERY_FAILED' | 'RATE_LIMITED' | 'INVALID_EMAIL' | 'GOOGLE' | 'NETWORK' | 'SIGN_OUT' | 'GENERIC', string>;
 type Reply = { ok: boolean; status: number; body: Record<string, unknown> };
 

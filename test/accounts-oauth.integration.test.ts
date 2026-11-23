@@ -238,7 +238,12 @@ describe('M21.3.1 sign-in and consent pages', () => {
     expect(headers.headers.get('content-security-policy')).not.toContain('unsafe-inline');
     expect(headers.headers.get('cache-control')).toBe('no-store');
     expect(headers.headers.get('x-frame-options')).toBe('DENY');
-    const signIn = await navigate(new URL(flow.signIn.body.match(/href="(\/sign-in\?[^"]*lang=pt-BR)"/)![1]!.replace(/&amp;/g, '&'), running.origin));
+    // The language picker is a GET form: its hidden fields carry the signed request, the select adds the language.
+    const picker = flow.signIn.body.match(/<form class="language-picker" method="get" action="([^"]*)">(.*?)<label/)!;
+    const target = new URL(picker[1]!, running.origin);
+    for (const [, name, value] of picker[2]!.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)">/g)) target.searchParams.append(name!, value!.replace(/&amp;/g, '&'));
+    target.searchParams.set('lang', 'pt-BR');
+    const signIn = await navigate(target);
     expect(signIn.body).toContain('<html lang="pt-BR">');
     expect(signIn.body).toContain('Entrar no AskHuman');
   });

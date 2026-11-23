@@ -22,10 +22,10 @@ export async function buildPortalApp({ assets, logger = true, logStream, localMa
   const auth = createAuth(dependencies);
   const app = Fastify({ bodyLimit: 4096, logger: logStream ? { stream: logStream } : logger,
     ...(logger || logStream ? { logController: new LogController({ disableRequestLogging: true }) } : {}) });
-  registerPortalRoutes(app, { auth, origin: dependencies.config.origin, secret: dependencies.config.secret,
+  registerPortalRoutes(app, { auth, origin: dependencies.config.origin, secret: dependencies.config.secret, supportEmail: dependencies.config.supportEmail,
     googleEnabled: dependencies.config.google !== undefined, localMailDirectory,
     assets: assets ?? (import.meta.url.includes('/dist/') ? new URL('./assets/', import.meta.url) : new URL('../../dist/accounts/assets/', import.meta.url)) });
-  registerAppRoutes(app, { auth, pool: dependencies.pool, origin: dependencies.config.origin });
+  registerAppRoutes(app, { auth, pool: dependencies.pool, origin: dependencies.config.origin, supportEmail: dependencies.config.supportEmail });
   registerExpertRoutes(app, { auth, pool: dependencies.pool, origin: dependencies.config.origin,
     whatsappNumber: dependencies.config.whatsappNumber, supportEmail: dependencies.config.supportEmail });
   return app;

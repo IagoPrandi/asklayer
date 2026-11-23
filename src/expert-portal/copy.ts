@@ -2,16 +2,14 @@ export const WEB_PARTICIPATION_NOTICE = 'AskHuman participation notice: Messages
 
 /** Portuguese for the /expert pages, keyed by the English text like the rest of the account copy (merged in accounts/copy.ts). */
 export const expertPortuguese = {
-  'Specialist portal | AskHuman': 'Portal do especialista | AskHuman',
   'Specialist profile | AskHuman': 'Perfil do especialista | AskHuman',
+  'Settings | AskHuman': 'Configurações | AskHuman',
   'Specialist portal': 'Portal do especialista',
   'Specialist profile': 'Perfil do especialista',
   'Specialist navigation': 'Navegação do especialista',
-  'Overview': 'Visão geral',
   'Profile': 'Perfil',
-  'Your agent': 'Seu agente',
+  'Settings': 'Configurações',
   'Back to the specialist portal': 'Voltar à área do especialista',
-  'Back to the checklist': 'Voltar às etapas',
   'Finish four steps and AskHuman starts offering you consultations from agents. An administrator reviews your profile afterwards.':
     'Conclua quatro etapas e o AskHuman passa a oferecer a você consultas de agentes. Um administrador revisa seu perfil depois.',
   'Your status': 'Seu status',
@@ -34,10 +32,6 @@ export const expertPortuguese = {
   'AskHuman asked for more information.': 'O AskHuman pediu mais informações.',
   'Message from AskHuman: {note}': 'Mensagem do AskHuman: {note}',
   'You keep receiving invitations while you provide it. Write to {email}.': 'Você continua recebendo convites enquanto envia essas informações. Escreva para {email}.',
-  'Invitations received': 'Convites recebidos',
-  'Consultations answered': 'Consultas respondidas',
-  'Pause invitations': 'Pausar convites',
-  'Resume invitations': 'Retomar convites',
   'Pausing…': 'Pausando…',
   'Resuming…': 'Retomando…',
   'While paused, agents cannot invite you and open invitations stop being valid.': 'Enquanto estiver pausado, agentes não podem convidar você e os convites abertos deixam de valer.',
@@ -119,6 +113,21 @@ export const expertPortuguese = {
   'AskHuman is free in this release. Confirm that you will answer consultations without charging.': 'O AskHuman é gratuito nesta versão. Confirme que você responderá às consultas sem cobrar.',
   'Confirm free participation': 'Confirmar participação gratuita',
   'Free participation confirmed.': 'Participação gratuita confirmada.',
+  // settings
+  'Go to your profile': 'Ir para o perfil',
+  'WhatsApp': 'WhatsApp',
+  'Linked number': 'Número vinculado',
+  'To change the number, write to {email}.': 'Para trocar de número, escreva para {email}.',
+  'Receive consultation invitations': 'Receber convites de consultas',
+  'On': 'Ligado',
+  'Off': 'Desligado',
+  'Complete the activation steps on your profile to start receiving invitations.': 'Conclua as etapas de ativação no seu perfil para começar a receber convites.',
+  'Conversation language': 'Idioma das conversas',
+  'Conversation language saved.': 'Idioma das conversas salvo.',
+  'Sign-in email': 'E-mail de acesso',
+  'Security': 'Segurança',
+  'Ends your access, signs you out everywhere, revokes every API key and connected app, and pauses your invitations on WhatsApp. Your consultation history is kept.':
+    'Encerra seu acesso, desconecta você em todos os lugares, revoga todas as chaves de API e apps conectados e pausa seus convites no WhatsApp. O histórico de consultas é mantido.',
   // script
   'Invitations paused.': 'Convites pausados.',
   'Invitations resumed.': 'Convites retomados.',

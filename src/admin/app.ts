@@ -8,7 +8,7 @@ import { registerAdminRoutes } from './routes.js';
 
 export type AdminAppDependencies = {
   pool: DatabasePool;
-  config: Pick<PortalConfig, 'origin' | 'secret'>;
+  config: Pick<PortalConfig, 'origin' | 'secret' | 'supportEmail'>;
   /** Where the runbook of the pre-registrations is published; without it the page names the file in the repository. */
   runbookUrl?: string;
   assets?: URL; logger?: boolean; logStream?: NodeJS.WritableStream;
@@ -41,7 +41,7 @@ export async function buildAdminApp({ pool, config, runbookUrl, assets, logger =
     return reply.code(503).send({ error: { code: 'ADMIN_UNAVAILABLE', message: 'The admin portal is unavailable. Please try again.' } });
   });
   registerAssetRoutes(app, assets ?? (import.meta.url.includes('/dist/') ? new URL('../accounts/assets/', import.meta.url) : new URL('../../dist/accounts/assets/', import.meta.url)));
-  registerAdminRoutes(app, { auth: createSessionAuth({ pool, config }), pool, origin: config.origin,
+  registerAdminRoutes(app, { auth: createSessionAuth({ pool, config }), pool, origin: config.origin, supportEmail: config.supportEmail,
     ...(runbookUrl ? { runbookUrl } : {}) });
   return app;
 }

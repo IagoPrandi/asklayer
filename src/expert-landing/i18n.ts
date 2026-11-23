@@ -235,6 +235,12 @@ export function copyAttribute(attribute: 'placeholder' | 'aria-label' | 'content
   return `data-copy-${attribute}="${escapeCopy(message)}" ${attribute}="${escapeCopy(translate(message, language))}"`;
 }
 
-export function languagePicker(language: Language): string {
-  return `<form class="language-picker" method="get"><label class="sr-only" for="language">${copyText('Language', language)}</label><select id="language" name="lang"><option value="en" lang="en" aria-label="English" title="English"${language === 'en' ? ' selected' : ''}>EN</option><option value="pt-BR" lang="pt-BR" aria-label="Português" title="Português"${language === 'pt-BR' ? ' selected' : ''}>PT</option></select><noscript><button type="submit">${copyText('Apply language', language)}</button></noscript></form>`;
+/**
+ * The portal sends the choice to the page it came from: `action` is that page and `kept` its query parameters, so a language
+ * change keeps them (for example `next`) with or without JavaScript. The landing, which translates in place, passes neither.
+ */
+export function languagePicker(language: Language, { action, kept = [] }: { action?: string; kept?: readonly (readonly [string, string])[] } = {}): string {
+  const target = action === undefined ? '' : ` action="${escapeCopy(action)}"`;
+  const hidden = kept.map(([name, value]) => `<input type="hidden" name="${escapeCopy(name)}" value="${escapeCopy(value)}">`).join('');
+  return `<form class="language-picker" method="get"${target}>${hidden}<label class="sr-only" for="language">${copyText('Language', language)}</label><select id="language" name="lang"><option value="en" lang="en" aria-label="English" title="English"${language === 'en' ? ' selected' : ''}>EN</option><option value="pt-BR" lang="pt-BR" aria-label="Português" title="Português"${language === 'pt-BR' ? ' selected' : ''}>PT</option></select><noscript><button type="submit">${copyText('Apply language', language)}</button></noscript></form>`;
 }

@@ -24,8 +24,15 @@ export function portalOrigin(value: string): string {
   return value;
 }
 
+/** The footer of every portal page, /admin included, shows this address. */
+function supportAddress(env: NodeJS.ProcessEnv): string {
+  const support = required(env, 'PORTAL_SUPPORT_EMAIL');
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(support)) throw new Error('PORTAL_SUPPORT_EMAIL is invalid');
+  return support;
+}
+
 /** Configuration of the /admin function (PRD-21 §5.2). Every value but the runbook address is required; a missing one stops startup. */
-export type AdminConfig = { origin: string; secret: string; databaseUrl: string; runbookUrl?: string };
+export type AdminConfig = { origin: string; secret: string; databaseUrl: string; supportEmail: string; runbookUrl?: string };
 
 export function loadAdminConfig(env: NodeJS.ProcessEnv = process.env): AdminConfig {
   const secret = required(env, 'BETTER_AUTH_SECRET');
@@ -34,7 +41,7 @@ export function loadAdminConfig(env: NodeJS.ProcessEnv = process.env): AdminConf
   let database: URL;
   try { database = new URL(databaseUrl); } catch { throw new Error('ADMIN_DATABASE_URL must be a PostgreSQL URL'); }
   if (!['postgres:', 'postgresql:'].includes(database.protocol)) throw new Error('ADMIN_DATABASE_URL must be a PostgreSQL URL');
-  const config: AdminConfig = { origin: portalOrigin(required(env, 'PORTAL_ORIGIN')), secret, databaseUrl };
+  const config: AdminConfig = { origin: portalOrigin(required(env, 'PORTAL_ORIGIN')), secret, databaseUrl, supportEmail: supportAddress(env) };
   // The address of the published runbook of the pre-registrations; without it the page names the file in the repository.
   const runbook = env.ADMIN_RUNBOOK_URL?.trim();
   if (runbook) {
@@ -51,8 +58,6 @@ export function loadPortalConfig(env: NodeJS.ProcessEnv = process.env): PortalCo
   if (secret.length < 32) throw new Error('BETTER_AUTH_SECRET must have at least 32 characters');
   const from = required(env, 'PORTAL_EMAIL_FROM');
   if (!/^[^<>\r\n]+<[^<>\s@]+@[^<>\s@]+>$|^[^\s@<>]+@[^\s@<>]+$/.test(from)) throw new Error('PORTAL_EMAIL_FROM is invalid');
-  const support = required(env, 'PORTAL_SUPPORT_EMAIL');
-  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(support)) throw new Error('PORTAL_SUPPORT_EMAIL is invalid');
   const whatsapp = required(env, 'PORTAL_WHATSAPP_NUMBER');
   if (!/^\+[1-9][0-9]{7,14}$/.test(whatsapp)) throw new Error('PORTAL_WHATSAPP_NUMBER must be E.164');
   const databaseUrl = required(env, 'PORTAL_DATABASE_URL');
@@ -65,7 +70,7 @@ export function loadPortalConfig(env: NodeJS.ProcessEnv = process.env): PortalCo
     databaseUrl,
     google: { clientId: required(env, 'GOOGLE_CLIENT_ID'), clientSecret: required(env, 'GOOGLE_CLIENT_SECRET') },
     email: { resendApiKey: required(env, 'RESEND_API_KEY'), from },
-    supportEmail: support,
+    supportEmail: supportAddress(env),
     whatsappNumber: whatsapp,
   };
 }

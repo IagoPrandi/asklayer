@@ -116,7 +116,7 @@ export async function startPreviewSite(options: PreviewOptions): Promise<Preview
       config: { origin, secret, ...(options.google ? { google: options.google } : {}),
         whatsappNumber: options.whatsappNumber ?? '+15550000009', supportEmail: 'support@askhuman.test' } });
     apps.push(portal);
-    const admin = await buildAdminApp({ pool: poolFor(ADMIN_WEB_ROLE), logger: false, config: { origin, secret } });
+    const admin = await buildAdminApp({ pool: poolFor(ADMIN_WEB_ROLE), logger: false, config: { origin, secret, supportEmail: 'support@askhuman.test' } });
     apps.push(admin);
     // The landing preview already runs on the owner connection of an isolated database (scripts/preview-expert-landing.ts).
     const landing = buildLandingApp(owner, { origin, privacyUrl: `${origin}/experts/privacy`, privacyVersion: 'preview-only',

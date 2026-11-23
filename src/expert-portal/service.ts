@@ -5,6 +5,7 @@ import { AppError, ConflictError, InputError } from '../domain/errors.js';
 import { isInteractionLanguage, type InteractionLanguage } from '../channels/interaction-language.js';
 import { checkRegistrationField, profileFields, type FieldIssue, type ProfileField } from '../channels/registration-profile.js';
 import { additionalInformationSchema, professionalFields, professionalProfileSchema, type ProfessionalProfile } from '../interactions/schema.js';
+import { confirmsEmail, revokeAccountAccess } from '../accounts/deactivation.js';
 import { digest } from '../runtime/public-identity.js';
 import { WHATSAPP_CONSENT_VERSION } from '../whatsapp/participation-notice.js';
 import { completeLinkedinAddress, countryCode, formatContactPhone, whatsappCountry } from './profile-format.js';
@@ -44,7 +45,6 @@ export type ExpertView = {
   /** STOP on WhatsApp withdrew a consent that was given: the terms step is pending again. */
   stopped: boolean;
   additionalInformation?: string;
-  counts: { invitations: number; answered: number };
 };
 
 /** `••••1234` for a WhatsApp number; undefined when the destination is not a phone number. */
@@ -81,8 +81,7 @@ export async function loadExpertView(pool: DatabasePool, userId: string): Promis
     let link: LinkState = { kind: 'none' };
     if (latest?.conflict_code) link = { kind: 'conflict', code: latest.conflict_code };
     else if (latest?.state === 'pending') link = latest.valid ? { kind: 'waiting', expiresAt: latest.expires_at } : { kind: 'expired', expiredAt: latest.expires_at };
-    return { link, steps: { link: false, profile: false, terms: false, free: false }, eligible: false, stopped: false,
-      counts: { invitations: 0, answered: 0 } };
+    return { link, steps: { link: false, profile: false, terms: false, free: false }, eligible: false, stopped: false };
   }
   const identity = (await pool.query<IdentityRow>(`SELECT id,business_account_id,external_user_id,invitation_consent_at,consent_version
     FROM expert_channel_identities WHERE expert_id=$1 AND channel='whatsapp' AND active`, [expert.id])).rows[0];
@@ -91,9 +90,6 @@ export async function loadExpertView(pool: DatabasePool, userId: string): Promis
   const eligible = identity ? (await pool.query<{ eligible: boolean }>('SELECT expert_is_eligible($1,$2) AS eligible', [expert.id, identity.business_account_id])).rows[0]!.eligible : false;
   const profile = (await pool.query<{ country: string | null; additional_information: string | null }>(
     "SELECT published->>'country' AS country,additional_information FROM expert_professional_profiles WHERE expert_id=$1", [expert.id])).rows[0];
-  const counts = (await pool.query<{ invitations: string; answered: string }>(`SELECT
-    (SELECT count(*) FROM whatsapp_invitations WHERE expert_id=$1) AS invitations,
-    (SELECT count(DISTINCT c.id) FROM calls c JOIN messages m ON m.call_id=c.id AND m.author='expert' WHERE c.expert_id=$1) AS answered`, [expert.id])).rows[0]!;
   const number = identity && maskDestination(identity.external_user_id);
   const phoneCountry = whatsappCountry(identity?.external_user_id);
   const country = profile?.country;
@@ -109,7 +105,6 @@ export async function loadExpertView(pool: DatabasePool, userId: string): Promis
     ...(identity?.invitation_consent_at ? { consentedAt: identity.invitation_consent_at } : {}),
     stopped: last?.kind === 'stop',
     ...(profile?.additional_information ? { additionalInformation: profile.additional_information } : {}),
-    counts: { invitations: Number(counts.invitations), answered: Number(counts.answered) },
   };
 }
 
@@ -343,14 +338,45 @@ export async function chooseFreeMode(pool: DatabasePool, userId: string): Promis
   });
 }
 
+/**
+ * The language of the WhatsApp conversations, on its own (Settings). The one field `interactionLanguage` is the whole input: any
+ * other field, or a language the service does not speak, is refused before anything is read or written.
+ */
+export async function saveInteractionLanguage(pool: DatabasePool, userId: string, input: Record<string, unknown>): Promise<void> {
+  const language = input.interactionLanguage;
+  if (Object.keys(input).length !== 1 || !isInteractionLanguage(language))
+    throw new InputError('INTERACTION_LANGUAGE_INVALID', 'Select a supported language.');
+  await withTransaction(pool, async client => {
+    const expertId = await ownExpert(client, userId);
+    await client.query('UPDATE experts SET interaction_language=$2 WHERE id=$1', [expertId, language]);
+  });
+}
+
+/** The pause itself, inside the caller's transaction. Changes nothing, and records nothing, when the state is already the one asked for. */
+async function applyPause(client: DatabaseClient, expertId: string, paused: boolean): Promise<{ changed: boolean }> {
+  const changed = (await client.query(paused
+    ? 'UPDATE experts SET self_paused_at=clock_timestamp() WHERE id=$1 AND self_paused_at IS NULL RETURNING id'
+    : 'UPDATE experts SET self_paused_at=NULL WHERE id=$1 AND self_paused_at IS NOT NULL RETURNING id', [expertId])).rowCount === 1;
+  if (changed) await client.query(`INSERT INTO expert_review_events(expert_id,kind,actor) VALUES($1,$2,'expert')`, [expertId, paused ? 'paused' : 'resumed']);
+  return { changed };
+}
+
 /** Pauses or resumes invitations. Only the specialist's own switch; a suspension is the administrator's and is untouched. */
 export async function setPaused(pool: DatabasePool, userId: string, paused: boolean): Promise<{ changed: boolean }> {
-  return withTransaction(pool, async client => {
-    const expertId = await ownExpert(client, userId);
-    const changed = (await client.query(paused
-      ? 'UPDATE experts SET self_paused_at=clock_timestamp() WHERE id=$1 AND self_paused_at IS NULL RETURNING id'
-      : 'UPDATE experts SET self_paused_at=NULL WHERE id=$1 AND self_paused_at IS NOT NULL RETURNING id', [expertId])).rowCount === 1;
-    if (changed) await client.query(`INSERT INTO expert_review_events(expert_id,kind,actor) VALUES($1,$2,'expert')`, [expertId, paused ? 'paused' : 'resumed']);
-    return { changed };
+  return withTransaction(pool, async client => applyPause(client, await ownExpert(client, userId), paused));
+}
+
+/**
+ * Deactivates the account of a specialist (D-E24-9). The typed e-mail is checked before anything is written; then, in one
+ * transaction, the invitations are paused (when a specialist is linked) and the account access is revoked, so a failure in
+ * either step leaves both undone. A suspension by the administrator is not touched.
+ */
+export async function deactivateExpertAccount(pool: DatabasePool, userId: string, ownerId: string, email: string, typedEmail: unknown): Promise<void> {
+  if (!confirmsEmail(typedEmail, email)) throw new InputError('EMAIL_CONFIRMATION_MISMATCH', 'Type the e-mail of this account to confirm.');
+  await withTransaction(pool, async client => {
+    const linked = (await client.query<{ id: string }>(`SELECT e.id FROM expert_accounts a JOIN experts e ON e.id=a.expert_id
+      WHERE a.user_id=$1 FOR UPDATE OF e`, [userId])).rows[0];
+    if (linked) await applyPause(client, linked.id, true);
+    await revokeAccountAccess(client, userId, ownerId);
   });
 }

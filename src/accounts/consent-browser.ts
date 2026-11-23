@@ -1,4 +1,5 @@
 /** Consent page behavior. Bundled to dist/accounts/assets/consent.js; the page never carries inline script. */
+import './language-picker.js';
 const panel = document.querySelector<HTMLElement>('#consent');
 if (!panel) throw new Error('CONSENT_PANEL_MISSING');
 const { auth = '/api/auth', oauthQuery = '' } = panel.dataset;

@@ -4,14 +4,16 @@ import { buildAccountAssets } from '../src/accounts/build.js';
 import { accountPage, activityPage, appsPage, connectPage, keysPage } from '../src/accounts/app-pages.js';
 import { portalResponders, registerAssetRoutes, setSecurityHeaders } from '../src/accounts/routes.js';
 import type { Language } from '../src/expert-landing/i18n.js';
-import { overviewPage, profilePage } from '../src/expert-portal/pages.js';
+import { profilePage, settingsPage } from '../src/expert-portal/pages.js';
 import type { ExpertView } from '../src/expert-portal/service.js';
 
 // Standalone visual review. Only this loopback server renders the example account without a session.
 const host = '127.0.0.1';
 const port = 3101;
 const origin = `http://${host}:${port}`;
-const profilePath = '/expert/profile';
+const profilePath = '/expert';
+const settingsPath = '/expert/settings';
+const supportEmail = 'support@example.test';
 const specialist = {
   link: { kind: 'linked' },
   steps: { link: true, profile: true, terms: false, free: true },
@@ -25,7 +27,6 @@ const specialist = {
   phoneCountry: 'BR',
   eligible: false,
   stopped: false,
-  counts: { invitations: 0, answered: 0 },
 } satisfies ExpertView;
 
 const labels = {
@@ -50,26 +51,29 @@ const preview = (path: string, render: (language: Language, query: Record<string
     return html(reply, language, page);
   });
 };
-const expertContext = (language: Language) => ({ language, supportEmail: 'support@example.test', whatsappNumber: '+15550000009' });
+const expertContext = (language: Language) => ({ language, supportEmail, whatsappNumber: '+15550000009' });
 
 app.get('/', (_request, reply) => reply.redirect(`${profilePath}?lang=pt-BR`));
-preview('/expert', language => overviewPage(specialist, expertContext(language), { discloseName: false, discloseLocation: false, discloseOrganization: false, publicOrganization: '', acceptDocuments: false, acceptImages: false, acceptAudio: false, version: 1 }));
-preview(profilePath, language => profilePage(specialist, expertContext(language)));
+preview(profilePath, language => profilePage(specialist, expertContext(language), { discloseName: false, discloseLocation: false, discloseOrganization: false, publicOrganization: '', acceptDocuments: false, acceptImages: false, acceptAudio: false, version: 1 }));
+preview(settingsPath, language => settingsPage(specialist, expertContext(language), specialist.expert.email));
+app.get('/expert/profile', (request, reply) => reply.redirect(request.url.replace('/expert/profile', profilePath)));
 // The visual preview has no MCP endpoint. Display the real public address in its connection examples.
-preview('/app', (language, { client }) => connectPage({ language, origin: 'https://www.useaskhuman.com', client }));
-preview('/app/keys', language => keysPage({ language, keys: [] }));
-preview('/app/apps', language => appsPage({ language, apps: [] }));
-preview('/app/activity', language => activityPage({ language, activity: { items: [], page: 1, hasNext: false } }));
-preview('/app/account', language => accountPage({ language, email: specialist.expert.email }));
+preview('/app', (language, { client }) => connectPage({ language, supportEmail, origin: 'https://www.useaskhuman.com', client }));
+preview('/app/keys', language => keysPage({ language, supportEmail, keys: [] }));
+preview('/app/apps', language => appsPage({ language, supportEmail, apps: [] }));
+preview('/app/activity', language => activityPage({ language, supportEmail, activity: { items: [], page: 1, hasNext: false } }));
+preview('/app/account', language => accountPage({ language, supportEmail, email: specialist.expert.email }));
 
 app.get('/preview-controls.js', (_request, reply) => reply.type('application/javascript; charset=utf-8').send(`
   for (const button of document.querySelectorAll(
-    'button[type="submit"], #link-start, #sign-out, button[data-action], button[data-revoke-key], button[data-revoke-app]'
+    'button[type="submit"], #link-start, #sign-out, #s-invites, #s-language, button[data-action], button[data-revoke-key], button[data-revoke-app]'
   )) button.disabled = true;
   document.addEventListener('submit', event => event.preventDefault(), { capture: true });
 `));
-app.get('/experts/assets/askhuman-wordmark.svg', async (_request, reply) =>
-  reply.type('image/svg+xml').send(await readFile(new URL('../src/expert-landing/brand/askhuman-wordmark.svg', import.meta.url))));
+// The landing serves the three brand files on the same origin in production; the preview serves them from the sources.
+for (const logo of ['askhuman-monogram.svg', 'askhuman-wordmark.svg', 'askhuman-logo.svg'])
+  app.get(`/experts/assets/${logo}`, async (_request, reply) =>
+    reply.type('image/svg+xml').send(await readFile(new URL(`../src/expert-landing/brand/${logo}`, import.meta.url))));
 
 await buildAccountAssets();
 registerAssetRoutes(app, new URL('../dist/accounts/assets/', import.meta.url));

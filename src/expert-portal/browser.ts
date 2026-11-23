@@ -1,4 +1,5 @@
 /** Behavior of the /expert pages. Bundled to dist/accounts/assets/expert.js; the pages never carry inline script. */
+import '../accounts/language-picker.js';
 import { completeLinkedinAddress, countryCode, formatContactPhone } from './profile-format.js';
 
 type Reply = {
@@ -15,10 +16,10 @@ const status = document.querySelector<HTMLElement>('#status');
 const POLL_MILLISECONDS = 4000;
 
 const message = (code: string): string => messages[code] ?? messages.GENERIC ?? code;
-function showError(text: string): void {
-  if (!failure) throw new Error(text);
-  failure.textContent = text;
-  failure.hidden = false;
+function showError(text: string, region: HTMLElement | null = failure): void {
+  if (!region) throw new Error(text);
+  region.textContent = text;
+  region.hidden = false;
 }
 function clearMessages(): void {
   if (failure) { failure.textContent = ''; failure.hidden = true; }
@@ -128,7 +129,7 @@ async function startLink(button: HTMLButtonElement): Promise<void> {
 }
 
 // ---------------------------------------------------------------- the other steps
-const done: Record<string, string> = { terms: 'TERMS_ACCEPTED', free: 'FREE_CONFIRMED', pause: 'PAUSED', resume: 'RESUMED' };
+const done: Record<string, string> = { terms: 'TERMS_ACCEPTED', free: 'FREE_CONFIRMED' };
 
 async function act(button: HTMLButtonElement): Promise<void> {
   const action = button.dataset.action ?? '';
@@ -211,6 +212,63 @@ async function savePrivacy(form: HTMLFormElement): Promise<void> {
   });
 }
 
+// ---------------------------------------------------------------- Settings: each change is saved on its own and answered on the page
+async function toggleInvitations(input: HTMLInputElement): Promise<void> {
+  const on = input.checked;
+  const state = document.getElementById('invites-state');
+  clearMessages();
+  input.disabled = true;
+  try {
+    const reply = await send(`/expert/${on ? 'resume' : 'pause'}`, {});
+    if (!reply.ok) { input.checked = !on; const text = failureMessage(reply); if (text) showError(text); return; }
+    if (state) state.textContent = (on ? state.dataset.on : state.dataset.off) ?? '';
+    if (status) status.textContent = message(on ? 'RESUMED' : 'PAUSED');
+  } catch {
+    input.checked = !on;
+    showError(message('NETWORK'));
+  } finally {
+    input.disabled = false;
+  }
+}
+
+async function saveConversationLanguage(select: HTMLSelectElement): Promise<void> {
+  const chosen = select.value;
+  clearMessages();
+  select.disabled = true;
+  try {
+    const reply = await send('/expert/settings', { interactionLanguage: chosen });
+    if (!reply.ok) { select.value = select.dataset.saved ?? chosen; const text = failureMessage(reply); if (text) showError(text); return; }
+    select.dataset.saved = chosen;
+    if (status) status.textContent = message('LANGUAGE_SAVED');
+  } catch {
+    select.value = select.dataset.saved ?? chosen;
+    showError(message('NETWORK'));
+  } finally {
+    select.disabled = false;
+  }
+}
+
+async function deactivate(form: HTMLFormElement): Promise<void> {
+  const input = form.querySelector<HTMLInputElement>('#confirm-email')!;
+  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  const error = document.getElementById('deactivate-error');
+  clearMessages();
+  if (error) { error.textContent = ''; error.hidden = true; }
+  const label = submit.textContent;
+  submit.disabled = true;
+  submit.textContent = submit.dataset.working ?? label;
+  try {
+    const reply = await send('/expert/account/deactivate', { email: input.value });
+    if (!reply.ok) { const text = failureMessage(reply); if (text) showError(text, error); return; }
+    location.assign(signIn);
+  } catch {
+    showError(message('NETWORK'), error);
+  } finally {
+    submit.disabled = false;
+    submit.textContent = label;
+  }
+}
+
 async function signOut(button: HTMLButtonElement): Promise<void> {
   clearMessages();
   button.disabled = true;
@@ -234,10 +292,16 @@ document.addEventListener('click', event => {
   else if (button.dataset.action) void act(button);
   else if (button.id === 'sign-out') void signOut(button);
 });
+document.addEventListener('change', event => {
+  const target = event.target;
+  if (target instanceof HTMLInputElement && target.id === 's-invites') void toggleInvitations(target);
+  else if (target instanceof HTMLSelectElement && target.id === 's-language') void saveConversationLanguage(target);
+});
 document.addEventListener('submit', event => {
   const form = event.target instanceof HTMLFormElement ? event.target : undefined;
   if (form?.id === 'profile-form') { event.preventDefault(); void saveProfile(form); }
   else if (form?.id === 'privacy-form') { event.preventDefault(); void savePrivacy(form); }
+  else if (form?.id === 'deactivate-form') { event.preventDefault(); void deactivate(form); }
 });
 
 // A page opened while a code is waiting (a reload, another tab) keeps following it.

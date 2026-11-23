@@ -10,7 +10,7 @@ import { ADMIN_PATH, auditPage, expertPage, expertsPage, operationsPage, queuePa
 import { deactivateUserAsAdmin, loadUser, revokeAppAsAdmin, revokeKeyAsAdmin, searchUsers } from './users.js';
 import type { ReviewStatus } from '../expert-portal/service.js';
 
-export type AdminRouteOptions = { auth: SessionAuth; pool: DatabasePool; origin: string; runbookUrl?: string | undefined };
+export type AdminRouteOptions = { auth: SessionAuth; pool: DatabasePool; origin: string; supportEmail: string; runbookUrl?: string | undefined };
 
 const PAGE_PARAMETER = /^[1-9][0-9]{0,5}$/;
 
@@ -32,12 +32,12 @@ function pageNumber(request: FastifyRequest): number {
  * The administrator's pages and actions (PRD-21 M21.6). Every route needs an administrator session of at most 12 hours (see
  * `adminGuards`); every action needs a justification and writes its audit event in the same transaction as the change.
  */
-export function registerAdminRoutes(app: FastifyInstance, { auth, pool, origin, runbookUrl }: AdminRouteOptions): void {
-  const { page, action, signOut } = adminGuards(app, { auth, pool, origin });
+export function registerAdminRoutes(app: FastifyInstance, { auth, pool, origin, supportEmail, runbookUrl }: AdminRouteOptions): void {
+  const { page, action, signOut } = adminGuards(app, { auth, pool, origin, supportEmail });
 
   page(ADMIN_PATH, async (_admin, request) => {
     const queue = await listExperts(pool, { statuses: QUEUE_STATUSES, page: pageNumber(request) });
-    return language => queuePage({ language, queue });
+    return language => queuePage({ language, supportEmail, queue });
   });
   page(`${ADMIN_PATH}/experts`, async (_admin, request) => {
     const status = queryValue(request, 'status');
@@ -45,28 +45,28 @@ export function registerAdminRoutes(app: FastifyInstance, { auth, pool, origin, 
     const specialty = queryValue(request, 'specialty') ?? '';
     const chosen = status ? status as ReviewStatus : undefined;
     const result = await listExperts(pool, { statuses: chosen ? [chosen] : REVIEW_STATUSES, specialty, page: pageNumber(request) });
-    return language => expertsPage({ language, result, status: chosen, specialty: specialty.trim() });
+    return language => expertsPage({ language, supportEmail, result, status: chosen, specialty: specialty.trim() });
   });
   page(`${ADMIN_PATH}/experts/:id`, async (_admin, request) => {
     const expert = await loadExpert(pool, (request.params as { id: string }).id);
-    return language => expertPage({ language, expert });
+    return language => expertPage({ language, supportEmail, expert });
   });
   page(`${ADMIN_PATH}/users`, async (_admin, request) => {
     const query = queryValue(request, 'q') ?? '';
     const result = await searchUsers(pool, query, pageNumber(request));
-    return language => usersPage({ language, result, query: query.trim() });
+    return language => usersPage({ language, supportEmail, result, query: query.trim() });
   });
   page(`${ADMIN_PATH}/users/:id`, async (_admin, request) => {
     const user = await loadUser(pool, (request.params as { id: string }).id);
-    return language => userPage({ language, user });
+    return language => userPage({ language, supportEmail, user });
   });
   page(`${ADMIN_PATH}/operations`, async () => {
     const view = await loadOperations(pool);
-    return language => operationsPage({ language, view, runbookUrl });
+    return language => operationsPage({ language, supportEmail, view, runbookUrl });
   });
   page(`${ADMIN_PATH}/audit`, async (_admin, request) => {
     const audit = await listAudit(pool, pageNumber(request));
-    return language => auditPage({ language, audit });
+    return language => auditPage({ language, supportEmail, audit });
   });
 
   const params = (request: FastifyRequest) => request.params as Record<string, string>;

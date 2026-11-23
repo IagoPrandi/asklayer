@@ -2,7 +2,7 @@ import type { Language } from '../expert-landing/i18n.js';
 import { escapeHtml, text, type AccountMessage } from '../accounts/copy.js';
 import { SIGN_IN_PATH } from '../accounts/auth.js';
 import { withDate } from '../accounts/app-pages.js';
-import { shell } from '../accounts/pages.js';
+import { shell, type PortalNav } from '../accounts/pages.js';
 import type { ReviewStatus } from '../expert-portal/service.js';
 import type { AuditAction, AuditRow, AuditTarget } from './audit.js';
 import { REVIEW_STATUSES, type ExpertDetail, type ExpertPage, type ExpertSummary } from './experts.js';
@@ -19,7 +19,7 @@ export const ADMIN_SECTIONS = [
 ] as const satisfies readonly { id: string; path: string; label: AccountMessage }[];
 type Section = (typeof ADMIN_SECTIONS)[number]['id'];
 
-export type AdminContext = { language: Language };
+export type AdminContext = { language: Language; supportEmail: string };
 
 /** Messages the page script shows; every answer an action can get has one, so none is swallowed. */
 function scriptMessages(language: Language): string {
@@ -38,17 +38,17 @@ function scriptMessages(language: Language): string {
   }));
 }
 
-function adminNav(language: Language, current: Section | undefined): string {
+function adminNav(language: Language, current: Section | undefined): PortalNav {
   const t = (message: AccountMessage) => escapeHtml(text(message, language));
-  const items = ADMIN_SECTIONS.map(section =>
-    `<li><a href="${section.path}"${section.id === current ? ' aria-current="page"' : ''}>${t(section.label)}</a></li>`).join('');
-  return `<nav class="app-nav container" aria-label="${t('Admin navigation')}"><ul>${items}<li><button class="link-button" type="button" id="sign-out">${t('Sign out')}</button></li></ul></nav>`;
+  const links = ADMIN_SECTIONS.map(section =>
+    `<a href="${section.path}"${section.id === current ? ' aria-current="page"' : ''}>${t(section.label)}</a>`).join('');
+  return { label: 'Admin navigation', links };
 }
 
-type Frame = { language: Language; current?: Section | undefined; title: AccountMessage; body: string; path: string };
-function frame({ language, current, title, body, path }: Frame): string {
+type Frame = { language: Language; supportEmail: string; current?: Section | undefined; title: AccountMessage; body: string; path: string };
+function frame({ language, supportEmail, current, title, body, path }: Frame): string {
   const main = `<div id="admin-root" data-sign-in="${SIGN_IN_PATH}" data-messages="${scriptMessages(language)}">${body}</div>`;
-  return shell({ language, title, main, script: 'admin.js', nav: adminNav(language, current), wide: true,
+  return shell({ language, title, main, script: 'admin.js', nav: adminNav(language, current), wide: true, supportEmail,
     languageHref: lang => `${path}${path.includes('?') ? '&' : '?'}lang=${encodeURIComponent(lang)}` });
 }
 
@@ -75,20 +75,20 @@ function pager(language: Language, path: string, query: URLSearchParams, page: n
 }
 
 // ---------------------------------------------------------------- access pages
-export function accessDeniedPage({ language }: AdminContext): string {
+export function accessDeniedPage({ language, supportEmail }: AdminContext): string {
   const t = translator(language);
   const body = `<h1>${t('Access denied')}</h1><p class="field-error" role="alert">${t('This area is for AskHuman administrators. Your account is not one.')}</p>
 ${feedback}<p><button class="button secondary" type="button" id="sign-out">${t('Sign out')}</button></p>`;
   const main = `<div id="admin-root" data-sign-in="${SIGN_IN_PATH}" data-messages="${scriptMessages(language)}">${body}</div>`;
-  return shell({ language, title: 'Admin access | AskHuman', main, script: 'admin.js', wide: true, languageHref: lang => `${ADMIN_PATH}?lang=${encodeURIComponent(lang)}` });
+  return shell({ language, title: 'Admin access | AskHuman', main, script: 'admin.js', wide: true, supportEmail, languageHref: lang => `${ADMIN_PATH}?lang=${encodeURIComponent(lang)}` });
 }
 
-export function sessionExpiredPage({ language }: AdminContext): string {
+export function sessionExpiredPage({ language, supportEmail }: AdminContext): string {
   const t = translator(language);
   const body = `<h1>${t('Sign in again')}</h1><p class="field-error" role="alert">${t('For safety, an administrator session lasts at most 12 hours. Sign out and sign in again to continue.')}</p>
 ${feedback}<p><button class="button" type="button" id="sign-out">${t('Sign out and sign in again')}</button></p>`;
   const main = `<div id="admin-root" data-sign-in="${SIGN_IN_PATH}" data-messages="${scriptMessages(language)}">${body}</div>`;
-  return shell({ language, title: 'Admin access | AskHuman', main, script: 'admin.js', wide: true, languageHref: lang => `${ADMIN_PATH}?lang=${encodeURIComponent(lang)}` });
+  return shell({ language, title: 'Admin access | AskHuman', main, script: 'admin.js', wide: true, supportEmail, languageHref: lang => `${ADMIN_PATH}?lang=${encodeURIComponent(lang)}` });
 }
 
 const noticeMessages: Readonly<Record<string, AccountMessage>> = {
@@ -98,10 +98,10 @@ const noticeMessages: Readonly<Record<string, AccountMessage>> = {
   WHATSAPP_ACCOUNT_AMBIGUOUS: 'More than one WhatsApp account is bound in the database.',
 };
 /** A request an administrator made that cannot be answered (a missing record, a bad filter): explicit, never an empty page. */
-export function adminNoticePage({ language, code }: AdminContext & { code: string }): string {
+export function adminNoticePage({ language, supportEmail, code }: AdminContext & { code: string }): string {
   const t = translator(language);
   const body = `<h1>${t('Request not completed')}</h1><p class="field-error" role="alert">${t(noticeMessages[code] ?? 'This request could not be completed.')}</p>${feedback}`;
-  return frame({ language, title: 'Review queue | AskHuman', body, path: ADMIN_PATH });
+  return frame({ language, supportEmail, title: 'Review queue | AskHuman', body, path: ADMIN_PATH });
 }
 
 // ---------------------------------------------------------------- specialists
@@ -118,15 +118,15 @@ function expertRow(expert: ExpertSummary, language: Language): string {
 <span class="badges">${badge(checklist.link, 'WhatsApp linked', 'WhatsApp not linked')}${badge(checklist.profile, 'Profile complete', 'Profile incomplete')}${badge(checklist.terms, 'Terms accepted', 'Terms not accepted')}${badge(checklist.free, 'Free mode', 'Charges for answers')}</span></div></li>`;
 }
 
-export function queuePage({ language, queue }: AdminContext & { queue: ExpertPage }): string {
+export function queuePage({ language, supportEmail, queue }: AdminContext & { queue: ExpertPage }): string {
   const t = translator(language);
   const rows = queue.items.map(expert => expertRow(expert, language)).join('');
   const body = `<h1>${t('Review queue')}</h1><p class="intro">${t('Specialists waiting for a review, those who finished the checklist first. They stay eligible while they wait. Every decision is recorded in the audit with its justification.')}</p>
 ${rows ? `<ul class="rows">${rows}</ul>` : `<p>${t('No specialist is waiting for a review.')}</p>`}${pager(language, ADMIN_PATH, new URLSearchParams(), queue.page, queue.hasNext)}`;
-  return frame({ language, current: 'queue', title: 'Review queue | AskHuman', body, path: queue.page > 1 ? `${ADMIN_PATH}?page=${queue.page}` : ADMIN_PATH });
+  return frame({ language, supportEmail, current: 'queue', title: 'Review queue | AskHuman', body, path: queue.page > 1 ? `${ADMIN_PATH}?page=${queue.page}` : ADMIN_PATH });
 }
 
-export function expertsPage({ language, result, status, specialty }: AdminContext & { result: ExpertPage; status: ReviewStatus | undefined; specialty: string }): string {
+export function expertsPage({ language, supportEmail, result, status, specialty }: AdminContext & { result: ExpertPage; status: ReviewStatus | undefined; specialty: string }): string {
   const t = translator(language);
   const query = new URLSearchParams();
   if (status) query.set('status', status);
@@ -140,7 +140,7 @@ export function expertsPage({ language, result, status, specialty }: AdminContex
 <label for="f-specialty">${t('Specialty')}</label><input id="f-specialty" name="specialty" type="search" maxlength="120" autocomplete="off" value="${escapeHtml(specialty)}">
 <button class="button" type="submit">${t('Search')}</button></form>
 ${rows ? `<ul class="rows">${rows}</ul>` : `<p>${t('No specialist matches this search.')}</p>`}${pager(language, `${ADMIN_PATH}/experts`, query, result.page, result.hasNext)}`;
-  return frame({ language, current: 'experts', title: 'Specialists | AskHuman', body, path: `${ADMIN_PATH}/experts${query.size ? `?${query.toString()}` : ''}` });
+  return frame({ language, supportEmail, current: 'experts', title: 'Specialists | AskHuman', body, path: `${ADMIN_PATH}/experts${query.size ? `?${query.toString()}` : ''}` });
 }
 
 const actionLabels: Record<AuditAction, AccountMessage> = {
@@ -174,7 +174,7 @@ function decisionForm(language: Language, o: { path: string; id: string; label: 
 <button class="button${o.danger ? ' danger' : ''}" type="submit" data-working="${escapeHtml(text(o.working, language))}">${t(o.label)}</button></form>`;
 }
 
-export function expertPage({ language, expert }: AdminContext & { expert: ExpertDetail }): string {
+export function expertPage({ language, supportEmail, expert }: AdminContext & { expert: ExpertDetail }): string {
   const t = translator(language);
   const base = `${ADMIN_PATH}/experts/${expert.id}`;
   const row = (label: AccountMessage, value: string) => `<li class="row"><span class="row-label">${t(label)}</span><span class="row-value">${value}</span></li>`;
@@ -215,7 +215,7 @@ ${feedback}${content(`<p class="banner ${expert.status === 'suspended' ? 'warn' 
 <h2>${t('Specialist')}</h2>${profile}<h2>${t('Checklist')}</h2>${checklist}<h2>${t('Channels')}</h2>${channels}
 <h2>${t('Decisions')}</h2>${forms.join('')}<h2>${t('Review history')}</h2>${history}
 <h2>${t('Audit trail')}</h2>${expert.audit.length ? `<ul class="rows">${auditRows(expert.audit, language, false)}</ul>` : `<p>${t('No action recorded yet.')}</p>`}`)}`;
-  return frame({ language, current: 'experts', title: 'Specialist review | AskHuman', body, path: base });
+  return frame({ language, supportEmail, current: 'experts', title: 'Specialist review | AskHuman', body, path: base });
 }
 
 // ---------------------------------------------------------------- accounts
@@ -229,7 +229,7 @@ function userRow(user: UserSummary, language: Language): string {
 ${user.expertId ? `<a class="button secondary" href="${ADMIN_PATH}/experts/${user.expertId}">${t('Open the specialist')}</a>` : ''}</li>`;
 }
 
-export function usersPage({ language, result, query }: AdminContext & { result: UserPage; query: string }): string {
+export function usersPage({ language, supportEmail, result, query }: AdminContext & { result: UserPage; query: string }): string {
   const t = translator(language);
   const search = new URLSearchParams();
   if (query) search.set('q', query);
@@ -239,10 +239,10 @@ export function usersPage({ language, result, query }: AdminContext & { result: 
 <label for="f-q">${t('E-mail or account id')}</label><input id="f-q" name="q" type="search" maxlength="254" autocomplete="off" value="${escapeHtml(query)}">
 <button class="button" type="submit">${t('Search')}</button></form>
 ${rows ? `<ul class="rows">${rows}</ul>` : `<p>${t('No account matches this search.')}</p>`}${pager(language, `${ADMIN_PATH}/users`, search, result.page, result.hasNext)}`;
-  return frame({ language, current: 'users', title: 'Accounts | AskHuman', body, path: `${ADMIN_PATH}/users${search.size ? `?${search.toString()}` : ''}` });
+  return frame({ language, supportEmail, current: 'users', title: 'Accounts | AskHuman', body, path: `${ADMIN_PATH}/users${search.size ? `?${search.toString()}` : ''}` });
 }
 
-export function userPage({ language, user }: AdminContext & { user: UserDetail }): string {
+export function userPage({ language, supportEmail, user }: AdminContext & { user: UserDetail }): string {
   const t = translator(language);
   const base = `${ADMIN_PATH}/users/${encodeURIComponent(user.id)}`;
   const row = (label: AccountMessage, value: string) => `<li class="row"><span class="row-label">${t(label)}</span><span class="row-value">${value}</span></li>`;
@@ -275,11 +275,11 @@ ${decisionForm(language, { path: `${base}/deactivate`, id: 'reason-deactivate', 
   const body = `<p class="meta"><a href="${ADMIN_PATH}/users">${t('Accounts')}</a></p><h1>${escapeHtml(user.email)}</h1><p class="intro">${t('The account, its keys and the apps it allowed. Consultation content is never shown here.')}</p>
 ${feedback}${content(`${profile}<h2>${t('Active keys')}</h2>${keys}<h2>${t('Connected apps')}</h2>${apps}<h2>${t('Deactivate this account')}</h2>${deactivate}
 <h2>${t('Audit trail')}</h2>${user.audit.length ? `<ul class="rows">${auditRows(user.audit, language, false)}</ul>` : `<p>${t('No action recorded yet.')}</p>`}`)}`;
-  return frame({ language, current: 'users', title: 'Account detail | AskHuman', body, path: base });
+  return frame({ language, supportEmail, current: 'users', title: 'Account detail | AskHuman', body, path: base });
 }
 
 // ---------------------------------------------------------------- operation and audit
-export function operationsPage({ language, view, runbookUrl }: AdminContext & { view: OperationsView; runbookUrl?: string | undefined }): string {
+export function operationsPage({ language, supportEmail, view, runbookUrl }: AdminContext & { view: OperationsView; runbookUrl?: string | undefined }): string {
   const t = translator(language);
   const row = (label: AccountMessage, value: string) => `<li class="row"><span class="row-label">${t(label)}</span><span class="row-value">${value}</span></li>`;
   const yesNo = (value: boolean) => t(value ? 'Yes' : 'No');
@@ -300,12 +300,12 @@ ${row('Last inbound WhatsApp activity', view.lastInboundAt ? withDate('Last even
   const body = `<h1>${t('Operation')}</h1><p class="intro">${t('Counts from the WhatsApp operation and the intake switch. Nothing here shows a destination, a message or a key.')}</p>
 ${feedback}${content(`<h2>${t('Intake')}</h2>${counts}<h2>${t('Specialists by review status')}</h2>${specialists}${toggle}`)}
 <p>${escapeHtml(text('Pre-registrations from the landing page stay on the command line. The runbook is {runbook}.', language, { runbook: '%%RUNBOOK%%' })).replace('%%RUNBOOK%%', runbook)}</p>`;
-  return frame({ language, current: 'operations', title: 'Operation | AskHuman', body, path: `${ADMIN_PATH}/operations` });
+  return frame({ language, supportEmail, current: 'operations', title: 'Operation | AskHuman', body, path: `${ADMIN_PATH}/operations` });
 }
 
-export function auditPage({ language, audit }: AdminContext & { audit: { items: AuditRow[]; page: number; hasNext: boolean } }): string {
+export function auditPage({ language, supportEmail, audit }: AdminContext & { audit: { items: AuditRow[]; page: number; hasNext: boolean } }): string {
   const t = translator(language);
   const body = `<h1>${t('Audit trail')}</h1><p class="intro">${t('Every action taken here, newest first. Entries are only added; none is changed or removed.')}</p>
 ${audit.items.length ? `<ul class="rows">${auditRows(audit.items, language, true)}</ul>` : `<p>${t('No action recorded yet.')}</p>`}${pager(language, `${ADMIN_PATH}/audit`, new URLSearchParams(), audit.page, audit.hasNext)}`;
-  return frame({ language, current: 'audit', title: 'Audit | AskHuman', body, path: audit.page > 1 ? `${ADMIN_PATH}/audit?page=${audit.page}` : `${ADMIN_PATH}/audit` });
+  return frame({ language, supportEmail, current: 'audit', title: 'Audit | AskHuman', body, path: audit.page > 1 ? `${ADMIN_PATH}/audit?page=${audit.page}` : `${ADMIN_PATH}/audit` });
 }
