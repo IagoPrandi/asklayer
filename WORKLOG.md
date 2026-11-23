@@ -6420,3 +6420,80 @@ O responsável: “aprovo as propostas, prossiga” e, depois de o sistema de pe
 Limite conhecido: o script do navegador (interruptor, seletor e formulário de desativação) não foi exercitado ponta a ponta; está coberto por testes de HTTP, mensagens e marcação. Publicação exigirá confirmar `PORTAL_SUPPORT_EMAIL` na função `/admin` (D-E24-10).
 
 ---
+
+## 2026-11-22 — E24: M24.3 — entregue em parte (parada por conflito de tipo)
+
+**Branch:** `e24/portal-especialista`. Sem commit: aguarda a revisão do orquestrador. M24.3.1 e M24.3.2 entregues; M24.3.3 e M24.3.4 não iniciados, porque a instrução manda parar quando `PublicExpert` já tem um `contact` de outro tipo.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`; PRD E24 inteiro (§2.1 achados 4 a 7, §3, §4, §5.4, §5.7, M24.3, D-E24-1 a D-E24-3, riscos); `src/expert-portal/privacy.ts`, `src/preferences/public-expert.ts`, `src/preferences/domain.ts`, `src/runtime/free-api.ts`, migrations 037 e 038, `portal-roles.ts`, `free-roles.ts`, `pages.ts`, `browser.ts`, `routes.ts`, e os testes de partida. Não foram reabertos neste turno as skills `prd-etapas`, `security-threat-checklist` e `askhuman-post-change`, o PRD-03 (D2) e o M22.3, nem as instruções do MCP.
+
+| Item | Registro |
+|---|---|
+| `src/db/migrations/040_expert_contact_disclosure.{up,down}.sql` | colunas de e-mail e LinkedIn (existentes `false`, novas `true`), `disclose_name` padrão `true` só para novas, gerações, `calls.privacy_*_generation` com `-1`, `snapshot_expert_privacy` atualizado; `down` reverte tudo |
+| `src/db/portal-roles.ts` | UPDATE nas quatro colunas novas; `free-roles.ts` sem mudança (leitura da tabela inteira) |
+| `src/expert-portal/privacy.ts` | campos novos, `PRIVACY_CONTACT_REQUIRES_NAME`, gerações |
+| `pages.ts`, `browser.ts` | caixas provisórias “E-mail” e “LinkedIn”, mensagem EN/PT, caixas seguem o nome |
+| `scripts/preview-portal-ui.ts` | campos novos na prévia |
+| Testes | novo `e24-contact.integration.test.ts` (8); `expert-portal.integration.test.ts` (+2, 77 no arquivo); ajustados por padrão de nome agora `true`: `e22-privacy`, `free-api`, `free-runtime` |
+
+- **Números:** `tsc` e ESLint dos arquivos alterados limpos; `build:portal` ok; unitários `expert-portal`, `portal-shell`, `accounts-app`, `admin-portal`: 98 passaram; integrações em PostgreSQL 17 descartável (`askhuman-m243-pg`, porta 55440): `e24-contact` 8, `e22-privacy` 4, `expert-portal` 77, `free-api` 14, `free-runtime` 5, `identity-redaction`, `public-mcp`, `admin-portal` passaram. `public-access.integration` falha em 2 testes (CLI do operador, `PUBLIC_ACCESS_OPERATION_FAILED`); a falha se repete sem a migration 040 em banco novo, portanto é anterior e ambiental.
+- **Mutações:** 5 de 5 mortas (regra do contato com o nome; padrão `true` na migration; geração de e-mail e de LinkedIn sem incremento; snapshot sem a geração). As mutações 1, 2 e 5 do pedido dependem do M24.3.3.
+- **Pendente (decisão):** conflito de tipo de `contact` (ver PRD, refino `*M24.3:*`); efeito do novo padrão sobre cadastros pelo chat.
+
+## 2026-11-22 — E24: M24.3 entregue em parte; D-E24-11 e D-E24-12 propostas
+
+**Branch:** `e24/portal-especialista`. Sem commit: o M24.3 está incompleto.
+
+**Documentos abertos antes da tarefa:** relatório do subagente implementador do M24.3 e as seções do PRD E24 que ele atualizou (§5.4, M24.3, §9).
+
+O subagente entregou M24.3.1 (migration 040, roles) e M24.3.2 (`saveOwnPrivacy`, interface provisória) com 8 + 77 + outros testes de integração e 5 mutações mortas, e parou antes de M24.3.3 por conflito de tipo de `contact`. Relatou também que os cadastros por chat (WhatsApp e Telegram) receberiam os novos padrões. Duas decisões ficam em aberto com o responsável: D-E24-11 (chave `contactDetails`) e D-E24-12 (padrão só para especialistas criados pelo portal). Falha pré-existente de ambiente: dois testes de `public-access`, reproduzidos sem a migration 040.
+
+---
+
+## 2026-11-23 — E24: D-E24-11 e D-E24-12 decididas; M24.3 retomado
+
+**Branch:** `e24/portal-especialista`. Sem commit: o M24.3 segue em implementação.
+
+**Documentos abertos antes da tarefa:** `docs/PRDs/PRD-Geral-Implementacao.md`, `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md` (§5.4, M24.3, §9) e os pontos de cadastro por chat (`src/whatsapp/participation.ts`, `src/whatsapp/web-link.ts`, `src/telegram/registration.ts`).
+
+**D-E24-11:** o responsável escolheu a alternativa A, depois de pedir a explicação da B. O caminho gratuito devolve `contactDetails: { email?, linkedin? }` só com `identity: "name"`; `contact` continua texto único dos caminhos pago e Telegram.
+
+**D-E24-12:** o responsável decidiu que o cadastro é só pelo portal e que os comandos de registro são removidos (REGISTER no WhatsApp, `/register` no Telegram). Resolução diferente da proposta (padrão desligado nos cadastros por chat): o cadastro por chat deixa de existir, e o padrão ligado vale para toda linha nova. Quem já se cadastrou pelo chat mantém a configuração (D-E24-2). Escopo acrescentado ao M24.3 como M24.3.5; o REGISTER também editava o perfil de quem já tinha cadastro, e isso passa a ser só pelo portal.
+
+## 2026-11-23 — E24: M24.3 — entregue
+
+**Branch:** `e24/portal-especialista`. Sem commit: aguarda a revisão do orquestrador. Continuação da entrada de 22/11 (entrega parcial), depois das decisões D-E24-11 (proposta A) e D-E24-12 (cadastro só pelo portal) de 23/11/2026.
+
+**Documentos abertos antes da tarefa:** PRD E24 atualizado (§5.4, M24.3, §9), `src/preferences/{public-expert,domain}.ts`, `src/consultations/schema.ts`, `src/mcp/instructions.ts`, `src/telegram/{registration,webhook,preference-commands}.ts`, `src/whatsapp/participation.ts`, `src/app.ts`, README e docs de WhatsApp e acesso público, e os testes de partida. As skills `prd-etapas`, `security-threat-checklist` e `askhuman-post-change` e o PRD-03 não foram reabertos neste turno.
+
+| Submilestone | Entregue |
+|---|---|
+| M24.3.3 | `readPublicExpert` (freePrivacy): `contactDetails { email?, linkedin? }` só com nome e campo autorizados agora e na criação (gerações), valores revalidados (e-mail por `parseContact`; LinkedIn https de linkedin.com/in, de `experts.linkedin_url`); `PublicExpert.contactDetails`; schema MCP: chave opcional, só com `identity: 'name'`, nunca vazia, recusada no diretório; instruções ao agente; `docs/expert-agent-interaction.md`; `free-api.ts` sem `contact` e sem `contactDetails` |
+| M24.3.5 | Removidos WhatsApp `REGISTER`/`REGISTER RESTART`/`BACK` e o fluxo `registration`; Telegram `TelegramRegistrationService` inteiro, `hasTelegramAnswerDraft`, o convite de boas-vindas a desconhecidos; testes de registro; README, `docs/whatsapp-baileys.md`, `docs/public-access.md`, `scripts/live-test.ts`; HELP/PROFILE/ajuda do Telegram apontam para `/expert` em EN e PT; rascunho `registration` pendente é apagado na próxima resposta com a orientação ao portal; sem migration |
+| M24.3.4 | `e24-contact.integration.test.ts` (15 testes: padrões, existentes `false`, gerações, auditoria, recusa sem escrita, roles, migration up/down, projeção, vazamento nas 8 combinações), `e24-contact.test.ts` (3), rota `POST /expert/privacy` (+2), diretório sem contato (API e MCP) em `free-api.integration.test.ts` |
+
+- **Comandos e números:** `tsc` e ESLint dos arquivos alterados limpos; `build:portal` ok; unitários `expert-portal`, `portal-shell`, `accounts-app`, `admin-portal`, `e24-contact`, `public-mcp`, `preferences`: 188 passaram (7 arquivos). Integrações em PostgreSQL 17 descartável (`askhuman-m243-pg`, porta 55440, banco `askhuman_m243_test`): `expert-portal` 77, `e24-contact`, `e22-privacy`, `free-api` 14, `free-runtime` 5, `identity-redaction`, `public-mcp`, `admin-portal`, `whatsapp-participation` e `telegram-preferences` passaram; em `payments`, 3 falhas anteriores a esta tarefa (`discovers exact prices…` por `interactionLanguage` extra, e os dois `maximum rendered free…` por `QUESTION_TOO_LONG`), nenhuma toca privacidade ou cadastro. Uma execução de `expert-portal.integration` falhou só no `afterAll` do banco de rascunho (timeout de 60 s do `DROP DATABASE`), e passou limpa em duas repetições.
+- **Mutações:** 10 de 10 mortas (`mutar_m24_3.py`): contato sem nome em `saveOwnPrivacy`; padrão `true` na migration; geração sem incremento (e-mail e LinkedIn); snapshot sem a geração; nome não exigido (e-mail e LinkedIn); geração congelada removida (e-mail e LinkedIn); `contactDetails` no diretório.
+- **Testes ajustados pelo padrão novo (nome ligado):** `e22-privacy`, `free-api`, `free-runtime`. Por D-E24-12: `payments` (desconhecido não recebe mais convite a `/register`), `telegram-preferences` (idem), `expert-portal.integration` (HELP e o teste do chat), `whatsapp-participation` (reescrito).
+- **Desvios:** o LinkedIn vem de `experts.linkedin_url`, não do perfil profissional (que não o tem). Telegram `/start` e `/profile` saíram junto com o serviço, pois só ele os tratava.
+- **Pendente:** aprovação do M24.3; confirmar o efeito do nome ligado por padrão no diretório gratuito (o nome já aparecia com `disclose_name` verdadeiro).
+
+## 2026-11-23 — E24: M24.3 aprovada por critérios
+
+**Branch:** `e24/portal-especialista`. Commits `feat(e24): M24.3 — …` e `docs(e24): M24.3 aprovada por critérios`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** relatório do subagente, diffs de `src/preferences/public-expert.ts`, `src/consultations/schema.ts`, `src/whatsapp/participation.ts`, `src/telegram/webhook.ts`, PRD E24 (`### M24.3`, §9) e `.claude/skills/prd-etapas/SKILL.md` §3.
+
+Revisão do orquestrador: removi `validateRegistrationField` e seus usos em teste, sem uso depois da remoção do cadastro por chat (`tsc`, ESLint e os 38 testes de `expert-portal.test.ts` e `e24-contact.test.ts` verdes depois da remoção). Aprovação por critérios liberada pelo responsável nesta sessão (“libero a aprovação por critérios nesta sessão”).
+
+- [x] **M24.3 aprovado** (23/11/2026, por critérios)
+
+| Condição (§3) | Conferência do orquestrador |
+|---|---|
+| 1. Milestone elegível | Intermediário: não é M24.1 nem o último |
+| 2. Tudo atendido | 5 submilestones e 5 critérios com evidência nomeada no PRD; nada pendente ou transferido |
+| 3. Suíte limpa | Relatado pelo subagente: `tsc`, ESLint dos arquivos alterados e `build:portal` verdes; 188 unitários; 362 integrações em PostgreSQL isolado, com 3 falhas em `payments` anteriores a esta tarefa (`discovers exact prices…`, dois `maximum rendered free…`), registradas no WORKLOG antes do M24.3; 10 de 10 mutações mortas. Não reexecutado (milestone intermediário); suíte completa e `npm run lint` completo ficam para o M24.5 |
+| 4. Nada a decidir | D-E24-11 (proposta A) e D-E24-12 (remoção do cadastro por chat) decididas pelo responsável em 23/11/2026; refino do M24.3.5 (`/start` e `/profile` do Telegram saíram com o serviço) registrado em `*M24.3:*` |
+| 5. Documentos consistentes | `verificar_prd.py` e `check_prds.py` na conferência abaixo |
+
+**Pendências:** o script do navegador com as caixas de e-mail e LinkedIn não foi exercitado de ponta a ponta (a tela definitiva vem no M24.4); `public-access.integration` com 2 falhas ambientais anteriores. Sem push nem publicação.
