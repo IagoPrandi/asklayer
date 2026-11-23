@@ -355,6 +355,11 @@ describe('M24.4 About you and the card of what the agent sees', () => {
     expect(without).toContain('<span class="micro" id="contact-rule">shared together with your name</span>');
   });
 
+  it('puts the card before the form in the DOM, so the Tab order matches the narrow layout where it is shown first', () => {
+    expect(html.indexOf('<aside class="aside"')).toBeGreaterThan(-1);
+    expect(html.indexOf('<aside class="aside"')).toBeLessThan(html.indexOf('<form id="about-form"'));
+  });
+
   it('renders the card: small caps label, name, one line, contact and one privacy line, announced politely', () => {
     expect(html).toContain('<h2 class="eyebrow">How the agent sees you</h2>');
     expect(html).toContain('id="agent-view" aria-live="polite"');

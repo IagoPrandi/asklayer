@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import Fastify from 'fastify';
 import { buildAccountAssets } from '../src/accounts/build.js';
 import { accountPage, activityPage, appsPage, connectPage, keysPage } from '../src/accounts/app-pages.js';
+import { consentPage, signInPage } from '../src/accounts/pages.js';
 import { portalResponders, registerAssetRoutes, setSecurityHeaders } from '../src/accounts/routes.js';
 import type { Language } from '../src/expert-landing/i18n.js';
 import { profilePage, settingsPage } from '../src/expert-portal/pages.js';
@@ -34,6 +35,7 @@ const specialist = base;
 const states = {
   ativo: { ...base, additionalInformation: 'Logistics and inventory planning.', expert: { ...base.expert, reviewStatus: 'needs_information', reviewNote: 'Describe your logistics experience.' } },
   novo: { ...base, steps: { link: true, profile: false, terms: false, free: false }, eligible: false, expert: { ...base.expert, reviewStatus: 'pending_review' } },
+  participacao: { ...base, steps: { link: true, profile: true, terms: false, free: false }, eligible: false, expert: { ...base.expert, reviewStatus: 'pending_review' } },
   pausado: { ...base, eligible: false, expert: { ...base.expert, pausedAt: new Date('2026-11-20T12:00:00Z') } },
   suspenso: { ...base, eligible: false, expert: { ...base.expert, reviewStatus: 'suspended' } },
   stop: { ...base, steps: { ...base.steps, terms: false }, eligible: false, stopped: true },
@@ -66,11 +68,14 @@ const preview = (path: string, render: (language: Language, query: Record<string
 const expertContext = (language: Language) => ({ language, supportEmail, whatsappNumber: '+15550000009' });
 
 app.get('/', (_request, reply) => reply.redirect(`${profilePath}?lang=pt-BR`));
+const stateOf = (state: unknown): ExpertView => states[(typeof state === 'string' && state in states ? state : 'ativo') as keyof typeof states];
 preview(profilePath, (language, { state }) => {
-  const view: ExpertView = states[(typeof state === 'string' && state in states ? state : 'ativo') as keyof typeof states];
+  const view = stateOf(state);
   return profilePage(view, expertContext(language), view.expert ? privacy : undefined);
 });
-preview(settingsPath, language => settingsPage(specialist, expertContext(language), specialist.expert.email));
+preview(settingsPath, (language, { state }) => settingsPage(stateOf(state), expertContext(language), specialist.expert.email));
+preview('/sign-in', (language, { next }) => signInPage({ language, supportEmail, next: typeof next === 'string' ? next : '/expert', localMailDirectory: undefined }));
+preview('/consent', language => consentPage({ language, supportEmail, oauthQuery: 'client_id=preview', clientName: 'Claude', redirectHost: 'claude.ai', scopes: ['openid', 'profile', 'email', 'offline_access'], email: specialist.expert.email }));
 app.get('/expert/profile', (request, reply) => reply.redirect(request.url.replace('/expert/profile', profilePath)));
 // The visual preview has no MCP endpoint. Display the real public address in its connection examples.
 preview('/app', (language, { client }) => connectPage({ language, supportEmail, origin: 'https://www.useaskhuman.com', client }));

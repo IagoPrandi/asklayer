@@ -290,7 +290,8 @@ ${field('education', 'Education and qualifications', { visibility: tag('private'
 <p class="never" id="a-privacy">${t(agent.name === undefined ? 'Name and contact are hidden. Phone and education are never shown.' : 'Phone and education are never shown.')}</p>
 </div></div></details></aside>`;
 
-  return `<div class="profile-layout"><form id="about-form" data-phone-country="${view.phoneCountry ?? ''}" aria-labelledby="about-title" novalidate>
+  // The card comes first in the DOM so the Tab order matches what the narrow layout shows; the desktop grid places it in column 2.
+  return `<div class="profile-layout">${card}<form id="about-form" data-phone-country="${view.phoneCountry ?? ''}" aria-labelledby="about-title" novalidate>
 <section class="panel"><header><h2 id="about-title" tabindex="-1">${t('About you')}</h2><p>${t('Each detail shows whether the agent can see it. Phone and education are always private.')}</p></header>
 ${group('identification', 'Identification', identification)}
 ${group('contact', 'Contact', contact, 'shared together with your name')}
@@ -299,7 +300,7 @@ ${group('experience', 'Experience', experience)}
 ${attachments}</section>
 <div class="savebar" id="savebar" hidden><div class="savebar-inner"><div><p id="save-message" role="status" aria-live="polite">${t('You have unsaved changes.')}</p><p class="field-error" id="save-error" role="alert" hidden></p></div>
 <button class="button small" type="submit" data-working="${t('Saving…')}">${t('Save changes')}</button></div></div>
-</form>${card}</div>`;
+</form></div>`;
 }
 
 /** `/expert/settings`: the WhatsApp preferences, the sign-in e-mail and the deactivation, as compact rows. */

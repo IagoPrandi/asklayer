@@ -206,6 +206,8 @@ input[aria-invalid="true"] { border-color: var(--error); border-width: 2px; }
 
 /* About you */
 .profile-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 40px; align-items: start; }
+.profile-layout > form { grid-column: 1; grid-row: 1; }
+.profile-layout > .aside { grid-column: 2; grid-row: 1; }
 .panel { margin-bottom: 24px; padding: 24px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
 .panel > header { margin-bottom: 20px; }
 .panel > header h2 { margin: 0 0 4px; font-size: 24px; }
@@ -248,7 +250,8 @@ header + .group-block > .group { margin-top: 0; padding-top: 0; border-top: 0; }
 
 @media (max-width: 900px) {
   .profile-layout { grid-template-columns: 1fr; gap: 0; }
-  .aside { position: static; order: -1; margin-bottom: 24px; }
+  .profile-layout > form, .profile-layout > .aside { grid-column: auto; grid-row: auto; }
+  .aside { position: static; margin-bottom: 24px; }
   .aside .sees-card { padding: 0; border: 0; background: none; }
   .eyebrow { display: none; }
 }
