@@ -6322,3 +6322,101 @@ O responsável: “prossiga. não é preciso pedir autorização para prossiguir
 | Alcance da dispensa | A ordem libera a implementação sem pedir autorização milestone a milestone. Seguem exigindo confirmação explícita: último milestone, Definition of Done, itens pendentes ou decisões abertas, push e publicação |
 
 ---
+
+---
+
+## 2026-11-22 — E24: M24.2 (Estrutura do portal, quadro compartilhado e Configurações) — entregue
+
+**Branch:** `e24/portal-especialista`. Sem commit: aguarda revisão do orquestrador e aprovação. A árvore tinha edições alheias (`AskHuman-Landing-Page-Institucional.md`, `src/expert-landing/institutional*`, linhas 3–10 deste arquivo, skill de design, `docs/portal-especialista-v2/`) que não foram tocadas.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md` (§3, §5, §7) e `references/modelo-worklog.md` (§2), `.claude/skills/askhuman-design/SKILL.md` (Portals, Button contrast), `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md` (inteiro), `docs/portal-especialista-v2/proposta.html`, `docs/free-runtime.md` e `docs/portals.md` (padrão do PostgreSQL de teste), código e testes de partida listados na tarefa.
+
+**Implementação:** subagente por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M24.2.1 | `src/accounts/pages.ts`: `shell()` com monograma + logotipo, navegação, `languagePicker`, Sair e rodapé `landingFooter` (sem a âncora “How it works”); `supportEmail` obrigatório em `shell`, `signInPage`, `consentPage`, `noticePage`, páginas de `/app` e de `/admin` (de `PortalConfig` e de `AdminConfig`, que agora exige `PORTAL_SUPPORT_EMAIL`). `src/accounts/language-picker.ts` (novo): envia o formulário do seletor ao mudar; importado por todos os scripts e empacotado sozinho como `language.js` para a página de aviso. `accounts.css`: cabeçalho, rodapé, seletor, Configurações, interruptor |
+| M24.2.2 | `src/expert-portal/{pages,routes,service}.ts`: `/expert` é o Perfil (composição provisória), `/expert/profile` responde 302 para `/expert` com a query inteira, `/expert/settings`; navegação Perfil e Configurações; `counts` e suas duas consultas removidos |
+| M24.2.3 | `settingsPage`; `POST /expert/settings` (`saveInteractionLanguage`: só `interactionLanguage`, valida com `isInteractionLanguage`, escopo por `ownExpert`), `POST /expert/account/deactivate` (`deactivateAccount`); `browser.ts`: interruptor, select que salva ao mudar e formulário de desativação, com mensagens |
+| M24.2.4 | `expert-portal/copy.ts` (chaves novas, mortas removidas), `scripts/preview-portal-ui.ts` e `scripts/lib/preview-site.ts`, testes |
+
+Arquivos de `src/expert-landing/` tocados (mínimo): `i18n.ts` (`languagePicker` aceita `action` e campos ocultos opcionais; sem argumentos, a saída da landing é idêntica) e `navigation.ts` (`landingFooter` aceita `howItWorks: false`). Também `src/accounts/{app,app-pages,app-routes,build,config,guards,routes,browser,app-browser,consent-browser}.ts`, `src/admin/{app,guards,pages,routes,browser}.ts`, `api/admin.ts` (comentário).
+
+### Evidências (critérios do M24.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| Sem Visão geral, contadores ou item para `/app` | `expert-portal.test.ts` “lists two links, no overview…” (EN e PT); integração “shows no counters and no overview” |
+| Monograma, seletor e rodapé em toda página, EN e PT, sem erro de CSP | `portal-shell.test.ts` (13 páginas × 2 idiomas, um script por página); integração (6 URLs × 2); console do Edge via CDP nas capturas: sem erro de CSP (único erro: 404 de `favicon.ico` da prévia) |
+| Pausar, retomar, idioma e desativar, com mensagem e isolamento | `expert-portal.integration.test.ts`: 73 passaram em PostgreSQL 17 descartável (bloco “M24.2 Settings…”: redirecionamento, idioma, recusas 400/409/401, estado do interruptor, conta sem vínculo, desativação) |
+| Capturas sem overflow | 11 capturas (390 e 1280 px; EN e PT), `scrollWidth` = `clientWidth` em todas: `scratchpad/m242/*.png` |
+
+- **Mutações** (`scratchpad/mutar_m24_2.py`): 5 de 5 mortas — sem escopo por conta em `POST /expert/settings`, sem `isInteractionLanguage`, sem conferência do e-mail na desativação, sem sessão em rota nova, redirecionamento sem `lang`; código restaurado.
+- **Comandos:** `npx tsc --noEmit` limpo; ESLint dos 37 arquivos alterados e novos, limpo; `npm run build:portal` ok. Vitest (PowerShell; no Git Bash o Vitest falha por diferença de caixa no caminho): `expert-portal.test`, `portal-shell.test`, `accounts.test`, `accounts-app.test`, `admin-portal.test`, `vercel-routing.test`, `expert-landing-language.test`, `institutional-landing.test`: 220 passaram, 0 pulados, 12,2 s. Integrações com PostgreSQL isolado: `expert-portal.integration` 73 passaram (152 s); `accounts-app`, `accounts`, `admin-portal`, `e22-privacy` e `accounts-oauth`/`vercel-functions` (corrigidos): 191 passaram, 0 pulados, ~320 s no total das seis; após as correções, `accounts-oauth` + `vercel-functions` 61 passaram em 36 s.
+- **PostgreSQL:** contêiner `askhuman-m242-pg` (postgres:17-alpine, `127.0.0.1:55439`, banco `askhuman_m242_test`), `TEST_DATABASE_URL` só no ambiente dos comandos; removido ao fim. Os contêineres que já existiam não foram tocados.
+
+### Decisões de implementação e desvios
+
+- **SVG da marca não copiados:** o portal usa `/experts/assets/…`, servido pela função da landing (rewrite `/(.*)`); a cópia para `dist/accounts/assets` prevista no §5.2 do PRD não foi feita, pois duplicaria o arquivo. Se o responsável preferir a cópia, é mudança pequena. Registrado no PRD.
+- **Seletor sem script embutido:** formulário GET com campos ocultos; mudar a escolha envia o formulário. Preserva `next` e a consulta OAuth assinada com e sem JavaScript.
+- **`PORTAL_SUPPORT_EMAIL` agora obrigatório no `/admin`** (rodapé). A variável já existe para o portal; confirmar que a função de administração a recebe antes da publicação.
+- **Só dois `POST` novos** (`/expert/settings`, `/expert/account/deactivate`): `/expert/participation` é do M24.4.
+- **Dúvida:** desativar a conta não pausa nem retira o especialista dos convites pelo WhatsApp (`deactivateAccount` só atua na conta web). O texto de Segurança não promete isso; proposta: pausar os convites na mesma transação da desativação do especialista, a decidir.
+- **Não verificado:** o script do navegador (interruptor, select, desativação) não foi exercitado de ponta a ponta num navegador com banco; a prévia é somente leitura. Cobertos: mensagens do script, HTTP das ações, markup.
+
+## 2026-11-22 — E24: M24.2 revisada; D-E24-9 e D-E24-10 propostas
+
+**Branch:** `e24/portal-especialista`. Sem commit: o M24.2 está entregue e revisado, mas não aprovado.
+
+**Documentos abertos antes da tarefa:** relatório do subagente implementador, diff de `src/accounts/{config,guards}.ts`, `src/admin/app.ts`, `api/admin.ts`, `src/expert-portal/{routes,service}.ts` e `src/accounts/language-picker.ts`, capturas de `/expert` e `/expert/settings` e o PRD E24 (§5.2, M24.2, §9).
+
+| Conferência do orquestrador | Resultado |
+|---|---|
+| Escopo | Só arquivos do M24.2; edições alheias intocadas (`institutional*`, linhas 3–10 do WORKLOG) |
+| Evidências do subagente (não reexecutadas, conforme a skill) | 220 testes unitários, 73 + 191 de integração com PostgreSQL isolado, tsc, ESLint e `build:portal` verdes; mutações 5/5 mortas |
+| `verificar_prd.py`, `verificar_portao.py --milestone M24.2` | OK |
+| Condição 4 de “Aprovação por critérios” | **Não atendida:** `PORTAL_SUPPORT_EMAIL` obrigatória na função `/admin` (configuração) e SVG não copiados (refino do §5.2). Mais uma dúvida de comportamento: a desativação não pausa convites |
+| Decisões propostas | D-E24-9 (pausar convites ao desativar) e D-E24-10 (variável obrigatória no `/admin` e SVG servidos pela landing), ambas em aberto |
+
+O milestone aguarda a resposta do responsável a D-E24-9 e D-E24-10; M24.3 não foi iniciado.
+
+---
+
+---
+
+## 2026-11-22 — E24: M24.2 — correção D-E24-9 entregue
+
+**Branch:** `e24/portal-especialista`. Sem commit. O responsável aprovou D-E24-9 (desativar a conta do especialista pausa os convites na mesma transação) e D-E24-10 (sem mudança no entregue).
+
+| Item | Registro |
+|---|---|
+| `src/expert-portal/service.ts` | `applyPause(client, expertId, paused)` extraída de `setPaused` (mesmo SQL e evento, sem duplicar); `deactivateExpertAccount`: confere o e-mail (`confirmsEmail`) antes de escrever; numa transação, pausa se há especialista vinculado e chama `revokeAccountAccess`. `deactivateAccount` e suas assinaturas não mudaram |
+| `src/expert-portal/routes.ts` | `POST /expert/account/deactivate` usa `deactivateExpertAccount` |
+| Textos | Segurança, EN e PT: “…and pauses your invitations on WhatsApp” / “…e pausa seus convites no WhatsApp” (`pages.ts`, `copy.ts`) |
+| Permissões | A role do portal já escreve `experts.self_paused_at` e `expert_review_events`; `src/db/*` intacto |
+| Testes | `expert-portal.integration.test.ts` (+2: pausa única, e-mail errado sem escrita, atomicidade por falha injetada na revogação, sem evento duplicado, suspensão intocada, conta sem vínculo, elegibilidade falsa); `expert-portal.test.ts` (+1, texto nos dois idiomas) |
+
+- **Números:** `tsc` e ESLint limpos; `build:portal` ok; `expert-portal.test`, `accounts-app.test`, `accounts.test`, `portal-shell.test`: 109 passaram; integrações `expert-portal` (75), `accounts-app` e `e22-privacy`: 116 passaram no total, 0 pulados, 260 s; PostgreSQL 17 descartável `askhuman-m242-pg`, removido ao fim.
+- **Mutações:** 6 de 6 mortas (as cinco anteriores, com a do e-mail agora no serviço, mais a remoção da pausa); código restaurado.
+
+## 2026-11-22 — E24: M24.2 aprovada por critérios
+
+**Branch:** `e24/portal-especialista`. Commits `feat(e24): M24.2 — …` e `docs(e24): M24.2 aprovada por critérios`, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** relatórios do subagente (entrega e correção D-E24-9), diff de `src/expert-portal/service.ts`, PRD E24 (`### M24.2`, §9), `.claude/skills/prd-etapas/SKILL.md` §3.
+
+O responsável: “aprovo as propostas, prossiga” e, depois de o sistema de permissões bloquear a primeira tentativa de registro, “libero a aprovação por critérios nesta sessão”.
+
+- [x] **M24.2 aprovado** (22/11/2026, por critérios)
+
+| Condição (§3) | Conferência do orquestrador |
+|---|---|
+| 1. Milestone elegível | Intermediário: não é M24.1 nem o último |
+| 2. Tudo atendido | 4 submilestones e 4 critérios com evidência nomeada no PRD; nada pendente ou transferido |
+| 3. Suíte limpa | Relatado pelo subagente: tsc, ESLint dos arquivos alterados e `build:portal` verdes; 220 testes unitários (primeira entrega), 109 após a correção; integrações em PostgreSQL isolado 73 + 191 e depois 116; mutações 6/6 mortas. Não reexecutado (milestone intermediário); suíte completa e `npm run lint` completo ficam para M24.5 |
+| 4. Nada a decidir | D-E24-9 e D-E24-10 decididas pelo responsável e implementadas; refino do §5.2 (SVG servidos pela landing) registrado em `*M24.2:*` |
+| 5. Documentos consistentes | `verificar_prd.py` e `check_prds.py` sem falha; portão do M24.2 OK antes da entrega |
+
+Limite conhecido: o script do navegador (interruptor, seletor e formulário de desativação) não foi exercitado ponta a ponta; está coberto por testes de HTTP, mensagens e marcação. Publicação exigirá confirmar `PORTAL_SUPPORT_EMAIL` na função `/admin` (D-E24-10).
+
+---
