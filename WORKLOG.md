@@ -1,5 +1,33 @@
 # Worklog
 
+## 2026-11-24 — E27: correção da regressão de `stopResponses` no caminho pago
+
+**Branch:** `e27/resposta-especialista-mcp`. Commit `fix(e27): stopResponses devolve o pagamento pós-fechamento no caminho pago` do orquestrador. A suíte inteira final será refeita neste commit.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, PRD da E27 (M27.4.6, §5.9), `src/services/call-service.ts` (`stopResponses`), `test/payments.integration.test.ts` (as duas falhas) e `test/feedback-before-stop.integration.test.ts`.
+
+Nenhum custo real: PostgreSQL local descartável.
+
+| Item | Registro |
+|---|---|
+| Defeito | A suíte inteira final achou 2 falhas novas em `payments.integration` (“stops a funded round before its deadline…”: `funded` em vez de `refunding`; “keeps a stopped mixed specialist session closed…”: `awaiting_deposit` em vez de `unfunded_expired`). Causa: em f97e86c a leitura de `currentPayment` de `stopResponses` foi movida para antes de `sessions.close`, e o resumo passou a refletir o estado anterior ao fechamento |
+| Correção | `src/services/call-service.ts`: a leitura do resumo voltou para depois do `close`, como em `main`; a regra do feedback usa `paidBeforeStop`, leitura própria antes do `close`, só com `requireFeedbackToStop` ligado. Fora a regra e o parâmetro novo, o método é idêntico ao de `main` (`git diff main`) |
+| Teste de regressão | `feedback-before-stop.integration`: “criterion 2: with the rule on, the summary of a paid stop carries the payment read after the close, and a paid stop needs no feedback” |
+| Mutação | Voltar a leitura do resumo para antes do `close`: o teste novo e os dois de `payments` falham; código restaurado byte a byte |
+| Verificação | `tsc` e `lint` limpos; os dois testes de `payments` aprovados isolados; ver o relatório para o arquivo `payments.integration` inteiro e demais arquivos |
+
+### Verificação relatada pelo subagente
+
+- `payments.integration` inteiro: 93 aprovados e 3 falhas, as pré-existentes (“discovers exact prices…” e os dois “maximum rendered free initial/followup within the Telegram limit”); `feedback-before-stop.integration` 16, `free-api.integration` e `public-mcp.integration` 35 aprovados; `calls.integration` isolado 17 aprovados e 1 falha pré-existente. `tsc` e `lint` limpos.
+
+### Pendente
+
+- Suíte inteira final neste commit; aceite da M27.4.6 e da M27.4.7 pelo responsável.
+
+---
+
+---
+
 ## 2026-11-24 — E27: M27.4.6 e M27.4.7 (feedback antes de encerrar, identificação da resposta e espera do convite) — entregues
 
 **Branch:** `e27/resposta-especialista-mcp`. Commits `feat(e27): M27.4.6 e M27.4.7 …` e `docs(e27): …` do orquestrador depois da revisão; aguarda a verificação final e o aceite do responsável. Trabalho feito num worktree isolado (`wt-m2746`, cópia do commit `3097ab8`), sem alterar o checkout principal.
