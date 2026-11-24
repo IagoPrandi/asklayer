@@ -1,5 +1,41 @@
 # Worklog
 
+## 2026-11-24 — E27: segunda publicação (worker e Vercel) e segundo ensaio real
+
+**Branch:** `e27/resposta-especialista-mcp`, revisão publicada `24fc270` (código de produto do commit `0ea1484`). Sem migration.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `askhuman-production-release` e a entrada da primeira publicação deste WORKLOG (receita do worker e da Vercel), PRD da E27 (M27.4.6, M27.4.7, §5.9, §5.10, D-E27-9 a D-E27-11 e M27.6), `src/db/free-roles.ts`, `src/db/migrations/028_api_queue_boundary.up.sql` (gatilho do papel da API na fila de saída).
+
+O responsável: “autorizo” (à pergunta que listava: nova publicação do worker e da Vercel, novo ensaio com o especialista de IA, e merge `--no-ff`, tag `e27-resposta-especialista-mcp` e push das duas branches, “depois da suíte”).
+
+| Item | Registro |
+|---|---|
+| Verificação antes de publicar | Suíte inteira em `f844442`: 2 falhas novas em `payments.integration` (`stopResponses` devolvia o pagamento de antes do fechamento no caminho pago), corrigidas em `0ea1484`. Suíte inteira em `24fc270` (1.552 s): 88 arquivos, 1.738 testes (1.694 aprovados, 11 falhos, 33 pulados); as 11 falhas são pré-existentes (calls 1, payments 3, public-access 2, live-test-startup 4) ou instáveis que passam isoladas (hooks de `expert-portal` e de `accounts`, `telegram-preferences`); 22 testes de `free-api` pulados por erro de configuração das variáveis do subagente e aprovados isolados; os dois de `payments` corrigidos e todos os testes novos da etapa passaram; `tsc` e `lint` com saída 0. **Nenhuma falha nova** em relação a `main` |
+| Pacote | `git archive` de `24fc270` numa pasta curta; 467 arquivos. Contra o pacote da primeira publicação (manifesto `4ff7cfa7…`): 14 alterados (`README.md`, `WORKLOG.md`, PRD geral, `docs/public-access.md`, `src/interactions/feedback-text.ts` e `service.ts`, `src/mcp/api-client.ts`, `fetch.ts`, `instructions.ts`, `server.ts` e `wait.ts`, `src/runtime/free-api.ts`, `src/services/call-service.ts`, `src/whatsapp/feedback-offers.ts`), nenhum acrescentado ou removido. Manifesto SHA-256 `d6da790f724fbcc36e29a792311860ee32433c40134e61ff66b7526d0e3bc2a7` (`output/e27-release/candidate-manifest-2.json`) |
+| Neon | Sem mudança. Antes do corte: ledger até 044, 6 consultas `closed`, nenhum convite pendente nem rascunho, fila de saída (36) e avisos (45) `accepted` |
+| Worker | A fila e a identificação do feedback rodam no worker (`feedback-offers.ts`). Imagem `docker build --platform linux/amd64 --target free-worker` de `24fc270` (ID local `sha256:8731cc664e4fe019692dd60f63cfe4e22b6914e2af432d3d8ee3834f48ebbc88`); `image.tar.gz` de 241.838.080 bytes, SHA-256 `cbe1678b008b555914f2525f5bb01dadbcbc78fa133e58eea9e81d9b9a79435d`; entrega por bucket privado temporário (acesso público bloqueado, AES-256) e URL pré-assinada de 15 minutos; no host o hash conferiu e o ID carregado é `sha256:d8b61fc4022d01b9312eb0286f969a016040527acf81b52e189d3d5ab58efe00`, com as 9 camadas de mesmo resumo (`5fd24113…`) dos dois lados. Bucket removido (conta sem buckets) e arquivo do host apagado |
+| Worker — corte | 20:09 (America/Sao_Paulo; 23:09 UTC), dentro da janela: `systemctl stop` (drenagem graciosa), 0 containers e 0 travas, `image.env` trocado (cópia `image.env.e27-r2-backup`), `systemctl start`. 45 s depois: ativo, container na imagem nova, `/ready` 200, `BAILEYS_CONNECTED` |
+| Vercel — candidato | Preview omitido nesta segunda publicação: o delta é de código do MCP e o Preview não tem as variáveis do projeto de interação (12 de 22 casos dão 500 por desenho, como nas publicações anteriores). Candidato `dpl_7tDmvaYfEyKkCK5PfKrMJ7DdEf4q`, Production com `--skip-domain`, READY: 23 de 23 checks. Alias na base `dpl_HY2GDDbogR9isQeG8zAPW2SaZG71` |
+| Promoção | 20:14:45 `vercel promote`; `check-alias` confirmou `www.useaskhuman.com` no candidato em READY; 23 de 23 checks no domínio sem autenticação da plataforma |
+| Rollback | Vercel: `vercel promote dpl_HY2GDDbogR9isQeG8zAPW2SaZG71`. Worker: restaurar `image.env.e27-r2-backup` (imagem `c4062e24…`, da primeira publicação) e reiniciar. Sem migration a desfazer |
+
+### Segundo ensaio real (24/11/2026, 20:15 a 20:22, conector MCP de produção, especialista de IA)
+
+| Passo | Resultado |
+|---|---|
+| Convite e aceite | Investigação criada e ativada; `invite_expert` enviou o convite; o agente verificou o aceite por conta própria (leituras de `get_expert_invitation` a cada cerca de 20 s, com um aviso ao celular do responsável), sem o usuário avisar; aceito às 20:17 |
+| `get_expert_invitation` com `timeoutSeconds` | **Não exercitado em produção.** O conector guarda o esquema antigo e envia o parâmetro novo como texto: `MCP error -32602 … expected number, received string at timeoutSeconds`. O comportamento está provado nos 17 testes de `mcp-invitation-wait`; o cliente precisa atualizar o esquema (proposta, sem decisão: aceitar número em texto no campo novo) |
+| Resposta 1 | `ask_expert` sem `topic`; 2 `wait_for_answer` com `keepWaiting`, `activity` de `idle` para `drafting` (`draftParts` 1) e resposta entregue |
+| Acompanhamento | `ask_expert` com `callId`; 3 esperas e resposta entregue. Duas respostas liberadas |
+| **`stop_responses` sem feedback** | Recusado: `FEEDBACK_PENDING` com `answerId`/`answerVersion` das duas respostas e “Nothing was stopped” |
+| Feedback e encerramento | `record_answer_feedback` para as duas respostas (com comentário para o especialista, `sharing: system_only`), depois `stop_responses`: consulta `closed` |
+| Oferta e entrega | O responsável respondeu “sim” às 20:22:06; **às 20:22:10 as duas entregas estavam `delivered`**, sem ação do agente. Cabeçalhos: “Feedback sobre sua resposta 1 de 2 (24/11 às 20:19): «Os três principais critérios…»” e “… resposta 2 de 2 (24/11 às 20:21): «Confiabilidade e Precisão…»”. Fila de saída: feedback 1 criado 20:22:06,258 e reivindicado 06,305; feedback 2 criado 06,280 e reivindicado 06,889; os dois `accepted`, na ordem das respostas |
+| Limites | Este conector é um cliente com esquema em cache; a chamada longa por cliente continua sem medição (a espera usou o laço de 25 s). Não verificados em produção: aviso de texto longo e de tipo não suportado, exclusão e edição, página `/expert/history` autenticada |
+
+**Pendências.** (1) Medição da chamada longa por cliente e do SSE na Vercel com um cliente que atualize o esquema do MCP, e a espera do aceite com `timeoutSeconds` no mesmo cliente. (2) Aceite explícito da M27.4.6, da M27.4.7, da M27.6 e da Definition of Done, com a medição acima pendente. (3) Push de `main` gera uma deployment automática: conferir o alias e repetir os checks depois do push.
+
+---
+
 ## 2026-11-24 — E27: correção da regressão de `stopResponses` no caminho pago
 
 **Branch:** `e27/resposta-especialista-mcp`. Commit `fix(e27): stopResponses devolve o pagamento pós-fechamento no caminho pago` do orquestrador. A suíte inteira final será refeita neste commit.
