@@ -1,5 +1,6 @@
 import { proto, type BaileysEventMap, type WAMessageKey } from '@whiskeysockets/baileys';
 import { digest } from '../../interactions/privacy.js';
+import { MAX_EXPERT_MESSAGE_CHARACTERS } from '../../channels/expert-text-limits.js';
 import { whatsappLinkHash, type WhatsAppEvent } from '../events.js';
 import { baileysAddress, individualJid, type BaileysAccount } from './identity.js';
 
@@ -32,16 +33,21 @@ export function normalizeBaileysMessages(binding: BaileysAccount, self: string, 
     if (!chat) continue;
     const key = `message:${digest(JSON.stringify([chat, message.key.id]))}`;
     const reject = (reason: string) => { if (!offline) events.push({ key, kind: 'unsupported', reason }); };
+    // Only the refusals the specialist must hear about carry the sender (and never the content): the admission decides who is answered.
+    const refuse = (reason: 'text_too_long' | 'unsupported_message', at: Date, length?: number) => {
+      if (!offline) events.push({ key, kind: 'unsupported', reason, messageId: message.key.id!, userId: chat, timestamp: at, ...(length === undefined ? {} : { length }) });
+    };
     const body = message.message;
     const timestamp = time(message.messageTimestamp);
     if (!timestamp) { reject('invalid_timestamp'); continue; }
     // Only plain text and extended plain text are supported. Quoted content is never copied.
     const fields = Object.keys(body ?? {}).filter(k => body?.[k as keyof typeof body] != null && k !== 'messageContextInfo');
     if (fields.length !== 1 || !['conversation', 'extendedTextMessage'].includes(fields[0]!)) {
-      reject('unsupported_message'); continue;
+      refuse('unsupported_message', timestamp); continue;
     }
     const content = body?.conversation ?? body?.extendedTextMessage?.text;
-    if (typeof content !== 'string' || !content.trim() || content.length > 4096) { reject('unsupported_text'); continue; }
+    if (typeof content !== 'string' || !content.trim()) { reject('unsupported_text'); continue; }
+    if (content.length > MAX_EXPERT_MESSAGE_CHARACTERS) { refuse('text_too_long', timestamp, content.length); continue; }
     const context = body?.extendedTextMessage?.contextInfo;
     let reply: Pick<WhatsAppEvent, 'replyTo' | 'replyAuthorJid' | 'replyChatJid'> = {};
     if (context?.stanzaId || context?.quotedMessage || context?.participant || context?.remoteJid) {

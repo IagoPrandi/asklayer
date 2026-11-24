@@ -72,14 +72,13 @@ describe('Baileys authenticated event normalization', () => {
       if (variant === 'wrong sender') value.messages[0]!.key.participant = '772@lid';
       expect(normalizeBaileysMessages(binding, binding.accountJid, value)).toEqual([]);
     });
-  it.each(['media', 'wrapped', 'edit', 'empty', 'too long', 'timestamp', 'author', 'missing author', 'chat', 'missing stanza'])(
+  it.each(['media', 'wrapped', 'edit', 'empty', 'timestamp', 'author', 'missing author', 'chat', 'missing stanza'])(
     'quarantines %s without retaining private text or quoted content', variant => {
       const value = batch(), m = value.messages[0]!, context = m.message!.extendedTextMessage!.contextInfo!;
       if (variant === 'media') m.message = { imageMessage: { caption: 'Synthetic answer' } };
       if (variant === 'wrapped') m.message = { ephemeralMessage: { message: m.message! } };
       if (variant === 'edit') m.message = { protocolMessage: { editedMessage: m.message! } };
       if (variant === 'empty') m.message!.extendedTextMessage!.text = '';
-      if (variant === 'too long') m.message!.extendedTextMessage!.text = 'x'.repeat(4097);
       if (variant === 'timestamp') delete m.messageTimestamp;
       if (variant === 'author') context.participant = '772@lid';
       if (variant === 'missing author') delete context.participant;

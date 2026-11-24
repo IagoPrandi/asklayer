@@ -6,6 +6,7 @@ import type { PaymentService, RoundRow } from '../payments/service.js';
 import type { ExpertMessenger } from '../telegram/client.js';
 import { TelegramNoticeService } from '../telegram/notices.js';
 import { queueConsultationNotice } from '../whatsapp/consultations.js';
+import { MAX_EXPERT_ANSWER_CHARACTERS } from '../channels/expert-text-limits.js';
 
 export const SESSION_INVITATION = 'A new AskHuman consultation is available. Would you like to start a session? Send ACCEPT to start or DECLINE to decline.';
 export const PAID_SESSION_INVITATION = 'A new paid AskHuman consultation is available. Would you like to start a session? Send ACCEPT to start or DECLINE to decline.';
@@ -26,7 +27,7 @@ const PORTUGUESE_SESSION_TEXT = {
   "This question is no longer accepting answers. Your answer has not been sent.": "Esta pergunta não está mais aceitando respostas. Sua resposta não foi enviada.",
   "Your answer has been submitted.": "Sua resposta foi enviada.",
   "There is no answer awaiting confirmation. Send your answer here first.": "Não há resposta aguardando confirmação. Envie sua resposta aqui primeiro.",
-  "Please shorten your answer to 4,000 characters before sending it. Your message has not been sent.": "Reduza sua resposta para 4.000 caracteres antes de enviá-la. Sua mensagem não foi enviada.",
+  "Please shorten your answer to 200,000 characters before sending it. Your message has not been sent.": "Reduza sua resposta para 200.000 caracteres antes de enviá-la. Sua mensagem não foi enviada.",
   "The invitation has expired. You can receive new consultation requests.": "O convite expirou. Você pode receber novas solicitações de consulta.",
   "The response window has ended. You can receive new consultation requests.": "O prazo de resposta terminou. Você pode receber novas solicitações de consulta.",
   "Half of your response time has passed. Please send and confirm your answer before the response window ends. Send DECLINE if you cannot answer.": "Metade do seu prazo de resposta já passou. Envie e confirme sua resposta antes do fim do prazo. Envie RECUSAR se não puder responder.",
@@ -140,8 +141,8 @@ export class ExpertSessionService {
       || (await client.query("SELECT 1 FROM messages WHERE reply_to_message_id=$1 AND author='expert'",[questionId])).rowCount)) {
       await input.notice(sessionText('There is no answer awaiting confirmation. Send your answer here first.',call.interaction_language)); return {handled:true};
     }
-    if (input.content.length>4000) {
-      await input.notice(sessionText('Please shorten your answer to 4,000 characters before sending it. Your message has not been sent.',call.interaction_language));return {handled:true};
+    if (input.content.length>MAX_EXPERT_ANSWER_CHARACTERS) {
+      await input.notice(sessionText('Please shorten your answer to 200,000 characters before sending it. Your message has not been sent.',call.interaction_language));return {handled:true};
     }
     if (draft) await discardAnswerDraft(client,call.id);
     const reviewKey = await input.notice(sessionText(ANSWER_REVIEW,call.interaction_language));
