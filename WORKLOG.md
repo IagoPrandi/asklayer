@@ -1,5 +1,93 @@
 # Worklog
 
+## 2026-11-24 — E27: M27.2 (Entrada do especialista sem perda) — aprovada por critérios
+
+**Branch:** `e27/resposta-especialista-mcp`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3 e `references/modelo-worklog.md` §3), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (status, §5.1, §5.5, §5.7, M27.2, decisões e riscos), `docs/PRDs/PRD-Geral-Implementacao.md` (seção PRD-27), a entrada “M27.2 — entregue” deste WORKLOG e a migration 043 (`up` e `down`).
+
+**Implementação:** subagente Sonnet, duas rodadas (a segunda para o limite de 200.000 e a definição de sessão ativa); conferência do escopo do diff, da migration e da admissão pelo orquestrador.
+
+- [x] **M27.2 aprovado** (24/11/2026, por critérios) — registro commitado da aprovação (o PRD fica em `docs/PRDs`, ignorado pelo Git).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M27.2 é intermediário (nem a M27.1 nem a última) |
+| Tudo atendido | M27.2.1 a M27.2.3 e os cinco critérios com teste nomeado (entrada “— entregue”); nenhum item pendente ou transferido |
+| Suíte limpa | Relatado pelo subagente, sem reexecução (milestone intermediário): 225 testes aprovados, 0 pulados, em 10 arquivos; `tsc` e `lint` limpos; 6 de 6 mutações mortas (`mutar_m27_2.py`, no rascunho); base descartável apagada. Cobertura não medida: o provedor `@vitest/coverage-v8` não está instalado e dependências não foram alteradas; o PRD não fixa meta de cobertura |
+| Nada a decidir | Nenhuma decisão aberta. O pedido de exclusão e edição foi adiado pelo responsável (abaixo). Refinos sem mudar regra decidida: texto do aviso de texto longo sem prometer a soma (revisto na M27.3), `queueControlNotice` e despacho com origem `unsupported`, `channel_inbox_events.reason` sem CHECK e `messages.content` alargada só para o autor `expert`; “sessão ativa” = chamada não encerrada, convite aceito, identidade ativa com consentimento (a mesma definição de `ExpertSessionService.handle`) |
+| Documentos consistentes | `verificar_prd.py` sem `FALHA`; `verificar_portao.py --milestone M27.3` conferido depois dos commits |
+| Publicação | Migration 043 só no Neon e worker novo só na AWS na M27.6, com autorização (D-E27-7). Sem push |
+
+**Limite conhecido:** exclusão e edição de mensagem no WhatsApp não valem sobre o rascunho, e um evento desses de especialista com sessão ativa recebe o aviso “só aceito mensagens de texto” (tratado como tipo não suportado). Registrado em “Fora” e nos riscos do PRD.
+
+Próximo: M27.3 (Resposta em várias mensagens), com `verificar_portao.py --etapa E27 --milestone M27.3` antes de qualquer código.
+
+---
+
+## 2026-11-24 — E27: pedidos do responsável (limite de 200.000, espera presa, exclusão e edição para depois)
+
+**Branch:** `e27/resposta-especialista-mcp`.
+
+**Documentos abertos antes da tarefa:** os da entrada “E27: PRD e M27.1 aprovados”, `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (§3, §5.3, §5.5, M27.3, M27.4, §9 e §10) e `src/whatsapp/baileys/events.ts`.
+
+O responsável: “aumente o limite total de 100 para 200 mil caracteres. a sessão deve ficar "agarra" também enquanto espera um especialista confirmar, com o mcp notificando para não perder conexão. deixar exclusão e edição para depois”.
+
+| Item | Registro |
+|---|---|
+| D-E27-1 alterada | Limite da resposta acumulada de 100.000 para 200.000 caracteres (por mensagem, 65.536). A entrega ao agente passa a ter até 10 partes de cerca de 20.000 caracteres. Propagado à §5, aos critérios da M27.3 e à migration 043 (feita na M27.2) |
+| D-E27-5 acrescentada | A espera do agente continua presa também enquanto o especialista escreve e confirma o `ENVIAR` (`activity: drafting` não encerra a espera), com notificações de progresso de 15 s que trazem `activity` e `draftParts`, nunca o conteúdo. Entrou na §5.5 e em um critério novo da M27.4 |
+| Exclusão e edição | Adiadas. Sem identificador de decisão. Pergunta do responsável e proposta registradas: o serviço guarda cada mensagem ao chegar, porque só recebe eventos do WhatsApp e não consegue ler a conversa no `ENVIAR`; honrar a exclusão exigiria guardar o rascunho por partes com o `messageId` e tratar os eventos de exclusão e edição (cerca de 0,5 d a mais na M27.3). Fica para uma etapa própria |
+| Efeito do adiamento | O especialista que apaga uma mensagem e envia `ENVIAR` envia o texto apagado, e o evento de exclusão ou edição recebe o aviso de tipo não suportado. Limite conhecido, em “Fora” e nos riscos do PRD |
+
+---
+
+## 2026-11-24 — E27: M27.2 (Entrada do especialista sem perda) — entregue
+
+**Branch:** `e27/resposta-especialista-mcp`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3, §5 e §7; `references/modelo-worklog.md` §2), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (inteiro; em especial §2.2 achados 1, 2, 3, 12 e 13, §4, §5.1, §5.7, §5.8, M27.2, D-E27-1, D-E27-3 e riscos), as três primeiras entradas da E27 deste WORKLOG, `src/whatsapp/baileys/events.ts`, `src/whatsapp/events.ts`, `src/whatsapp/inbox.ts`, `src/whatsapp/control-notices.ts`, `src/whatsapp/consultations.ts`, `src/whatsapp/participation.ts`, `src/whatsapp/baileys/link-inbox.ts`, `src/consultations/expert-session.ts`, as migrations 001, 021, 024, 026 e 042 e os testes `whatsapp-baileys-transport`, `expert-sessions.integration`, `whatsapp.integration` e `e24-contact.integration` (padrão de migration aplicada e revertida).
+
+Nenhum custo real: PostgreSQL descartável local (base `askhuman_e27_m272_test` criada para a tarefa e apagada ao fim), nenhuma rede externa, nenhuma ação no Neon, AWS ou Vercel.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M27.2.1 | `src/channels/expert-text-limits.ts` (65.536 por mensagem e 200.000 na resposta, definidos só ali); `043_expert_entry_limits.up.sql` e `.down.sql` (alarga `channel_inbox_events.content`, `messages.content` só para o autor `expert` e `expert_answer_drafts.content` (até 200.000, D-E27-1 alterada); sem coluna nova nem linha reescrita; o `down` recusa com `MIGRATION_043_DOWN_ROWS_TOO_LONG` se houver linha acima dos limites antigos); `src/consultations/expert-session.ts` usa o limite novo da resposta (aviso e tradução com 200.000), ainda sem acúmulo |
+| M27.2.2 | `src/whatsapp/baileys/events.ts`: texto até 65.536 vira `text`; acima, e tipo não suportado, viram `{kind:'unsupported', reason:'text_too_long'/'unsupported_message', messageId, userId, timestamp, length?}` sem conteúdo (offline continua sem emitir). `src/whatsapp/events.ts`: campo `length`. `src/whatsapp/participation.ts` (`admit`): só identidade ativa com consentimento e sessão ativa (chamada não encerrada e sem convite pendente, o estado em que `ExpertSessionService` aceita um rascunho). `src/whatsapp/inbox.ts` (`persist`): grava o evento sem conteúdo e enfileira um aviso por evento (idioma do especialista). `src/whatsapp/entry-notices.ts`: motivos e textos EN e PT-BR. `src/whatsapp/control-notices.ts`: `queueControlNotice` e o despacho aceitam origem `unsupported` |
+| M27.2.3 | `test/expert-entry.test.ts` (15 testes) e `test/expert-entry.integration.test.ts` (7 testes); `test/whatsapp-baileys-transport.test.ts` (variante “too long” de 4.097 removida: agora é texto aceito) |
+
+### Evidências (critérios da M27.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| Texto até o limite chega e é processado | `expert-entry.integration`: “criterion 1” (20.000 e 65.536 caracteres: evento `processed`, rascunho com o texto inteiro, nenhuma recusa); unitário do limite exato |
+| Acima do limite, com sessão ativa: aviso e nada gravado | “criterion 2” (aviso exato, rascunho intacto, nenhuma linha com o conteúdo, evento repetido sem segundo aviso, aviso despachado) e o teste em PT-BR |
+| Tipo não suportado: aviso com sessão ativa; sem sessão ignorado e não importado | os dois testes “criterion 3” (sem chamada, chamada encerrada, convite pendente, consentimento retirado e remetente desconhecido: 0 linhas e 0 avisos; imagem e áudio com sessão: um aviso por evento) |
+| Nenhum `unsupported` anônimo por tamanho | unitário “never produces an anonymous unsupported event” e “criterion 4” no banco |
+| Migration 043 aplica e reverte sem perder linhas | “criterion 5”: contagens iguais antes e depois de aplicar e de reverter; limites antigos e novos nas bordas; `down` recusado com linha longa |
+
+- **Mutações** (`mutar_m27_2.py`, no rascunho da sessão): 6 mortas de 6 (sem sessão ativa na admissão; conteúdo no evento recusado; limite exato `>=`; `unsupported` anônimo por tamanho; consentimento na admissão; convite pendente tratado como sessão); código restaurado byte a byte e estado do Git idêntico depois.
+- **Suíte:** `tsc` e `lint` limpos; testes: 225 passaram, 0 pulados, cerca de 5 min (`expert-entry`, `whatsapp-baileys`, `whatsapp-baileys-transport`, `whatsapp`, `expert-sessions.integration`, `whatsapp-participation.integration`, `whatsapp.integration`, `whatsapp-consultations.integration`, `whatsapp-baileys-transport.integration`, `whatsapp-baileys-identity.integration`); cobertura não medida (o provedor de cobertura não está instalado e a dependência não pode mudar nesta tarefa).
+
+### Decisões de implementação e desvios
+
+- **`reason` do inbox sem restrição:** o PRD (§5.7) pede que a restrição aceite os dois motivos, mas não existe CHECK em `channel_inbox_events.reason` (021, 024); a migration não precisou tocá-la. Anotado no PRD.
+- **`messages.content` só do especialista:** a restrição nova mantém 4.000 para qualquer outro autor e permite até 200.000 para `expert`.
+- **Origem do aviso:** `whatsapp_control_notices` aponta para o evento do inbox; o evento recusado fica com `kind='unsupported'`, `state='unsupported'`, sem conteúdo, e `queueControlNotice` e o despacho passaram a aceitar essa origem (antes só `text`).
+- **“Sessão ativa”:** a definição de `ExpertSessionService.handle` (rascunho só com a chamada não encerrada e `invitation_pending=false`; com convite pendente ele só trata o aceite). `admit` usa `status<>'closed' AND NOT invitation_pending`; convite pendente com texto longo ou tipo não suportado fica ignorado, sem linha nem aviso.
+- **Webhook oficial:** seu limite de 4.096 é da Cloud API e não compartilha a constante; não alterado.
+- **Texto do aviso de texto longo:** redigido para valer na M27.2 e na M27.3 (limite e pedido de mensagens menores, sem prometer a soma das partes); texto final fica para o orquestrador decidir.
+- **Não feito (M27.3):** acúmulo, `parts`, `updated_at` (migration 044), aviso de revisão com contagem.
+
+### Pendente
+
+- Aprovação da M27.2. Texto do aviso de texto longo e ajuste de `queueControlNotice` e do despacho para origem `unsupported` já decididos como refinos.
+- Migration 043 e o novo worker só chegam ao Neon e à AWS na M27.6, com autorização (D-E27-7).
+
+---
+
 ## 2026-11-24 — E27: PRD e M27.1 aprovados
 
 **Branch:** `e27/resposta-especialista-mcp`. Commit de documentação, sem push (não pedido).
