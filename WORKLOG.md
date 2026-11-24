@@ -1,5 +1,28 @@
 # Worklog
 
+## 2026-11-24 — E27 concluída: M27.6 aprovada e Definition of Done assinada
+
+**Branch:** `e27/resposta-especialista-mcp` e `main` (merge `0f7a69c` e tag `e27-resposta-especialista-mcp` na entrada anterior).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3 e `references/modelo-worklog.md` §5), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (M27.4, M27.6 e §8) e `docs/PRDs/PRD-Geral-Implementacao.md` (seção PRD-27).
+
+O responsável: “Aceito e27, depois eu testo o que ficou pendente em uma nova sessao”.
+
+- [x] **M27.6 aprovado** (24/11/2026, aceite explícito do responsável, com a medição da chamada longa por cliente e a espera do aceite com `timeoutSeconds` em produção transferidas para o teste dele em nova sessão) — registro commitado da aprovação (o PRD fica em `docs/PRDs`, ignorado pelo Git).
+
+| Item | Registro |
+|---|---|
+| M27.6 | Aprovada pelo responsável, com os itens abaixo transferidos por decisão dele. M27.6.1 e M27.6.3 aceitas; M27.6.2 aceita com a medição por cliente real e a espera com `timeoutSeconds` em produção transferidas |
+| Escopo acrescentado | M27.4.6 e M27.4.7 (D-E27-9 a D-E27-11) aceitas pelo responsável; a espera com `timeoutSeconds` está provada nos 17 testes de `mcp-invitation-wait` e não foi exercitada em produção (o conector do ensaio guarda o esquema antigo) |
+| Definition of Done | Assinada: todos os itens marcados com a evidência (WORKLOG das duas publicações e dos dois ensaios), exceto os critérios transferidos |
+| **Transferido ao responsável (nova sessão)** | (1) Medição da chamada longa por cliente real e do SSE na Vercel (M27.4.5, critério 9 da M27.4 e dois critérios da M27.6; o padrão segue a chamada longa por decisão dele e pode voltar ao laço trocando `DEFAULT_WAIT_MODE`); (2) limite do cliente (se o agente devolve a vez com `keepWaiting`); (3) espera do aceite com `timeoutSeconds` em produção, num cliente que atualize o esquema do MCP |
+| Em produção | Alias `www.useaskhuman.com` em `dpl_DkDbQFkL2W2KusMLJh2RwDQuSvkm` (deployment do push de `main`); worker na imagem `sha256:d8b61fc4…`; Neon com as migrations 043 e 044 |
+| Registro local | O commit `88c64e0` (verificação depois do push) e os desta entrada ainda não foram enviados ao remoto: cada push de `main` gera outra deployment automática |
+
+Próximo: nenhuma etapa aberta. Itens da E27 transferidos acima; qualquer etapa nova exige PRD próprio aprovado antes de código.
+
+---
+
 ## 2026-11-24 — E27: verificação depois do push de `main`
 
 Continuação da entrada “E27 integrada em `main`”. Push de `main` (`d405d7f..699995f`), da branch `e27/resposta-especialista-mcp` e da tag `e27-resposta-especialista-mcp` feito com a autorização do responsável (“autorizo”).
