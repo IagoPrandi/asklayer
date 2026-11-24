@@ -526,8 +526,10 @@ describe('the portal role definitions of the specialist portal', () => {
     expect(grants.expert_review_events?.update).toBeUndefined();
     expect(grants.expert_review_events?.delete).toBeUndefined();
   });
-  it('may execute the eligibility functions and holds the serial sequence it writes through', () => {
-    expect(ROLE_FUNCTIONS[PORTAL_ROLE]).toEqual(['expert_is_eligible(uuid, text)', 'expert_can_participate(uuid, text)']);
+  it('may execute the eligibility and history functions and holds the serial sequence it writes through', () => {
+    expect(ROLE_FUNCTIONS[PORTAL_ROLE]).toEqual(['expert_is_eligible(uuid, text)', 'expert_can_participate(uuid, text)',
+      'expert_history_list(text, text, timestamptz, text, text, int, int)', 'expert_history_summary(text, text, timestamptz, text)',
+      'expert_history_session(text, uuid)']);
     expect(grants.expert_preference_events?.usage).toBeUndefined();
     expect(grants.professional_profile_events?.usage).toBe(true);
   });
