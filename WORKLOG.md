@@ -1,5 +1,75 @@
 # Worklog
 
+## 2026-11-24 — E26: M26.5 (Páginas do Histórico) — aprovada por critérios
+
+**Branch:** `e26/historico-especialista`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (SKILL.md §3 e `references/modelo-worklog.md` §3), `.claude/skills/askhuman-design/SKILL.md`, `docs/PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md` (status, M26.5, §5.2 a §5.4, decisões), `docs/PRDs/PRD-Geral-Implementacao.md` (seção PRD-26), a entrada “M26.5 — entregue” deste WORKLOG, a migration 042 comparada com a 041, e as capturas da lista (PT, 1440 px) e da sessão de 14 rodadas (EN, 1440 px).
+
+**Implementação:** subagente Sonnet (esforço medium), uma rodada de correção (contagem do cabeçalho de mês e mês do resumo em São Paulo); conferência dos critérios, das capturas, da migration e dos testes pelo orquestrador. Submilestones e evidências: entrada “M26.5 — entregue” logo abaixo.
+
+- [x] **M26.5 aprovado** (24/11/2026, por critérios) — registro commitado da aprovação (o PRD fica em `docs/PRDs`, ignorado pelo Git).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M26.5 é intermediário (nem a M26.1 nem a última) |
+| Tudo atendido | M26.5.1 a M26.5.4 e os quatro critérios com evidência medida (entrada abaixo): lista de 20 com paginação e filtros, sessão curta e de 14 rodadas na altura da tela, “Mostrar tudo” só onde há corte e sem contagem, selos sem círculo e estados corretos, 76 capturas em EN e PT, 1440 e 390 px sem overflow nem erro de console, foco de 3 px e alvos de 44 px; nenhum item pendente ou transferido |
+| Suíte limpa | Relatado pelo subagente: 135 testes de integração (histórico, rotas e `expert-portal.integration.test.ts`) antes da correção e 48 (histórico e rotas) depois, com base descartável; 6 de 6 mutações mortas; `tsc` e `eslint` limpos; o script do navegador (`browser.ts`) não tem teste de unidade no repositório e foi exercitado no Edge por DevTools. Conferido por mim: 209 testes unitários (`expert-portal`, `admin-portal`, `accounts-app`, `accounts`, `accounts-css`, `expert-history-pages`, em `--pool=vmThreads`) e `tsc --noEmit` limpos. Os testes de integração também exigem `--pool=vmThreads` nesta máquina |
+| Nada a decidir | Nenhuma D-E26 aberta. Pontos do subagente, todos refinos ou ajustes sem mudar regra decidida: cabeçalho de mês sem contagem (só a contagem da página era possível e enganava; corrigido); mês do resumo em `America/Sao_Paulo` pela migration 042, que corrige a M26.2 (commit `fix` à parte); custo das contagens dos chips medido (270 a 330 ms para “todas” com 5.000 sessões, 10 a 70 ms a mais), sem função nova, com `expert_history_counts` como otimização futura; gráfico por mês limitado aos últimos 12 meses; “Anterior” e “Seguinte” da sessão seguem a ordem da lista (a anterior é a mais nova); botão “Aplicar” mantido para uso sem JavaScript; a prévia libera o envio de formulários só para a revisão visual. O responsável pode reabrir qualquer um |
+| Documentos consistentes | `verificar_prd.py` sem `FALHA`; `verificar_portao.py --milestone M26.6` conferido depois dos commits |
+| Publicação | Commits `fix(e26)`, `feat(e26)` e `docs(e26)` desta tarefa, sem push; hashes na resposta ao responsável |
+
+Próximo: M26.6 (Verificação integral, skill de design e encerramento), a última, que exige a confirmação explícita do responsável e a Definition of Done assinada.
+
+---
+
+## 2026-11-24 — E26: M26.5 (Páginas do Histórico) — entregue
+
+**Branch:** `e26/historico-especialista`. Sem commit: aguarda a revisão do orquestrador.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3, §5 e §7, e `references/modelo-worklog.md` §2), `.claude/skills/askhuman-design/SKILL.md` (inteiro), `docs/PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md` (inteiro: §4, §5.1 a §5.7 com os refinos `*M26.2:*` a `*M26.4:*`, `### M26.5`, D-E26-1 a D-E26-7, achados 14 a 20), `docs/portal-especialista-v2/proposta-historico.html` (CSS, dados e funções `row`, `summaryCard`, `renderSession`, `feedbackBubble`, `body`, `fitClamps`, `pagination`), `src/expert-portal/history-pages.ts`, `history.ts`, `service.ts`, `routes.ts`, `pages.ts`, `copy.ts`, `browser.ts`, `src/accounts/pages.ts` (`shell()`), `src/accounts/routes.ts` (CSP: `style-src 'self'`, `img-src 'self'`), `src/accounts/accounts.css`, `test/expert-portal.test.ts`, `test/expert-history-routes.integration.test.ts`, `test/accounts-css.test.ts`. O `PRD.md` da raiz não existe e não foi recriado.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M26.5.1 | `src/expert-portal/history-pages.ts` (`historyPage`): linha inteira clicável, formulário GET (busca, período, ordenação, “Aplicar”), filtros de situação como links com contagem e `aria-current`, cabeçalho de mês fixo, paginação de 20 com números, texto de status, estados vazios; `history.ts` (`historyCounts`) e `service.ts` (`HistoryView.counts`); `pages.ts` (a troca de idioma preserva a consulta) |
+| M26.5.2 | `summaryCard`: “N de M”, escopo, uma barra SVG por critério (atributos, `<pattern>` hachurado), legenda, “Atendidos por mês” só com dois meses ou mais (últimos 12), “Como funciona a avaliação”; sem “Baseado em…” |
+| M26.5.3 | `sessionPage`: balões, avaliação com pílulas e glifos, nível fora de “atendido”, etiqueta do WhatsApp, comentário retido, estados “Aguardando”, “Sem avaliação” e “Sem respostas”; barra de sessão longa; `browser.ts` (dobra de textos medida, barra de sessão longa, `--hist-top`, resumo dobrado no celular, envio do seletor) |
+| M26.5.4 | `copy.ts` (textos novos; chaves provisórias sem uso removidas); `accounts.css` (bloco `.hist-*`, `.chip.neutral`, tokens `--ok-line`, `--err-bg`, `--err-line`); `scripts/preview-portal-ui.ts` (119 sessões fictícias, filtros e busca funcionando, sessões de cada situação) |
+| Testes | `test/expert-history-pages.test.ts` (37, novo; a parte antiga saiu de `expert-portal.test.ts`), `test/expert-history-routes.integration.test.ts` (21, 6 novos), `test/accounts-css.test.ts` (8) |
+
+### Evidências (critérios da M26.5)
+
+| Critério | Evidência |
+|---|---|
+| Lista de 20, paginação e filtros; sessão curta e de 14 rodadas sem overflow, na altura da tela | Prévia com 119 sessões em 6 páginas; 76 páginas capturadas (19 rotas x EN e PT x 1440 e 390 px) mais as imagens expandidas, 0 overflow e 0 erro de console; linhas: 0 sobreposições, 0 filhos fora da linha, colunas `64px 1fr 64px 152px 14px`, selo mais largo 113 px; sessão termina 20 px acima da borda da janela (1440x900, 390x844, 1440x700, 1024x768), painel de 538 px na de 14 rodadas e 250 px na curta |
+| “Mostrar tudo” só se passa do limite, sem contagem | 40 capturas de sessão: 0 divergências entre botão e medida, 0 botões com dígito; teste `leaves the folding to the script…` |
+| Selos sem círculo, avaliação visível, estados corretos | `shows one chip for the state %s…` (5 x 2), `says that an answer is awaited…`, integração `shows the evaluation of each answer with its glyph in both languages…` |
+| EN e PT, 390 e 1440 px, foco e 44 px | Foco de 3 px em filtros, linhas, botões, conversa e “Mostrar tudo”; 0 alvos abaixo de 44 px; contrastes 4,70:1 a 10,01:1 |
+
+| Verificação | Resultado |
+|---|---|
+| Unitários | `npx vitest run --pool=vmThreads` nos cinco arquivos de linha de base mais `expert-history-pages.test.ts`: 209 aprovados, 9 s |
+| Integração (base descartável `askhuman_e26_m265_test`, apagada ao fim) | `expert-history-routes`, `expert-history` e `expert-portal` (integração), com `--pool=vmThreads` (sem a flag o vitest falha com “failed to find the current suite”, o defeito do ambiente): 135 aprovados, 443 s. Depois da revisão (042 e cabeçalho do mês): `expert-history` e `expert-history-routes`, base nova: 48 aprovados (27 + 21); `expert-portal` não foi rodado de novo (nada do quadro mudou); unitários 209 aprovados; `tsc` e `eslint` limpos; mutações 6 de 6 mortas de novo; capturas da lista (páginas 1 e 3, EN e PT, 1440 e 390 px): 0 overflow, 0 erro de console, sem contagem no cabeçalho do mês |
+| Tipos e lint | `tsc --noEmit` e `eslint` limpos |
+| Mutação (`mutar_m26_5.py`) | 6 de 6 mortas: texto sem escape, comentário retido exibido, paginação sem filtros, `missing` rotulado como `ok`, `not_assessed` contado como atendido, gráfico com um mês; hash restaurado |
+| Custo das contagens (5.000 sessões, máquina local, 12 rodadas) | página + resumo, mediana 34–306 ms; com as contagens 43–375 ms; as três leituras em paralelo sozinhas 32–356 ms. No filtro “todas” o total passa de 250 ms (270 e 375 ms de mediana, máximo 473 ms), embora a linha de base já esteja em 240 e 306 ms nesta máquina; saída em `scratchpad/m265/bench_out2.txt` |
+
+### Decisões de implementação e desvios (nenhuma decisão tomada que mude a especificação)
+
+- **Contagens dos chips:** `historyCounts` em `history.ts` (justificativa: a lista só tem o `total` do filtro ativo). O custo ultrapassa 250 ms no filtro “todas”; por decisão do orquestrador fica como medido, e a função `expert_history_counts` (as quatro contagens em uma varredura) fica como otimização futura se um especialista passar de cerca de 5.000 sessões.
+- **Mês UTC no resumo (corrigido na revisão, 24/11/2026):** a M26.2 usava o mês UTC e a lista o mês de São Paulo. O orquestrador decidiu a correção: migration `042_expert_history_month_timezone` (up e down; `CREATE OR REPLACE`, mesma assinatura e corpo, só `AT TIME ZONE 'America/Sao_Paulo'`; concessões mantidas, conferidas pelo teste de privilégio da M26.2). Teste de virada de mês em `test/expert-history.integration.test.ts` (27 testes; sem a 042 em São Paulo, isto é, com UTC, o teste falha). A 042 e o teste da M26.2 são commitados à parte como `fix`. O rótulo do mês do gráfico vem de `YYYY-MM` em UTC, independente do fuso do servidor.
+- **Cabeçalho de mês sem contagem (revisão, 24/11/2026):** a contagem por mês só podia ser a da página e enganava; o cabeçalho mostra só o nome do mês, e “Mostrando 1–20 de 119 sessões” dá o total.
+- **Gráfico por mês** limitado aos últimos 12 meses; **Anterior/Seguinte** da sessão seguem a ordem da lista (o protótipo tem o sentido inverso); botão “Aplicar” mantido; a CSP proibiu `style=` e imagens `data:`: barras em SVG, ícone da busca em CSS, `--hist-top` por CSSOM.
+- A prévia tem 119 sessões: 10 escritas à mão (as 8 do protótipo mais as de comentário retido e de texto de 4.000 caracteres) e 109 geradas.
+- Não há teste de unidade do script do navegador no repositório; foi exercitado no Edge (dobra, expandir, filtro de atenção, altura).
+- O Edge de linha de comando mostrou, uma vez, um erro de rede de uma extensão do perfil (`wallet-api.solflare.com`, fora da página); desapareceu com perfil limpo.
+
+Capturas, relatórios e scripts: `scratchpad/m265/` (`qa/`, `qa.mjs`, `computed.mjs`, `bench.mts`, `mutar_m26_5.py`), fora do repositório. Nenhum custo real; nenhuma credencial exibida.
+
+---
+
 ## 2026-11-24 — E26: M26.4 (Adequação do design dos portais) — aprovada por critérios
 
 **Branch:** `e26/historico-especialista`. Commits de código e de documentação, sem push (não pedido).
