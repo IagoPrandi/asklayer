@@ -45,7 +45,7 @@ export async function createFreeApiDomain(pool: DatabasePool, binding: BaileysAc
   const invitations: WhatsAppInvitationService = new WhatsAppInvitationService(pool, privacy, () => ({ outbox: queue, account }));
   const consultations: WhatsAppConsultationService = new WhatsAppConsultationService(pool, account, invitations, () => queue, privacy);
   const messenger = new DisabledTelegramMessenger();
-  const callService = new CallService(pool, messenger, undefined, undefined, privacy, () => consultations, 'worker', true);
+  const callService = new CallService(pool, messenger, undefined, undefined, privacy, () => consultations, 'worker', true, true);
   const interactions = new InteractionService(pool, privacy, messenger, () => consultations,
     { freePrivacy: true, requireCompletionFeedback: publicInvestigationFeedback });
   return {

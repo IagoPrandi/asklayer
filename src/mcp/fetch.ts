@@ -47,12 +47,14 @@ export function createMcpFetchHandler(options: {
   };
 }
 
-/** A tools/call that carries a progressToken: the one request whose progress notifications need a stream. */
+/** A tools/call that carries a progressToken and waits (wait_for_answer, or get_expert_invitation with timeoutSeconds): the requests whose progress notifications need a stream. */
 async function asksProgress(request: Request): Promise<boolean> {
   try {
     const body = await request.clone().json() as unknown;
     const message: unknown = Array.isArray(body) ? (body as unknown[])[0] : body;
-    const params = message as { method?: unknown; params?: { name?: unknown; _meta?: { progressToken?: unknown } } } | null;
-    return params?.method === 'tools/call' && params.params?.name === 'wait_for_answer' && params.params._meta?.progressToken !== undefined;
+    const params = message as { method?: unknown; params?: { name?: unknown; arguments?: { timeoutSeconds?: unknown }; _meta?: { progressToken?: unknown } } } | null;
+    if (params?.method !== 'tools/call' || params.params?.name === undefined || params.params._meta?.progressToken === undefined) return false;
+    // The wait for an invitation streams only when it asks to wait (timeoutSeconds); without it the tool is a single read.
+    return params.params.name === 'wait_for_answer' || (params.params.name === 'get_expert_invitation' && params.params.arguments?.timeoutSeconds !== undefined);
   } catch { return false; }
 }

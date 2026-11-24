@@ -1,9 +1,11 @@
 import { InputError, ServiceUnavailableError, expertRequiredError } from '../domain/errors.js';
-import { DEFAULT_WAIT_MODE, DEFAULT_WAIT_TIMING, WAIT_LIMITS, WAIT_PROGRESS_MS, waitForAnswer, type WaitMode, type WaitTiming } from './wait.js';
+import { DEFAULT_WAIT_MODE, DEFAULT_WAIT_TIMING, WAIT_LIMITS, WAIT_PROGRESS_MS, pollUntil, waitForAnswer, waitPlan, type WaitMode, type WaitTiming } from './wait.js';
 import type { CallAnswerResult } from './api-client.js';
 import { invitationInputSchema } from '../whatsapp/invitations.js';
 import { paymentSummarySchema } from '../payments/schema.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
+import type { ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import type { AskHumanApi } from './api-client.js';
 import { publicToolError } from './api-client.js';
@@ -55,25 +57,45 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
     catch (error) { return publicToolError(error); }
   });
   const operations = [
-    {name:'invite_expert',description:'Send a WhatsApp invitation with the required non-identifying summary for an exact investigation question and billing mode. Write the question in the selected specialist’s interactionLanguage. No consultation, deposit or question dispatch occurs until exact authenticated ACCEPT and ask_expert. Requires explicit expertId and owner access.',schema:invitationInputSchema.extend(idInput)},
-    {name:'get_expert_invitation',description:'Read owned invitation acceptance, expiry and resulting call reference. Transport receipts do not mean acceptance.',schema:z.object({...idInput,invitationId:z.string().uuid()})},
+    {name:'invite_expert',description:'Send a WhatsApp invitation with the required non-identifying summary for an exact investigation question and billing mode. Write the question in the selected specialist’s interactionLanguage. No consultation, deposit or question dispatch occurs until exact authenticated ACCEPT and ask_expert. Requires explicit expertId and owner access. After inviting, wait for the acceptance with get_expert_invitation and timeoutSeconds, then ask with ask_expert; do not ask the user to check whether the specialist accepted.',schema:invitationInputSchema.extend(idInput)},
+    {name:'get_expert_invitation',description:invitationDescription(waitMode),schema:z.object({...idInput,invitationId:z.string().uuid(),timeoutSeconds:z.number().int().min(1).max(WAIT_LIMITS.long.maxSeconds).optional().describe(`Optional. Wait for the acceptance for up to this many seconds instead of reading once. Without progress support it is limited to ${WAIT_LIMITS.loop.maxSeconds} (default ${WAIT_LIMITS.loop.defaultSeconds}); with it, to ${WAIT_LIMITS.long.maxSeconds}`)})},
     {name:'cancel_expert_invitation',description:'Cancel an unconsumed owned invitation. A consumed invitation keeps its consultation; use stop_responses for that call.',schema:z.object({...idInput,invitationId:z.string().uuid()})},
     { name:'create_investigation', description:'Create a private, persistent dossier. This grants no spending permission. Requires the configured owner access token.', schema:investigationInputSchema },
     { name:'get_investigation', description:'Recover objective, versioned synthesis, time limits, costs, pending calls and feedback coverage. Does not consume answers.', schema:z.object(idInput) },
     { name:'update_investigation', description:'Update sanitized facts, hypotheses, gaps, decisions and an attributed report v1. Claims distinguish expert_finding from inference/hypothesis; disagreements cite distinct answers. Include all references in sourceAnswerIds. Completion requires a structured report. Use expectedVersion. Pausing blocks new questions but does not stop pending collection or financial recovery.'
-      + (financialTools ? '' : ' Before completion, stop collection and record agent feedback for every released answer, including answers omitted from the report.'), schema:investigationUpdateSchema.extend(idInput) },
+      + (financialTools ? '' : ' Before completion, record agent feedback for every released answer, including answers omitted from the report, and then stop collection (stop_responses needs that feedback).'), schema:investigationUpdateSchema.extend(idInput) },
     { name:'get_investigation_history', description:'Read authorized paginated questions and released answers after restart, including consumed replies. Each released answer provides its ID, version and feedback status. Keep attribution; held answers remain hidden.', schema:z.object({...idInput,cursor:z.string().uuid().optional(),limit:z.number().int().min(1).max(100).optional()}) },
     { name:'get_answer_feedback', description:'Review private answer feedback, distinct agent/user versions and actual sharing states. Authenticated, paginated and free.', schema:z.object({...idInput,cursor:z.string().uuid().optional(),limit:z.number().int().min(1).max(100).optional()}) },
-    { name:'record_answer_feedback', description:'Record private feedback for the exact released answer ID and version. Use origin agent for your assessment and not_assessed for criteria with insufficient evidence. Use specialistComment for feedback prepared for the specialist, separate from the private comment and safety signals. This tool does not send feedback.', schema:feedbackInputSchema.extend(idInput) },
+    { name:'record_answer_feedback', description:'Record private feedback for the exact released answer ID and version. Use origin agent for your assessment and not_assessed for criteria with insufficient evidence. Use specialistComment for feedback prepared for the specialist, separate from the private comment and safety signals. This tool does not send feedback.'
+      + (financialTools ? '' : ' Always include specialistComment: without it, the feedback the specialist accepts to receive stays pending. Record it for every released answer before stop_responses, which is refused with FEEDBACK_PENDING until then.'), schema:feedbackInputSchema.extend(idInput) },
     { name:'share_answer_feedback', description:'Only after explicit user choice and preview: send selected dimensions and the sanitized comment to the answer author. No work or payment is requested. delivery_unknown requires reconciliation, never blind retry.', schema:shareFeedbackSchema.extend({...idInput,feedbackId:z.string().uuid()}) },
   ];
   for (const operation of operations) server.registerTool(operation.name,{
     description:operation.description,inputSchema:operation.schema,
     annotations:{readOnlyHint:operation.name.startsWith('get_'),destructiveHint:false,openWorldHint:['share_answer_feedback','invite_expert'].includes(operation.name)},
-  },async (input:Record<string,unknown>)=>{
+  },async (input:Record<string,unknown>,extra:RequestHandlerExtra<ServerRequest,ServerNotification>)=>{
     try {
       if (!api.interaction) throw new ServiceUnavailableError('INTERACTION_UNSUPPORTED', 'This client does not support investigation operations');
-      const result = await api.interaction(operation.name,input);
+      const { timeoutSeconds, ...rest } = input;
+      if (operation.name === 'get_expert_invitation' && typeof timeoutSeconds === 'number') {
+        // PRD-27 §5.10 (D-E27-10): wait for the acceptance with the same two modes as wait_for_answer.
+        const progressToken = extra._meta?.progressToken;
+        const { longMode, seconds } = waitPlan(waitMode, progressToken, timeoutSeconds);
+        const read = api.interaction.bind(api);
+        const outcome = await pollUntil<Record<string, unknown>>({
+          read: signal => read('get_expert_invitation', rest, signal), isOver: view => view.status !== PENDING_INVITATION,
+          signal: extra.signal, timeoutMs: seconds * 1000, timing: waitTiming,
+          ...(longMode && progressToken !== undefined ? { progress: async ({ elapsedSeconds, last }: { elapsedSeconds: number; last: Record<string, unknown> | undefined }) => {
+            await extra.sendNotification({ method: 'notifications/progress', params: { progressToken, progress: Math.max(elapsedSeconds, 1), message: invitationProgress(last, waitTiming.now()) } });
+          } } : {}),
+        });
+        const invitationId = rest.invitationId;
+        if (outcome.kind === 'cancelled') return toolResult({ invitationId, timedOut: false }, 'Waiting was cancelled. The invitation stays as it is; read it again with get_expert_invitation.');
+        const view = outcome.kind === 'done' ? outcome.value : outcome.last;
+        const waited = invitationWaitResult(invitationId, view, waitTiming.now(), outcome.kind === 'timeout');
+        return toolResult(waited.structured, modelReadableResult(waited.text, waited.structured));
+      }
+      const result = await api.interaction(operation.name,rest);
       return toolResult(result,modelReadableResult(operation.description,result));
     } catch(error) {return publicToolError(error);}
   });
@@ -101,7 +123,7 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
 
   server.registerTool('stop_responses', {
     title: 'Stop collecting expert responses',
-    description: financialTools ? 'Interrupt the current call response period before its deadline, in free or paid mode. Stop new answers and reminders; already accepted answers remain available after payment finality. Deposits follow normal refund deadlines. This does not end the session budget.' : 'End this owned free consultation, stop new answers and reminders, and release the specialist. Already confirmed answers remain available.',
+    description: financialTools ? 'Interrupt the current call response period before its deadline, in free or paid mode. Stop new answers and reminders; already accepted answers remain available after payment finality. Deposits follow normal refund deadlines. This does not end the session budget.' : 'End this owned free consultation, stop new answers and reminders, and release the specialist. Already confirmed answers remain available. First record your feedback with record_answer_feedback (with specialistComment) for every released answer of the call: without it the call is refused with FEEDBACK_PENDING, which lists the pending answers; record them and call stop_responses again.',
     inputSchema: { callId: callIdSchema },
     outputSchema: { callId: z.string().uuid(), status: statusSchema, billing: z.enum(['free', 'paid']), expert: publicExpertSchema, payment: paymentSummarySchema.optional() },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
@@ -249,13 +271,11 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
     try {
       const progressToken = extra._meta?.progressToken;
       // The long mode needs a progress token to keep the client connection alive; without one the call is a bounded loop step.
-      const longMode = waitMode === 'long' && progressToken !== undefined;
-      const bounds = longMode ? WAIT_LIMITS.long : WAIT_LIMITS.loop;
-      const seconds = Math.min(timeoutSeconds ?? bounds.defaultSeconds, bounds.maxSeconds);
+      const { longMode, seconds } = waitPlan(waitMode, progressToken, timeoutSeconds);
       let sent = 0;
       const outcome = await waitForAnswer({
         read: signal => api.getAnswer(callId, signal), signal: extra.signal, timeoutMs: seconds * 1000, timing: waitTiming,
-        ...(longMode ? { progress: async ({ elapsedSeconds, last }: { elapsedSeconds: number; last: CallAnswerResult | undefined }) => {
+        ...(longMode && progressToken !== undefined ? { progress: async ({ elapsedSeconds, last }: { elapsedSeconds: number; last: CallAnswerResult | undefined }) => {
           sent += 1;
           await extra.sendNotification({ method: 'notifications/progress', params: { progressToken, progress: Math.max(elapsedSeconds, sent), message: progressMessage(last) } });
         } } : {}),
@@ -273,6 +293,46 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
   });
 
   return server;
+}
+
+const PENDING_INVITATION = 'awaiting_expert_acceptance';
+
+function invitationDescription(mode: WaitMode): string {
+  const limit = mode === 'long'
+    ? `With a progressToken the call stays open up to ${WAIT_LIMITS.long.maxSeconds} seconds and reports progress every ${WAIT_PROGRESS_MS / 1000} seconds; without one it is limited to ${WAIT_LIMITS.loop.maxSeconds} seconds (default ${WAIT_LIMITS.loop.defaultSeconds}).`
+    : `Each call is limited to ${WAIT_LIMITS.loop.maxSeconds} seconds (default ${WAIT_LIMITS.loop.defaultSeconds}).`;
+  return 'Read the owned invitation: acceptance, expiry and resulting call reference. Transport receipts do not mean acceptance. '
+    + `Pass timeoutSeconds to wait instead of reading once: the call stays open until the specialist accepts, declines (reported as cancelled), the invitation expires or is cancelled. ${limit} `
+    + 'While the result has keepWaiting true, call get_expert_invitation again at once with timeoutSeconds, and do not hand the turn back to the user until the invitation is accepted, declined or expired. '
+    + 'After the acceptance, ask the specialist with ask_expert (expertId and investigationId); never ask the user to check whether the specialist accepted.';
+}
+
+/** Seconds until the invitation expires, never negative. */
+function invitationSecondsRemaining(view: Record<string, unknown>, nowMs: number): number | undefined {
+  return typeof view.expiresAt === 'string' ? Math.max(0, Math.ceil((Date.parse(view.expiresAt) - nowMs) / 1000)) : undefined;
+}
+
+function invitationProgress(last: Record<string, unknown> | undefined, nowMs: number): string {
+  const left = last ? invitationSecondsRemaining(last, nowMs) : undefined;
+  return `Still waiting for the specialist to accept the invitation${left === undefined ? '' : ` (${left} seconds until it expires)`}. Keep waiting.`;
+}
+
+/** The invitation after a wait (PRD-27 §5.10): the current fields, plus whether to keep waiting and what to do next. */
+function invitationWaitResult(invitationId: unknown, view: Record<string, unknown> | undefined, nowMs: number, timedOut: boolean): { structured: Record<string, unknown>; text: string } {
+  if (!view) return { structured: { invitationId, timedOut: true },
+    text: 'The wait ended before the invitation could be read. Call get_expert_invitation again with timeoutSeconds; do not hand the turn back to the user until the invitation is accepted, declined or expired.' };
+  const secondsRemaining = invitationSecondsRemaining(view, nowMs);
+  const waiting = view.status === PENDING_INVITATION && (secondsRemaining ?? 1) > 0;
+  const structured: Record<string, unknown> = { ...view, keepWaiting: waiting, ...(timedOut ? { timedOut: true } : {}),
+    ...(view.status === PENDING_INVITATION && secondsRemaining !== undefined ? { secondsRemaining } : {}) };
+  if (waiting) return { structured, text: 'The specialist can still accept; call get_expert_invitation again with timeoutSeconds; do not hand the turn back to the user until the invitation is accepted, declined or expired.' };
+  switch (view.status) {
+    case 'accepted': return { structured, text: 'The specialist accepted. Next step: ask_expert with the expertId of the specialist and the investigationId, with the exact question that was invited and a stable requestId. Do not ask the user to check anything.' };
+    case 'consumed': return { structured, text: 'The specialist accepted and the consultation already exists (callId). Continue with wait_for_answer on that call, or ask the same specialist something else with ask_expert and callId.' };
+    case 'cancelled': return { structured, text: 'The invitation was declined by the specialist or cancelled. Do not wait again. Tell the user and, if you still need an expert, invite another specialist.' };
+    case 'expired': return { structured, text: 'The invitation expired without acceptance. Do not wait again. Tell the user and, if you still need an expert, invite the same or another specialist with a new invitation.' };
+    default: return { structured, text: 'The invitation is no longer valid. Do not wait again. Read the investigation, tell the user and, if you still need an expert, send a new invitation.' };
+  }
 }
 
 const ANSWERED_NEXT = 'To ask this specialist something else, use ask_expert with callId; to release the specialist when you need nothing more, use stop_responses.';

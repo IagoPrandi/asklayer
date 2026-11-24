@@ -471,7 +471,15 @@ describe('M23.2 public investigation completion', () => {
     // A new MCP instance recovers the consumed answers and can close collection after hours.
     const resumed = service(portal.origin);
     clock = AFTER_HOURS;
-    expect((await tool(resumed, publicKey, 'stop_responses', { callId })).body).toMatchObject({ status: 'closed' });
+    // PRD-27 §5.9 (D-E27-9): the agent's own stop needs its feedback of both released answers, also after hours; nothing is closed.
+    const refused = await tool(resumed, publicKey, 'stop_responses', { callId });
+    expect(refused.isError).toBe(true);
+    expect(refused.raw).toContain('FEEDBACK_PENDING');
+    expect(refused.raw).toContain(included);
+    expect(refused.raw).toContain(omitted);
+    expect(await count(`SELECT count(*) AS n FROM calls WHERE id='${callId}' AND status<>'closed'`)).toBe(1);
+    // The system closes the call (deadline or window): that path is not blocked. The rest of the scenario continues from there.
+    await owner.query("UPDATE calls SET status='closed',pending_message_id=NULL WHERE id=$1", [callId]);
     expect((await tool(resumed, publicKey, 'update_investigation', completion)).raw).toContain('FEEDBACK_PENDING');
     const first = (await tool(resumed, publicKey, 'get_investigation_history', { investigationId, limit: 1 })).body;
     expect(first.messages).toMatchObject([{ id: questionId, author: 'user' }]);
@@ -551,7 +559,8 @@ describe('M23.2 public investigation completion', () => {
     const investigationId = (await tool(app, key.token, 'create_investigation', investigationInput())).body.investigationId as string;
     const { callId, questionId } = await fixtureCall(investigationId);
     const answerId = await fixtureAnswer(callId, questionId, 'Compare costs.');
-    expect((await tool(app, key.token, 'stop_responses', { callId })).isError).toBe(false);
+    expect((await tool(app, key.token, 'stop_responses', { callId })).raw).toContain('FEEDBACK_PENDING');
+    await owner.query("UPDATE calls SET status='closed',pending_message_id=NULL WHERE id=$1", [callId]);
     const http = buildApp({ pool: owner, privacy: syntheticPrivacy, requireCompletionFeedback: true });
     const { report, expectedVersion, state, sourceAnswerIds } = completionInput(investigationId, 1, answerId);
     const payload = { report, expectedVersion, state, sourceAnswerIds };

@@ -67,7 +67,8 @@ export interface AskHumanApi {
   askExpert(question: QuestionInput, topic: string | undefined, options?: ConsultationOptions): Promise<CallSummaryResult>;
   sendFollowup(callId: string, message: QuestionInput, options?: ConsultationOptions): Promise<FollowupResult>;
   getAnswer(callId: string, signal?: AbortSignal): Promise<CallAnswerResult>;
-  interaction?(operation:string,input:Record<string,unknown>):Promise<Record<string,unknown>>;
+  /** The signal lets a client cancel a long read (the wait for an invitation); an implementation without cancellable reads ignores it. */
+  interaction?(operation:string,input:Record<string,unknown>,signal?:AbortSignal):Promise<Record<string,unknown>>;
 }
 
 export class AskHumanApiError extends Error {
@@ -315,7 +316,7 @@ export class HttpAskHumanApi implements AskHumanApi {
 
     return payload;
   }
-  async interaction(operation:string,input:Record<string,unknown>):Promise<Record<string,unknown>> {
+  async interaction(operation:string,input:Record<string,unknown>,signal?:AbortSignal):Promise<Record<string,unknown>> {
     const {investigationId,feedbackId,invitationId,cursor,limit,...body}=input;
     const root = `/investigations/${encodeURIComponent(typeof investigationId==='string' ? investigationId : '')}`;
     const query = new URLSearchParams();
@@ -336,7 +337,7 @@ export class HttpAskHumanApi implements AskHumanApi {
     const request = paths[operation];
     if (!request) throw new AskHumanApiError('INTERACTION_UNSUPPORTED','Unsupported interaction operation',400);
     if (!this.accessToken) throw new AskHumanApiError('INTERACTION_AUTH_REQUIRED','Configure a persistent ASKHUMAN_INTERACTION_TOKEN before using investigations',401);
-    return z.record(z.string(),z.unknown()).parse(await this.request(request.path,request));
+    return z.record(z.string(),z.unknown()).parse(await this.request(request.path,{...request,...(signal ? {signal}:{})}));
   }
 }
 

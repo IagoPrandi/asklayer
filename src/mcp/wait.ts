@@ -27,20 +27,36 @@ export type WaitOutcome =
   | { kind: 'timeout'; last: CallAnswerResult | undefined }
   | { kind: 'cancelled' };
 
-export interface WaitRequest {
-  /** Reads the call; must honour the signal. The loop never starts a read once the signal is aborted. */
-  read: (signal: AbortSignal) => Promise<CallAnswerResult>;
+export type PollOutcome<T> =
+  | { kind: 'done'; value: T }
+  | { kind: 'timeout'; last: T | undefined }
+  | { kind: 'cancelled' };
+
+export interface PollRequest<T> {
+  /** Reads the state; must honour the signal. The loop never starts a read once the signal is aborted. */
+  read: (signal: AbortSignal) => Promise<T>;
+  /** The state no longer changes in a way the caller waits for: the wait ends at once. */
+  isOver: (value: T) => boolean;
   /** Client cancellation. */
   signal: AbortSignal;
   timeoutMs: number;
   timing: WaitTiming;
   /** Called every `progressMs` while waiting, only in long mode. */
-  progress?: (update: { elapsedSeconds: number; last: CallAnswerResult | undefined }) => Promise<void>;
+  progress?: (update: { elapsedSeconds: number; last: T | undefined }) => Promise<void>;
 }
+
+export type WaitRequest = Omit<PollRequest<CallAnswerResult>, 'isOver'>;
 
 /** The consultation is over for the agent: an answer arrived, the call closed or the specialist session ended. */
 export function waitIsOver(answer: CallAnswerResult): boolean {
   return answer.messages.length > 0 || answer.status === 'closed' || answer.expertSession?.state === 'ended';
+}
+
+/** Which mode a call uses and for how long: the long mode needs a progress token to keep the client connection alive. */
+export function waitPlan(mode: WaitMode, progressToken: unknown, timeoutSeconds: number | undefined): { longMode: boolean; seconds: number } {
+  const longMode = mode === 'long' && progressToken !== undefined;
+  const bounds = longMode ? WAIT_LIMITS.long : WAIT_LIMITS.loop;
+  return { longMode, seconds: Math.min(timeoutSeconds ?? bounds.defaultSeconds, bounds.maxSeconds) };
 }
 
 /**
@@ -48,7 +64,13 @@ export function waitIsOver(answer: CallAnswerResult): boolean {
  * arrives ends it at the next read (every `pollMs`). Cancelling or running out of time interrupts the sleep and the
  * read at once, and no new read starts afterwards.
  */
-export async function waitForAnswer({ read, signal, timeoutMs, timing, progress }: WaitRequest): Promise<WaitOutcome> {
+export async function waitForAnswer(request: WaitRequest): Promise<WaitOutcome> {
+  const outcome = await pollUntil({ ...request, isOver: waitIsOver });
+  return outcome.kind === 'done' ? { kind: 'answer', answer: outcome.value } : outcome;
+}
+
+/** The loop of `waitForAnswer` for any state (the answer of a call, the acceptance of an invitation). */
+export async function pollUntil<T>({ read, isOver, signal, timeoutMs, timing, progress }: PollRequest<T>): Promise<PollOutcome<T>> {
   const started = timing.now();
   const deadline = started + timeoutMs;
   let nextProgress = started + timing.progressMs;
@@ -57,13 +79,13 @@ export async function waitForAnswer({ read, signal, timeoutMs, timing, progress 
   const onCancel = () => stop.abort();
   signal.addEventListener('abort', onCancel, { once: true });
   if (signal.aborted) stop.abort();
-  let last: CallAnswerResult | undefined;
+  let last: T | undefined;
   try {
     while (!stop.signal.aborted) {
-      const answer = await interruptible(stop.signal, read(stop.signal));
-      if (!answer) break;
-      last = answer;
-      if (waitIsOver(answer)) return { kind: 'answer', answer };
+      const value = await interruptible(stop.signal, read(stop.signal));
+      if (value === undefined) break;
+      last = value;
+      if (isOver(value)) return { kind: 'done', value };
       const remaining = deadline - timing.now();
       if (remaining <= 0) break;
       if (progress && timing.now() >= nextProgress) {

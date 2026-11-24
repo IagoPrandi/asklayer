@@ -182,11 +182,11 @@ In the local free catalog, `get_consultation_context` lists the available specia
 | `get_service_status` | Individual access, hours, explicit content policy and disabled payments; channel readiness is not checked |
 | `get_consultation_context` | Registered free WhatsApp specialists with active channel/participation consent on the pinned account |
 | `create_investigation`, `update_investigation` | Create/activate the caller's investigation and maintain attributed state/report |
-| `invite_expert`, `get_expert_invitation`, `cancel_expert_invitation` | Owned investigation; consent, availability, exact invitation and ACCEPT remain required |
+| `invite_expert`, `get_expert_invitation`, `cancel_expert_invitation` | Owned investigation; consent, availability, exact invitation and ACCEPT remain required; `get_expert_invitation` accepts `timeoutSeconds` to wait for the acceptance (see "Waiting for the invitation" below) |
 | `ask_expert`, `wait_for_answer` | Owned active investigation/call, free participation and session/queue/deadline checks; no model review; see "Asking and waiting" below |
 | `get_answer`, `get_investigation`, `get_investigation_history` | Owner-only reads; drafts stay private until the specialist confirms YES; no automatic evaluation |
 | `get_answer_feedback`, `record_answer_feedback`, `share_answer_feedback` | Existing owner/reference checks and explicit opt-in sharing remain; optional feedback is not answer validation |
-| `stop_responses` | Owner-only end of collection and release of the specialist |
+| `stop_responses` | Owner-only end of collection and release of the specialist; refused with `FEEDBACK_PENDING` while a released answer of the call has no agent feedback (see "Feedback before stopping" below) |
 | Financial session tools | Not registered in this public MCP; direct financial API methods also refuse work |
 
 Calls without a verifiable investigation are excluded even when their UUID exists.
@@ -212,6 +212,19 @@ The `requestId` serves repetitions. Repeating the call with the same `requestId`
 Without an answer the result has `timedOut: true` and, when the consultation state is known, `keepWaiting` (true while the session is active and the deadline has not passed), `responseDeadlineAt`, `secondsRemaining` and `activity`. With `keepWaiting: true` the agent calls `wait_for_answer` again and does not hand the turn back to the user; after the deadline or when the consultation ended, `keepWaiting` is false and the text says what to do. With an answer, the exits are a follow-up to the same specialist (`ask_expert` with `callId`) or `stop_responses`. A long answer (up to 200,000 characters) arrives in parts of about 20,000 characters: while `hasMore` is true, call `get_answer` again. All these fields are optional additions to the previous contract.
 
 The function `api/mcp.ts` has `maxDuration` 300 s in `vercel.json` for the long mode; the limit of the Vercel plan is confirmed when the change is published.
+
+### Waiting for the invitation — `get_expert_invitation` with `timeoutSeconds`
+
+After `invite_expert` the agent waits for the acceptance with `get_expert_invitation` and `timeoutSeconds`, and then asks with `ask_expert` (`expertId` and `investigationId`), without asking the user to check whether the specialist accepted. `timeoutSeconds` is optional: without it the call is the immediate read of before. With it, the call stays open until the specialist accepts, declines (reported as `cancelled`, like a cancellation), the invitation expires or is cancelled, with the same two modes and the same default constant (`DEFAULT_WAIT_MODE`) as `wait_for_answer`: long mode (the call carries a `progressToken`; up to 270 s, an MCP progress notification every 15 s, streamed by SSE) and loop mode (no `progressToken`; up to 45 s, default 40). The server reads the invitation about every 2 s, ends the call at once when the state changes and a client cancellation stops the wait without leaving a read pending.
+
+While the invitation awaits the acceptance the result has the usual fields plus `keepWaiting: true`, `expiresAt`, `secondsRemaining` and `timedOut: true`, and the text says that the specialist can still accept and to call `get_expert_invitation` again without handing the turn back to the user. With the acceptance, the text reminds `ask_expert` with `expertId` and `investigationId`; with a decline, expiry or invalidation, `keepWaiting` is false and the text says what to do. All these fields are optional additions to the previous contract.
+
+### Feedback before stopping — `stop_responses`
+
+On the free connection, `stop_responses` requested by the agent requires the agent feedback (`origin` `agent`, of the released version) of every released answer of the call: the same rule that completing an investigation uses, limited to the call. Without it the call is refused with `FEEDBACK_PENDING`, listing each pending `answerId` and `answerVersion`, and nothing is stopped; the agent records each one with `record_answer_feedback` (always with `specialistComment`) and calls `stop_responses` again. Only the recording matters: it does not depend on the specialist answering the feedback offer, on sharing or on delivery. A call without a released answer is stopped freely, and so are stops made by the system (deadline, window, expired invitation, completion of the investigation) and the paid path.
+
+The feedback message sent to the specialist (automatically after their YES, or by `share_answer_feedback`) identifies the answer: its number and the total in the consultation ("answer 1 of 2", by creation order), its date and time in America/Sao_Paulo and its first 80 characters. Feedbacks of one consultation are queued in the order of their answers.
+
 
 ### Specialty directory and search — `get_consultation_context`
 

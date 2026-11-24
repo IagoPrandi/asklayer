@@ -4,7 +4,7 @@ import type { InteractionLanguage } from '../channels/interaction-language.js';
 import { withTransaction, type DatabaseClient, type DatabasePool } from '../db/pool.js';
 import { AppError, ConflictError } from '../domain/errors.js';
 import { assertNoContactDetails } from '../interactions/contact-guard.js';
-import { feedbackText } from '../interactions/feedback-text.js';
+import { ANSWER_IDENTITY_COLUMNS, answerIdentityOf, feedbackText, type AnswerIdentityRow } from '../interactions/feedback-text.js';
 import { digest, type PrivacyService } from '../interactions/privacy.js';
 import { feedbackInputSchema } from '../interactions/schema.js';
 import { saveInspection } from '../interactions/service.js';
@@ -85,7 +85,7 @@ export async function processFeedbackReply(client: DatabaseClient, account: Bail
   return true;
 }
 
-interface Candidate {
+interface Candidate extends AnswerIdentityRow {
   call_id: string;
   identity_id: string;
   investigation_id: string;
@@ -95,19 +95,19 @@ interface Candidate {
   assessment: unknown;
 }
 
-function contentFor(candidate: Pick<Candidate, 'assessment' | 'interaction_language'>) {
+function contentFor(candidate: Pick<Candidate, 'assessment' | 'interaction_language' | keyof AnswerIdentityRow>) {
   const parsed = specialistAssessment.safeParse(candidate.assessment);
   if (!parsed.success) throw new ConflictError('WHATSAPP_FEEDBACK_INVALID', 'The specialist feedback is unavailable');
   const { criteria, specialistComment } = parsed.data;
-  const content = feedbackText(criteria, [...dimensions], specialistComment, candidate.interaction_language);
+  const content = feedbackText(criteria, [...dimensions], specialistComment, candidate.interaction_language, answerIdentityOf(candidate));
   assertNoContactDetails(content);
   return { content, specialistComment };
 }
 
 /** Read the exact signed-off answer version again at enqueue and dispatch. */
 export async function authorizeOfferFeedback(client: DatabaseClient, source: string, content: string) {
-  const feedback = (await client.query<Pick<Candidate, 'assessment' | 'interaction_language'>>(`
-    SELECT f.assessment,c.interaction_language FROM whatsapp_consultation_outputs w
+  const feedback = (await client.query<Pick<Candidate, 'assessment' | 'interaction_language' | keyof AnswerIdentityRow>>(`
+    SELECT f.assessment,c.interaction_language,${ANSWER_IDENTITY_COLUMNS} FROM whatsapp_consultation_outputs w
     JOIN feedback_deliveries d ON d.id=w.feedback_id
     JOIN answer_feedback f ON f.id=d.feedback_id
     JOIN messages m ON m.id=f.answer_id AND m.call_id=w.call_id AND m.version=f.answer_version
@@ -131,7 +131,7 @@ export async function queueAcceptedFeedback(pool: DatabasePool, namespace: strin
   enqueue: (client: DatabaseClient, candidate: Candidate, content: string, deliveryId: string) => Promise<void>) {
   await withTransaction(pool, async client => {
     const ready = (await client.query<Candidate>(`SELECT c.id call_id,c.investigation_id,c.interaction_language,
-        i.id identity_id, $3||m.id::text||':'||m.version::text source_key, f.id feedback_id, f.assessment
+        i.id identity_id, $3||m.id::text||':'||m.version::text source_key, f.id feedback_id, f.assessment,${ANSWER_IDENTITY_COLUMNS}
       FROM whatsapp_feedback_offers offer
       JOIN calls c ON c.id=offer.call_id
       JOIN expert_channel_identities i ON i.id=c.channel_identity_id
@@ -144,7 +144,7 @@ export async function queueAcceptedFeedback(pool: DatabasePool, namespace: strin
         AND i.business_account_id=$1 AND i.consent_version=$2 AND i.invitation_consent_at IS NOT NULL
         AND NULLIF(btrim(f.assessment->>'specialistComment'),'') IS NOT NULL
         AND w.feedback_id IS NULL AND (w.feedback_retry_at IS NULL OR w.feedback_retry_at<=clock_timestamp())
-      ORDER BY COALESCE(w.feedback_retry_at,offer.decided_at),m.id LIMIT 20 FOR UPDATE OF offer SKIP LOCKED`,
+      ORDER BY COALESCE(w.feedback_retry_at,offer.decided_at),m.created_at,m.id LIMIT 20 FOR UPDATE OF offer SKIP LOCKED`,
     [namespace, WHATSAPP_CONSENT_VERSION, sourcePrefix])).rows;
 
     for (const candidate of ready) {
@@ -162,6 +162,9 @@ export async function queueAcceptedFeedback(pool: DatabasePool, namespace: strin
           VALUES($1,$2,$1,$3,$4,$5)`, [deliveryId, candidate.feedback_id, digest(content), content, approval.id]);
         await client.query('DELETE FROM whatsapp_consultation_outputs WHERE source_key=$1 AND feedback_id IS NULL', [candidate.source_key]);
         await enqueue(client, candidate, content, deliveryId);
+        // channel_outbox.created_at defaults to the transaction start, so the feedbacks of one consultation would tie and be
+        // delivered by random id. A real clock reading, taken in the order of the answers, makes the claim (created_at, id) follow it.
+        await client.query('UPDATE channel_outbox SET created_at=clock_timestamp() WHERE source_key=$1', [candidate.source_key]);
       } catch (error) {
         if (!(error instanceof AppError)) throw error;
         await client.query('ROLLBACK TO SAVEPOINT feedback_offer_dispatch');

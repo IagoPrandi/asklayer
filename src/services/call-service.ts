@@ -22,7 +22,7 @@ import type { ExpertMessenger } from '../telegram/client.js';
 import { PrivacyService, questionEnvelope, renderQuestion, digest,freeQuestionEnvelope,paidQuestionEnvelope } from '../interactions/privacy.js';
 import type { QuestionInput } from '../interactions/schema.js';
 import { authorizeCall, authorizeInvestigation } from '../interactions/access.js';
-import { saveInspection } from '../interactions/service.js';
+import { hasAgentFeedback, saveInspection } from '../interactions/service.js';
 import { matchesProfessionalFilters, type ExpertFilters } from '../interactions/schema.js';
 
 interface ExpertRow extends QueryResultRow {
@@ -119,6 +119,8 @@ export class CallService {
     private readonly whatsapp?: () => WhatsAppConsultationService | undefined,
     private readonly noticeDelivery: 'inline' | 'worker' = 'inline',
     private readonly freePrivacy = false,
+    /** PRD-27 §5.9 (D-E27-9): the free connection requires the agent feedback of each released answer before the agent stops a free call. */
+    private readonly requireFeedbackToStop = false,
   ) {
     this.notices = new TelegramNoticeService(pool, messenger);
     this.sessions = new ExpertSessionService(pool,messenger,payments);
@@ -348,15 +350,29 @@ export class CallService {
       activity:row.status==='closed' ? 'ended':parts===undefined ? 'idle':'drafting',...(parts===undefined ? {}:{draftParts:parts})};
   }
 
+  /** The completion rule of the investigation (`hasAgentFeedback`), limited to this consultation; nothing is closed when it fails. */
+  private async requireFeedbackBeforeStop(client: Pick<DatabaseClient,'query'>, callId: string) {
+    const pending = (await client.query<{ id: string; version: number }>(
+      `SELECT m.id,m.version FROM messages m JOIN calls c ON c.id=m.call_id
+       WHERE m.call_id=$1 AND c.investigation_id IS NOT NULL AND m.author='expert' AND m.release_status IN ('not_required','released') AND NOT ${hasAgentFeedback}
+       ORDER BY m.created_at,m.id`, [callId])).rows;
+    if (!pending.length) return;
+    const listed = pending.slice(0, 20).map(row => `answerId ${row.id} answerVersion ${row.version}`).join('; ');
+    throw new ConflictError('FEEDBACK_PENDING',
+      `Record your feedback with record_answer_feedback for each of these answers (${pending.length}): ${listed}${pending.length > 20 ? '; and more (read get_investigation_history)' : ''}. Then call stop_responses again. Nothing was stopped.`);
+  }
+
   async stopResponses(callId: string, accessToken?: string): Promise<CallSummary> {
     const result = await withTransaction(this.pool, async client => {
       await authorizeCall(client,callId,accessToken);
       if (this.payments) await this.payments.lockBudgetForCall(client, callId);
       const call = (await client.query<CallRow>('SELECT * FROM calls WHERE id=$1 FOR UPDATE', [callId])).rows[0];
       if (!call) throw new NotFoundError('CALL_NOT_FOUND', 'Call not found');
+      const payment = await this.currentPayment(client, callId);
+      // Only the agent's own request on a free call: the system closes (deadline, window, expired invitation) call sessions.close directly.
+      if (this.requireFeedbackToStop && !payment && call.status !== 'closed') await this.requireFeedbackBeforeStop(client, callId);
       await this.sessions.close(client,callId,'The requester ended this session. You can receive new consultation requests.');
       const status = (await client.query<{ status: CallStatus }>('SELECT status FROM calls WHERE id=$1', [callId])).rows[0]!.status;
-      const payment = await this.currentPayment(client, callId);
       return { callId, status, billing: payment ? 'paid' as const : 'free' as const, expert: await readPublicExpert(client, call.expert_id, callId, this.clock, this.freePrivacy), ...(payment ? { payment } : {}) };
     });
     await this.flushNotices();
