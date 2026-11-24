@@ -344,6 +344,18 @@ describe('M26.2 the summary', () => {
     expect(summary.byMonth).toEqual([{ month: '2026-10', met: 7, assessed: 8 }, { month: '2026-11', met: 13, assessed: 15 }]);
   });
 
+  it('reads the month in Brazilian time (M26.5): 22:30 on the last day of a month stays in that month, 00:30 on the next day is the next month', async () => {
+    // 22:30 on 30 November in São Paulo is 01:30 UTC on 1 December: UTC would have put both sessions in December.
+    const late = await seed({ user: 'user-month', at: '2026-11-30T22:30:00-03:00', summary: 'Last night of November', rounds: [{ feedback: rated(['met', 'met', 'met', 'partially_met']) }] });
+    const early = await seed({ user: 'user-month', at: '2026-12-01T00:30:00-03:00', summary: 'First night of December', rounds: [{ feedback: rated() }] });
+    const view = await listHistory(portal, 'user-month', HISTORY_DEFAULTS, new Date('2026-12-05T12:00:00Z'));
+    expect(view.items.map(item => [item.id, item.startedAt.toISOString()])).toEqual([[early, '2026-12-01T03:30:00.000Z'], [late, '2026-12-01T01:30:00.000Z']]);
+    const summary = await historySummary(portal, 'user-month', HISTORY_DEFAULTS, new Date('2026-12-05T12:00:00Z'));
+    expect(summary.byMonth).toEqual([{ month: '2026-11', met: 3, assessed: 4 }, { month: '2026-12', met: 4, assessed: 4 }]);
+    // A session in the middle of a month is not affected.
+    expect((await historySummary(portal, A, HISTORY_DEFAULTS, NOW)).byMonth.map(month => month.month)).toEqual(['2026-10', '2026-11']);
+  });
+
   it('follows the same filters as the list', async () => {
     expect((await historySummary(portal, A, { ...HISTORY_DEFAULTS, status: 'attention' }, NOW)).total).toEqual({ met: 4, partiallyMet: 2, notMet: 1, assessed: 7 });
     expect((await historySummary(portal, A, { ...HISTORY_DEFAULTS, status: 'ok' }, NOW)).total).toEqual({ met: 12, partiallyMet: 0, notMet: 0, assessed: 12 });
