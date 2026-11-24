@@ -1,5 +1,88 @@
 # Worklog
 
+## 2026-11-24 — E27: M27.5 (Diagnóstico do atraso do worker) — aprovada por critérios
+
+**Branch:** `e27/resposta-especialista-mcp`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (status, §2.2 achados 6, 13 e 14, §5.6, M27.5 e riscos), `docs/PRDs/PRD-Geral-Implementacao.md` (seção PRD-27), a entrada “M27.5 — entregue” deste WORKLOG e os diffs de `worker.ts`, `runtime.ts` e `app.ts`.
+
+**Implementação:** subagente Sonnet; conferência do diff pelo orquestrador (as sete etapas do ciclo na mesma ordem e com as mesmas condições do código anterior, erro propagado para `onError` como antes, relatório depois do `try/catch`).
+
+- [x] **M27.5 aprovado** (24/11/2026, por critérios) — registro commitado da aprovação (o PRD fica em `docs/PRDs`, ignorado pelo Git).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M27.5 é intermediário (nem a M27.1 nem a última) |
+| Tudo atendido | M27.5.1 a M27.5.3 e os três critérios com teste nomeado ou registro no PRD (entrada “— entregue”); nenhum item pendente ou transferido. O critério 2 foi atendido pelo registro do achado 14: a causa do atraso de 41 s **não está confirmada**; o PRD guarda a hipótese e o motivo de ser inconclusiva (o log atual não separa as etapas e não houve coleta em produção) |
+| Suíte limpa | Relatado pelo subagente, sem reexecução: `worker-slow-tick` 10, `free-runtime` 12 e `free-worker` 2 aprovados (24 de 24, sem banco); 6 de 6 mutações mortas (`mutar_m27_5.py`, no rascunho); `tsc` e `lint` limpos. Cobertura não medida |
+| Nada a decidir | Nenhuma D-E27 aberta. Refinos sem mudar regra decidida: uma linha por ciclo lento com a etapa mais lenta e a duração do ciclo (`BAILEYS_WORKER_SLOW_TICK stage=… stageMs=… tickMs=…`, código primeiro para a busca continuar valendo); `src/app.ts` passa a contar os diagnósticos só pelo código (primeiro termo da linha), para a duração não criar uma chave nova a cada linha |
+| Documentos consistentes | `verificar_prd.py` sem `FALHA`; `verificar_portao.py --milestone M27.6` conferido depois dos commits |
+| Publicação | O worker com a medição só chega à AWS na M27.6, com autorização (D-E27-7). Sem push |
+
+**Não confirmado:** a causa do atraso de 41 s. Hipótese do achado 14: espera sem limite de tempo no banco (trava de linha ou conexão do pool) dentro do ciclo, antes do envio; contra ela, a inserção de 10:44:18 funcionou no intervalo. A próxima ocorrência acima de 5 s indicará a etapa (`before_processing`, `inbox_processing` e `after_processing` apontam o banco; `before_dispatch` e `dispatch`, o envio).
+
+**Proposta futura, fora do escopo (sem decisão aberta):** definir `statement_timeout` e `lock_timeout` nas conexões do worker, o que mudaria o comportamento do worker e exigiria sua decisão e uma etapa própria.
+
+Próximo: M27.6 (Verificação integral, ensaio real e encerramento), a última: exige o seu aceite explícito, a Definition of Done assinada e, para publicação e ensaio, autorização própria. Antes de qualquer trabalho, `verificar_portao.py --etapa E27 --milestone M27.6`.
+
+---
+
+## 2026-11-24 — E27: M27.5 (Diagnóstico do atraso do worker) — entregue
+
+**Branch:** `e27/resposta-especialista-mcp`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3, §5 e §7; `references/modelo-worklog.md` §1 e §2), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (§2.2 achados 6 e 13, §4 princípio 8, §5.6, M27.5 e riscos), `WORKLOG.md` (entradas E27), código lido: `src/whatsapp/worker.ts`, `baileys/runtime.ts`, `baileys/session.ts`, `baileys/diagnostics.ts`, `baileys/link-inbox.ts`, `inbox.ts`, `control-notices.ts`, `consultations.ts`, `invitations.ts`, `src/channels/outbox.ts`, `src/consultations/expert-session.ts`, `src/runtime/free-worker-server.ts`, `src/runtime/free-worker.ts`, `src/db/pool.ts`, `src/app.ts`; testes de partida: `test/free-runtime.test.ts` e `test/free-worker.test.ts`.
+
+Nenhum custo real: só leitura de código e testes de unidade com relógio falso; sem banco, sem rede, sem AWS, Neon nem Vercel, sem coleta nova em produção.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M27.5.1 | `src/whatsapp/worker.ts`: o ciclo mede cada uma das sete etapas (`before_processing`, `reconcile`, `recover_interrupted`, `inbox_processing`, `after_processing`, `before_dispatch`, `dispatch`) e o ciclo inteiro com `performance.now()` (relógio injetável); acima de `SLOW_TICK_THRESHOLD_MS` (5.000, estrito) chama `onSlowTick` uma vez, com a etapa mais lenta, sua duração e a do ciclo. `baileys/runtime.ts` liga isso ao mesmo `emit` dos outros códigos: linha `BAILEYS_WORKER_SLOW_TICK stage=<etapa> stageMs=<ms> tickMs=<ms>` no stdout do worker (journal). `src/app.ts`: o contador por código usa só o código (a linha ganha campos fixos) |
+| M27.5.2 | Achado 14 na §2.2 do PRD: sete candidatos com arquivo, linha, tempo e classificação; conclusão “causa provável, hipótese a confirmar”, não confirmada |
+| M27.5.3 | `test/worker-slow-tick.test.ts` (10 testes, relógio falso) |
+
+### Evidências (critérios da M27.5)
+
+| Critério | Teste e resultado |
+|---|---|
+| Ciclo acima de 5 s emite o código com etapa e duração, sem conteúdo nem identificador | `worker-slow-tick`: “criterion 1: a cycle above 5 seconds emits the code…” (`BAILEYS_WORKER_SLOW_TICK stage=before_processing stageMs=6200 tickMs=6260`); “no content or identifier reaches the diagnostic…” (cinco sentinelas ausentes da saída, com falha na etapa); “a cycle at or below 5 seconds emits nothing” (5.000 exatos não emitem, 5.001 emitem) |
+| O PRD registra a causa do atraso de 41 s ou o motivo de ser inconclusiva | Achado 14 (§2.2): hipótese a confirmar (espera sem limite de tempo no banco dentro do ciclo, antes do envio), com o motivo de não ser confirmável |
+| Nenhuma alteração de comportamento além da medição | “criterion 3: the cycle runs the same stages in the same order with and without the measurement”; “criterion 3: readiness and the schedule are unchanged…”; “a failure stops the cycle at the same point with and without the measurement, and it is not swallowed”; “a failure inside a stage keeps the same error code and the slow cycle is still reported”; `free-runtime` (prontidão) verde |
+
+- **Mutações** (`mutar_m27_5.py`, no rascunho; restaura byte a byte e confere o `git diff`): 6 de 6 mortas. Sem o limite estrito (`>=`), o limite de 5 s (alterado para 1 s), a regra “abaixo do limite não emite”, a escolha da etapa mais lenta, a propagação do erro da etapa ou a ausência de texto de erro no diagnóstico, o teste correspondente falha; código restaurado.
+- **Suíte:** `tsc --noEmit` e `npm run lint` limpos; `worker-slow-tick` (10) e `free-runtime` (12) aprovados, 0 pulados. Cobertura não medida (provedor não instalado).
+
+### Análise do atraso de 41 s (resumo do achado 14)
+
+| Candidato | Tempo que pode impor | Coincide com 41 s? | Classe |
+|---|---|---|---|
+| Espera deliberada, ritmo ou “humanização” | nenhuma no código | não | descartado |
+| Backoff por falha | nenhum (re-agenda em 500 ms) | não, e geraria `BAILEYS_WORKER_FAILED` | descartado |
+| Reconexão do socket (`session.ts:100`) | até 14 s, fora do laço | não; socket persistiu às 10:44:18 | descartado |
+| Envios em série (`session.ts:169`) | até cerca de 20 s (2 envios de 10 s) | não sozinho | possível só como parte |
+| `claim` e lease (`inbox.ts:125`) | `SKIP LOCKED` não espera; lease só na partida | não | descartado |
+| Fila acumulada (50 por ciclo) | um evento pendente | não | descartado |
+| Espera no banco sem limite (`pool.ts`, travas de linha em `participation.ts`, `expert-session.ts`, `invitations.ts`) | o quanto o outro lado segurar | compatível | possível; única classe sem teto |
+
+**Conclusão (hipótese, não confirmada):** a causa provável é uma espera sem limite de tempo no banco (trava de linha ou conexão específica do *pool*) dentro do ciclo, antes do envio. O log atual não separa as etapas, e não houve coleta em produção; a próxima ocorrência acima de 5 s traz a etapa.
+
+### Decisões de implementação e desvios
+
+- **Formato do código:** o emissor do worker aceita uma só cadeia por chamada e os demais códigos são rótulos fixos. A linha traz o código primeiro e campos fixos depois (`stage=`, `stageMs=`, `tickMs=`). Como `src/app.ts` conta por código, ele passou a contar só o primeiro termo (sem isso, cada duração criaria uma chave nova). Registrado como `*M27.5:*` na §5.6.
+- **Uma linha por ciclo lento, com a etapa mais lenta** (e a duração do ciclo), não uma por etapa lenta.
+- **Medição não captura exceção do próprio relatório:** `onSlowTick` roda depois do `catch` do ciclo, então a falha original já foi tratada e propagada como antes; se o emissor falhasse, falharia como o `onError` falharia hoje.
+- **Não feito:** limite de tempo no banco (`statement_timeout`, `lock_timeout`): mudaria o comportamento (critério 3) e é decisão do responsável; sem coleta em produção.
+
+### Pendente
+
+- Aprovação da M27.5.
+- Decidir se o worker ganha `statement_timeout` e `lock_timeout` (proposta no achado 14).
+- Confirmar a hipótese na próxima ocorrência de ciclo acima de 5 s (M27.6, ensaio em produção, ou depois).
+
+---
+
 ## 2026-11-24 — E27: M27.4 (`ask_expert` e `wait_for_answer` no MCP) — aprovada pelo responsável
 
 **Branch:** `e27/resposta-especialista-mcp`. Commits de código e de documentação, sem push (não pedido).
