@@ -1,5 +1,101 @@
 # Worklog
 
+## 2026-11-24 — E27: M27.4 (`ask_expert` e `wait_for_answer` no MCP) — aprovada pelo responsável
+
+**Branch:** `e27/resposta-especialista-mcp`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (status, §5.4, §5.5, M27.4, M27.6, decisões e riscos), `docs/PRDs/PRD-Geral-Implementacao.md` (seção PRD-27) e a entrada “M27.4 — entregue” deste WORKLOG.
+
+O responsável: “o padrão deve ser chamada longa, no teste me produção que será determinado se o laço que deva ser o padrão”.
+
+O responsável: “aprovado”.
+
+- [x] **M27.4 aprovado** (24/11/2026, aceite explícito do responsável, com a M27.4.5 e o critério 9 transferidos para a M27.6.2) — registro commitado da aprovação (o PRD fica em `docs/PRDs`, ignorado pelo Git).
+
+| Item | Registro |
+|---|---|
+| Aprovação | Dada pelo responsável (não por critérios), porque a M27.4 tem itens transferidos. Aprovada “aprovado” depois de eu apresentar a revisão e a transferência |
+| D-E27-5 alterada | O padrão da espera é a chamada longa desde já (`DEFAULT_WAIT_MODE = 'long'`); sem `progressToken` vale o laço; `waitMode: 'loop'` força o laço. A medição por cliente real (Claude Code, Codex, ChatGPT e outros) passa ao ensaio em produção da M27.6.2, que confirma o modo longo ou devolve o padrão ao laço. Propagado à §5.5, a D-E27-5, aos riscos, à M27.6.2 e a um critério novo da M27.6 |
+| Transferido para a M27.6.2 | M27.4.5 (medição do modo longo por cliente) e o critério 9 da M27.4 (“resultado por cliente e padrão escolhido por essa medição”): ficam `[ ]` na M27.4, com a transferência escrita |
+| Medição local | SDK 1.32.2 contra servidor MCP local: chamada de 100 s com progresso chega ao fim só com `resetTimeoutOnProgress`; sem renovar o prazo vence aos 60 s. Claude Code e Codex não foram medidos: a execução de `claude.exe` foi barrada pelo classificador de permissões e o responsável não liberou a medição local |
+| Suíte | Relatado pelo subagente, sem reexecução: `mcp-ask-wait` 22 e `mcp-ask-expert.integration` 6 testes novos aprovados; 13 arquivos, 218 de 220 aprovados, com 2 falhas de `public-access.integration` (script de operador e o `.env` que ele grava; os arquivos de `public-access` já constam entre as falhas pré-existentes da E26, e a reprodução em `HEAD` não foi feita); 9 de 9 mutações mortas (`mutar_m27_4.py`, no rascunho); `tsc` e `lint` limpos; bases descartáveis apagadas. Cobertura não medida |
+| Refinos (sem mudar regra decidida) | `awaiting_acceptance` do Telegram conta como espera aberta com o prazo do convite; `keepWaiting: false` também com resposta ou consulta encerrada e `timeoutSeconds` opcional com padrão por modo; o cancelamento não inicia leitura nova e passa o sinal à API (a leitura em voo do `pg` termina sozinha); repetição de `requestId` gravado com a impressão digital antiga (com `topic`) antes da publicação vira `IDEMPOTENCY_CONFLICT` depois do deploy (caso de borda aceito) |
+| Não verificado | Resposta por SSE na função da Vercel e o limite de 300 s do plano: na M27.6, com autorização (D-E27-7). Com o padrão longo, a produção passa a transmitir por SSE nas chamadas com `progressToken` |
+| Publicação | Nenhuma. Migrations 043 e 044, worker novo, `vercel.json` e o código do MCP só chegam ao Neon, à AWS e à Vercel na M27.6, com autorização. Sem push |
+
+Próximo: M27.5 (Diagnóstico do atraso do worker), com `verificar_portao.py --etapa E27 --milestone M27.5` antes de qualquer código.
+
+---
+
+## 2026-11-24 — E27: M27.4 (`ask_expert` e `wait_for_answer` no MCP) — entregue
+
+**Branch:** `e27/resposta-especialista-mcp`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3, §5 e §7; `references/modelo-worklog.md` §2), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (inteiro; em especial §2.2 achados 7 a 11, §3, §4, §5.3, §5.4, §5.5, §5.8, M27.4, D-E27-5, D-E27-6 e riscos), a entrada “M27.3 — entregue” deste WORKLOG, `src/mcp/server.ts`, `api-client.ts`, `instructions.ts`, `fetch.ts`, `http.ts`, `domain-api.ts`, `src/runtime/free-api.ts`, `public-api.ts`, `public-mcp.ts`, `src/consultations/schema.ts`, `src/services/call-service.ts`, `api/mcp.ts`, `vercel.json`, `docs/public-access.md` e os testes `continuous-consultation`, `mcp-long-answer`, `public-mcp*`, `whatsapp-consultations.integration`.
+
+Nenhum custo real: PostgreSQL descartável local (bases `askhuman_e27_m274_test` e `askhuman_e27_m274_mut_test`, criadas para a tarefa e apagadas ao fim), servidor MCP local de teste descartável (porta efêmera de loopback, encerrado ao fim), nenhuma rede externa, nenhuma ação no Neon, AWS ou Vercel, nenhum deploy, nenhuma conta, conector ou sessão do usuário.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M27.4.1 | `src/mcp/server.ts`: `topic` fora do esquema gratuito de `ask_expert` (o esquema de objeto descarta a chave de um cliente antigo e o servidor ignora o valor no fluxo gratuito); `EXPERT_REQUIRED` antes de qualquer chamada ao backend; `FOLLOWUP_ROUTING_NOT_ALLOWED`, `TOPIC_REQUIRED` (só no pago) e `INTERACTION_UNSUPPORTED` no lugar dos três `Error` simples. `src/services/call-service.ts`: `topic` opcional em `createCall`; sem ele os termos da repetição são `['initial', pergunta, expertId]`, `calls.topic` recebe a especialidade do especialista e `EXPERT_TOPIC_MISMATCH` não se aplica; com `topic` (pago e rota HTTP interna) nada muda. `src/domain/errors.ts` (`expertRequiredError`), `src/mcp/api-client.ts` (`publicToolError` com `errorId` aleatório gravado no stderr só com código, `errorId` e tipo do erro; `askExpert` aceita `topic` ausente), `src/mcp/domain-api.ts` |
+| M27.4.2 | `src/mcp/wait.ts` (novo): `waitForAnswer` (consulta a cada 2 s, progresso a cada 15 s, cancelamento interrompe a leitura e o sono, nenhuma leitura depois), `DEFAULT_WAIT_MODE = 'long'` (a constante única do padrão; decisão do responsável de 24/11/2026, começou em `loop`), limites laço 45 s (padrão 40) e longo 270 s. `src/mcp/server.ts`: resultado com `timedOut`, `keepWaiting`, `responseDeadlineAt`, `secondsRemaining`, `activity`, `draftParts` e o texto de esperar de novo; com resposta, lembra `ask_expert` com `callId` e `stop_responses`; progresso com `activity` e `draftParts`, nunca o conteúdo. `src/mcp/fetch.ts`: só `wait_for_answer` com `progressToken` no modo longo responde por SSE (o servidor fecha quando o fluxo termina). `vercel.json`: `api/mcp.ts` com `maxDuration` 300 |
+| M27.4.3 | Descrições de `ask_expert`, `wait_for_answer` e `get_answer`; `src/mcp/instructions.ts` (`WAIT_INSTRUCTIONS` nas instruções gratuitas e pagas; sem a exigência de `topic`; partes e `activity`); `docs/public-access.md` (seção “Asking and waiting”) e `README.md` |
+| M27.4.4 | `test/mcp-ask-wait.test.ts` (22 testes, temporizadores falsos) e `test/mcp-ask-expert.integration.test.ts` (6 testes, PostgreSQL descartável, convite aceito de verdade) |
+| M27.4.5 | Medição abaixo; `medir_m27_4_5.mjs` no rascunho da sessão |
+
+### Evidências (critérios da M27.4)
+
+| Critério | Teste e resultado |
+|---|---|
+| 1. `expertId` de convite aceito, sem `topic`, abre a consulta com a especialidade | `mcp-ask-expert.integration` “criterion 1…”: `calls.topic` = ‘Research’ |
+| 2. `topic` fora do esquema gratuito; `topic` antigo ignorado | `mcp-ask-wait` “criterion 2…”, “the paid flow keeps topic…”; `mcp-ask-expert.integration` “criterion 2…” |
+| 3. Repetição devolve a mesma consulta; conflito com pergunta ou `expertId` diferentes | `mcp-ask-expert.integration` “criterion 3: the same requestId returns…” (uma só chamada, `calls.topic` intacto) e “…is a conflict” (`IDEMPOTENCY_CONFLICT`) |
+| 4. Sem `expertId`: `EXPERT_REQUIRED` | `mcp-ask-wait` “criterion 4…”; `mcp-ask-expert.integration` “criterion 4…” |
+| 5. Nenhum `Error` simples genérico; `errorId` no log | `mcp-ask-wait` “criterion 5…” (três) |
+| 6. `keepWaiting`, prazo e texto; vencido, falso | `mcp-ask-wait` “criterion 6…” (dois) |
+| 7. `tools/list` e instruções | `mcp-ask-wait` “criterion 7…” (três) |
+| 8. Contrato antigo válido | `mcp-ask-wait` “criterion 8…”; `continuous-consultation` e `mcp-long-answer` sem alteração |
+| 9. Medição por cliente; sem `progressToken`, laço | tabela abaixo; `mcp-ask-wait` “loop mode…”, “criterion 9: the default mode is long…” e “criterion 9: waitMode loop forces the loop…”. Padrão: chamada longa (decisão do responsável) |
+| 10. Resposta no meio encerra na hora; cancelamento sem leitura pendente | `mcp-ask-wait` “criterion 10…” (dois) |
+| 11. `drafting` não encerra; progresso sem conteúdo | `mcp-ask-wait` “criterion 11…” e o teste do transporte HTTP |
+
+**Medição do modo longo (M27.4.5, 24/11/2026, sem custo e sem produção):** servidor MCP local descartável sobre SSE, cuja ferramenta `espera` segura a chamada e envia progresso a cada 15 s, e o cliente do próprio SDK.
+
+| Cliente | Versão | Cenário | Resultado | Tempo |
+|---|---|---|---|---|
+| Cliente do SDK MCP | 1.32.2 (Node 24.12.0) | 60 s, sem progresso, prazo padrão (60 s) | Falhou: `-32001 Request timed out` | 60,0 s |
+| Cliente do SDK MCP | 1.32.2 | 100 s, sem progresso, prazo padrão (60 s) | Falhou: `-32001 Request timed out` | 60,0 s |
+| Cliente do SDK MCP | 1.32.2 | 100 s, com progresso (3 notificações), sem `resetTimeoutOnProgress` | Falhou: `-32001 Request timed out` | 60,0 s |
+| Cliente do SDK MCP | 1.32.2 | 60 s, com progresso e `resetTimeoutOnProgress` | Chegou ao fim (3 notificações) | 60,0 s |
+| Cliente do SDK MCP | 1.32.2 | 100 s, com progresso e `resetTimeoutOnProgress` | Chegou ao fim (6 notificações) | 100,0 s |
+| Claude Code (`claude`) | — | 100 s | não medido localmente; transferido para o ensaio em produção da M27.6 por decisão do responsável (24/11/2026) | — |
+| Codex (`codex`) | 0.160.0 | 100 s | não medido localmente; transferido para o ensaio em produção da M27.6 por decisão do responsável (24/11/2026) | — |
+
+Leitura: o modo longo só chega ao fim quando o cliente envia `progressToken` **e** renova o prazo a cada progresso; só o progresso, sem renovar o prazo, não impede o vencimento aos 60 s. **Decisão do responsável (24/11/2026):** o padrão é a chamada longa; no ensaio em produção da M27.6 mede-se por cliente (Claude Code, Codex, ChatGPT) e o laço volta a ser o padrão se a chamada longa não chegar ao fim. **Risco:** um cliente que envie `progressToken` mas não renove o prazo a cada progresso vence a chamada longa (medido com o SDK: só chega ao fim com `resetTimeoutOnProgress`).
+
+- **Mutações** (`mutar_m27_4.py`, no rascunho da sessão; restaura byte a byte e confere o `git diff`): 9 mortas de 9: a impressão digital volta a guardar o `topic`; um `topic` antigo vira erro; `EXPERT_REQUIRED` vira `Error` simples; `keepWaiting` sempre verdadeiro; `drafting` encerra a espera; o progresso carrega conteúdo; o cancelamento não interrompe a espera; o laço sem o teto de 45 s; o erro desconhecido sem o registro do `errorId`.
+- **Suíte (rodada após a decisão do padrão longo, 24/11/2026):** `tsc` e `lint` limpos. `mcp-ask-wait` 22 e `mcp-ask-expert.integration` 6; 13 arquivos (`mcp-ask-wait`, `mcp-ask-expert.integration`, `mcp-long-answer`, `continuous-consultation`, `public-mcp`, `public-function`, `vercel-routing`, `mcp-buyer`, `mcp.stdio`, `fastify-function`, `free-function-hours`, `public-mcp.integration`, `public-access.integration`): 218 de 220 aprovados em 294 s. As 2 falhas são de `public-access.integration` (script de operador `scripts/public-access.ts` e o arquivo `output/m4-operator-test-*.env` que ele grava), sem relação com o MCP nem com os arquivos alterados; não reproduzidas em `HEAD`. Na rodada anterior, `whatsapp-consultations.integration` tinha 1 falha pré-existente (“maps Reply exactly…”, reproduzida com o `call-service.ts` de `HEAD`). Mutações novamente 9 de 9. Cobertura não medida (provedor não instalado).
+
+### Decisões de implementação e desvios
+
+- **`awaiting_acceptance` conta como espera aberta** (refino, §5.5): o convite do Telegram ainda aberto devolve `keepWaiting: true` com o prazo `invitationExpiresAt`; a regra literal (“sessão ativa”) mandaria o agente desistir de um aceite possível. Anotado no PRD.
+- **`keepWaiting: false` também com resposta ou consulta encerrada** (campo novo opcional), e `timeoutSeconds` passou a ser opcional (padrão por modo: 40 s no laço, 270 s no longo). Sem `expertSession`, o resultado traz só `timedOut: true` e manda ler `get_answer`.
+- **Transporte e progresso (para decidir):** o handler de produção (`createMcpFetchHandler`, função da Vercel) responde sempre em JSON único (`enableJsonResponse: true`), então o progresso nunca chegaria ao cliente. Implementado o que o PRD pede para “quando o transporte permitir”: só a chamada de `wait_for_answer` com `progressToken` no modo longo responde por SSE; as demais seguem em JSON. Como o padrão é o laço, **nada muda em produção hoje**. Verificado em teste do handler e no servidor local; não verificado na Vercel (sem deploy): a resposta em fluxo na função da Vercel e o limite de 300 s do plano ficam para a M27.6. A Fastify local (`http.ts`) já responde por SSE sem mudança.
+- **Cancelamento e consulta ao banco em andamento:** o laço nunca inicia leitura depois do cancelamento e passa o sinal à API, mas a leitura em voo do `pg` do pool não é abortada (sem suporte a sinal); ela termina sozinha em milissegundos. Proposta se for preciso garantia estrita: esperar a leitura em voo terminar antes de devolver, com limite curto.
+- **Repetições que cruzem a publicação:** uma chamada gravada com a impressão digital antiga (com `topic`) e repetida com o mesmo `requestId` depois da publicação vira `IDEMPOTENCY_CONFLICT`. Só afeta repetição entre o deploy e a chamada original.
+- **CLIs não medidas localmente:** transferidas para o ensaio em produção da M27.6 por decisão do responsável (24/11/2026); nenhuma CLI foi executada.
+- **Padrão de espera (24/11/2026):** `DEFAULT_WAIT_MODE` passou a `'long'`. Com `progressToken`: chamada longa (padrão 270 s, teto 270 s, progresso a cada 15 s, SSE); sem ele: laço (40 s, teto 45 s); `waitMode: 'loop'` força o laço. Com o padrão novo, nada mais muda em `fetch.ts` (SSE só para `wait_for_answer` com `progressToken`), mas **produção passa a transmitir por SSE** nas chamadas com progresso, ainda não testado na Vercel (M27.6).
+- **Não feito (fora da M27.4):** escolha do padrão (laço ou longo), deploy e confirmação do limite de 300 s da Vercel (M27.6), diagnóstico do worker (M27.5).
+
+### Pendente
+
+- Aprovação da M27.4 (a medição por cliente ficou para o ensaio da M27.6, por decisão do responsável).
+- Próximo: M27.5 (`verificar_portao.py --etapa E27 --milestone M27.5` antes de qualquer código).
+
+---
+
 ## 2026-11-24 — E27: M27.3 (Resposta em várias mensagens) — aprovada por critérios
 
 **Branch:** `e27/resposta-especialista-mcp`. Commits de código e de documentação, sem push (não pedido).
