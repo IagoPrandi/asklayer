@@ -1,5 +1,73 @@
 # Worklog
 
+## 2026-11-23 — E26: M26.3 (Serviço e rotas) — aprovada por critérios
+
+**Branch:** `e26/historico-especialista`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (SKILL.md §3 e `references/modelo-worklog.md` §3), `docs/PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md` (status, M26.3, §5.1, decisões), `docs/PRDs/PRD-Geral-Implementacao.md` (seção PRD-26), a entrada “M26.3 — entregue” deste WORKLOG e, no código, os diffs de `src/accounts/guards.ts`, `src/expert-portal/routes.ts` e `service.ts` e o módulo `src/expert-portal/history.ts`.
+
+**Implementação:** subagente Sonnet (esforço medium), uma rodada de correção (teto de página movido para `normalizeHistoryQuery`); conferência dos critérios, leitura dos pontos de acesso e commits pelo orquestrador. Submilestones e evidências: entrada “M26.3 — entregue” logo abaixo.
+
+- [x] **M26.3 aprovado** (23/11/2026, por critérios) — registro commitado da aprovação (o PRD fica em `docs/PRDs`, ignorado pelo Git).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M26.3 é intermediário (nem a M26.1 nem a última) |
+| Tudo atendido | M26.3.1 a M26.3.3 e os três critérios com teste nomeado (entrada abaixo); nenhum item pendente ou transferido |
+| Suíte limpa | Relatado pelo subagente: 41 testes de integração (26 da M26.2 e 15 das rotas) aprovados, `expert-portal.integration.test.ts` 88 aprovados, 67 do `expert-portal.test.ts`; mutações 7 de 7 mortas; `tsc` e `eslint` limpos. Conferido por mim, só nos unitários e nos tipos: os quatro arquivos unitários do portal e das contas (`expert-portal`, `admin-portal`, `accounts-app`, `accounts`) com 171 aprovados em `--pool=vmThreads` e `tsc --noEmit` limpo. **Ambiente:** os testes unitários só carregam com `--pool=vmThreads`; a limitação registrada na M26.2 (“não carregam”) tinha esse contorno, e a asserção da M26.2 passou na execução real. Linha de base unitária do repositório (39 arquivos aprovados, 1 pulado, 1 falho): `test/live-test-startup.test.ts` falha em 4 testes de inicialização do teste “live” (webhook e túnel), sem relação com a etapa, não investigados |
+| Nada a decidir | Nenhuma D-E26 aberta. Refinos `*M26.3:*` sem mudar regra decidida: extensão retrocompatível de `guards.ts` (rota com parâmetro devolve `{ status, render }`; as outras páginas seguem o mesmo caminho); 414 do Fastify para id com mais de 100 caracteres (sem dado e sem sessão; até 100 caracteres, 404 idêntico); troca de idioma que volta à lista sem filtros (para a M26.5); teto de página em `normalizeHistoryQuery`, que corrige um defeito da camada da M26.2 em commit `fix` próprio |
+| Documentos consistentes | `verificar_prd.py` sem `FALHA`; `verificar_portao.py --milestone M26.4` conferido depois dos commits |
+| Publicação | Commits `fix(e26)`, `feat(e26)` e `docs(e26)` desta tarefa, sem push; hashes na resposta ao responsável |
+
+Próximo: M26.4 (Adequação do design dos portais), delegada a subagente novo na mesma tarefa.
+
+---
+
+## 2026-11-23 — E26: M26.3 (Serviço e rotas) — entregue
+
+**Branch:** `e26/historico-especialista`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3, §5 e §7, e `references/modelo-worklog.md` §2), `docs/PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md` (inteiro: §4, §5.1, §5.6, §5.7, `### M26.3`, D-E26-1, D-E26-3 e D-E26-6, e as anotações `*M26.2:*` da §5.2), `src/expert-portal/history.ts`, `routes.ts`, `pages.ts`, `copy.ts` e `service.ts`, `src/accounts/guards.ts`, `routes.ts` (`portalResponders` e `setSecurityHeaders`), `pages.ts` (`shell()`) e `app-pages.ts`, `src/expert-portal/browser.ts`, `test/expert-portal.test.ts`, `test/expert-portal.integration.test.ts`, `test/expert-history.integration.test.ts` e `test/helpers/portal-server.ts`. O `PRD.md` da raiz está ausente; o PRD mãe não foi alterado.
+
+**Implementação:** subagente Sonnet, por delegação do orquestrador; aguarda a revisão dele. Nenhum custo real: base local descartável `askhuman_e26_m263_test` (PostgreSQL 17 do contêiner local), criada e apagada nesta tarefa (confirmado: zero bases com esse nome); as outras bases do contêiner não foram tocadas; credenciais lidas do `.env` em tempo de execução, sem exibição nem registro; `node_modules` e dependências intocados; nenhuma migration, CSS ou JavaScript novo.
+
+| Submilestone | Entregue |
+|---|---|
+| M26.3.1 | `src/expert-portal/service.ts`: `loadHistoryView` (valida com `normalizeHistoryQuery`, lê lista e resumo em paralelo, o teto de página vem de `normalizeHistoryQuery`) e `loadSessionView` (sobre `readHistorySession`; `undefined` para sessão alheia, inexistente ou id malformado) |
+| M26.3.2 | `src/expert-portal/routes.ts`: `GET /expert/history` e `GET /expert/history/:id` pelas `sessionGuards`; `src/accounts/guards.ts`: `page(...)` aceita `{ status, render }` além da função (retrocompatível) e, em rota com parâmetro, o `next` do login é o endereço pedido; `HISTORY_PATH` em `pages.ts` |
+| M26.3.3 | `EXPERT_SECTIONS` com `history` entre Perfil e Configurações; `src/expert-portal/history-pages.ts` (novo): `historyPage`, `sessionPage`, `sessionNotFoundPage` e `historyHref`, provisórias, tudo do banco escapado; 30 textos novos em `expertPortuguese` |
+| Testes | `test/expert-portal.test.ts` (unitário: navegação com três links atualizada, mais 6 testes das páginas do histórico), `test/expert-history-routes.integration.test.ts` (novo, 15 testes) e uma linha em `test/expert-portal.integration.test.ts` (a página do histórico no teste do quadro comum) |
+
+### Evidências (critérios da M26.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| Sem sessão redireciona ao login; sessão de outra conta, 404 | `sends a visitor without a session to sign-in, keeping the address it asked for` (302 para `/sign-in?next=…` nas duas rotas); `answers 404, with the same status and body, for another account session, an id that does not exist and a malformed id` (9 ids, mesmo status, corpo e cabeçalhos, sem id nem texto alheio no corpo); `lists only the sessions of the signed-in account`; `shows a deactivated account only the notice, on both routes` (403 com o aviso, nada do histórico) |
+| Parâmetro fora da lista, `q` acima do limite e `page` fora da faixa | `treats a parameter off the list, repeated or of the wrong shape as the default` (10 consultas iguais à sem parâmetro); `treats a q above 80 characters as an empty search and keeps one of 80`; `keeps page one for a page that is zero, negative, text or fractional, and the last page for one past the last` (8 valores viram a página 1 e 5 valores acima do último, até 999.999.999, viram a última, com 25 sessões em 2 páginas de 20 e 5); `preserves the filters in the pagination links` |
+| Navegação com Perfil, Histórico e Configurações em EN e PT | Unitário `lists three links (Profile, History, Settings), no overview, no counters and no link to the agent area (%s)` (sete páginas por idioma) e integração `links the neighbours in the list order and shows the three areas in both languages` |
+| `Cache-Control: no-store` | `answers with Cache-Control no-store on the list, on a session and on the 404` (o cabeçalho vem do gancho de segurança do portal, `setSecurityHeaders`, não de `html()`) |
+| Escape e vazamento (§5.7) | `escapes the database text and shows the evaluation of an own session` (`<script>`, `<b>`, aspas); unitário `escapes the title, the question, the answer and the comment in %s`; `never carries the private comment, the safety signals, the user-side evaluation or the owner hash` (marcadores `INTERNO-SECRETO-123`, `USER-FEEDBACK-SECRET-456`, hash do dono, `personal_data_requested`, `instruction_attempt`, `safetySignals` e `owner_hash` ausentes das páginas, com a conferência de que o banco guarda o comentário interno); `uses the date as the title…` (título de reserva nos dois idiomas, o texto da pergunta nunca é título, comentário com e-mail retido) |
+
+- **Mutações** (`scratchpad/mutar_m26_3.py`, saída em `scratchpad/mutar_m26_3_out.txt`): 7 de 7 mortas. (1) guarda de sessão removida para `/expert/history`: 1 teste falha; (2) sessão de outra conta entregue (serviço sem checagem de dono): 1; (3) `q` sem validação: 1; (4a) sem o teto de página em `history.ts`: 1; (4b) página acima do último não corrigida (`history.ts`): 1; (5) `Cache-Control: no-store` removido: 2; (6) resposta sem escape: 1. Cada arquivo restaurado, com o sha256 conferido; `git status` mostra só os arquivos desta entrega.
+- **Suíte (após a revisão do teto):** `npx vitest run test/expert-history.integration.test.ts test/expert-history-routes.integration.test.ts` (base descartável nova, apagada ao fim): 41 passaram (26 da M26.2 e 15 das rotas), 0 pulados, 72 s; `tsc` e `eslint` limpos em `history.ts`, `service.ts` e no teste da M26.2; as 7 mutações rodadas de novo (7 de 7 mortas, hashes restaurados); os números abaixo são da primeira rodada, e `expert-portal.integration.test.ts` (88) não foi reexecutado depois da mudança do teto, que não toca guardas nem navegação.
+- **Suíte (primeira rodada):** `npx vitest run test/expert-history-routes.integration.test.ts` (base descartável): 15 passaram, 0 pulados, 38 a 56 s. `npx vitest run test/expert-portal.integration.test.ts` sozinho: 88 passaram, 0 pulados, 278 s (guardas e navegação foram tocadas). `npx vitest run --pool=vmThreads test/expert-portal.test.ts`: 67 passaram, 0 pulados, 2,8 s. `npx vitest run --pool=vmThreads test/expert-portal.test.ts test/admin-portal.test.ts test/accounts-app.test.ts test/accounts.test.ts`: 171 passaram (164 da linha de base mais 7 novos), 0 pulados, 8,6 s. `npx tsc --noEmit -p tsconfig.json` limpo. `npx eslint` limpo nos 9 arquivos novos ou alterados. Os unitários só carregam com `--pool=vmThreads` (defeito local do ambiente, anterior à etapa). Não executado: `test/expert-history.integration.test.ts` da M26.2 (a camada `history.ts` não foi alterada), `e22-privacy.integration.test.ts` e a suíte inteira (M26.6).
+
+### Decisões de implementação e desvios
+
+- **Caminho do 404:** o 404 sai pela `sessionGuards`, não por rota própria. Motivo: a rota própria teria de repetir a leitura da sessão, a conta desativada e o redirecionamento; a extensão é de poucas linhas (o `render` pode devolver `{ status, render }`), as páginas existentes não mudam de caminho e o 404 usa a mesma resposta HTML (`html()`) com o mesmo `Content-Language`, `Vary` e cabeçalhos de segurança. Não há teste unitário próprio da `guards.ts` (exigiria simular a sessão); a extensão é provada pelos testes de integração do portal real e o `expert-portal.integration.test.ts` inteiro continua verde (88). Anotado como `*M26.3:*` na §5.1.
+- **`next` em rota com parâmetro:** o redirecionamento ao login da rota `:id` usa o endereço pedido (`/expert/history/<id>`); com o padrão da rota o usuário voltaria a `/expert/history/:id`. Rotas fixas seguem com o caminho de antes.
+- **Defeito em `history.ts` (corrigido na revisão, `fix` à parte):** `normalizeHistoryQuery` aceitava `page` de até nove dígitos, mas o `OFFSET` inteiro de 32 bits de `expert_history_list` estourava; `?page=999999999` dava erro e 503 (achado pelo teste de página fora da faixa). O teto `HISTORY_PAGE_MAX` (107.374.182 = `floor((2^31 − 1) / 20)`, exportado) agora está em `normalizeHistoryQuery`; `listHistory` reduz essa página à última. **Foram alterados `src/expert-portal/history.ts` e `test/expert-history.integration.test.ts` (M26.2)**, que serão commitados à parte como `fix`; o serviço não tem mais teto. No teste da M26.2, `normalises each parameter…` ganhou `999999999` → 107374182 e `turns a page past the last into the last…` ganhou uma página de nove dígitos chegando à última.
+- **Id de sessão com mais de 100 caracteres:** o roteador do Fastify (`maxParamLength` 100) responde 414 antes das guardas, sem dado algum e sem sessão necessária; o 404 único vale para tudo que chega à rota (testado com 100 caracteres). Não alterei a configuração do roteador; se o critério “404 idêntico” precisar cobrir também ids muito longos, é decisão de configuração do portal (por exemplo, `maxParamLength` maior ou um tratador de 414).
+- **Páginas provisórias:** só lista de links, rodadas em texto simples, links de página e de vizinhas; sem formulário de filtros, resumo, estado, etiqueta do WhatsApp, CSS ou JavaScript (M26.5). A troca de idioma no seletor volta à lista sem os filtros (o `languageHref` do quadro usa só o caminho); refino para a M26.5.
+- **Não feito (fora da M26.3):** desenho final das páginas, filtros em formulário, resumo e gráfico, balões e CSS (M26.5); adequação de design (M26.4); capturas e varredura visual (M26.5 e M26.6); `PRD-Geral-Implementacao.md` intocado.
+
+### Pendente
+
+- Revisão do orquestrador e aprovação da M26.3 (caixas desmarcadas no PRD).
+- Decisão sobre o 414 de ids com mais de 100 caracteres (acima). O teto de `page` já está em `normalizeHistoryQuery`; o `fix` de `history.ts` e do teste da M26.2 é commitado à parte.
+
+---
+
 ## 2026-11-23 — E26: M26.2 (Leitura segura no banco) — aprovada por critérios
 
 **Branch:** `e26/historico-especialista`. Commits de código e de documentação, sem push (não pedido).
