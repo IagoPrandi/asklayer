@@ -1,5 +1,22 @@
 # Worklog
 
+## 2026-11-24 — E27 integrada em `main`: merge e tag `e27-resposta-especialista-mcp`
+
+**Branch:** `e27/resposta-especialista-mcp` → `main`. Merge `--no-ff` `0f7a69c` e tag anotada `e27-resposta-especialista-mcp` no merge. Push das duas branches e da tag na entrada seguinte, depois do envio.
+
+**Documentos abertos antes da tarefa:** os da entrada da segunda publicação, `.claude/skills/prd-etapas/references/modelo-worklog.md` (§5, ordem do encerramento) e `docs/PRDs/PRD-Geral-Implementacao.md`.
+
+O responsável: “autorizo” (merge `--no-ff` em `main`, tag `e27-resposta-especialista-mcp` e push das duas branches).
+
+| Item | Registro |
+|---|---|
+| Autorização | Cobre o merge, a tag e o push; as publicações em produção já estavam autorizadas (“publicação conjunta também está autorizada” e “autorizo”) |
+| Merge e tag | Merge `--no-ff` `0f7a69c` em `main`, a partir de `5608cd2`; tag anotada no merge, com as pendências no texto. A árvore de `main` depois do merge é a do pacote publicado (`24fc270` mais documentos) |
+| **Não é encerramento da etapa** | A M27.6 e a Definition of Done **não foram aceitas explicitamente**: o “aceito DoD” do responsável veio antes dos achados do ensaio e do que ficou aberto. Ficam pendentes: (1) medição da chamada longa por cliente e do SSE na Vercel, (2) espera do aceite com `timeoutSeconds` em produção, num cliente que atualize o esquema do MCP, (3) aceite explícito da M27.4.6, da M27.4.7, da M27.6 e da Definition of Done com esses itens pendentes. Os itens da DoD seguem desmarcados no PRD |
+| Verificação | Suíte inteira em `24fc270`: nenhuma falha nova em relação a `main`; `verificar_prd.py` e `check_prds.py` sem falha |
+
+---
+
 ## 2026-11-24 — E27: segunda publicação (worker e Vercel) e segundo ensaio real
 
 **Branch:** `e27/resposta-especialista-mcp`, revisão publicada `24fc270` (código de produto do commit `0ea1484`). Sem migration.
