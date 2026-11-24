@@ -5,8 +5,12 @@ import { accountPage, activityPage, appsPage, connectPage, keysPage } from '../s
 import { consentPage, signInPage } from '../src/accounts/pages.js';
 import { portalResponders, registerAssetRoutes, setSecurityHeaders } from '../src/accounts/routes.js';
 import type { Language } from '../src/expert-landing/i18n.js';
+import { accessDeniedPage, expertPage, expertsPage, queuePage } from '../src/admin/pages.js';
+import type { ExpertDetail, ExpertSummary } from '../src/admin/experts.js';
+import { historyPage, sessionPage } from '../src/expert-portal/history-pages.js';
+import type { HistoryItem, HistorySession } from '../src/expert-portal/history.js';
 import { profilePage, settingsPage } from '../src/expert-portal/pages.js';
-import type { ExpertView } from '../src/expert-portal/service.js';
+import type { ExpertView, HistoryView } from '../src/expert-portal/service.js';
 
 // Standalone visual review. Only this loopback server renders the example account without a session.
 const host = '127.0.0.1';
@@ -42,6 +46,57 @@ const states = {
   semvinculo: { link: { kind: 'none' }, steps: { link: false, profile: false, terms: false, free: false }, eligible: false, stopped: false },
 } satisfies Record<string, ExpertView>;
 const privacy = { discloseName: true, discloseLocation: false, discloseOrganization: true, publicOrganization: 'Exemplo Ltda', acceptDocuments: false, acceptImages: false, acceptAudio: false, discloseEmail: true, discloseLinkedin: true, version: 1 };
+
+/** Fictional history: eight sessions in every state, on page 2 of 5, and one session of three rounds with evaluations. */
+const historyItem = (n: number, state: HistoryItem['state'], title: string | null, answers: number): HistoryItem => ({
+  id: `00000000-0000-4000-8000-00000000000${n}`, startedAt: new Date(Date.UTC(2026, 10, 20 - n, 14, 30)), title, answers,
+  rated: state === 'ok' || state === 'attention' ? answers : 0, attention: state === 'attention' ? 2 : 0, met: state === 'ok' ? answers * 4 : 6, assessed: state === 'ok' || state === 'attention' ? answers * 4 : 0, state,
+});
+const historyView: HistoryView = {
+  page: {
+    filters: { q: '', period: 'all', status: 'all', sort: 'recent', page: 2 }, total: 97, page: 2, pageCount: 5, pageSize: 20,
+    items: [
+      historyItem(1, 'ok', 'Inventory planning for a small online store', 3), historyItem(2, 'attention', 'Choosing a message queue for order events', 2),
+      historyItem(3, 'pending', 'Reviewing a warehouse picking route', 1), historyItem(4, 'missing', 'Cost of a second distribution centre', 1),
+      historyItem(5, 'none', null, 0), historyItem(6, 'ok', 'Supplier contract clauses on late delivery and penalties for a very long title that must stay on one line', 4),
+      historyItem(7, 'attention', 'Forecasting seasonal demand', 2), historyItem(8, 'ok', 'Packaging standards for export', 1),
+    ],
+  },
+  summary: {
+    total: { met: 40, partiallyMet: 6, notMet: 2, assessed: 48 },
+    byCriterion: {
+      relevance: { met: 11, partiallyMet: 1, notMet: 0, assessed: 12 }, completeness: { met: 9, partiallyMet: 2, notMet: 1, assessed: 12 },
+      clarity: { met: 11, partiallyMet: 1, notMet: 0, assessed: 12 }, usefulness: { met: 9, partiallyMet: 2, notMet: 1, assessed: 12 },
+    },
+    byMonth: [{ month: '2026-10', met: 18, assessed: 24 }, { month: '2026-11', met: 22, assessed: 24 }],
+  },
+};
+const historySession: HistorySession = {
+  title: 'Inventory planning for a small online store', startedAt: new Date('2026-11-19T14:30:00Z'), state: 'attention', whatsappAccepted: true,
+  previousId: historyView.page.items[0]!.id, nextId: historyView.page.items[2]!.id,
+  rounds: [
+    { number: 1, question: 'How often should a store with 300 products recount its stock?', questionAt: new Date('2026-11-19T14:30:00Z'), answer: 'Count fast-moving items monthly and the rest twice a year.', answerAt: new Date('2026-11-19T15:02:00Z'),
+      criteria: { relevance: 'met', completeness: 'met', clarity: 'met', usefulness: 'met' }, specialistComment: 'Clear and directly applicable.', commentWithheld: false, answerState: 'rated' },
+    { number: 2, question: 'Which tool would you use for the counts?', questionAt: new Date('2026-11-19T15:10:00Z'), answer: 'A spreadsheet is enough up to a few hundred products.', answerAt: new Date('2026-11-19T15:25:00Z'),
+      criteria: { relevance: 'met', completeness: 'partially_met', clarity: 'met', usefulness: 'not_met' }, specialistComment: 'It could name one concrete tool.', commentWithheld: false, answerState: 'rated' },
+    { number: 3, question: 'And for a second warehouse?', questionAt: new Date('2026-11-19T16:00:00Z'), answer: 'Then a stock system with locations becomes worthwhile.', answerAt: new Date('2026-11-19T16:20:00Z'),
+      criteria: null, specialistComment: null, commentWithheld: false, answerState: 'pending' },
+  ],
+};
+
+/** Fictional admin data: the review queue, the search and one specialist with every block the detail page has. */
+const adminChecklist = (done: boolean) => ({ link: done, profile: done, terms: done, free: done });
+const adminExpert = (n: number, status: ExpertSummary['status'], done: boolean): ExpertSummary => ({
+  id: `10000000-0000-4000-8000-00000000000${n}`, name: `Especialista ${n}`, specialty: 'Software engineering', linkedin: n % 2 ? 'https://www.linkedin.com/in/exemplo' : null,
+  status, note: null, profileSaved: n !== 3, checklist: adminChecklist(done), eligible: done && status === 'approved', submittedAt: done ? new Date('2026-11-18T10:00:00Z') : null,
+});
+const adminItems = [adminExpert(1, 'pending_review', true), adminExpert(2, 'needs_information', false), adminExpert(3, 'approved', true), adminExpert(4, 'suspended', true)];
+const adminDetail: ExpertDetail = {
+  ...adminItems[0]!, education: 'Computer science', charges: false, pausedAt: null, accountEmail: 'marina@example.test',
+  channels: [{ channel: 'whatsapp', destination: '••••4827', active: true, consentAt: new Date('2026-11-18T09:00:00Z'), consentVersion: '1' }],
+  history: [{ kind: 'submitted', actor: 'expert', from: null, to: 'pending_review', note: null, createdAt: new Date('2026-11-18T10:00:00Z') }],
+  audit: [{ id: 'a1', actor: 'admin@example.test', action: 'expert_information_requested', targetType: 'expert', targetId: adminItems[0]!.id, justification: 'Please describe your logistics experience.', metadata: {}, createdAt: new Date('2026-11-19T10:00:00Z') }],
+};
 
 const labels = {
   en: 'Visual preview · Sample data · Changes are not saved',
@@ -83,6 +138,13 @@ preview('/app/keys', language => keysPage({ language, supportEmail, keys: [] }))
 preview('/app/apps', language => appsPage({ language, supportEmail, apps: [] }));
 preview('/app/activity', language => activityPage({ language, supportEmail, activity: { items: [], page: 1, hasNext: false } }));
 preview('/app/account', language => accountPage({ language, supportEmail, email: specialist.expert.email }));
+
+preview('/expert/history', language => historyPage(historyView, expertContext(language)));
+preview('/expert/history/:id', language => sessionPage(historySession, historyView.page.items[1]!.id, expertContext(language)));
+preview('/admin', language => queuePage({ language, supportEmail, queue: { items: adminItems, page: 1, hasNext: true } }));
+preview('/admin/experts', language => expertsPage({ language, supportEmail, result: { items: adminItems, page: 1, hasNext: false }, status: undefined, specialty: '' }));
+preview('/admin/experts/:id', language => expertPage({ language, supportEmail, expert: adminDetail }));
+preview('/admin/denied', language => accessDeniedPage({ language, supportEmail }));
 
 app.get('/preview-controls.js', (_request, reply) => reply.type('application/javascript; charset=utf-8').send(`
   for (const button of document.querySelectorAll(
