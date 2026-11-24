@@ -1,5 +1,54 @@
 # Worklog
 
+## 2026-11-24 — E26: M26.4 (Adequação do design dos portais) — aprovada por critérios
+
+**Branch:** `e26/historico-especialista`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (SKILL.md §3 e `references/modelo-worklog.md` §3), `.claude/skills/askhuman-design/SKILL.md`, `docs/PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md` (status, M26.4, §5.5, D-E26-5), `docs/PRDs/PRD-Geral-Implementacao.md` (seção PRD-26), a entrada “M26.4 — entregue” deste WORKLOG, o diff de `src/accounts/accounts.css` e as capturas “depois” do Perfil e do login.
+
+**Implementação:** subagente Sonnet (esforço medium), sem rodada de correção; conferência dos critérios, leitura do diff do CSS, das capturas e dos testes pelo orquestrador. Submilestones e evidências: entrada “M26.4 — entregue” logo abaixo.
+
+- [x] **M26.4 aprovado** (24/11/2026, por critérios) — registro commitado da aprovação (o PRD fica em `docs/PRDs`, ignorado pelo Git).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M26.4 é intermediário (nem a M26.1 nem a última) |
+| Tudo atendido | M26.4.1 a M26.4.3 e os quatro critérios com evidência medida (entrada abaixo): cores computadas de borda e de texto iguais às da landing, contrastes do botão escuro e dos selos, 64 capturas sem overflow nem erro de console, testes dos portais verdes; nenhum item pendente ou transferido |
+| Suíte limpa | Relatado pelo subagente: `test/accounts-css.test.ts` (3 testes) e mutações de sanidade 2 de 2 mortas; `tsc` e `eslint` limpos; testes de integração não rodados porque nenhum afirma conteúdo do CSS (só que o arquivo é servido) e o HTML não mudou. Conferido por mim: 174 testes unitários aprovados (`expert-portal`, `admin-portal`, `accounts-app`, `accounts`, `accounts-css`, em `--pool=vmThreads`) e `tsc --noEmit` limpo |
+| Nada a decidir | Nenhuma D-E26 aberta. Questões do subagente, todas refinos ou itens já planejados sem mudar regra decidida: `.button.danger`, `.banner.warn` e `.callout.warn` mantêm a cor de erro (o pedido não os incluía; um token `--edge-error` fica como possibilidade para a M26.6); o selo neutro `.chip.neutral` não existe e é criado na M26.5 com os estados do histórico; `.decision-box` e `.skip` passaram a `--edge` como contêineres (anotado como `*M26.4:*`); a baixa razão de contraste das bordas dos campos (1,68:1 sobre branco) é o efeito da decisão do responsável. Não medido: foco e estado pressionado do botão escuro (o CSS não os altera) |
+| Documentos consistentes | `verificar_prd.py` sem `FALHA`; `verificar_portao.py --milestone M26.5` conferido depois dos commits |
+| Publicação | Commits `feat(e26)` e `docs(e26)` desta tarefa, sem push; hashes na resposta ao responsável |
+
+Próximo: M26.5 (Páginas do Histórico), delegada a subagente novo na mesma tarefa.
+
+---
+
+## 2026-11-23 — E26: M26.4 (Adequação do design dos portais) — entregue
+
+**Branch:** `e26/historico-especialista`. Sem commit: aguarda a revisão do orquestrador.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/askhuman-design/SKILL.md` (inteiro), skill `prd-etapas` (`SKILL.md` §3, §5 e §7, e `references/modelo-worklog.md` §2), `docs/PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md` (§5.5, `### M26.4`, D-E26-5, achado 11 e riscos), `src/expert-landing/landing.css` (linhas 38 a 50), `src/accounts/accounts.css` (inteiro), `src/accounts/pages.ts` (`shell()`), `src/admin/pages.ts`, `src/admin/experts.ts` (tipos), `src/expert-portal/history-pages.ts` e `history.ts`, `scripts/preview-portal-ui.ts`. O `PRD.md` da raiz está ausente; o PRD mãe não foi alterado.
+
+Nenhum custo real e nenhuma base de dados (a prévia usa dados fictícios; testes de integração não rodados: nenhum afirma CSS e o HTML não mudou). `landing.css`, dependências, HTML e textos intactos.
+
+| Submilestone | Entregue |
+|---|---|
+| M26.4.1 | `--edge`, `--edge-green` e `--edge-warn` em `:root` de `src/accounts/accounts.css`, com comentário apontando `landing.css`. `/admin` carrega a mesma folha pelo `shell()`: um lugar só |
+| M26.4.2 | Só CSS: botão, botão secundário (texto `--link`, borda `--edge-green`), `input`, `select`, `textarea`, painéis, cartões, notas, selos e contêineres passam às bordas suaves; `.chip::before` e `.chip.warn::before` removidos. Mantidos: separadores `--line`, `.button.danger`, `.banner.warn`, `.callout.warn` e campo inválido (cor de erro) |
+| M26.4.3 | `scripts/preview-portal-ui.ts`: `/expert/history`, `/expert/history/:id`, `/admin`, `/admin/experts`, `/admin/experts/:id`, `/admin/denied`. 64 capturas antes e depois (16 páginas, EN e PT, 1440 e 390 px) em `scratchpad/m264/antes` e `depois` |
+| Teste | `test/accounts-css.test.ts` (3 asserções; os valores vêm do `landing.css`) |
+
+| Verificação | Resultado |
+|---|---|
+| Unitários | `npx vitest run --pool=vmThreads` nos quatro arquivos dos portais e das contas e no novo: 174 aprovados |
+| Tipos e lint | `tsc --noEmit` e `eslint` (prévia e teste novo) limpos |
+| Mutação | 2 de 2 mortas (remover `--edge-warn`; recolocar `::before` no `.chip`), hash restaurado |
+| Cores computadas (Edge) | botão e campo `rgba(78,52,46,.28)`; secundário borda `rgba(48,101,60,.4)` e texto `rgb(48,101,60)`; selo bom `rgba(48,101,60,.4)`; selo de atenção `rgba(138,90,0,.45)` com texto `rgb(92,59,0)`; painel `rgba(78,52,46,.28)` |
+| Contraste | branco sobre botão 5,50:1 (repouso), 6,88:1 (hover), 4,67:1 (desabilitado); selos 9,77:1 e 8,92:1 |
+| Overflow e console | 64 páginas: 0 overflow horizontal, 0 erro de console ou de rede |
+
+---
+
 ## 2026-11-23 — E26: M26.3 (Serviço e rotas) — aprovada por critérios
 
 **Branch:** `e26/historico-especialista`. Commits de código e de documentação, sem push (não pedido).
