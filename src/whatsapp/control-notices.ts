@@ -7,12 +7,12 @@ import type { InboxRow } from './inbox.js';
 import { validateWhatsAppText } from './client.js';
 
 /** Private command responses, not consultation output. No arbitrary enqueue API. */
-export async function queueControlNotice(client: DatabaseClient, event: InboxRow, content: string, revision?: string) {
+export async function queueControlNotice(client: DatabaseClient, event: Pick<InboxRow, 'id'>, content: string, revision?: string) {
   validateWhatsAppText(content);
   const row = (await client.query<{ id: string }>(`INSERT INTO whatsapp_control_notices
     (input_event_id,business_account_id,external_user_id,content,content_digest,revision)
     SELECT id,business_account_id,external_user_id,$2,$3,$4 FROM channel_inbox_events
-    WHERE id=$1 AND kind='text' RETURNING id`, [event.id, content, digest(content), revision ?? null])).rows[0];
+    WHERE id=$1 AND kind IN ('text','unsupported') RETURNING id`, [event.id, content, digest(content), revision ?? null])).rows[0];
   if (!row) throw new Error('BAILEYS_CONTROL_ORIGIN_REQUIRED');
   return row.id;
 }
@@ -34,7 +34,7 @@ export class WhatsAppControlNotices {
         `SELECT n.* FROM whatsapp_control_notices n JOIN channel_inbox_events e ON e.id=n.input_event_id
           JOIN baileys_accounts b ON b.namespace=n.business_account_id
           WHERE n.business_account_id=$1 AND b.account_jid=$2 AND n.state='pending'
-            AND e.business_account_id=n.business_account_id AND e.external_user_id=n.external_user_id AND e.kind='text'
+            AND e.business_account_id=n.business_account_id AND e.external_user_id=n.external_user_id AND e.kind IN ('text','unsupported')
           ORDER BY n.created_at,n.id LIMIT 1 FOR UPDATE OF n SKIP LOCKED`, [this.account.namespace, this.account.accountJid])).rows[0];
       if (!row) return;
       if (digest(row.content) !== row.content_digest) throw new Error('BAILEYS_CONTROL_CONTENT_CHANGED');

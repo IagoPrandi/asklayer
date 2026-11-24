@@ -75,11 +75,13 @@ export function buildApp({
     const transportCounts = new Map<string, number>();
     app.addHook('onReady', async () => {
       const { startBaileysRuntime } = await import('./whatsapp/baileys/runtime.js');
-      baileys = await startBaileysRuntime(pool, whatsapp, privacy, code => {
+      baileys = await startBaileysRuntime(pool, whatsapp, privacy, line => {
+        // A diagnostic line is the code, optionally followed by fixed fields (BAILEYS_WORKER_SLOW_TICK); count by code.
+        const [code = line, ...fields] = line.split(' ');
         const count = (transportCounts.get(code) ?? 0) + 1;
         transportCounts.set(code, count);
         if (/FAILED|LOST|REVOKED|ERROR/.test(code)) app.log.error({ code, count }, 'WhatsApp transport failure');
-        else app.log.info({ code, count }, 'WhatsApp transport event');
+        else app.log.info({ code, count, ...(fields.length ? { fields: fields.join(' ') } : {}) }, 'WhatsApp transport event');
       }, undefined, true,payments);
     });
     app.addHook('onClose', async () => { await baileys?.stop(); });

@@ -482,7 +482,15 @@ describe('WhatsApp M4 consultations',()=>{
     await send('Loose answer');expect((await calls.getCall(call.callId,token)).messages).toEqual([]);
     await send('Foreign answer',stanza,'772@lid');expect((await calls.getCall(call.callId,token)).messages).toEqual([]);
     const id=randomUUID();await send('Initial answer',stanza,user,id);await send('Initial answer',stanza,user,id);
+    // M27.3: loose text is a draft that is not sent, and the Reply adds to it (the duplicate event adds nothing); only the confirmation sends one answer.
+    expect((await calls.getCall(call.callId,token)).messages).toEqual([]);
+    const draft=(await pool.query<{content:string;parts:number}>('SELECT content,parts FROM expert_answer_drafts WHERE identity_id=$1',[identityId])).rows;
+    expect(draft).toEqual([{content:'Loose answer\n\nInitial answer',parts:2}]);
+    const controls=new WhatsAppControlNotices(pool,account,transport);
+    while(await controls.dispatchNext()) { /* claim the review before confirming */ }
+    await send('YES');
     const answer=await calls.getCall(call.callId,token);expect(answer.messages).toHaveLength(1);expect(answer.messages[0]!.replyTo?.kind).toBe('initial_question');
+    expect(answer.messages[0]!.content).toBe('Loose answer\n\nInitial answer');
     const follow=await calls.addUserMessage(call.callId,'How should it be measured?',undefined,{requestId:randomUUID(),accessToken:token});
     compose();await send('Late supplement',stanza);
     expect((await pool.query('SELECT status,pending_message_id FROM calls')).rows[0]).toEqual({status:'open',pending_message_id:follow.messageId});

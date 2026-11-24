@@ -4,7 +4,8 @@ import type { DatabasePool } from '../../src/db/pool.js';
 import type { ExpertMessenger } from '../../src/telegram/client.js';
 import { CallService } from '../../src/services/call-service.js';
 import { syntheticPrivacy } from './privacy.js';
-import { ANSWER_REVIEW, SESSION_INVITATION, PAID_SESSION_INVITATION } from '../../src/consultations/expert-session.js';
+import { isAnswerReviewText } from '../../src/consultations/answer-notices.js';
+import { SESSION_INVITATION, PAID_SESSION_INVITATION } from '../../src/consultations/expert-session.js';
 
 /** Scripted human for older domain fixtures (history, feedback, attribution).
  * Session UX itself is exercised without this helper in expert-sessions.integration.test.ts.
@@ -25,7 +26,7 @@ export function automaticSpecialist(pool: DatabasePool, messenger: ExpertMesseng
         await service.handleTelegramSession({updateId:automaticUpdateId++,telegramUserId:user,content:'ACCEPT'});
         return;
       }
-      if([ANSWER_REVIEW,'Your answer has been submitted.'].includes(content))return;
+      if(isAnswerReviewText(content)||content==='Your answer has been submitted.')return;
       await sendNotice(user,content);
     };
   }

@@ -1,5 +1,6 @@
 import type { InteractionLanguage } from '../channels/interaction-language.js';
 import { assertNoContactDetails } from '../interactions/contact-guard.js';
+import { ANSWER_PART_CHARACTERS, splitAnswer } from '../consultations/answer-parts.js';
 import { ExpertSessionService, SESSION_INVITATION, PAID_SESSION_INVITATION, sessionText, startResponseWindow } from '../consultations/expert-session.js';
 import type { WhatsAppConsultationService } from '../whatsapp/consultations.js';
 import { readPaymentSummary } from '../payments/service.js';
@@ -11,7 +12,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import type { ConsultationOptions } from '../consultations/schema.js';
 import { consultationContext } from '../consultations/service.js';
 import type { QueryResultRow } from 'pg';
-import { ConflictError, InputError, NotFoundError, ServiceUnavailableError } from '../domain/errors.js';
+import { ConflictError, expertRequiredError, InputError, NotFoundError, ServiceUnavailableError } from '../domain/errors.js';
 import type { CallAnswer, CallStatus, CallSummary } from '../domain/types.js';
 import { readPublicExpert, type IdentityClock } from '../preferences/public-expert.js';
 import { resolveBilling, type EffectiveBilling } from '../preferences/domain.js';
@@ -21,7 +22,7 @@ import type { ExpertMessenger } from '../telegram/client.js';
 import { PrivacyService, questionEnvelope, renderQuestion, digest,freeQuestionEnvelope,paidQuestionEnvelope } from '../interactions/privacy.js';
 import type { QuestionInput } from '../interactions/schema.js';
 import { authorizeCall, authorizeInvestigation } from '../interactions/access.js';
-import { saveInspection } from '../interactions/service.js';
+import { hasAgentFeedback, saveInspection } from '../interactions/service.js';
 import { matchesProfessionalFilters, type ExpertFilters } from '../interactions/schema.js';
 
 interface ExpertRow extends QueryResultRow {
@@ -46,6 +47,7 @@ interface CallRow extends QueryResultRow {
 
 interface MessageRow extends QueryResultRow {
   version: number;
+  delivered_parts: number;
   payment_round: number | null;
   id: string;
   author: 'expert';
@@ -64,7 +66,8 @@ interface CreateCallInput {
   buyerWallet?: string;
   expertId?: string;
   question: QuestionInput;
-  topic: string;
+  /** Absent in the free MCP flow (PRD-27 §5.4): the specialty then comes from the selected specialist. */
+  topic?: string;
 }
 
 interface TelegramReplyInput {
@@ -116,6 +119,8 @@ export class CallService {
     private readonly whatsapp?: () => WhatsAppConsultationService | undefined,
     private readonly noticeDelivery: 'inline' | 'worker' = 'inline',
     private readonly freePrivacy = false,
+    /** PRD-27 §5.9 (D-E27-9): the free connection requires the agent feedback of each released answer before the agent stops a free call. */
+    private readonly requireFeedbackToStop = false,
   ) {
     this.notices = new TelegramNoticeService(pool, messenger);
     this.sessions = new ExpertSessionService(pool,messenger,payments);
@@ -128,21 +133,24 @@ export class CallService {
   async createCall(input: CreateCallInput, allowPaid = true): Promise<CallSummary> {
     const question = renderQuestion(input.question);
     assertNoContactDetails(question);
-    const topic = requireText(input.topic, 'topic');
-    const initialApproval = await this.privacyService.approve(`${questionEnvelope(question)}\nRouting topic\n${topic}`);
+    const requestedTopic = input.topic === undefined ? undefined : requireText(input.topic, 'topic');
+    // Free MCP flow (no topic): the specialist alone routes the call, so the topic is neither required nor part of the replay terms.
+    if (requestedTopic === undefined && !input.expertId) throw expertRequiredError();
+    const initialTerms = requestedTopic === undefined ? ['initial', question, input.expertId ?? null] : ['initial', question, requestedTopic, input.expertId ?? null];
+    const initialApproval = await this.privacyService.approve(requestedTopic === undefined ? questionEnvelope(question) : `${questionEnvelope(question)}\nRouting topic\n${requestedTopic}`);
     const callId = randomUUID();
     const originalMessageId = randomUUID();
 
     const result: CallSummary = await withTransaction(this.pool, async (client) => {
       await this.lockExistingBudget(client, input.buyerWallet);
-      const operation = await this.prepareInvestigationRound(client,input.investigationId,input.accessToken,input.requestId,['initial',question,topic,input.expertId ?? null]);
+      const operation = await this.prepareInvestigationRound(client,input.investigationId,input.accessToken,input.requestId,initialTerms);
       if (operation) {
         const call = (await client.query<CallRow>('SELECT * FROM calls WHERE id=$1',[operation.call_id])).rows[0]!;
         const payment = await this.paymentForMessage(client,call.id,operation.message_id);
         const warning = await this.questionWarning(client,call.id);
         return { callId:call.id,status:call.status,billing:payment ? 'paid' as const : 'free' as const,expert:await readPublicExpert(client,call.expert_id,call.id,this.clock,this.freePrivacy),...(payment ? {payment} : {}),...(warning ? {warning} : {}) };
       }
-      const replay = await this.findPaidReplay(client, input.buyerWallet, input, ['initial', question, topic, input.expertId ?? null]);
+      const replay = await this.findPaidReplay(client, input.buyerWallet, input, initialTerms);
       if (replay) {
         const warning = await this.questionWarning(client,replay.call_id);
         return { callId: replay.call_id, status: replay.call_status, billing: 'paid', expert: await readPublicExpert(client, replay.expert_id, replay.call_id, this.clock),
@@ -150,16 +158,21 @@ export class CallService {
       }
       const expert = input.expertId
         ? await this.lockExpertById(client, input.expertId)
-        : await this.lockAvailableExpertByTopic(client, topic);
-      const matches = await client.query('SELECT 1 FROM experts WHERE id=$1 AND lower(specialty)=lower($2)',[expert.id,topic]);
-      if (!matches.rowCount) throw new InputError('EXPERT_TOPIC_MISMATCH','The selected expert does not match the requested specialty');
+        : await this.lockAvailableExpertByTopic(client, requestedTopic!);
+      // The stored specialty is the specialist's own at creation time; a requested topic must still match it.
+      const specialty = (await client.query<{ specialty: string }>('SELECT specialty FROM experts WHERE id=$1',[expert.id])).rows[0]!.specialty;
+      if (requestedTopic !== undefined) {
+        const matches = await client.query('SELECT 1 FROM experts WHERE id=$1 AND lower(specialty)=lower($2)',[expert.id,requestedTopic]);
+        if (!matches.rowCount) throw new InputError('EXPERT_TOPIC_MISMATCH','The selected expert does not match the requested specialty');
+      }
+      const topic = requestedTopic ?? specialty;
       const billing = this.billingFor(expert);
       if (expert.preferred_channel === 'whatsapp' && billing.mode === 'paid' && !this.whatsapp?.()?.paidEnabled)
         throw new ServiceUnavailableError('WHATSAPP_PAID_NOT_ENABLED','Paid WhatsApp capability must be explicitly enabled');
 
       this.requirePaidAccess(billing, allowPaid);
       if (billing.mode === 'paid')
-        await this.preparePaidRequest(client, input.buyerWallet, input, ['initial', question, topic, input.expertId ?? null]);
+        await this.preparePaidRequest(client, input.buyerWallet, input, initialTerms);
 
       const whatsapp = expert.preferred_channel === 'whatsapp' ? this.whatsapp?.() : undefined;
       const accepted = whatsapp ? await whatsapp.invitations.consume(client,input.investigationId,expert.id,input.question,billing.mode) : undefined;
@@ -202,7 +215,7 @@ export class CallService {
         [originalMessageId, call.id, deliveredQuestion],
       );
       await saveInspection(client,approval,'question',input.investigationId,originalMessageId,deliveredQuestion);
-      await this.recordInvestigationOperation(client,input.investigationId,input.requestId,['initial',question,topic,input.expertId ?? null],call.id,originalMessageId);
+      await this.recordInvestigationOperation(client,input.investigationId,input.requestId,initialTerms,call.id,originalMessageId);
       const warning = await this.questionWarning(client,call.id);
       if (!whatsapp) {
         const invitation = sessionText(billing.mode==='paid' ? PAID_SESSION_INVITATION:SESSION_INVITATION,language);
@@ -217,7 +230,7 @@ export class CallService {
           privacyInspectionId:approval.id,
           callId: call.id, questionMessageId: originalMessageId, expertWallet: expert.wallet_address,
           ...(input.buyerWallet ? { buyerWallet: input.buyerWallet } : {}),
-          ...this.paidTerms(input, ['initial', question, topic, input.expertId ?? null]),
+          ...this.paidTerms(input, initialTerms),
         });
         if (!whatsapp) await client.query(`UPDATE calls SET invitation_expires_at=LEAST(invitation_expires_at,$2::timestamptz-($3::double precision*interval '1 millisecond')) WHERE id=$1`,
           [call.id,payment.deadlineAt,this.payments!.config.responseTimeoutMs]);
@@ -254,7 +267,7 @@ export class CallService {
 
       const messagesResult = await client.query<MessageRow>(
         `
-          SELECT answer.id, answer.author, answer.content, answer.created_at,answer.version,
+          SELECT answer.id, answer.author, answer.content, answer.created_at,answer.version,answer.delivered_parts,
                  paid.round AS payment_round,
                  answer.reply_to_message_id,
                  prompt.content AS reply_to_content,
@@ -276,12 +289,19 @@ export class CallService {
         [callId, call.original_message_id],
       );
 
-      const messageIds = messagesResult.rows.map(({ id }) => id);
-      if (messageIds.length > 0) {
-        await client.query(
-          'UPDATE messages SET delivered_to_agent = true WHERE id = ANY($1::uuid[])',
-          [messageIds],
-        );
+      // PRD-27 §5.3: a read returns about one part (20,000 characters) of the answers, in order. Only what is returned is marked as
+      // delivered; an answer with more parts keeps the later answers waiting so that the order of the conversation is never broken.
+      const delivered: { row: MessageRow; content: string; part: number; partCount: number; hasMore: boolean }[] = [];
+      let budget = ANSWER_PART_CHARACTERS;
+      for (const row of messagesResult.rows) {
+        const parts = splitAnswer(row.content), index = row.delivered_parts;
+        const content = parts[index]!;
+        if (delivered.length > 0 && content.length > budget) break;
+        budget -= content.length;
+        const hasMore = index + 1 < parts.length;
+        delivered.push({ row, content, part: index + 1, partCount: parts.length, hasMore });
+        await client.query('UPDATE messages SET delivered_parts=$2, delivered_to_agent=$3 WHERE id=$1', [row.id, index + 1, !hasMore]);
+        if (hasMore) break;
       }
 
       const payment = await this.currentPayment(client, callId);
@@ -295,13 +315,14 @@ export class CallService {
         topic: call.topic,
         createdAt: call.created_at.toISOString(),
         expert: await readPublicExpert(client, call.expert_id, call.id, this.clock, this.freePrivacy),
-        messages: messagesResult.rows.map((message) => ({
+        messages: delivered.map(({ row: message, content, part, partCount, hasMore }) => ({
           billing: message.payment_round === null ? 'free' as const : 'paid' as const,
           ...(message.payment_round === null ? {} : { round: message.payment_round }),
           id: message.id,
           version:message.version,
           author: message.author,
-          content: message.content,
+          content,
+          ...(partCount > 1 ? { part, partCount, hasMore } : {}),
           createdAt: message.created_at.toISOString(),
           replyTo:
             message.reply_to_message_id && message.reply_to_content !== null
@@ -322,8 +343,23 @@ export class CallService {
     const row=(await client.query<{status:string;invitation_pending:boolean;invitation_expires_at:Date|null;deadline_at:Date|null}>(`SELECT c.status,c.invitation_pending,c.invitation_expires_at,w.deadline_at
       FROM calls c LEFT JOIN consultation_response_windows w ON w.question_id=(SELECT m.id FROM messages m JOIN consultation_response_windows rw ON rw.question_id=m.id WHERE m.call_id=c.id AND m.author='user' ORDER BY m.created_at DESC,m.id DESC LIMIT 1)
       WHERE c.id=$1`,[callId])).rows[0]!;
+    // D-E27-4: the agent sees that the specialist is writing, and how many messages, never what.
+    const parts=row.status==='closed' ? undefined:(await client.query<{parts:number}>('SELECT parts FROM expert_answer_drafts WHERE call_id=$1',[callId])).rows[0]?.parts;
     return {state:row.status==='closed' ? 'ended':row.invitation_pending ? 'awaiting_acceptance':'active',
-      invitationExpiresAt:row.invitation_pending ? row.invitation_expires_at!.toISOString():null,responseDeadlineAt:row.deadline_at?.toISOString() ?? null};
+      invitationExpiresAt:row.invitation_pending ? row.invitation_expires_at!.toISOString():null,responseDeadlineAt:row.deadline_at?.toISOString() ?? null,
+      activity:row.status==='closed' ? 'ended':parts===undefined ? 'idle':'drafting',...(parts===undefined ? {}:{draftParts:parts})};
+  }
+
+  /** The completion rule of the investigation (`hasAgentFeedback`), limited to this consultation; nothing is closed when it fails. */
+  private async requireFeedbackBeforeStop(client: Pick<DatabaseClient,'query'>, callId: string) {
+    const pending = (await client.query<{ id: string; version: number }>(
+      `SELECT m.id,m.version FROM messages m JOIN calls c ON c.id=m.call_id
+       WHERE m.call_id=$1 AND c.investigation_id IS NOT NULL AND m.author='expert' AND m.release_status IN ('not_required','released') AND NOT ${hasAgentFeedback}
+       ORDER BY m.created_at,m.id`, [callId])).rows;
+    if (!pending.length) return;
+    const listed = pending.slice(0, 20).map(row => `answerId ${row.id} answerVersion ${row.version}`).join('; ');
+    throw new ConflictError('FEEDBACK_PENDING',
+      `Record your feedback with record_answer_feedback for each of these answers (${pending.length}): ${listed}${pending.length > 20 ? '; and more (read get_investigation_history)' : ''}. Then call stop_responses again. Nothing was stopped.`);
   }
 
   async stopResponses(callId: string, accessToken?: string): Promise<CallSummary> {
@@ -332,6 +368,10 @@ export class CallService {
       if (this.payments) await this.payments.lockBudgetForCall(client, callId);
       const call = (await client.query<CallRow>('SELECT * FROM calls WHERE id=$1 FOR UPDATE', [callId])).rows[0];
       if (!call) throw new NotFoundError('CALL_NOT_FOUND', 'Call not found');
+      // Only the agent's own request on a free call: the system closes (deadline, window, expired invitation) call sessions.close directly.
+      // This read is only for the rule: the summary below reads the payment after the close, as it always did.
+      const paidBeforeStop = this.requireFeedbackToStop ? await this.currentPayment(client, callId) : undefined;
+      if (this.requireFeedbackToStop && !paidBeforeStop && call.status !== 'closed') await this.requireFeedbackBeforeStop(client, callId);
       await this.sessions.close(client,callId,'The requester ended this session. You can receive new consultation requests.');
       const status = (await client.query<{ status: CallStatus }>('SELECT status FROM calls WHERE id=$1', [callId])).rows[0]!.status;
       const payment = await this.currentPayment(client, callId);

@@ -7,7 +7,7 @@ import { withTransaction, type DatabasePool, type DatabaseClient } from '../../d
 import type { PrivacyService } from '../../interactions/privacy.js';
 import type { BaileysConfig } from '../config.js';
 import { WhatsAppInbox, type WhatsAppInboxExtension } from '../inbox.js';
-import { WhatsAppWorker } from '../worker.js';
+import { WhatsAppWorker, slowTickDiagnostic } from '../worker.js';
 import { checkAuthDirectory, hasBaileysPairedCredentials } from './auth.js';
 import { protectBaileysConsole } from './diagnostics.js';
 import { normalizeBaileysMessages, normalizeBaileysStatuses } from './events.js';
@@ -100,7 +100,7 @@ export class BaileysRuntime {
         }
         return state.connection === 'connected';
       },
-    });
+    }, { onSlowTick: report => emit(slowTickDiagnostic(report)) });
   }
   async start(): Promise<void> {
     await this.session.start();

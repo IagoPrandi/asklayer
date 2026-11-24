@@ -24,6 +24,8 @@ export interface WhatsAppEvent {
     status?: 'sent' | 'delivered' | 'read' | 'failed';
     timestamp?: Date;
     reason?: string;
+    /** Size in characters of a message refused for its length; the content itself is never kept. */
+    length?: number;
 }
 
 export function whatsappLinkHash(content?: string): string | undefined {

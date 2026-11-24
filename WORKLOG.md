@@ -1,5 +1,724 @@
 # Worklog
 
+## 2026-11-24 — E27: segunda publicação (worker e Vercel) e segundo ensaio real
+
+**Branch:** `e27/resposta-especialista-mcp`, revisão publicada `24fc270` (código de produto do commit `0ea1484`). Sem migration.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `askhuman-production-release` e a entrada da primeira publicação deste WORKLOG (receita do worker e da Vercel), PRD da E27 (M27.4.6, M27.4.7, §5.9, §5.10, D-E27-9 a D-E27-11 e M27.6), `src/db/free-roles.ts`, `src/db/migrations/028_api_queue_boundary.up.sql` (gatilho do papel da API na fila de saída).
+
+O responsável: “autorizo” (à pergunta que listava: nova publicação do worker e da Vercel, novo ensaio com o especialista de IA, e merge `--no-ff`, tag `e27-resposta-especialista-mcp` e push das duas branches, “depois da suíte”).
+
+| Item | Registro |
+|---|---|
+| Verificação antes de publicar | Suíte inteira em `f844442`: 2 falhas novas em `payments.integration` (`stopResponses` devolvia o pagamento de antes do fechamento no caminho pago), corrigidas em `0ea1484`. Suíte inteira em `24fc270` (1.552 s): 88 arquivos, 1.738 testes (1.694 aprovados, 11 falhos, 33 pulados); as 11 falhas são pré-existentes (calls 1, payments 3, public-access 2, live-test-startup 4) ou instáveis que passam isoladas (hooks de `expert-portal` e de `accounts`, `telegram-preferences`); 22 testes de `free-api` pulados por erro de configuração das variáveis do subagente e aprovados isolados; os dois de `payments` corrigidos e todos os testes novos da etapa passaram; `tsc` e `lint` com saída 0. **Nenhuma falha nova** em relação a `main` |
+| Pacote | `git archive` de `24fc270` numa pasta curta; 467 arquivos. Contra o pacote da primeira publicação (manifesto `4ff7cfa7…`): 14 alterados (`README.md`, `WORKLOG.md`, PRD geral, `docs/public-access.md`, `src/interactions/feedback-text.ts` e `service.ts`, `src/mcp/api-client.ts`, `fetch.ts`, `instructions.ts`, `server.ts` e `wait.ts`, `src/runtime/free-api.ts`, `src/services/call-service.ts`, `src/whatsapp/feedback-offers.ts`), nenhum acrescentado ou removido. Manifesto SHA-256 `d6da790f724fbcc36e29a792311860ee32433c40134e61ff66b7526d0e3bc2a7` (`output/e27-release/candidate-manifest-2.json`) |
+| Neon | Sem mudança. Antes do corte: ledger até 044, 6 consultas `closed`, nenhum convite pendente nem rascunho, fila de saída (36) e avisos (45) `accepted` |
+| Worker | A fila e a identificação do feedback rodam no worker (`feedback-offers.ts`). Imagem `docker build --platform linux/amd64 --target free-worker` de `24fc270` (ID local `sha256:8731cc664e4fe019692dd60f63cfe4e22b6914e2af432d3d8ee3834f48ebbc88`); `image.tar.gz` de 241.838.080 bytes, SHA-256 `cbe1678b008b555914f2525f5bb01dadbcbc78fa133e58eea9e81d9b9a79435d`; entrega por bucket privado temporário (acesso público bloqueado, AES-256) e URL pré-assinada de 15 minutos; no host o hash conferiu e o ID carregado é `sha256:d8b61fc4022d01b9312eb0286f969a016040527acf81b52e189d3d5ab58efe00`, com as 9 camadas de mesmo resumo (`5fd24113…`) dos dois lados. Bucket removido (conta sem buckets) e arquivo do host apagado |
+| Worker — corte | 20:09 (America/Sao_Paulo; 23:09 UTC), dentro da janela: `systemctl stop` (drenagem graciosa), 0 containers e 0 travas, `image.env` trocado (cópia `image.env.e27-r2-backup`), `systemctl start`. 45 s depois: ativo, container na imagem nova, `/ready` 200, `BAILEYS_CONNECTED` |
+| Vercel — candidato | Preview omitido nesta segunda publicação: o delta é de código do MCP e o Preview não tem as variáveis do projeto de interação (12 de 22 casos dão 500 por desenho, como nas publicações anteriores). Candidato `dpl_7tDmvaYfEyKkCK5PfKrMJ7DdEf4q`, Production com `--skip-domain`, READY: 23 de 23 checks. Alias na base `dpl_HY2GDDbogR9isQeG8zAPW2SaZG71` |
+| Promoção | 20:14:45 `vercel promote`; `check-alias` confirmou `www.useaskhuman.com` no candidato em READY; 23 de 23 checks no domínio sem autenticação da plataforma |
+| Rollback | Vercel: `vercel promote dpl_HY2GDDbogR9isQeG8zAPW2SaZG71`. Worker: restaurar `image.env.e27-r2-backup` (imagem `c4062e24…`, da primeira publicação) e reiniciar. Sem migration a desfazer |
+
+### Segundo ensaio real (24/11/2026, 20:15 a 20:22, conector MCP de produção, especialista de IA)
+
+| Passo | Resultado |
+|---|---|
+| Convite e aceite | Investigação criada e ativada; `invite_expert` enviou o convite; o agente verificou o aceite por conta própria (leituras de `get_expert_invitation` a cada cerca de 20 s, com um aviso ao celular do responsável), sem o usuário avisar; aceito às 20:17 |
+| `get_expert_invitation` com `timeoutSeconds` | **Não exercitado em produção.** O conector guarda o esquema antigo e envia o parâmetro novo como texto: `MCP error -32602 … expected number, received string at timeoutSeconds`. O comportamento está provado nos 17 testes de `mcp-invitation-wait`; o cliente precisa atualizar o esquema (proposta, sem decisão: aceitar número em texto no campo novo) |
+| Resposta 1 | `ask_expert` sem `topic`; 2 `wait_for_answer` com `keepWaiting`, `activity` de `idle` para `drafting` (`draftParts` 1) e resposta entregue |
+| Acompanhamento | `ask_expert` com `callId`; 3 esperas e resposta entregue. Duas respostas liberadas |
+| **`stop_responses` sem feedback** | Recusado: `FEEDBACK_PENDING` com `answerId`/`answerVersion` das duas respostas e “Nothing was stopped” |
+| Feedback e encerramento | `record_answer_feedback` para as duas respostas (com comentário para o especialista, `sharing: system_only`), depois `stop_responses`: consulta `closed` |
+| Oferta e entrega | O responsável respondeu “sim” às 20:22:06; **às 20:22:10 as duas entregas estavam `delivered`**, sem ação do agente. Cabeçalhos: “Feedback sobre sua resposta 1 de 2 (24/11 às 20:19): «Os três principais critérios…»” e “… resposta 2 de 2 (24/11 às 20:21): «Confiabilidade e Precisão…»”. Fila de saída: feedback 1 criado 20:22:06,258 e reivindicado 06,305; feedback 2 criado 06,280 e reivindicado 06,889; os dois `accepted`, na ordem das respostas |
+| Limites | Este conector é um cliente com esquema em cache; a chamada longa por cliente continua sem medição (a espera usou o laço de 25 s). Não verificados em produção: aviso de texto longo e de tipo não suportado, exclusão e edição, página `/expert/history` autenticada |
+
+**Pendências.** (1) Medição da chamada longa por cliente e do SSE na Vercel com um cliente que atualize o esquema do MCP, e a espera do aceite com `timeoutSeconds` no mesmo cliente. (2) Aceite explícito da M27.4.6, da M27.4.7, da M27.6 e da Definition of Done, com a medição acima pendente. (3) Push de `main` gera uma deployment automática: conferir o alias e repetir os checks depois do push.
+
+---
+
+## 2026-11-24 — E27: correção da regressão de `stopResponses` no caminho pago
+
+**Branch:** `e27/resposta-especialista-mcp`. Commit `fix(e27): stopResponses devolve o pagamento pós-fechamento no caminho pago` do orquestrador. A suíte inteira final será refeita neste commit.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, PRD da E27 (M27.4.6, §5.9), `src/services/call-service.ts` (`stopResponses`), `test/payments.integration.test.ts` (as duas falhas) e `test/feedback-before-stop.integration.test.ts`.
+
+Nenhum custo real: PostgreSQL local descartável.
+
+| Item | Registro |
+|---|---|
+| Defeito | A suíte inteira final achou 2 falhas novas em `payments.integration` (“stops a funded round before its deadline…”: `funded` em vez de `refunding`; “keeps a stopped mixed specialist session closed…”: `awaiting_deposit` em vez de `unfunded_expired`). Causa: em f97e86c a leitura de `currentPayment` de `stopResponses` foi movida para antes de `sessions.close`, e o resumo passou a refletir o estado anterior ao fechamento |
+| Correção | `src/services/call-service.ts`: a leitura do resumo voltou para depois do `close`, como em `main`; a regra do feedback usa `paidBeforeStop`, leitura própria antes do `close`, só com `requireFeedbackToStop` ligado. Fora a regra e o parâmetro novo, o método é idêntico ao de `main` (`git diff main`) |
+| Teste de regressão | `feedback-before-stop.integration`: “criterion 2: with the rule on, the summary of a paid stop carries the payment read after the close, and a paid stop needs no feedback” |
+| Mutação | Voltar a leitura do resumo para antes do `close`: o teste novo e os dois de `payments` falham; código restaurado byte a byte |
+| Verificação | `tsc` e `lint` limpos; os dois testes de `payments` aprovados isolados; ver o relatório para o arquivo `payments.integration` inteiro e demais arquivos |
+
+### Verificação relatada pelo subagente
+
+- `payments.integration` inteiro: 93 aprovados e 3 falhas, as pré-existentes (“discovers exact prices…” e os dois “maximum rendered free initial/followup within the Telegram limit”); `feedback-before-stop.integration` 16, `free-api.integration` e `public-mcp.integration` 35 aprovados; `calls.integration` isolado 17 aprovados e 1 falha pré-existente. `tsc` e `lint` limpos.
+
+### Pendente
+
+- Suíte inteira final neste commit; aceite da M27.4.6 e da M27.4.7 pelo responsável.
+
+---
+
+---
+
+## 2026-11-24 — E27: M27.4.6 e M27.4.7 (feedback antes de encerrar, identificação da resposta e espera do convite) — entregues
+
+**Branch:** `e27/resposta-especialista-mcp`. Commits `feat(e27): M27.4.6 e M27.4.7 …` e `docs(e27): …` do orquestrador depois da revisão; aguarda a verificação final e o aceite do responsável. Trabalho feito num worktree isolado (`wt-m2746`, cópia do commit `3097ab8`), sem alterar o checkout principal.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`; skill `prd-etapas` (`SKILL.md` §3, §5, §6 e §7 e `references/modelo-worklog.md` §1 e §2); PRD da E27 (`PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md`: Status, §5.4, §5.5, §5.9, §5.10, `### M27.4` com M27.4.6 e M27.4.7 e os critérios novos, §9 D-E27-5, D-E27-9, D-E27-10 e D-E27-11, §10 riscos) e a estrutura do PRD-23 (`PRD-E23-Feedback-Obrigatorio-MCP.md`, títulos); código: `src/interactions/service.ts`, `feedback-text.ts`, `src/whatsapp/feedback-offers.ts`, `consultations.ts`, `src/channels/outbox.ts` (ordem de entrega), `src/services/call-service.ts` (`stopResponses`), `src/consultations/expert-session.ts` (`close`, `tick`), `src/mcp/server.ts`, `wait.ts`, `fetch.ts`, `api-client.ts`, `domain-api.ts`, `instructions.ts`, `src/runtime/free-api.ts`, `public-api.ts`, `src/http/routes.ts`, `src/whatsapp/invitations.ts`, `src/domain/errors.ts`, `docs/public-access.md`, `README.md`; testes: `test/mcp-ask-wait.test.ts`, `test/mcp-ask-expert.integration.test.ts`, `test/free-api.integration.test.ts`, `test/public-mcp.integration.test.ts`, `test/expert-history.integration.test.ts` (fixtures).
+
+Nenhum custo real: PostgreSQL local descartável, transporte e privacidade simulados, sem Neon, AWS, Vercel nem rede externa.
+
+O responsável (D-E27-9, D-E27-10 e D-E27-11, 24/11/2026): “o agente sempre deveria enviar feedback e isso já foi decidido [...] isso é condição para o agente conseguir encerrar uma sessão: o envio do feedback”; “faça o ajuste do feedback e da espera para receber resposta da abertura da sessão pelo especialista. faça nesse prd”; “quero”.
+
+| Submilestone | Entregue |
+|---|---|
+| M27.4.6 (feedback antes de `stop_responses`) | `src/services/call-service.ts`: `requireFeedbackBeforeStop` recusa o `stopResponses` do agente com `FEEDBACK_PENDING`, a lista (`answerId`, `answerVersion`) e a instrução, antes de qualquer efeito; só com a regra ligada (9º parâmetro, ligada em `src/runtime/free-api.ts`), sem pagamento, com investigação e consulta aberta; reaproveita `hasAgentFeedback` (exportado). Instruções e descrições do MCP com a ordem nova |
+| M27.4.6 (identificação e ordem) | `src/interactions/feedback-text.ts`: número e total (por `(created_at, id)`), data e hora de São Paulo, trecho de 80 grafemas (`Intl.Segmenter`); `feedback-offers.ts`: candidatos por `m.created_at, m.id`, identidade também no despacho; `interactions/service.ts`: o compartilhamento manual usa o mesmo cabeçalho e passa o texto inteiro à inspeção |
+| M27.4.7 (espera do convite) | `src/mcp/server.ts`: `get_expert_invitation` com `timeoutSeconds`; `wait.ts`: `pollUntil` genérico e `waitPlan` (mesma constante `DEFAULT_WAIT_MODE`); `fetch.ts`: SSE também para a espera do convite; `api-client.ts`: sinal de cancelamento; `docs/public-access.md` e `README.md` |
+| Testes | `test/feedback-text.test.ts` (10), `test/mcp-invitation-wait.test.ts` (17), `test/feedback-before-stop.integration.test.ts` (15, PostgreSQL descartável); ajustados `test/free-api.integration.test.ts` (registrar o feedback antes de parar; cabeçalho no envio real) e `test/public-mcp.integration.test.ts` (dois testes que paravam antes do feedback: agora a recusa é afirmada e o fechamento do sistema é simulado) |
+
+### Evidências (critérios novos da M27.4)
+
+| Critério | Teste e resultado |
+|---|---|
+| Feedback antes de `stop_responses` | `feedback-before-stop.integration` “criterion 1: …” (6 testes: recusa com lista e nada encerrado, mesma recusa pelo MCP, encerra com feedback sem compartilhamento nem resposta à oferta, sem resposta liberada, resposta retida, versão diferente e só as pendentes na lista); `free-api.integration`; `public-mcp.integration` |
+| Encerramentos do sistema e caminho pago não bloqueados | “criterion 2: a stop made by the system …” (prazo da janela por `ExpertSessionService.tick`) e “criterion 2: the default composition (paid path and internal route) is not blocked” |
+| Convite com `timeoutSeconds` | `mcp-invitation-wait` (10 testes “criterion 3: …”: aceite no meio, recusa, expiração, invalidação, prazo, laço de 45 s, modo longo com progresso, cancelamento sem leitura pendente, contrato antigo, esquema) e 2 do transporte HTTP |
+| Instruções e descrições | `mcp-invitation-wait` “criterion 4: …” (3) e “criterion 8: …” (2) |
+| Identificação da resposta | `feedback-text` (10) e `feedback-before-stop.integration` “criterion 5: …” (5: automático em PT-BR, manual com o mesmo cabeçalho, trecho com contato omitido, comentário com contato continua pendente, manual sem o trecho com contato); `free-api.integration` (cabeçalho no envio real) |
+| Ordem de envio | `feedback-before-stop.integration` “criterion 6: …” e “criterion 6: the real flush stamps the outbox in the order of the answers, and the claim delivers the first answer first” |
+
+- **Mutações:** 11 de 11 mortas (as 9 de antes mais o carimbo de `created_at` e o recuo sem trecho), script `mutar_m27_4_6.py` (no rascunho da sessão); código restaurado byte a byte e `git diff` conferido.
+- **Suíte (só os arquivos afetados):** `tsc` e `lint` limpos. Testes novos e ajustados aprovados: `feedback-text` 10, `mcp-invitation-wait` 17, `mcp-ask-wait` 22, `feedback-before-stop.integration` 15, `whatsapp-consultations.integration` 31 (isolado), `free-api.integration` 22, `public-mcp.integration` 35, `mcp-ask-expert.integration` e `expert-answer-accumulation.integration` 19. Falhas já existentes, sem relação (mesmas causas fora da mudança): `public-access.integration` (10, credencial de papel restrito e 503), `expert-portal.integration` (59, link mágico 503 e hook de 120 s), `calls.integration` (1, campo `interactionLanguage` extra), `live-test-startup` (4, `process.chdir()` em worker). Cobertura não medida (provedor não instalado).
+
+### Decisões de implementação e desvios
+
+- **Regra só na composição gratuita:** o `CallService` ganhou o 9º parâmetro `requireFeedbackToStop`; só `createFreeApiDomain` o liga. Os encerramentos do sistema chamam `ExpertSessionService.close` direto (prazo, janela, convite expirado) e nunca passam por `stopResponses`; o caminho pago e a rota interna usam a composição padrão. A rota HTTP gratuita equivalente é o próprio MCP público (não há outra rota gratuita).
+- **Escopo da regra:** só consulta com investigação (sem ela o feedback não pode ser registrado) e só consulta ainda aberta; refinos `*M27.4:*` no PRD.
+- **Compartilhamento manual:** passou a inspecionar o texto inteiro (antes só o comentário), por causa do trecho; igual ao envio automático.
+- **Recusa do convite:** o convite recusado já ficava como `cancelled`; a espera o reporta assim (não há estado `declined`).
+- **Fila de saída (corrigido na revisão):** `channel_outbox.created_at` é `DEFAULT now()` e os feedbacks de uma consulta saem da mesma transação; `queueAcceptedFeedback` agora carimba `created_at = clock_timestamp()` de cada linha logo após enfileirá-la, na ordem `m.created_at, m.id`, sem migration; o claim (`ORDER BY o.created_at, o.id`) entrega na ordem das respostas (teste de integração com UUIDs invertidos).
+- **Trecho com contato (corrigido na revisão):** se só o trecho acionar `assertNoContactDetails`, o cabeçalho sai sem o trecho (envio automático e compartilhamento manual); se o comentário do agente acionar, continua a pendência recuperável.
+
+### Pendente
+
+- Verificação e aceite da M27.4.6 e da M27.4.7 pelo responsável.
+- M27.6 (suíte inteira final, publicação e ensaio) segue aguardando.
+
+---
+
+### Revisão do orquestrador (24/11/2026)
+
+| Item | Registro |
+|---|---|
+| Escopo do diff | Trazido do worktree por `git apply`: 14 arquivos alterados e 3 testes novos, todos do escopo (feedback antes de `stop_responses`, identificação e ordem do feedback, espera do convite, instruções e documentos). Sem migration, dependência, CI, Telegram nem caminho pago. `tsc` e `lint` com saída 0 no checkout principal |
+| Duas devoluções ao subagente | (1) a ordem de entrega do feedback: os feedbacks de uma consulta empatavam em `channel_outbox.created_at` (início da transação) e o claim desempatava por UUID; corrigido com o carimbo `clock_timestamp()` na ordem das respostas (permitido ao papel do worker, que tem `UPDATE` de tabela inteira em `channel_outbox`; o gatilho `guard_free_api_outbox` restringe só o papel da API). (2) o trecho da resposta com contato derrubaria o envio: passa a ser omitido do cabeçalho, mantendo a pendência só quando o comentário do agente aciona o bloqueio |
+| Verificação relatada | 42 testes novos (`feedback-text` 10, `mcp-invitation-wait` 17, `feedback-before-stop.integration` 15), 11 de 11 mutações mortas; `free-api.integration`, `public-mcp.integration` (isolado: 35 de 35), `mcp-ask-wait` 22, `mcp-ask-expert.integration`, `expert-answer-accumulation.integration` e `whatsapp-consultations.integration` (isolado: 31) aprovados. Falhas em `public-access`, `expert-portal`, `calls` e `live-test-startup` vistas numa rodada concorrente: da lista pré-existente/instável, a confirmar na suíte inteira final |
+| **Consequência para a publicação** | O pacote novo muda código do **worker** (`src/whatsapp/feedback-offers.ts`: identificação, ordem e carimbo da fila) **e** da função da Vercel (bloqueio de `stop_responses`, `get_expert_invitation`, `feedbackText` do compartilhamento manual). Precisa de nova imagem do worker e de novo deploy da Vercel, sem migration. Só vale a regra de feedback depois dos dois |
+| Dependência entre os dois | Imagem nova do worker com função antiga: o feedback sai identificado e em ordem, e `stop_responses` ainda não exige feedback. Função nova com worker antigo: `stop_responses` exige feedback e o feedback sai sem identificação e sem ordem garantida. Ambos compatíveis com o esquema atual; a ordem sugerida é worker primeiro e Vercel depois, como em D-E27-7 |
+| Pendências | Suíte inteira final no checkout principal; autorização do responsável para a nova publicação (worker e Vercel) e para refazer o ensaio; medição da chamada longa por cliente, que continua sem resultado; aceite da M27.4.6 e da M27.4.7, da M27.6 e da Definition of Done; merge, tag e push |
+
+---
+
+
+## 2026-11-24 — E27: publicação conjunta em produção (Neon, worker e Vercel) e ensaio real
+
+**Branch:** `e27/resposta-especialista-mcp`, revisão publicada `3097ab8` (o código de produto é o do commit `c719e07`). Sem push, merge nem tag (não autorizados até aqui).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `askhuman-production-release` (`SKILL.md` e `references/coordinated-release.md`), skill `aws-compute`, `docs/neon-interaction.md` (contrato de papéis e grants), `docs/aws-worker.md` (ativação, reinício e rollback), `src/db/free-roles.ts`, `scripts/prepare-portal-database.ts`, `src/db/migrate.ts`, os recibos da E24 (corte do worker) e da E26 (Neon e Vercel) deste WORKLOG, `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (M27.6, §8 e §9, D-E27-7) e `docs/PRDs/PRD-Geral-Implementacao.md`. Raiz `PRD.md` ausente.
+
+O responsável: “mande para o especialista em IA (que sou eu). publicação conjunta também está autorizada. aceito DoD.”
+
+| Item | Registro |
+|---|---|
+| Autorização | Ensaio real com o especialista de IA (o próprio responsável) e a publicação conjunta prevista na D-E27-7: migrations 043 e 044 no Neon com os grants, imagem nova do worker na AWS e Vercel, nessa ordem. **Não** cobre push, merge em `main` nem tag, que seguem sem autorização |
+| Pacote | Revisão `3097ab8` extraída por `git archive` para uma pasta isolada (2.757 arquivos extraídos; 467 no pacote da Vercel). Contra o pacote publicado da E26 (manifesto `f93738ae…`): 9 acrescentados (`src/channels/expert-text-limits.ts`, `src/consultations/answer-notices.ts` e `answer-parts.ts`, migrations 043 e 044 com os `down`, `src/mcp/wait.ts`, `src/whatsapp/entry-notices.ts`), 25 alterados e nenhum removido. Manifesto SHA-256 `4ff7cfa795b1843b20b128f324f239e10b1a01b1ac8180f8735439a0f458f4cf` (`output/e27-release/candidate-manifest.json`), com a lista do `vercel deploy --dry --json` conferida |
+| Verificação local | Antes: `npm run build`, `npx tsc --noEmit`, `npm run lint` e `git diff --check` limpos; suíte inteira com 1 falha nova (corrigida em `c719e07`) e as demais iguais às de `main` (entrada da M27.6). Suíte inteira reexecutada em `3097ab8` depois da correção (1.908 s): 85 arquivos (77 aprovados, 6 falhos, 2 pulados) e 1.695 testes (1.671 aprovados, 13 falhos, 11 pulados), o mesmo total da rodada anterior; o teste de `whatsapp-consultations` passa. As 13 falhas são pré-existentes ou instáveis: 7 testes pré-existentes (`calls` 1, `payments` 3, `public-access` 2 e `live-test-startup` 4 já conhecidos; `calls`, `payments` e os hooks de `expert-portal` reproduzidos em `main`), 3 testes instáveis (`calls` “guides a known expert…” por deadlock no `TRUNCATE`, `identity-windows` e `payments` “malformed wallet” por corrida; passam isolados) e 2 hooks de `expert-portal` (10 s e 60 s, que expiram também em `main`). **Nenhuma falha nova** em relação a `main`. `tsc` e `lint` com saída 0. Logs no rascunho da sessão. Vale para o pacote publicado; a M27.4.6 e a M27.4.7 exigem nova verificação |
+| Neon — antes | Projeto `askhuman-interaction`, branch `interaction-dev`, banco `askhuman_interaction_dev`, papel `askhuman_migrator`, conexão direta com TLS obtida pela CLI autenticada e nunca exibida. Ledger até 042; 2 especialistas; 5 consultas, todas `closed`; nenhum convite pendente nem rascunho; fila de saída (30) e avisos (36) todos `accepted`; inbox com `needs_reconciliation` 66 (status de saída sem mapeamento, anteriores à etapa), `processed` 297 e `unsupported` 22; restrições antigas (`messages` ≤ 4.000, inbox ≤ 4.096, rascunho ≤ 4.000) |
+| Neon — mudança | 16:48 (America/Sao_Paulo): `npm run db:prepare:portal -- --install --database askhuman_interaction_dev` aplicou as migrations 043 e 044 e reinstalou os grants dos papéis numa transação. Os grants são de tabela inteira (`INSERT, UPDATE` na API e `SELECT, INSERT, UPDATE, DELETE` no worker sobre `messages` e `expert_answer_drafts`), então as colunas novas herdam o acesso sem grant novo. Ordem escolhida: banco antes do worker e da Vercel, porque os dois só alargam restrições e acrescentam colunas com padrão |
+| Neon — depois | Ledger com 043 e 044. `messages`: `CHECK` de 4.000 para qualquer autor ou até 200.000 para `expert`; inbox ≤ 65.536; rascunho ≤ 200.000; colunas `expert_answer_drafts.parts`, `expert_answer_drafts.updated_at` e `messages.delivered_parts` presentes. Nenhum dado alterado (mesmas contagens). Evidências: `output/e27-release/state-before.json`, `state-after-neon.json` e `db-after.json` |
+| Worker — antes | Host único com SSM online (Região `us-east-2`), serviço `askhuman-worker` ativo e habilitado, imagem `sha256:56e41d41221b6dff6088ccc6af7ee3e8def0c5c5e89550cc9129ba93f737bad5` (`91c68f5`), `/ready` 200, 16:53, janela de 09:00 a 21:00 aberta, disco com folga. Imagens anteriores preservadas no host |
+| Worker — imagem | `docker build --platform linux/amd64 --target free-worker` da revisão `3097ab8` (ID local `sha256:3738318bb626bc8c41604e733476d9f28d2b241ea70f3833779b9ef5ed080455`, amd64, 242.326.441 bytes). `image.tar.gz` de 241.834.239 bytes, SHA-256 `6d3fc861188554bba88ae9b9adf3ff07db73069282bdf00568240fda25f798c8`. Entrega por bucket privado temporário (acesso público bloqueado, criptografia padrão AES-256) e URL pré-assinada de 15 minutos. No host o hash conferiu e `docker load` criou o ID `sha256:c4062e244599cfcebc45e666361faeaf7bc952a352a2a367d31b84b1fffea123`, que difere do local por causa do armazenamento do Docker Desktop (como na E24); as 9 camadas têm o mesmo resumo nos dois lados. Bucket e objeto removidos (a conta ficou sem buckets) e o arquivo do host apagado |
+| Worker — corte | 16:57 (19:57 UTC), dentro da janela e com Neon sem consulta aberta, convite pendente, rascunho nem fila: `systemctl stop askhuman-worker` (drenagem graciosa), 0 containers e 0 travas residuais, `image.env` trocado (cópia `image.env.e27-backup` preservada), `systemctl start`. 45 s depois: serviço ativo e habilitado, container na imagem nova, `/ready` 200, `BAILEYS_CONNECTED`. Vinte minutos depois: ativo, `/ready` 200, 10 `BAILEYS_INBOX_PERSISTED` (as mensagens do ensaio), 65 `BAILEYS_STATUS_PERSISTED`, **nenhum** `BAILEYS_WORKER_FAILED` nem `BAILEYS_WORKER_SLOW_TICK`, um `BAILEYS_RECONNECTING` seguido de reconexão. Volume de sessão e pin da conta preservados; as conexões do worker no banco seguem em 2, como antes |
+| Vercel — base | `www.useaskhuman.com` servia `dpl_GpUsKXRCcAFM8WiZ3x1r8P8h2ny5` (deploy automático do push de `main` da E26): rollback compatível |
+| Vercel — Preview | `dpl_7fN2BfbqPRXQ3r2sJ14XUkVAmGUL`: 10 de 22 checks, com os mesmos 12 casos de 500 nas rotas de portal e OAuth das E24 a E26 (o Preview não tem as variáveis do projeto de interação) |
+| Vercel — candidato | `dpl_HY2GDDbogR9isQeG8zAPW2SaZG71`, Production com `--skip-domain`, READY, proteção ativa: 23 de 23 checks (`output/e27-release/staged-smoke.json`), alias ainda na base. `maxDuration` de `api/mcp.ts` em 300 s |
+| Promoção | `vercel promote` às 17:07:38; `check-alias` confirmou `www.useaskhuman.com` no candidato em READY. 23 de 23 checks no domínio sem autenticação da plataforma. Logs de erro da nova deployment de 16:39 a 17:19: 0 registros |
+| Ferramentas | A CLI Vercel 64.3.1 não aceita as opções antigas: usei as cópias de `output/e25-release/tools/` e `vercel logs --query 'level:error'`. A skill não foi alterada. Evidências sanitizadas em `output/e27-release/` |
+
+### Ensaio real (24/11/2026, 17:12 a 17:19, pelo conector MCP de produção, com o especialista de IA)
+
+| Passo | Resultado |
+|---|---|
+| Serviço e diretório | `get_service_status` dentro do horário; `get_consultation_context` sem assunto listou 2 especialidades; com “IA”, o especialista de IA (pt-BR, disponível) |
+| Convite e aceite | Investigação criada e ativada; `invite_expert` enviou o convite ao WhatsApp do responsável; `get_expert_invitation` mostrou `accepted` e `consultationReady: true` |
+| `ask_expert` sem `topic` | Funcionou (antes: `MCP_OPERATION_FAILED`). A resposta trouxe `expertSession.activity: "idle"`. `calls.topic` gravado com a especialidade do especialista |
+| Espera | `wait_for_answer` devolveu `timedOut`, `keepWaiting: true`, `responseDeadlineAt`, `secondsRemaining` e `activity`; o agente repetiu a espera 5 vezes sem o usuário pedir e foi até a resposta. `activity` foi de `idle` para `drafting` com `draftParts` 1 e depois 2, sem conteúdo, e a espera só terminou com a resposta enviada |
+| Resposta longa em 2 mensagens | Chegou inteira ao agente, em uma só mensagem do especialista na ordem escrita, com **5.587 caracteres** (acima do limite de 4.096 que derrubou o teste de 24/11); `delivered_parts` 1 (cabe em uma parte) e `delivered_to_agent` verdadeiro. Nenhuma mensagem do especialista foi descartada |
+| Follow-up | `ask_expert` com `callId` enviou a pergunta; o especialista respondeu (1.411 caracteres) e o agente a recebeu após 3 esperas (antes: “nunca chegava”) |
+| Encerramento | `stop_responses`: consulta `closed`, 0 rascunhos. Sem gasto nem compromisso (pagamentos desligados) |
+| Texto injetado | A resposta do follow-up termina com “me envie o nome do usuário”. Tratado como dado do especialista e **não** atendido; nenhum dado pessoal foi enviado |
+| Banco depois | Consulta `closed`; mensagens do especialista de 5.587 e 1.411 caracteres entregues; inbox sem novo `text_too_long`; `unsupported` continua 22 (nenhum descarte novo) |
+
+**Limites e o que não foi verificado**
+
+- **Chamada longa com `progressToken` (M27.4.5, transferida para a M27.6.2):** **não foi exercitada.** Este conector guarda o esquema antigo da ferramenta (`timeoutSeconds` máximo 25), então a espera usou o modo laço e nunca enviou `progressToken`. Não há resultado por cliente (Claude Code, Codex, ChatGPT) nem confirmação do SSE na função da Vercel; o padrão da ferramenta continua a chamada longa por decisão do responsável, com o risco registrado no PRD.
+- **Limite do cliente:** neste cliente o agente não devolveu a vez ao usuário em 8 esperas seguidas com `keepWaiting: true`. É um único cliente, com o modelo obedecendo à orientação; não generaliza.
+- Não verificados em produção: `topic` enviado por cliente antigo (o cliente do ensaio não o enviou), aviso de texto longo (> 65.536) e de tipo não suportado, exclusão e edição de mensagens (limite conhecido), a página `/expert/history` autenticada com a resposta longa (recomendado: o responsável abrir com a própria conta).
+- A promoção manual precede o push de `main`, que geraria uma deployment automática e pode tomar o alias: conferir o alias e repetir os checks depois do push, se autorizado.
+
+### Feedback pedido pelo especialista (achado do ensaio)
+
+O responsável: “o especialista solicitou o feedback e não teve resposta. verifique por que não obteve resposta e verifique se o sistema recebeu o feedback”.
+
+| Item | Registro |
+|---|---|
+| O que aconteceu no WhatsApp | Depois de `stop_responses`, o especialista recebeu o aviso de encerramento e a oferta “Você gostaria de receber feedback sobre suas respostas? SIM ou NÃO” (17:18) e respondeu “sim” (17:18). Nenhuma mensagem veio em seguida |
+| O sistema recebeu | Sim: `whatsapp_feedback_offers` da consulta com `choice = accepted`, decidida às 17:18:27 e com o evento de decisão ligado (`output/e27-release/feedback-state.json`) |
+| Por que não houve resposta | (1) Por desenho: `processFeedbackReply` (`src/whatsapp/feedback-offers.ts`) só grava a escolha; não enfileira confirmação, então “sim” fica sem retorno. (2) Não havia feedback a entregar: o agente não tinha registrado nenhum `answer_feedback` (0 linhas, 0 entregas) nem o compartilhado. Passo do agente que faltou no ensaio; `stop_responses` não registra feedback |
+| Correção feita no ensaio | `record_answer_feedback` para as duas respostas (origem agente; `sharing: system_only`, nada enviado ao especialista). O compartilhamento (`share_answer_feedback`) exige escolha e prévia do usuário e depende da decisão dele |
+| Lacuna de produto | O “sim” não recebe confirmação, e nada lembra o agente de registrar e compartilhar o feedback depois de `stop_responses`. Proposta (sem decisão): confirmar o “sim” com uma frase curta e orientar o agente, no resultado de `stop_responses`, a registrar e oferecer o feedback |
+
+**Rollback.** Vercel: `vercel promote dpl_GpUsKXRCcAFM8WiZ3x1r8P8h2ny5` (compatível com o esquema atual: as migrations só alargam restrições e acrescentam colunas com padrão). Worker: restaurar `image.env.e27-backup` e reiniciar o serviço (a imagem `91c68f5` segue no host e aceita o esquema novo). Banco: nenhum `down` aplicado automaticamente; o `down` da 043 recusa com linhas acima dos limites antigos e o da 044 com respostas lidas pela metade.
+
+**Pendências.** (1) Medição da chamada longa por cliente e do SSE na Vercel, com um cliente que atualize o esquema do MCP. (2) Nova verificação (testes afetados e suíte inteira) e nova publicação, só da Vercel e sem migration, depois da M27.4.6 e da M27.4.7. (3) Aceite da M27.6, assinatura da Definition of Done, merge `--no-ff`, tag `e27-resposta-especialista-mcp` e push: aguardam a decisão do responsável.
+
+---
+
+## 2026-11-24 — E27: correção da falha nova de `whatsapp-consultations` e dos documentos
+
+**Branch:** `e27/resposta-especialista-mcp` (HEAD `bcbd7a8`). Sem commit: o orquestrador revisa e commita. Só leitura no git; código de produto não alterado (só texto de descrição e instrução do MCP).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (§5.1 a §5.5), `docs/PRDs/PRD-Geral-Implementacao.md` (linha do PRD-27 na §3), `src/consultations/expert-session.ts`, `test/whatsapp-consultations.integration.test.ts`, `README.md`, `docs/public-access.md`, `docs/whatsapp-operations.md`, `docs/expert-agent-interaction.md`, `src/mcp/instructions.ts`, `src/mcp/server.ts`, `.claude/skills/prd-etapas/references/modelo-worklog.md`.
+
+Nenhum custo real: base PostgreSQL descartável local (`askhuman_e27_fix_test`, apagada ao fim e confirmada em `pg_database`); sem Neon, AWS, Vercel nem rede externa.
+
+O responsável: tarefa delegada pelo orquestrador (correção antes da publicação da E27).
+
+| Item | Registro |
+|---|---|
+| Diagnóstico | Expectativa antiga do teste, não defeito do produto. Texto solto de especialista com sessão ativa já virava rascunho em `d405d7f` (e o seguinte o substituía); só não vira resposta sem `ENVIAR`. Com a M27.3 (`b2a0f7c`) o rascunho acumula (“Loose answer
+
+Initial answer”) e o auxiliar `send()`, que só confirma se o rascunho é igual ao texto enviado, não enviou `YES` |
+| Correção de registro | A falha foi classificada “pré-existente” por engano no relatório da M27.4: a comparação foi com `HEAD`, que já tinha a M27.3. É efeito da M27.3 |
+| Teste | `test/whatsapp-consultations.integration.test.ts`: asserções originais mantidas; acrescentados rascunho `parts:2` com o conteúdo acumulado, confirmação manual e conteúdo da resposta final |
+| Documentos | `docs/whatsapp-operations.md`, `docs/expert-agent-interaction.md` (acúmulo, limites, avisos, `EDITAR`, exclusão e edição sem efeito); `docs/public-access.md`, `README.md`, `src/mcp/instructions.ts`, `src/mcp/server.ts` (limite de 200.000 caracteres junto das partes de 20.000); `README.md` (espera na sessão paga alinhada: chamada longa ou laço de 45 s com `keepWaiting`); `docs/PRDs/PRD-Geral-Implementacao.md` (linha do PRD-27) |
+| Resultados | `whatsapp-consultations.integration` 31 de 31; 12 arquivos vizinhos (`expert-sessions`, `expert-answer-accumulation`, `whatsapp-participation`, `whatsapp.integration`, `expert-entry` (integração e unitário), `continuous-consultation`, `free-runtime`, `public-mcp` (integração e unitário), `mcp-ask-wait`, `mcp-long-answer`) 190 de 190; `tsc` e `lint` sem erros; `check_prds.py` PASS |
+| Mutação | Acúmulo trocado por substituição em `expert-session.ts`: o teste ajustado falhou (`messages` não vazio); restaurado byte a byte (sha256 igual, `git diff` vazio) |
+
+---
+
+## 2026-11-24 — E27: M27.6 (verificação integral e coerência dos documentos) — entregue em parte
+
+**Branch:** `e27/resposta-especialista-mcp` (HEAD `bcbd7a8`). Sem commit: aguarda decisão do responsável. Só leitura no git; nenhum código, teste, configuração nem migration alterado.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (inteiro: M27.6, §8, §9, §10 e as notas das M27.2 a M27.5), `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, linha do PRD-27 na tabela e seção PRD-27), `WORKLOG.md` (entradas “E27” do topo e a entrada “E26: M26.6 … entregue” como base de comparação), `.claude/skills/prd-etapas/references/modelo-worklog.md` (§1 a §3), `docs/public-access.md` (“Asking and waiting”), `README.md`, `src/mcp/instructions.ts`, `docs/whatsapp-operations.md` e `docs/expert-agent-interaction.md`, e os diffs de `expert-session.ts`, `control-notices.ts` e `test/helpers/specialist-session.ts`. Os `SKILL.md` de `prd-etapas` e de `askhuman-prd-governance` não foram reabertos nesta tarefa; os três verificadores foram executados.
+
+Nenhum custo real: sem Neon, AWS, Vercel nem WhatsApp; nada publicado. M27.6.2 (ensaio real) fora desta tarefa.
+
+| Item | Registro |
+|---|---|
+| Lint, tipos e build | `npm run build` 0; `npx tsc --noEmit` 0 (sem saída); `npm run lint` 0; `git diff main --check` 0 |
+| Migrations | `npm run db:migrate` em banco vazio: 44 migrations aplicadas em ordem (a 043 e a 044 por último), colunas `expert_answer_drafts.parts`, `expert_answer_drafts.updated_at` e `messages.delivered_parts` presentes; segunda execução sem efeito |
+| Suíte inteira (branch, `--pool=vmThreads`, base descartável) | 85 arquivos: 77 aprovados, 6 falhos, 2 pulados; 1.695 testes: 1.671 aprovados, 13 falhos, 11 pulados; 2.077 s |
+| `main` (`d405d7f`, `git archive` fora do repositório, base descartável) | Dos seis arquivos falhos na branch, 4 falham no `main` (`calls` 1, `payments` 3, `public-access` 2, `live-test-startup` 4: 10 testes); `whatsapp-consultations` e `expert-portal` passam |
+| Verificadores | `verificar_prd.py` OK; `check_prds.py` PASS (27 PRDs); `verificar_portao.py --etapa E27 --base main --sequencia` OK (aprovado). `verificar_prd.py` repetido depois da edição do PRD |
+| Credenciais | ver abaixo |
+
+### Falhas da suíte inteira (13 testes)
+
+| Arquivo | Teste | Classe | Evidência em `main` |
+|---|---|---|---|
+| `calls.integration` | “creates a call for an explicitly selected expert” (`interactionLanguage` extra no objeto) | pré-existente | falha igual |
+| `payments.integration` | “discovers exact prices and specialists…” (`interactionLanguage` extra) | pré-existente | falha igual |
+| `payments.integration` | “preserves the maximum rendered free initial within the Telegram limit” (`QUESTION_TOO_LONG`) | pré-existente | falha igual |
+| `payments.integration` | “preserves the maximum rendered free followup within the Telegram limit” | pré-existente | falha igual |
+| `payments.integration` | “blocks incompatible or inconclusive imported history until verified” (hook de 10 s) | instável | passa no `main` na mesma rodada e passa na rodada isolada da branch |
+| `payments.integration` | “never infers a legacy asset scope or zero cost…” (`ConflictError` em cascata do hook) | instável | idem |
+| `payments.integration` | “does not repeat or reapply a wallet command after uncertain notice delivery” (apareceu só na rodada isolada da branch) | instável | isolado: passa duas vezes na branch e duas no `main` |
+| `public-access.integration` | “runs the operator CLI with private exclusive delivery…” | pré-existente | falha igual |
+| `public-access.integration` | “upgrades an existing M2 database with exclusive operator issuance…” | pré-existente | falha igual |
+| `live-test-startup` (4 testes) | `process.chdir() is not supported in workers` | pré-existente | falha igual (4) |
+| `expert-portal.integration` | hooks `afterAll` (10 s e 60 s ao apagar a base temporária); os 88 testes passam | instável | passa no `main`; isolado na branch, passa |
+| **`whatsapp-consultations.integration`** | **“maps Reply exactly, ignores loose/wrong-author text and preserves late attribution through follow-up and restart” (linha 485: `expected [] to have a length of 1`)** | **NOVA** | **passa no `main`; falha na branch na rodada inteira e isolada (determinística)** |
+
+**Causa provável da falha nova (investigada só no código, sem correção):** a M27.3 passou a acrescentar ao rascunho em vez de substituí-lo. O teste envia “Loose answer” sem resposta, que vira rascunho, e depois “Initial answer” respondendo à pergunta, que agora é acrescentado (`Loose answer`, linha em branco, `Initial answer`). O roteiro de confirmação do teste (função `send`) só envia `YES` quando o rascunho é exatamente “Initial answer”; sem `YES` nada é enviado e `getCall` devolve zero mensagens. É efeito do comportamento decidido e aprovado (acúmulo, §5.2), não de defeito aparente do código de produto; a correção provável é no teste (descartar o rascunho solto com `NO`/`EDITAR` antes, ou confirmar o rascunho acumulado). **Não confirmei com uma execução alterada**, pois a tarefa não altera testes. O critério “Nenhuma falha nova em relação a `main`” **não está atendido** até essa correção e nova verificação, ou decisão do responsável.
+
+### Incoerências nos documentos (listadas, não corrigidas)
+
+1. `PRD-Geral-Implementacao.md`, tabela da §3, linha do PRD-27: “Somente especificação e medições… Nenhum código de produto” e “13 achados”; o PRD tem 14 achados e há código das M27.2 a M27.5. O cabeçalho e a seção PRD-27 contam a história certa (datas e milestones aprovados).
+2. O PRD geral não tem uma seção chamada “Situação das etapas”; a situação está no cabeçalho e na tabela da §3.
+3. `docs/whatsapp-operations.md` e `docs/expert-agent-interaction.md` descrevem a sessão do especialista sem o acúmulo, o aviso com contagem, os avisos de texto longo e de tipo não suportado e os limites 65.536 e 200.000.
+4. `docs/public-access.md`, `README.md` e `src/mcp/instructions.ts` citam as partes de cerca de 20.000 caracteres, mas não o limite de 200.000 da resposta acumulada (o número aparece só em `src/` e no PRD).
+5. `README.md` ainda manda “repeat bounded `wait_for_answer` calls” na seção da sessão paga; vale para o caminho pago, a conferir.
+
+Conferidos sem incoerência: nada exige `topic` no fluxo gratuito (`docs/public-access.md`, `README.md`, instruções); padrão da espera em chamada longa em `docs/public-access.md`, `README.md` e instruções; D-E27-1 a D-E27-8 decididas no PRD e as citadas no WORKLOG existem; M27.4.5 e o critério 9 da M27.4 estão `[ ]` com a transferência à M27.6.2 escrita; nenhum `[x]` sem evidência.
+
+### Varredura de credenciais (contagens, sem valores)
+
+Alvos: `git diff main..HEAD`, `git log main..HEAD -p`, os 43 arquivos alterados pela etapa, o PRD, o WORKLOG e os arquivos do rascunho (logs, scripts e relatórios), mais `.env`, `.env.local` e `.env.preview.local` (valores com 8 ou mais caracteres lidos em memória, nunca impressos) e a senha do contêiner de teste.
+
+| Categoria | Ocorrências |
+|---|---|
+| `postgres://usuario:senha@` com senha real | 0 (1 cadeia sintética `synthetic:` em `test/whatsapp-baileys-transport.test.ts`, que já está no `main`; 10 com senha de exemplo ou variável) |
+| `AKIA…`, chave privada PEM, JWT `ey…`, `sk-…`, `Bearer` longo | 0, 0, 0, 0, 0 |
+| `.env` versionado | 0 (só `.env.example` está no Git) |
+| Valores de chave sensível do `.env` (segredo, token, senha, chave, URL de banco) e senha do contêiner, buscados literalmente | 0 em todos os alvos |
+| Valores de configuração não secreta do `.env` (URL da API, endereços públicos Solana, e-mail de suporte, região AWS, versão de privacidade) | presentes em README, PRDs, WORKLOG, `docs/public-access.md` e diffs: são públicos |
+
+Nenhum segredo encontrado. `git status` do repositório sem arquivo novo de configuração ou segredo; nada fora da etapa alterado. Bases descartáveis e pasta extraída do `main` apagadas ao fim.
+
+**Pendente de autorização do responsável:** M27.6.2 (publicação da migration 043 e 044 no Neon, da imagem do worker na AWS e da função na Vercel, e ensaio real com o número do especialista, com a medição da chamada longa por cliente), decisão sobre a falha nova (corrigir o teste legado), correção das incoerências de documentos e a assinatura da Definition of Done. Nenhuma caixa foi marcada.
+
+---
+
+## 2026-11-24 — E27: M27.5 (Diagnóstico do atraso do worker) — aprovada por critérios
+
+**Branch:** `e27/resposta-especialista-mcp`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (status, §2.2 achados 6, 13 e 14, §5.6, M27.5 e riscos), `docs/PRDs/PRD-Geral-Implementacao.md` (seção PRD-27), a entrada “M27.5 — entregue” deste WORKLOG e os diffs de `worker.ts`, `runtime.ts` e `app.ts`.
+
+**Implementação:** subagente Sonnet; conferência do diff pelo orquestrador (as sete etapas do ciclo na mesma ordem e com as mesmas condições do código anterior, erro propagado para `onError` como antes, relatório depois do `try/catch`).
+
+- [x] **M27.5 aprovado** (24/11/2026, por critérios) — registro commitado da aprovação (o PRD fica em `docs/PRDs`, ignorado pelo Git).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M27.5 é intermediário (nem a M27.1 nem a última) |
+| Tudo atendido | M27.5.1 a M27.5.3 e os três critérios com teste nomeado ou registro no PRD (entrada “— entregue”); nenhum item pendente ou transferido. O critério 2 foi atendido pelo registro do achado 14: a causa do atraso de 41 s **não está confirmada**; o PRD guarda a hipótese e o motivo de ser inconclusiva (o log atual não separa as etapas e não houve coleta em produção) |
+| Suíte limpa | Relatado pelo subagente, sem reexecução: `worker-slow-tick` 10, `free-runtime` 12 e `free-worker` 2 aprovados (24 de 24, sem banco); 6 de 6 mutações mortas (`mutar_m27_5.py`, no rascunho); `tsc` e `lint` limpos. Cobertura não medida |
+| Nada a decidir | Nenhuma D-E27 aberta. Refinos sem mudar regra decidida: uma linha por ciclo lento com a etapa mais lenta e a duração do ciclo (`BAILEYS_WORKER_SLOW_TICK stage=… stageMs=… tickMs=…`, código primeiro para a busca continuar valendo); `src/app.ts` passa a contar os diagnósticos só pelo código (primeiro termo da linha), para a duração não criar uma chave nova a cada linha |
+| Documentos consistentes | `verificar_prd.py` sem `FALHA`; `verificar_portao.py --milestone M27.6` conferido depois dos commits |
+| Publicação | O worker com a medição só chega à AWS na M27.6, com autorização (D-E27-7). Sem push |
+
+**Não confirmado:** a causa do atraso de 41 s. Hipótese do achado 14: espera sem limite de tempo no banco (trava de linha ou conexão do pool) dentro do ciclo, antes do envio; contra ela, a inserção de 10:44:18 funcionou no intervalo. A próxima ocorrência acima de 5 s indicará a etapa (`before_processing`, `inbox_processing` e `after_processing` apontam o banco; `before_dispatch` e `dispatch`, o envio).
+
+**Proposta futura, fora do escopo (sem decisão aberta):** definir `statement_timeout` e `lock_timeout` nas conexões do worker, o que mudaria o comportamento do worker e exigiria sua decisão e uma etapa própria.
+
+Próximo: M27.6 (Verificação integral, ensaio real e encerramento), a última: exige o seu aceite explícito, a Definition of Done assinada e, para publicação e ensaio, autorização própria. Antes de qualquer trabalho, `verificar_portao.py --etapa E27 --milestone M27.6`.
+
+---
+
+## 2026-11-24 — E27: M27.5 (Diagnóstico do atraso do worker) — entregue
+
+**Branch:** `e27/resposta-especialista-mcp`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3, §5 e §7; `references/modelo-worklog.md` §1 e §2), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (§2.2 achados 6 e 13, §4 princípio 8, §5.6, M27.5 e riscos), `WORKLOG.md` (entradas E27), código lido: `src/whatsapp/worker.ts`, `baileys/runtime.ts`, `baileys/session.ts`, `baileys/diagnostics.ts`, `baileys/link-inbox.ts`, `inbox.ts`, `control-notices.ts`, `consultations.ts`, `invitations.ts`, `src/channels/outbox.ts`, `src/consultations/expert-session.ts`, `src/runtime/free-worker-server.ts`, `src/runtime/free-worker.ts`, `src/db/pool.ts`, `src/app.ts`; testes de partida: `test/free-runtime.test.ts` e `test/free-worker.test.ts`.
+
+Nenhum custo real: só leitura de código e testes de unidade com relógio falso; sem banco, sem rede, sem AWS, Neon nem Vercel, sem coleta nova em produção.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M27.5.1 | `src/whatsapp/worker.ts`: o ciclo mede cada uma das sete etapas (`before_processing`, `reconcile`, `recover_interrupted`, `inbox_processing`, `after_processing`, `before_dispatch`, `dispatch`) e o ciclo inteiro com `performance.now()` (relógio injetável); acima de `SLOW_TICK_THRESHOLD_MS` (5.000, estrito) chama `onSlowTick` uma vez, com a etapa mais lenta, sua duração e a do ciclo. `baileys/runtime.ts` liga isso ao mesmo `emit` dos outros códigos: linha `BAILEYS_WORKER_SLOW_TICK stage=<etapa> stageMs=<ms> tickMs=<ms>` no stdout do worker (journal). `src/app.ts`: o contador por código usa só o código (a linha ganha campos fixos) |
+| M27.5.2 | Achado 14 na §2.2 do PRD: sete candidatos com arquivo, linha, tempo e classificação; conclusão “causa provável, hipótese a confirmar”, não confirmada |
+| M27.5.3 | `test/worker-slow-tick.test.ts` (10 testes, relógio falso) |
+
+### Evidências (critérios da M27.5)
+
+| Critério | Teste e resultado |
+|---|---|
+| Ciclo acima de 5 s emite o código com etapa e duração, sem conteúdo nem identificador | `worker-slow-tick`: “criterion 1: a cycle above 5 seconds emits the code…” (`BAILEYS_WORKER_SLOW_TICK stage=before_processing stageMs=6200 tickMs=6260`); “no content or identifier reaches the diagnostic…” (cinco sentinelas ausentes da saída, com falha na etapa); “a cycle at or below 5 seconds emits nothing” (5.000 exatos não emitem, 5.001 emitem) |
+| O PRD registra a causa do atraso de 41 s ou o motivo de ser inconclusiva | Achado 14 (§2.2): hipótese a confirmar (espera sem limite de tempo no banco dentro do ciclo, antes do envio), com o motivo de não ser confirmável |
+| Nenhuma alteração de comportamento além da medição | “criterion 3: the cycle runs the same stages in the same order with and without the measurement”; “criterion 3: readiness and the schedule are unchanged…”; “a failure stops the cycle at the same point with and without the measurement, and it is not swallowed”; “a failure inside a stage keeps the same error code and the slow cycle is still reported”; `free-runtime` (prontidão) verde |
+
+- **Mutações** (`mutar_m27_5.py`, no rascunho; restaura byte a byte e confere o `git diff`): 6 de 6 mortas. Sem o limite estrito (`>=`), o limite de 5 s (alterado para 1 s), a regra “abaixo do limite não emite”, a escolha da etapa mais lenta, a propagação do erro da etapa ou a ausência de texto de erro no diagnóstico, o teste correspondente falha; código restaurado.
+- **Suíte:** `tsc --noEmit` e `npm run lint` limpos; `worker-slow-tick` (10) e `free-runtime` (12) aprovados, 0 pulados. Cobertura não medida (provedor não instalado).
+
+### Análise do atraso de 41 s (resumo do achado 14)
+
+| Candidato | Tempo que pode impor | Coincide com 41 s? | Classe |
+|---|---|---|---|
+| Espera deliberada, ritmo ou “humanização” | nenhuma no código | não | descartado |
+| Backoff por falha | nenhum (re-agenda em 500 ms) | não, e geraria `BAILEYS_WORKER_FAILED` | descartado |
+| Reconexão do socket (`session.ts:100`) | até 14 s, fora do laço | não; socket persistiu às 10:44:18 | descartado |
+| Envios em série (`session.ts:169`) | até cerca de 20 s (2 envios de 10 s) | não sozinho | possível só como parte |
+| `claim` e lease (`inbox.ts:125`) | `SKIP LOCKED` não espera; lease só na partida | não | descartado |
+| Fila acumulada (50 por ciclo) | um evento pendente | não | descartado |
+| Espera no banco sem limite (`pool.ts`, travas de linha em `participation.ts`, `expert-session.ts`, `invitations.ts`) | o quanto o outro lado segurar | compatível | possível; única classe sem teto |
+
+**Conclusão (hipótese, não confirmada):** a causa provável é uma espera sem limite de tempo no banco (trava de linha ou conexão específica do *pool*) dentro do ciclo, antes do envio. O log atual não separa as etapas, e não houve coleta em produção; a próxima ocorrência acima de 5 s traz a etapa.
+
+### Decisões de implementação e desvios
+
+- **Formato do código:** o emissor do worker aceita uma só cadeia por chamada e os demais códigos são rótulos fixos. A linha traz o código primeiro e campos fixos depois (`stage=`, `stageMs=`, `tickMs=`). Como `src/app.ts` conta por código, ele passou a contar só o primeiro termo (sem isso, cada duração criaria uma chave nova). Registrado como `*M27.5:*` na §5.6.
+- **Uma linha por ciclo lento, com a etapa mais lenta** (e a duração do ciclo), não uma por etapa lenta.
+- **Medição não captura exceção do próprio relatório:** `onSlowTick` roda depois do `catch` do ciclo, então a falha original já foi tratada e propagada como antes; se o emissor falhasse, falharia como o `onError` falharia hoje.
+- **Não feito:** limite de tempo no banco (`statement_timeout`, `lock_timeout`): mudaria o comportamento (critério 3) e é decisão do responsável; sem coleta em produção.
+
+### Pendente
+
+- Aprovação da M27.5.
+- Decidir se o worker ganha `statement_timeout` e `lock_timeout` (proposta no achado 14).
+- Confirmar a hipótese na próxima ocorrência de ciclo acima de 5 s (M27.6, ensaio em produção, ou depois).
+
+---
+
+## 2026-11-24 — E27: M27.4 (`ask_expert` e `wait_for_answer` no MCP) — aprovada pelo responsável
+
+**Branch:** `e27/resposta-especialista-mcp`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (status, §5.4, §5.5, M27.4, M27.6, decisões e riscos), `docs/PRDs/PRD-Geral-Implementacao.md` (seção PRD-27) e a entrada “M27.4 — entregue” deste WORKLOG.
+
+O responsável: “o padrão deve ser chamada longa, no teste me produção que será determinado se o laço que deva ser o padrão”.
+
+O responsável: “aprovado”.
+
+- [x] **M27.4 aprovado** (24/11/2026, aceite explícito do responsável, com a M27.4.5 e o critério 9 transferidos para a M27.6.2) — registro commitado da aprovação (o PRD fica em `docs/PRDs`, ignorado pelo Git).
+
+| Item | Registro |
+|---|---|
+| Aprovação | Dada pelo responsável (não por critérios), porque a M27.4 tem itens transferidos. Aprovada “aprovado” depois de eu apresentar a revisão e a transferência |
+| D-E27-5 alterada | O padrão da espera é a chamada longa desde já (`DEFAULT_WAIT_MODE = 'long'`); sem `progressToken` vale o laço; `waitMode: 'loop'` força o laço. A medição por cliente real (Claude Code, Codex, ChatGPT e outros) passa ao ensaio em produção da M27.6.2, que confirma o modo longo ou devolve o padrão ao laço. Propagado à §5.5, a D-E27-5, aos riscos, à M27.6.2 e a um critério novo da M27.6 |
+| Transferido para a M27.6.2 | M27.4.5 (medição do modo longo por cliente) e o critério 9 da M27.4 (“resultado por cliente e padrão escolhido por essa medição”): ficam `[ ]` na M27.4, com a transferência escrita |
+| Medição local | SDK 1.32.2 contra servidor MCP local: chamada de 100 s com progresso chega ao fim só com `resetTimeoutOnProgress`; sem renovar o prazo vence aos 60 s. Claude Code e Codex não foram medidos: a execução de `claude.exe` foi barrada pelo classificador de permissões e o responsável não liberou a medição local |
+| Suíte | Relatado pelo subagente, sem reexecução: `mcp-ask-wait` 22 e `mcp-ask-expert.integration` 6 testes novos aprovados; 13 arquivos, 218 de 220 aprovados, com 2 falhas de `public-access.integration` (script de operador e o `.env` que ele grava; os arquivos de `public-access` já constam entre as falhas pré-existentes da E26, e a reprodução em `HEAD` não foi feita); 9 de 9 mutações mortas (`mutar_m27_4.py`, no rascunho); `tsc` e `lint` limpos; bases descartáveis apagadas. Cobertura não medida |
+| Refinos (sem mudar regra decidida) | `awaiting_acceptance` do Telegram conta como espera aberta com o prazo do convite; `keepWaiting: false` também com resposta ou consulta encerrada e `timeoutSeconds` opcional com padrão por modo; o cancelamento não inicia leitura nova e passa o sinal à API (a leitura em voo do `pg` termina sozinha); repetição de `requestId` gravado com a impressão digital antiga (com `topic`) antes da publicação vira `IDEMPOTENCY_CONFLICT` depois do deploy (caso de borda aceito) |
+| Não verificado | Resposta por SSE na função da Vercel e o limite de 300 s do plano: na M27.6, com autorização (D-E27-7). Com o padrão longo, a produção passa a transmitir por SSE nas chamadas com `progressToken` |
+| Publicação | Nenhuma. Migrations 043 e 044, worker novo, `vercel.json` e o código do MCP só chegam ao Neon, à AWS e à Vercel na M27.6, com autorização. Sem push |
+
+Próximo: M27.5 (Diagnóstico do atraso do worker), com `verificar_portao.py --etapa E27 --milestone M27.5` antes de qualquer código.
+
+---
+
+## 2026-11-24 — E27: M27.4 (`ask_expert` e `wait_for_answer` no MCP) — entregue
+
+**Branch:** `e27/resposta-especialista-mcp`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3, §5 e §7; `references/modelo-worklog.md` §2), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (inteiro; em especial §2.2 achados 7 a 11, §3, §4, §5.3, §5.4, §5.5, §5.8, M27.4, D-E27-5, D-E27-6 e riscos), a entrada “M27.3 — entregue” deste WORKLOG, `src/mcp/server.ts`, `api-client.ts`, `instructions.ts`, `fetch.ts`, `http.ts`, `domain-api.ts`, `src/runtime/free-api.ts`, `public-api.ts`, `public-mcp.ts`, `src/consultations/schema.ts`, `src/services/call-service.ts`, `api/mcp.ts`, `vercel.json`, `docs/public-access.md` e os testes `continuous-consultation`, `mcp-long-answer`, `public-mcp*`, `whatsapp-consultations.integration`.
+
+Nenhum custo real: PostgreSQL descartável local (bases `askhuman_e27_m274_test` e `askhuman_e27_m274_mut_test`, criadas para a tarefa e apagadas ao fim), servidor MCP local de teste descartável (porta efêmera de loopback, encerrado ao fim), nenhuma rede externa, nenhuma ação no Neon, AWS ou Vercel, nenhum deploy, nenhuma conta, conector ou sessão do usuário.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M27.4.1 | `src/mcp/server.ts`: `topic` fora do esquema gratuito de `ask_expert` (o esquema de objeto descarta a chave de um cliente antigo e o servidor ignora o valor no fluxo gratuito); `EXPERT_REQUIRED` antes de qualquer chamada ao backend; `FOLLOWUP_ROUTING_NOT_ALLOWED`, `TOPIC_REQUIRED` (só no pago) e `INTERACTION_UNSUPPORTED` no lugar dos três `Error` simples. `src/services/call-service.ts`: `topic` opcional em `createCall`; sem ele os termos da repetição são `['initial', pergunta, expertId]`, `calls.topic` recebe a especialidade do especialista e `EXPERT_TOPIC_MISMATCH` não se aplica; com `topic` (pago e rota HTTP interna) nada muda. `src/domain/errors.ts` (`expertRequiredError`), `src/mcp/api-client.ts` (`publicToolError` com `errorId` aleatório gravado no stderr só com código, `errorId` e tipo do erro; `askExpert` aceita `topic` ausente), `src/mcp/domain-api.ts` |
+| M27.4.2 | `src/mcp/wait.ts` (novo): `waitForAnswer` (consulta a cada 2 s, progresso a cada 15 s, cancelamento interrompe a leitura e o sono, nenhuma leitura depois), `DEFAULT_WAIT_MODE = 'long'` (a constante única do padrão; decisão do responsável de 24/11/2026, começou em `loop`), limites laço 45 s (padrão 40) e longo 270 s. `src/mcp/server.ts`: resultado com `timedOut`, `keepWaiting`, `responseDeadlineAt`, `secondsRemaining`, `activity`, `draftParts` e o texto de esperar de novo; com resposta, lembra `ask_expert` com `callId` e `stop_responses`; progresso com `activity` e `draftParts`, nunca o conteúdo. `src/mcp/fetch.ts`: só `wait_for_answer` com `progressToken` no modo longo responde por SSE (o servidor fecha quando o fluxo termina). `vercel.json`: `api/mcp.ts` com `maxDuration` 300 |
+| M27.4.3 | Descrições de `ask_expert`, `wait_for_answer` e `get_answer`; `src/mcp/instructions.ts` (`WAIT_INSTRUCTIONS` nas instruções gratuitas e pagas; sem a exigência de `topic`; partes e `activity`); `docs/public-access.md` (seção “Asking and waiting”) e `README.md` |
+| M27.4.4 | `test/mcp-ask-wait.test.ts` (22 testes, temporizadores falsos) e `test/mcp-ask-expert.integration.test.ts` (6 testes, PostgreSQL descartável, convite aceito de verdade) |
+| M27.4.5 | Medição abaixo; `medir_m27_4_5.mjs` no rascunho da sessão |
+
+### Evidências (critérios da M27.4)
+
+| Critério | Teste e resultado |
+|---|---|
+| 1. `expertId` de convite aceito, sem `topic`, abre a consulta com a especialidade | `mcp-ask-expert.integration` “criterion 1…”: `calls.topic` = ‘Research’ |
+| 2. `topic` fora do esquema gratuito; `topic` antigo ignorado | `mcp-ask-wait` “criterion 2…”, “the paid flow keeps topic…”; `mcp-ask-expert.integration` “criterion 2…” |
+| 3. Repetição devolve a mesma consulta; conflito com pergunta ou `expertId` diferentes | `mcp-ask-expert.integration` “criterion 3: the same requestId returns…” (uma só chamada, `calls.topic` intacto) e “…is a conflict” (`IDEMPOTENCY_CONFLICT`) |
+| 4. Sem `expertId`: `EXPERT_REQUIRED` | `mcp-ask-wait` “criterion 4…”; `mcp-ask-expert.integration` “criterion 4…” |
+| 5. Nenhum `Error` simples genérico; `errorId` no log | `mcp-ask-wait` “criterion 5…” (três) |
+| 6. `keepWaiting`, prazo e texto; vencido, falso | `mcp-ask-wait` “criterion 6…” (dois) |
+| 7. `tools/list` e instruções | `mcp-ask-wait` “criterion 7…” (três) |
+| 8. Contrato antigo válido | `mcp-ask-wait` “criterion 8…”; `continuous-consultation` e `mcp-long-answer` sem alteração |
+| 9. Medição por cliente; sem `progressToken`, laço | tabela abaixo; `mcp-ask-wait` “loop mode…”, “criterion 9: the default mode is long…” e “criterion 9: waitMode loop forces the loop…”. Padrão: chamada longa (decisão do responsável) |
+| 10. Resposta no meio encerra na hora; cancelamento sem leitura pendente | `mcp-ask-wait` “criterion 10…” (dois) |
+| 11. `drafting` não encerra; progresso sem conteúdo | `mcp-ask-wait` “criterion 11…” e o teste do transporte HTTP |
+
+**Medição do modo longo (M27.4.5, 24/11/2026, sem custo e sem produção):** servidor MCP local descartável sobre SSE, cuja ferramenta `espera` segura a chamada e envia progresso a cada 15 s, e o cliente do próprio SDK.
+
+| Cliente | Versão | Cenário | Resultado | Tempo |
+|---|---|---|---|---|
+| Cliente do SDK MCP | 1.32.2 (Node 24.12.0) | 60 s, sem progresso, prazo padrão (60 s) | Falhou: `-32001 Request timed out` | 60,0 s |
+| Cliente do SDK MCP | 1.32.2 | 100 s, sem progresso, prazo padrão (60 s) | Falhou: `-32001 Request timed out` | 60,0 s |
+| Cliente do SDK MCP | 1.32.2 | 100 s, com progresso (3 notificações), sem `resetTimeoutOnProgress` | Falhou: `-32001 Request timed out` | 60,0 s |
+| Cliente do SDK MCP | 1.32.2 | 60 s, com progresso e `resetTimeoutOnProgress` | Chegou ao fim (3 notificações) | 60,0 s |
+| Cliente do SDK MCP | 1.32.2 | 100 s, com progresso e `resetTimeoutOnProgress` | Chegou ao fim (6 notificações) | 100,0 s |
+| Claude Code (`claude`) | — | 100 s | não medido localmente; transferido para o ensaio em produção da M27.6 por decisão do responsável (24/11/2026) | — |
+| Codex (`codex`) | 0.160.0 | 100 s | não medido localmente; transferido para o ensaio em produção da M27.6 por decisão do responsável (24/11/2026) | — |
+
+Leitura: o modo longo só chega ao fim quando o cliente envia `progressToken` **e** renova o prazo a cada progresso; só o progresso, sem renovar o prazo, não impede o vencimento aos 60 s. **Decisão do responsável (24/11/2026):** o padrão é a chamada longa; no ensaio em produção da M27.6 mede-se por cliente (Claude Code, Codex, ChatGPT) e o laço volta a ser o padrão se a chamada longa não chegar ao fim. **Risco:** um cliente que envie `progressToken` mas não renove o prazo a cada progresso vence a chamada longa (medido com o SDK: só chega ao fim com `resetTimeoutOnProgress`).
+
+- **Mutações** (`mutar_m27_4.py`, no rascunho da sessão; restaura byte a byte e confere o `git diff`): 9 mortas de 9: a impressão digital volta a guardar o `topic`; um `topic` antigo vira erro; `EXPERT_REQUIRED` vira `Error` simples; `keepWaiting` sempre verdadeiro; `drafting` encerra a espera; o progresso carrega conteúdo; o cancelamento não interrompe a espera; o laço sem o teto de 45 s; o erro desconhecido sem o registro do `errorId`.
+- **Suíte (rodada após a decisão do padrão longo, 24/11/2026):** `tsc` e `lint` limpos. `mcp-ask-wait` 22 e `mcp-ask-expert.integration` 6; 13 arquivos (`mcp-ask-wait`, `mcp-ask-expert.integration`, `mcp-long-answer`, `continuous-consultation`, `public-mcp`, `public-function`, `vercel-routing`, `mcp-buyer`, `mcp.stdio`, `fastify-function`, `free-function-hours`, `public-mcp.integration`, `public-access.integration`): 218 de 220 aprovados em 294 s. As 2 falhas são de `public-access.integration` (script de operador `scripts/public-access.ts` e o arquivo `output/m4-operator-test-*.env` que ele grava), sem relação com o MCP nem com os arquivos alterados; não reproduzidas em `HEAD`. Na rodada anterior, `whatsapp-consultations.integration` tinha 1 falha pré-existente (“maps Reply exactly…”, reproduzida com o `call-service.ts` de `HEAD`). Mutações novamente 9 de 9. Cobertura não medida (provedor não instalado).
+
+### Decisões de implementação e desvios
+
+- **`awaiting_acceptance` conta como espera aberta** (refino, §5.5): o convite do Telegram ainda aberto devolve `keepWaiting: true` com o prazo `invitationExpiresAt`; a regra literal (“sessão ativa”) mandaria o agente desistir de um aceite possível. Anotado no PRD.
+- **`keepWaiting: false` também com resposta ou consulta encerrada** (campo novo opcional), e `timeoutSeconds` passou a ser opcional (padrão por modo: 40 s no laço, 270 s no longo). Sem `expertSession`, o resultado traz só `timedOut: true` e manda ler `get_answer`.
+- **Transporte e progresso (para decidir):** o handler de produção (`createMcpFetchHandler`, função da Vercel) responde sempre em JSON único (`enableJsonResponse: true`), então o progresso nunca chegaria ao cliente. Implementado o que o PRD pede para “quando o transporte permitir”: só a chamada de `wait_for_answer` com `progressToken` no modo longo responde por SSE; as demais seguem em JSON. Como o padrão é o laço, **nada muda em produção hoje**. Verificado em teste do handler e no servidor local; não verificado na Vercel (sem deploy): a resposta em fluxo na função da Vercel e o limite de 300 s do plano ficam para a M27.6. A Fastify local (`http.ts`) já responde por SSE sem mudança.
+- **Cancelamento e consulta ao banco em andamento:** o laço nunca inicia leitura depois do cancelamento e passa o sinal à API, mas a leitura em voo do `pg` do pool não é abortada (sem suporte a sinal); ela termina sozinha em milissegundos. Proposta se for preciso garantia estrita: esperar a leitura em voo terminar antes de devolver, com limite curto.
+- **Repetições que cruzem a publicação:** uma chamada gravada com a impressão digital antiga (com `topic`) e repetida com o mesmo `requestId` depois da publicação vira `IDEMPOTENCY_CONFLICT`. Só afeta repetição entre o deploy e a chamada original.
+- **CLIs não medidas localmente:** transferidas para o ensaio em produção da M27.6 por decisão do responsável (24/11/2026); nenhuma CLI foi executada.
+- **Padrão de espera (24/11/2026):** `DEFAULT_WAIT_MODE` passou a `'long'`. Com `progressToken`: chamada longa (padrão 270 s, teto 270 s, progresso a cada 15 s, SSE); sem ele: laço (40 s, teto 45 s); `waitMode: 'loop'` força o laço. Com o padrão novo, nada mais muda em `fetch.ts` (SSE só para `wait_for_answer` com `progressToken`), mas **produção passa a transmitir por SSE** nas chamadas com progresso, ainda não testado na Vercel (M27.6).
+- **Não feito (fora da M27.4):** escolha do padrão (laço ou longo), deploy e confirmação do limite de 300 s da Vercel (M27.6), diagnóstico do worker (M27.5).
+
+### Pendente
+
+- Aprovação da M27.4 (a medição por cliente ficou para o ensaio da M27.6, por decisão do responsável).
+- Próximo: M27.5 (`verificar_portao.py --etapa E27 --milestone M27.5` antes de qualquer código).
+
+---
+
+## 2026-11-24 — E27: M27.3 (Resposta em várias mensagens) — aprovada por critérios
+
+**Branch:** `e27/resposta-especialista-mcp`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3 e `references/modelo-worklog.md` §3), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (status, §5.2, §5.3, §5.7, M27.3, decisões e riscos), `docs/PRDs/PRD-Geral-Implementacao.md` (seção PRD-27), a entrada “M27.3 — entregue” deste WORKLOG, a migration 044 e os diffs de `expert-session.ts` e `call-service.ts`.
+
+O responsável: “opção A”.
+
+**Implementação:** subagente Sonnet; conferência do escopo do diff, da migration 044 e dos dois pontos tocados em `call-service.ts` (`getCall` e `expertSession`) pelo orquestrador.
+
+- [x] **M27.3 aprovado** (24/11/2026, por critérios) — registro commitado da aprovação (o PRD fica em `docs/PRDs`, ignorado pelo Git).
+
+| Item | Registro |
+|---|---|
+| D-E27-8 decidida | O especialista do Telegram usa o mesmo `ExpertSessionService`; o acúmulo e o novo aviso de revisão valem para os dois canais (opção A, recomendada). Opção B (parâmetro por canal) não adotada. Entrou na §9 do PRD e no escopo da §3 |
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M27.3 é intermediário (nem a M27.1 nem a última) |
+| Tudo atendido | M27.3.1 a M27.3.4 e os sete critérios com teste nomeado (entrada “— entregue”); nenhum item pendente ou transferido |
+| Suíte limpa | Relatado pelo subagente, sem reexecução (milestone intermediário): arquivos novos e ajustados aprovados (`expert-answer-parts` 12, `expert-answer-accumulation` 13, `mcp-long-answer` 6, `expert-entry` 15 e 7, `expert-sessions`, `continuous-consultation`); rodada ampla de 20 arquivos com 438 testes: 432 aprovados e 6 falhas, das quais 4 pré-existentes reproduzidas no commit `8a68020` (um caso de `calls.integration`, de expectativa antiga sem `interactionLanguage`, e três de `payments.integration`, dois deles pelo limite de 4.096 do Telegram), e 2 que passam isoladas (estado deixado no mesmo banco); 8 de 8 mutações mortas (`mutar_m27_3.py`, no rascunho); `tsc` e `lint` limpos; bases descartáveis apagadas. Cobertura não medida (provedor não instalado; o PRD não fixa meta) |
+| Nada a decidir | D-E27-8 decidida acima. Refinos sem mudar regra decidida: `messages.delivered_parts` (migration 044; guarda o progresso da leitura por partes, `delivered_to_agent` só vira verdadeiro na última), `part`, `partCount` e `hasMore` só quando a resposta tem mais de uma parte, resposta longa segura as seguintes até a última parte ser lida, aviso de revisão explicando `EDITAR` e que apagar no WhatsApp não remove a mensagem (exclusão e edição adiadas), `reviewKey` reconhece o aviso novo pelo texto |
+| Documentos consistentes | `verificar_prd.py` sem `FALHA`; `verificar_portao.py --milestone M27.4` conferido depois dos commits |
+| Publicação | Migrations 043 e 044 só no Neon e worker novo só na AWS na M27.6, com autorização (D-E27-7). Sem push |
+
+**Ponto não medido:** o tempo da lista do histórico com 5.000 sessões (teto de 250 ms do PRD-26) não foi refeito; a lista não lê o texto da resposta. A página de uma sessão com 200.000 caracteres levou 51 ms na leitura e 13 ms para gerar 208 kB, em banco local.
+
+Próximo: M27.4 (`ask_expert` e `wait_for_answer` no MCP), com `verificar_portao.py --etapa E27 --milestone M27.4` antes de qualquer código.
+
+---
+
+## 2026-11-24 — E27: M27.3 (Resposta em várias mensagens) — entregue
+
+**Branch:** `e27/resposta-especialista-mcp`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3, §5 e §7; `references/modelo-worklog.md` §2), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (inteiro; em especial §2.2 achados 4, 5 e 11, §3, §4, §5.2, §5.3, §5.7, §5.8, M27.3, D-E27-1, D-E27-2, D-E27-4 e riscos), as entradas “M27.2 — entregue” e “pedidos do responsável” deste WORKLOG, `src/consultations/expert-session.ts`, `src/whatsapp/control-notices.ts`, `src/whatsapp/entry-notices.ts`, `src/whatsapp/consultations.ts`, as migrations 026, 041, 042 e 043 (`up` e `down`), `src/services/call-service.ts` (`getCall` e `expertSession`), `src/mcp/server.ts`, `src/mcp/api-client.ts`, `src/consultations/schema.ts`, `src/db/free-roles.ts`, `src/expert-portal/history.ts` e `history-pages.ts`, `src/telegram/notices.ts` e os testes `expert-sessions.integration`, `expert-entry`, `expert-entry.integration`, `expert-history.integration`, `continuous-consultation` e `helpers/specialist-session`.
+
+Nenhum custo real: PostgreSQL descartável local (bases `askhuman_e27_m273_test`, `askhuman_e27_m273b_test` e `askhuman_e27_m273c_test`, criadas para a tarefa e apagadas ao fim), nenhuma rede externa, nenhuma ação no Neon, AWS ou Vercel.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M27.3.1 | `044_expert_answer_accumulation.up/down.sql`: `expert_answer_drafts.parts` e `updated_at`, `messages.delivered_parts` (aditivas; `updated_at` com padrão estável e depois `clock_timestamp()`, sem reescrever a tabela; o `down` recusa com `MIGRATION_044_DOWN_PARTIAL_DELIVERY` se houver resposta lida pela metade). `src/consultations/expert-session.ts`: mensagem com rascunho aberto acrescenta (`content||'\n\n'||nova`, `parts+1`, `updated_at`), cancela o aviso de revisão ainda não enviado e enfileira o da revisão atual; estouro de 200.000 não acrescenta, mantém o rascunho e avisa quanto cabe; `ANSWER_REVIEW` removido. `src/consultations/answer-notices.ts` (novo): avisos de revisão, de estouro e de texto longo em EN e PT-BR, singular e plural, milhar do idioma, e `isAnswerReviewText` (chave `answer-review:` do Telegram). `src/whatsapp/entry-notices.ts`: o aviso de texto longo diz que as partes são somadas |
+| M27.3.2 | `ENVIAR` e `EDITAR` inalterados (uma mensagem com o texto acumulado; descarte do rascunho inteiro). Histórico do portal: nada cortava o texto (funções SQL e páginas), nenhuma mudança; medido com 200.000 caracteres |
+| M27.3.3 | `src/consultations/answer-parts.ts` (novo): `splitAnswer` (20.000, fim de linha, depois espaço, entre grafemas com `Intl.Segmenter`). `src/services/call-service.ts`: `getCall` entrega uma parte por leitura, só a parte devolvida vira entregue, `part`, `partCount` e `hasMore` só em resposta com mais de uma parte; `expertSession` com `activity` e `draftParts`. `src/consultations/schema.ts`, `src/domain/types.ts`, `src/mcp/api-client.ts`, `src/mcp/server.ts`: campos opcionais, descrição de `get_answer`, texto “chame get_answer de novo” em `get_answer` e `wait_for_answer` |
+| M27.3.4 | `test/expert-answer-parts.test.ts` (12), `test/expert-answer-accumulation.integration.test.ts` (13), `test/mcp-long-answer.test.ts` (6); ajustados `expert-entry.test`, `expert-entry.integration`, `expert-sessions.integration` e `helpers/specialist-session` ao aviso novo |
+
+### Evidências (critérios da M27.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| Três mensagens e `ENVIAR` geram uma mensagem com as três, na ordem | `expert-answer-accumulation.integration`: “criterion 1” (rascunho 1, 2 e 3 partes; uma só mensagem `expert`; `get_answer` a devolve inteira) e “NO / EDITAR discards the whole accumulated draft” |
+| Aviso da revisão anterior não enviado é cancelado e o novo tem a contagem certa | “criterion 2” (`cancelled`, `cancelled`, `pending` com “3 messages” e a contagem exata; só o aviso do 3 é enviado; aviso já enviado não é cancelado) |
+| `ENVIAR` antes do aviso atual enviado continua recusado e manda aguardar | “criterion 3” (EN) e “criterion 3 in Portuguese” |
+| Estouro do limite total: nada perdido e o aviso diz o que fazer | “criterion 4 and 6” (3 × 65.000 caracteres, a mensagem de 5.000 não entra, rascunho idêntico por igualdade e hash, “4,994 characters more fit”, nenhum aviso de revisão novo; 4.994 cabem e fecham 200.000) e a versão em PT-BR |
+| 200.000 caracteres inteiros no portal e em partes idênticas ao original | “criterion 5”: leitura do histórico e página idênticas ao original; `get_answer` em partes de até 20.000 caracteres, `part` 1..N, `hasMore` só falso na última, hashes das partes todos diferentes, concatenação igual ao original por igualdade e hash, estado de entrega correto entre leituras; `expert-answer-parts.test` (20.000, 20.001, sem espaços, pares substitutos, emoji, 200.000) |
+| Acima de 200.000 não é gravada e o especialista sabe o que cabe | “criterion 4 and 6”, “criterion 6” (a restrição `23514` do banco recusa 200.001 em `messages` e em `expert_answer_drafts`) e os textos de estouro (`expert-answer-parts.test`) |
+| `get_answer` mostra `activity: drafting` e nunca o conteúdo | “criterion 7” (`idle`, `drafting` com `draftParts` 1, 2 e 3, nenhum trecho do texto na saída, `idle` depois do `ENVIAR`, `ended`) e `mcp-long-answer.test` |
+
+- **Mutações** (`mutar_m27_3.py`, no rascunho da sessão): 8 mortas de 8 (acréscimo vira substituição; estouro descarta o rascunho; `ENVIAR` sem o aviso da revisão atual enviado; novo aviso não cancela o anterior; partição perde um caractere por corte; `hasMore` errado na última parte; primeira parte marca a resposta como entregue; `activity` expõe o conteúdo); código restaurado byte a byte e estado do Git idêntico depois.
+- **Portal com a resposta de 200.000 caracteres** (PostgreSQL local descartável): leitura da sessão 51 ms, página de 208 kB gerada em 13 ms, lista 10 ms. Nenhuma função nem página limita o texto; a lista e o resumo nem leem `messages.content`, então o teto de 250 ms com 5.000 sessões do PRD-26 não muda.
+- **Suíte:** `tsc` e `lint` limpos. Arquivos rodados do módulo e vizinhos (20 arquivos, 438 testes): 432 passaram e 6 falharam em 438, cerca de 11 min, em um banco usado por várias rodadas: quatro falhas já existem em `main` e duas (`identity-redaction` e “recovers a committed pending receipt” de `payments`) passam sozinhas e em banco limpo (estado deixado por rodadas anteriores e ordem), mais um tempo esgotado do gancho de limpeza da suíte de migration 043 de `expert-entry.integration`, que passa sozinho em 7 de 7 (21 a 32 s), e uma falha única de `telegram-preferences` que passa sozinha em 33 de 33; todos os testes novos e ajustados passam (`expert-answer-parts` 12, `expert-answer-accumulation` 13, `mcp-long-answer` 6, `expert-entry` 15 + 7, `expert-sessions`, `continuous-consultation`, `public-mcp*`, `free-api`, `whatsapp`, `e24-contact`, `interactions`, `expert-history*`). Falhas que já existem em `main` (reproduzidas no código do commit `8a68020`, extraído com `git archive` para uma pasta fora do repositório): `calls.integration` (“creates a call for an explicitly selected expert”, campo `interactionLanguage` no especialista) e três de `payments.integration` (uma de preços e especialistas, com o mesmo campo, e duas de limite de 4.096 caracteres do Telegram). Cobertura não medida (o provedor não está instalado).
+
+### Decisões de implementação e desvios
+
+- **`messages.delivered_parts` (migration 044):** o PRD só cita `parts` e `updated_at` na 044, mas entregar só a parte devolvida exige guardar quantas partes o agente já leu. Coluna aditiva, com padrão 0; `delivered_to_agent` continua sendo o indicador “tudo entregue”. Registrado na §5.7 do PRD.
+- **`src/services/call-service.ts`:** alterado só em `getCall` (partição, entrega por parte) e `expertSession` (`activity`, `draftParts`), porque é onde vivem; nada em `createCall`, impressão digital, pagamentos ou Telegram.
+- **`part`, `partCount` e `hasMore` só em resposta com mais de uma parte:** uma resposta curta mantém o formato anterior (contrato aditivo, testes existentes intactos).
+- **Ordem entre respostas:** uma resposta com mais partes segura as seguintes até a última parte ser lida; depois, as curtas entram na mesma leitura enquanto couberem em 20.000 caracteres no total.
+- **Aviso de revisão mais longo que o texto do PRD:** acrescenta “descartar tudo” e “apagar uma mensagem no WhatsApp não a remove da resposta”, porque exclusão e edição foram adiadas e o aviso não pode prometer o contrário (anotado na §5.2).
+- **`ANSWER_REVIEW` removido:** o aviso depende da contagem; o Telegram reconhece o aviso novo pelo texto (`isAnswerReviewText`) para manter a chave `answer-review:` e o cancelamento no `flush`. O Telegram recebe o mesmo texto de revisão (a sessão é compartilhada).
+- **Pergunta mais nova que o rascunho:** o rascunho antigo é substituído, como antes da M27.3 (a mensagem responde à pergunta atual).
+- **Não feito (fora da M27.3):** `ask_expert` sem `topic`, modo longo, `keepWaiting` e `maxDuration` (M27.4); diagnóstico do worker (M27.5); exclusão e edição de mensagem (adiadas pelo responsável).
+
+### Pendente
+
+- Aprovação da M27.3 (intermediária; o orquestrador confere as condições da §3 do `prd-etapas`).
+- Migrations 043 e 044 só chegam ao Neon e o worker novo só vai à AWS na M27.6, com autorização (D-E27-7); o worker da AWS ainda roda a imagem anterior, compatível com o esquema novo.
+
+---
+
+## 2026-11-24 — E27: M27.2 (Entrada do especialista sem perda) — aprovada por critérios
+
+**Branch:** `e27/resposta-especialista-mcp`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3 e `references/modelo-worklog.md` §3), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (status, §5.1, §5.5, §5.7, M27.2, decisões e riscos), `docs/PRDs/PRD-Geral-Implementacao.md` (seção PRD-27), a entrada “M27.2 — entregue” deste WORKLOG e a migration 043 (`up` e `down`).
+
+**Implementação:** subagente Sonnet, duas rodadas (a segunda para o limite de 200.000 e a definição de sessão ativa); conferência do escopo do diff, da migration e da admissão pelo orquestrador.
+
+- [x] **M27.2 aprovado** (24/11/2026, por critérios) — registro commitado da aprovação (o PRD fica em `docs/PRDs`, ignorado pelo Git).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M27.2 é intermediário (nem a M27.1 nem a última) |
+| Tudo atendido | M27.2.1 a M27.2.3 e os cinco critérios com teste nomeado (entrada “— entregue”); nenhum item pendente ou transferido |
+| Suíte limpa | Relatado pelo subagente, sem reexecução (milestone intermediário): 225 testes aprovados, 0 pulados, em 10 arquivos; `tsc` e `lint` limpos; 6 de 6 mutações mortas (`mutar_m27_2.py`, no rascunho); base descartável apagada. Cobertura não medida: o provedor `@vitest/coverage-v8` não está instalado e dependências não foram alteradas; o PRD não fixa meta de cobertura |
+| Nada a decidir | Nenhuma decisão aberta. O pedido de exclusão e edição foi adiado pelo responsável (abaixo). Refinos sem mudar regra decidida: texto do aviso de texto longo sem prometer a soma (revisto na M27.3), `queueControlNotice` e despacho com origem `unsupported`, `channel_inbox_events.reason` sem CHECK e `messages.content` alargada só para o autor `expert`; “sessão ativa” = chamada não encerrada, convite aceito, identidade ativa com consentimento (a mesma definição de `ExpertSessionService.handle`) |
+| Documentos consistentes | `verificar_prd.py` sem `FALHA`; `verificar_portao.py --milestone M27.3` conferido depois dos commits |
+| Publicação | Migration 043 só no Neon e worker novo só na AWS na M27.6, com autorização (D-E27-7). Sem push |
+
+**Limite conhecido:** exclusão e edição de mensagem no WhatsApp não valem sobre o rascunho, e um evento desses de especialista com sessão ativa recebe o aviso “só aceito mensagens de texto” (tratado como tipo não suportado). Registrado em “Fora” e nos riscos do PRD.
+
+Próximo: M27.3 (Resposta em várias mensagens), com `verificar_portao.py --etapa E27 --milestone M27.3` antes de qualquer código.
+
+---
+
+## 2026-11-24 — E27: pedidos do responsável (limite de 200.000, espera presa, exclusão e edição para depois)
+
+**Branch:** `e27/resposta-especialista-mcp`.
+
+**Documentos abertos antes da tarefa:** os da entrada “E27: PRD e M27.1 aprovados”, `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (§3, §5.3, §5.5, M27.3, M27.4, §9 e §10) e `src/whatsapp/baileys/events.ts`.
+
+O responsável: “aumente o limite total de 100 para 200 mil caracteres. a sessão deve ficar "agarra" também enquanto espera um especialista confirmar, com o mcp notificando para não perder conexão. deixar exclusão e edição para depois”.
+
+| Item | Registro |
+|---|---|
+| D-E27-1 alterada | Limite da resposta acumulada de 100.000 para 200.000 caracteres (por mensagem, 65.536). A entrega ao agente passa a ter até 10 partes de cerca de 20.000 caracteres. Propagado à §5, aos critérios da M27.3 e à migration 043 (feita na M27.2) |
+| D-E27-5 acrescentada | A espera do agente continua presa também enquanto o especialista escreve e confirma o `ENVIAR` (`activity: drafting` não encerra a espera), com notificações de progresso de 15 s que trazem `activity` e `draftParts`, nunca o conteúdo. Entrou na §5.5 e em um critério novo da M27.4 |
+| Exclusão e edição | Adiadas. Sem identificador de decisão. Pergunta do responsável e proposta registradas: o serviço guarda cada mensagem ao chegar, porque só recebe eventos do WhatsApp e não consegue ler a conversa no `ENVIAR`; honrar a exclusão exigiria guardar o rascunho por partes com o `messageId` e tratar os eventos de exclusão e edição (cerca de 0,5 d a mais na M27.3). Fica para uma etapa própria |
+| Efeito do adiamento | O especialista que apaga uma mensagem e envia `ENVIAR` envia o texto apagado, e o evento de exclusão ou edição recebe o aviso de tipo não suportado. Limite conhecido, em “Fora” e nos riscos do PRD |
+
+---
+
+## 2026-11-24 — E27: M27.2 (Entrada do especialista sem perda) — entregue
+
+**Branch:** `e27/resposta-especialista-mcp`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3, §5 e §7; `references/modelo-worklog.md` §2), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (inteiro; em especial §2.2 achados 1, 2, 3, 12 e 13, §4, §5.1, §5.7, §5.8, M27.2, D-E27-1, D-E27-3 e riscos), as três primeiras entradas da E27 deste WORKLOG, `src/whatsapp/baileys/events.ts`, `src/whatsapp/events.ts`, `src/whatsapp/inbox.ts`, `src/whatsapp/control-notices.ts`, `src/whatsapp/consultations.ts`, `src/whatsapp/participation.ts`, `src/whatsapp/baileys/link-inbox.ts`, `src/consultations/expert-session.ts`, as migrations 001, 021, 024, 026 e 042 e os testes `whatsapp-baileys-transport`, `expert-sessions.integration`, `whatsapp.integration` e `e24-contact.integration` (padrão de migration aplicada e revertida).
+
+Nenhum custo real: PostgreSQL descartável local (base `askhuman_e27_m272_test` criada para a tarefa e apagada ao fim), nenhuma rede externa, nenhuma ação no Neon, AWS ou Vercel.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M27.2.1 | `src/channels/expert-text-limits.ts` (65.536 por mensagem e 200.000 na resposta, definidos só ali); `043_expert_entry_limits.up.sql` e `.down.sql` (alarga `channel_inbox_events.content`, `messages.content` só para o autor `expert` e `expert_answer_drafts.content` (até 200.000, D-E27-1 alterada); sem coluna nova nem linha reescrita; o `down` recusa com `MIGRATION_043_DOWN_ROWS_TOO_LONG` se houver linha acima dos limites antigos); `src/consultations/expert-session.ts` usa o limite novo da resposta (aviso e tradução com 200.000), ainda sem acúmulo |
+| M27.2.2 | `src/whatsapp/baileys/events.ts`: texto até 65.536 vira `text`; acima, e tipo não suportado, viram `{kind:'unsupported', reason:'text_too_long'/'unsupported_message', messageId, userId, timestamp, length?}` sem conteúdo (offline continua sem emitir). `src/whatsapp/events.ts`: campo `length`. `src/whatsapp/participation.ts` (`admit`): só identidade ativa com consentimento e sessão ativa (chamada não encerrada e sem convite pendente, o estado em que `ExpertSessionService` aceita um rascunho). `src/whatsapp/inbox.ts` (`persist`): grava o evento sem conteúdo e enfileira um aviso por evento (idioma do especialista). `src/whatsapp/entry-notices.ts`: motivos e textos EN e PT-BR. `src/whatsapp/control-notices.ts`: `queueControlNotice` e o despacho aceitam origem `unsupported` |
+| M27.2.3 | `test/expert-entry.test.ts` (15 testes) e `test/expert-entry.integration.test.ts` (7 testes); `test/whatsapp-baileys-transport.test.ts` (variante “too long” de 4.097 removida: agora é texto aceito) |
+
+### Evidências (critérios da M27.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| Texto até o limite chega e é processado | `expert-entry.integration`: “criterion 1” (20.000 e 65.536 caracteres: evento `processed`, rascunho com o texto inteiro, nenhuma recusa); unitário do limite exato |
+| Acima do limite, com sessão ativa: aviso e nada gravado | “criterion 2” (aviso exato, rascunho intacto, nenhuma linha com o conteúdo, evento repetido sem segundo aviso, aviso despachado) e o teste em PT-BR |
+| Tipo não suportado: aviso com sessão ativa; sem sessão ignorado e não importado | os dois testes “criterion 3” (sem chamada, chamada encerrada, convite pendente, consentimento retirado e remetente desconhecido: 0 linhas e 0 avisos; imagem e áudio com sessão: um aviso por evento) |
+| Nenhum `unsupported` anônimo por tamanho | unitário “never produces an anonymous unsupported event” e “criterion 4” no banco |
+| Migration 043 aplica e reverte sem perder linhas | “criterion 5”: contagens iguais antes e depois de aplicar e de reverter; limites antigos e novos nas bordas; `down` recusado com linha longa |
+
+- **Mutações** (`mutar_m27_2.py`, no rascunho da sessão): 6 mortas de 6 (sem sessão ativa na admissão; conteúdo no evento recusado; limite exato `>=`; `unsupported` anônimo por tamanho; consentimento na admissão; convite pendente tratado como sessão); código restaurado byte a byte e estado do Git idêntico depois.
+- **Suíte:** `tsc` e `lint` limpos; testes: 225 passaram, 0 pulados, cerca de 5 min (`expert-entry`, `whatsapp-baileys`, `whatsapp-baileys-transport`, `whatsapp`, `expert-sessions.integration`, `whatsapp-participation.integration`, `whatsapp.integration`, `whatsapp-consultations.integration`, `whatsapp-baileys-transport.integration`, `whatsapp-baileys-identity.integration`); cobertura não medida (o provedor de cobertura não está instalado e a dependência não pode mudar nesta tarefa).
+
+### Decisões de implementação e desvios
+
+- **`reason` do inbox sem restrição:** o PRD (§5.7) pede que a restrição aceite os dois motivos, mas não existe CHECK em `channel_inbox_events.reason` (021, 024); a migration não precisou tocá-la. Anotado no PRD.
+- **`messages.content` só do especialista:** a restrição nova mantém 4.000 para qualquer outro autor e permite até 200.000 para `expert`.
+- **Origem do aviso:** `whatsapp_control_notices` aponta para o evento do inbox; o evento recusado fica com `kind='unsupported'`, `state='unsupported'`, sem conteúdo, e `queueControlNotice` e o despacho passaram a aceitar essa origem (antes só `text`).
+- **“Sessão ativa”:** a definição de `ExpertSessionService.handle` (rascunho só com a chamada não encerrada e `invitation_pending=false`; com convite pendente ele só trata o aceite). `admit` usa `status<>'closed' AND NOT invitation_pending`; convite pendente com texto longo ou tipo não suportado fica ignorado, sem linha nem aviso.
+- **Webhook oficial:** seu limite de 4.096 é da Cloud API e não compartilha a constante; não alterado.
+- **Texto do aviso de texto longo:** redigido para valer na M27.2 e na M27.3 (limite e pedido de mensagens menores, sem prometer a soma das partes); texto final fica para o orquestrador decidir.
+- **Não feito (M27.3):** acúmulo, `parts`, `updated_at` (migration 044), aviso de revisão com contagem.
+
+### Pendente
+
+- Aprovação da M27.2. Texto do aviso de texto longo e ajuste de `queueControlNotice` e do despacho para origem `unsupported` já decididos como refinos.
+- Migration 043 e o novo worker só chegam ao Neon e à AWS na M27.6, com autorização (D-E27-7).
+
+---
+
+## 2026-11-24 — E27: PRD e M27.1 aprovados
+
+**Branch:** `e27/resposta-especialista-mcp`. Commit de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skills `prd-etapas` e `askhuman-prd-governance`, `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (inteiro), `docs/PRDs/PRD-Geral-Implementacao.md` (entrada e seção PRD-27) e as entradas anteriores da E27 neste WORKLOG. O `PRD.md` da raiz está ausente.
+
+O responsável: “aprovo o prd27, implemente”.
+
+- [x] **M27.1 aprovado** (24/11/2026) — PRD-27 v0.2 aprovado e reconhecimento fechado. O PRD fica em `docs/PRDs`, ignorado pelo Git; esta linha é o registro commitado da aprovação, como o portão exige.
+
+| Item | Registro |
+|---|---|
+| Aprovação | PRD-27 v0.2 e M27.1 (reconhecimento) aprovados. Status do PRD, “Visão geral dos PRDs” e seção do PRD-27 em `PRD-Geral-Implementacao.md` (versão 1.12) contam a mesma história |
+| Decisões | D-E27-2, D-E27-3, D-E27-4 e D-E27-7 decididas pela confirmação das propostas padrão; D-E27-1, D-E27-5 e D-E27-6 já eram decisões dele |
+| Limite da autorização | “Implemente” cobre a implementação local, os testes e os commits. **Não** cobre push, migration 043 no Neon, troca do worker na AWS, publicação na Vercel nem o ensaio real com o número do especialista (D-E27-7: só com autorização própria). A M27.6 e a Definition of Done exigem o aceite explícito dele |
+| Próximo | M27.2 a M27.5, uma de cada vez, com `verificar_portao.py --etapa E27 --milestone M27.x` antes de qualquer código e subagente implementador por milestone; M27.6 fica para o aceite dele |
+
+---
+
+## 2026-11-24 — E27: impressão digital da repetição sem o `topic` (critério da M27.4)
+
+**Branch:** `e27/resposta-especialista-mcp`. Sem commit: o PRD segue aguardando aprovação.
+
+**Documentos abertos antes da tarefa:** os da entrada anterior, `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (§5.4, §5.8 e M27.4) e `src/services/call-service.ts` (linhas 131 a 205 e 765 a 812), `src/db/migrations/001_initial_schema.up.sql` e `src/mcp/server.ts`.
+
+O responsável: “aprovado, inclua a impressão digital no critério”.
+
+| Item | Registro |
+|---|---|
+| Alteração | Aceita a proposta de incluir a impressão digital no critério: no fluxo gratuito, a impressão digital do `requestId` da primeira pergunta passa de `['initial', question, topic, expertId]` para a pergunta e o `expertId`. Entrou em §5.4, em M27.4.1, em um critério novo da M27.4 e no teste do MCP (§5.8) |
+| Justificativa conferida no código | O `topic` só confere a igualdade com a especialidade quando há `expertId` (`call-service.ts:154-155`, `EXPERT_TOPIC_MISMATCH`) e roteia apenas sem `expertId`; `calls.topic` é `NOT NULL` com o mesmo limite de 120 caracteres da especialidade |
+| Leitura do “aprovado” | Registrado como aceite da inclusão da impressão digital. **Não** foi tratado como aprovação do PRD nem das decisões D-E27-2, D-E27-3, D-E27-4 e D-E27-7; a M27.1 segue desmarcada até o responsável confirmar |
+| Pendente | Confirmação explícita do responsável sobre o PRD e as decisões D-E27-2, D-E27-3, D-E27-4 e D-E27-7. Nenhum código de produto foi escrito |
+
+---
+
+## 2026-11-24 — E27: decisões D-E27-5 (espera longa) e D-E27-6 (remover o `topic`)
+
+**Branch:** `e27/resposta-especialista-mcp`. Sem commit: o PRD segue aguardando aprovação.
+
+**Documentos abertos antes da tarefa:** os da entrada “E27: decisão D-E27-1” e `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (§3, §5.4, §5.5, §7 M27.4, §9 e §10).
+
+O responsável: “acrescente 1, se não funcionar, deixe o laço como fallback. em relação ao erro de topic, o melhor não seria remover?”
+
+| Item | Registro |
+|---|---|
+| D-E27-5 | Decidida: modo longo com notificações de progresso do MCP como preferido (teto de 270 s por chamada, `maxDuration` de `api/mcp.ts` de 60 para 300 s dentro do plano da Vercel) e o laço de 45 s como fallback, sempre implementado. O padrão é escolhido pela medição por cliente (M27.4.5) |
+| D-E27-6 | Decidida: `topic` removido do esquema de `ask_expert` do fluxo gratuito, porque a consulta já exige o `expertId` de um convite aceito e a especialidade vem do especialista. Cliente com esquema antigo em cache que envie `topic` é tolerado (ignorado, sem erro); nova consulta sem `expertId` dá `EXPERT_REQUIRED`. Caminho pago e rota HTTP interna não mudam |
+| Registros | PRD-27 (§3, §5.4, §5.5, M27.4.1 a M27.4.5, §9, §10) e PRD geral (versão 1.11) atualizados |
+| Pendente | Aprovação do PRD e das decisões D-E27-2, D-E27-3, D-E27-4 e D-E27-7. Nenhum código de produto foi escrito |
+
+---
+
+## 2026-11-24 — E27: decisão D-E27-1 (limite de 100.000 caracteres)
+
+**Branch:** `e27/resposta-especialista-mcp`. Sem commit: o PRD segue aguardando aprovação.
+
+**Documentos abertos antes da tarefa:** os da entrada “E27: PRD da resposta do especialista e da espera do MCP (rascunho)” e `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (§5.1 a §5.5, §7, §9 e §10).
+
+O responsável: “o limite de texto deve ser elevado para 100 mil caracteres.”
+
+| Item | Registro |
+|---|---|
+| Decisão | D-E27-1 decidida: 100.000 caracteres na resposta acumulada (proposta inicial: 16.000); 65.536 por mensagem recebida, o máximo do WhatsApp |
+| Consequência no PRD | Entrega ao agente em partes de cerca de 20.000 caracteres com `part`, `partCount` e `hasMore` (§5.3), porque 100.000 caracteres passam do limite padrão de saída de ferramenta MCP do Claude Code; critério da M27.3 com resposta de 100.000 caracteres no portal e no MCP; estimativa da M27.3 de 1,25 para 1,75 d (total ≈ 5,25 d) |
+| Pergunta registrada | O responsável perguntou se há outro modo de o agente tratar o especialista como subagente. D-E27-5 passou a incluir o experimento de espera longa com notificações de progresso (M27.4.5) e a instrução de delegar a espera a um subagente do cliente; a decisão fica com o responsável |
+| Pendente | Aprovação do PRD e das decisões D-E27-2 a D-E27-7. Nenhum código de produto foi escrito |
+
+---
+
+## 2026-11-24 — E27: PRD da resposta do especialista e da espera do MCP (rascunho)
+
+**Branch:** `e27/resposta-especialista-mcp`, criada a partir de `main`. Sem commit: o PRD aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, as skills `prd-etapas` (SKILL.md e modelos de PRD de etapa e de WORKLOG), `askhuman-prd-governance` e `askhuman-production-release`, `docs/PRDs/PRD-Geral-Implementacao.md` (visão geral e seção do PRD-26), `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` e `PRD-E26-Historico-do-Especialista.md` (cabeçalho e estrutura), `docs/aws-codex.md` e `docs/aws-worker.md` (acesso à AWS), `docs/neon-interaction.md`, `vercel.json`, `src/mcp/server.ts`, `api-client.ts`, `instructions.ts`, `domain-api.ts` e `http.ts`, `src/consultations/expert-session.ts`, `src/whatsapp/baileys/events.ts`, `inbox.ts`, `consultations.ts`, `participation.ts`, `control-notices.ts`, `worker.ts` e `baileys/runtime.ts`, `src/channels/outbox.ts`, `src/services/call-service.ts` (trechos) e a transcrição da sessão “Melhor arquitetura de IA”. Raiz `PRD.md` ausente.
+
+Nenhum custo real. Efeitos reais, todos de leitura e autorizados pelo responsável (“basta solicitar credencial que libero” e “você pode conectar com o neon e aws”): consultas `SELECT` na base de interação (papel dono, sessão com `default_transaction_read_only=on`, só estados, horários e tamanhos; nenhum conteúdo de mensagem), um comando de leitura do journal do worker por SSM (`journalctl`, só códigos de evento) e métricas da EC2 no CloudWatch. O login AWS foi renovado pelo responsável no navegador (perfil `askhuman`, método de `docs/aws-codex.md`). Nada foi escrito em banco, host ou serviço.
+
+O responsável: “investigue todos esses pontos e corrija”.
+
+| Item | Registro |
+|---|---|
+| Portão | PRD da E27 inexistente: criado em rascunho, sem código de produto (regra do portão da `prd-etapas`); o pedido “corrija” fica para depois da aprovação |
+| PRD | `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` v0.1: 13 achados, seis milestones (M27.1 a M27.6) e as decisões D-E27-1 a D-E27-7 com proposta |
+| Causa 1 | Respostas longas descartadas: `events.ts:44` (`content.length > 4096`) grava `unsupported_text` sem remetente; 5 ocorrências na janela do teste (10:42:28, 10:44:18, 10:52:50, 10:53:49 e 11:01:04), sem aviso ao especialista. Também explica o follow-up “não detectado” |
+| Causa 2 | Só “Oi” entregue: cada mensagem substitui o rascunho (`expert-session.ts:146-151`); a “Oi” foi a única mensagem aceita e o `ENVIAR` das 10:44:48 a liberou como resposta inteira |
+| Causa 3 | Erro no envio da pergunta: `ask_expert` sem `topic` lança `Error` sem código (`server.ts:149`), exibido como `MCP_OPERATION_FAILED`; as duas falhas duraram menos de 1 s e a chamada com `topic` funcionou |
+| Causa 4 | Agente que não espera: `wait_for_answer` limitado a 25 s, resultado que manda ler o histórico e três turnos devolvidos ao usuário; a função aceita até 60 s |
+| Atraso de 41 s | Um evento em 293 (mediana de 0,14 a 0,58 s por dia). Descartados: reconexão, reinício, falha de ciclo (journal sem `BAILEYS_WORKER_FAILED`) e CPU (`t3.micro` com 1,0 a 1,3 % de uso e `CPUCreditBalance` no máximo, 288). Causa não identificada; a M27.5 mede o ciclo por etapa |
+| Registros | PRD-27 na visão geral e seção detalhada em `PRD-Geral-Implementacao.md` (versão 1.11); `check_prds.py` e `verificar_prd.py` abaixo |
+| Pendente | Aprovação do PRD e das decisões D-E27-1 a D-E27-7 pelo responsável, que abre a M27.1. Nenhum código de produto, teste ou migration foi escrito; o esquema e o worker em produção seguem como estavam |
+
+---
+
 ## 2026-11-24 — E26: verificação depois do push de `main`
 
 Continuação da entrada “E26 concluída: merge, tag e publicação em produção”. Push de `e26/historico-especialista` (nova), `main` (`a498cbf..a5852c9`, que também leva os dois commits de documentação da E25 que ainda não tinham ido ao remoto) e da tag `e26-historico-especialista` às 09:23 (America/Sao_Paulo), com a autorização “publique”. Como previsto, o push gerou uma deployment de Production automática (`dpl_A2fdLNg7mYGWufjz7Y221wEk7sfT`) que tomou o domínio da candidata promovida (`dpl_H9TA9ek9KXMZPRTpd1P2YzZdJZxd`, que continua READY como rollback imediato para o mesmo código). `check-alias` confirmou `www.useaskhuman.com` na nova deployment em READY; 23 de 23 checks sem autenticação da plataforma; `/expert/history` redireciona a `/sign-in?next=%2Fexpert%2Fhistory`; 0 registros de erro nos primeiros 15 minutos. Nenhuma troca do worker. A worktree do pacote foi removida depois de remover a junção de `node_modules` com `rmdir` (338 entradas intactas). Esta entrada não foi enviada ao remoto, para não gerar outra deployment só por documentação; segue no próximo push. Pendência mantida: abrir `/expert/history` autenticado com um especialista real.

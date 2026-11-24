@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { paymentSummarySchema } from '../payments/schema.js';
 import { z } from 'zod';
 import { consultationContextSchema, expertSessionSchema, publicExpertSchema, sessionDetailSchema, type ConsultationOptions, type StartSessionInput, type SessionDetail, type ConsultationContext } from '../consultations/schema.js';
@@ -36,6 +37,9 @@ const callAnswerSchema = callSummarySchema.extend({
       billing: z.enum(['free', 'paid']),
       round: z.number().int().positive().optional(),
       content: z.string(),
+      part: z.number().int().positive().optional(),
+      partCount: z.number().int().positive().optional(),
+      hasMore: z.boolean().optional(),
       createdAt: z.string(),
       replyTo: z
         .object({
@@ -59,10 +63,12 @@ export interface AskHumanApi {
   getSession(sessionId: string): Promise<SessionDetail>;
   endSession(sessionId: string): Promise<SessionDetail>;
   stopResponses(callId: string): Promise<CallSummaryResult>;
-  askExpert(question: QuestionInput, topic: string, options?: ConsultationOptions): Promise<CallSummaryResult>;
+  /** `topic` is absent in the free MCP flow: the specialty comes from the selected specialist. */
+  askExpert(question: QuestionInput, topic: string | undefined, options?: ConsultationOptions): Promise<CallSummaryResult>;
   sendFollowup(callId: string, message: QuestionInput, options?: ConsultationOptions): Promise<FollowupResult>;
   getAnswer(callId: string, signal?: AbortSignal): Promise<CallAnswerResult>;
-  interaction?(operation:string,input:Record<string,unknown>):Promise<Record<string,unknown>>;
+  /** The signal lets a client cancel a long read (the wait for an invitation); an implementation without cancellable reads ignores it. */
+  interaction?(operation:string,input:Record<string,unknown>,signal?:AbortSignal):Promise<Record<string,unknown>>;
 }
 
 export class AskHumanApiError extends Error {
@@ -136,7 +142,7 @@ export class HttpAskHumanApi implements AskHumanApi {
   private requireSession(options: ConsultationOptions) {
     if (this.buyer && (!options.sessionId || !options.requestId)) throw new AskHumanApiError('SESSION_REQUIRED', 'Paid calls require sessionId and a stable requestId; authorize a session first', 400);
   }
-  async askExpert(question: QuestionInput, topic: string, options: ConsultationOptions = {}): Promise<CallSummaryResult> {
+  async askExpert(question: QuestionInput, topic: string | undefined, options: ConsultationOptions = {}): Promise<CallSummaryResult> {
     if (this.buyer && this.paying)
       throw new AskHumanApiError(
         'BUYER_CALL_IN_PROGRESS',
@@ -310,7 +316,7 @@ export class HttpAskHumanApi implements AskHumanApi {
 
     return payload;
   }
-  async interaction(operation:string,input:Record<string,unknown>):Promise<Record<string,unknown>> {
+  async interaction(operation:string,input:Record<string,unknown>,signal?:AbortSignal):Promise<Record<string,unknown>> {
     const {investigationId,feedbackId,invitationId,cursor,limit,...body}=input;
     const root = `/investigations/${encodeURIComponent(typeof investigationId==='string' ? investigationId : '')}`;
     const query = new URLSearchParams();
@@ -331,7 +337,7 @@ export class HttpAskHumanApi implements AskHumanApi {
     const request = paths[operation];
     if (!request) throw new AskHumanApiError('INTERACTION_UNSUPPORTED','Unsupported interaction operation',400);
     if (!this.accessToken) throw new AskHumanApiError('INTERACTION_AUTH_REQUIRED','Configure a persistent ASKHUMAN_INTERACTION_TOKEN before using investigations',401);
-    return z.record(z.string(),z.unknown()).parse(await this.request(request.path,request));
+    return z.record(z.string(),z.unknown()).parse(await this.request(request.path,{...request,...(signal ? {signal}:{})}));
   }
 }
 
@@ -360,6 +366,10 @@ export function publicToolError(error: unknown) {
   const domain = error instanceof Error && 'code' in error && typeof error.code === 'string';
   const code = known ? error.code : domain ? String(error.code) : 'MCP_OPERATION_FAILED';
   const recovery = known ? error.recovery : undefined;
+  // An unknown failure gets a random identifier, logged next to the error type only: no personal data, no content, no message.
+  const errorId = known || domain ? undefined : randomUUID();
+  if (errorId) process.stderr.write(`${JSON.stringify({ level: 'error', code, errorId, errorType: error instanceof Error ? error.name : typeof error })}
+`);
   return {
     isError: true,
     content: [
@@ -368,7 +378,8 @@ export function publicToolError(error: unknown) {
         text: JSON.stringify({
           error: {
             code,
-            message: paymentErrorMessage(code) ?? (known || domain ? error.message : 'The MCP operation failed'),
+            message: paymentErrorMessage(code) ?? (known || domain ? error.message : `The MCP operation failed. Quote errorId ${errorId} when reporting it.`),
+            ...(errorId ? { errorId } : {}),
             ...(recovery ? { recovery } : {}),
           },
         }),

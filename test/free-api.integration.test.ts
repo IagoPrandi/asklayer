@@ -311,6 +311,14 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
     await dispatcher.dispatchNext();
     const answer = (await owner.query<{ id: string }>(`INSERT INTO messages(call_id,author,content,reply_to_message_id)
       SELECT id,'expert','Compare the sample groups.',original_message_id FROM calls WHERE id=$1 RETURNING id`, [call.callId])).rows[0]!;
+    // PRD-27 §5.9 (D-E27-9): the agent's own stop needs its feedback of the released answer; nothing is closed without it.
+    await expect(requester.stopResponses(call.callId)).rejects.toMatchObject({ code: 'FEEDBACK_PENDING' });
+    expect((await owner.query('SELECT status FROM calls WHERE id=$1', [call.callId])).rows[0]).toEqual({ status: 'open' });
+    expect((await owner.query('SELECT 1 FROM whatsapp_feedback_offers')).rowCount).toBe(0);
+    await requester.interaction!('record_answer_feedback', { investigationId, requestId: randomUUID(),
+      answerId: answer.id, answerVersion: 1, origin: 'agent',
+      criteria: { relevance: 'met', completeness: 'partially_met', clarity: 'met', usefulness: 'not_assessed' },
+      comment: 'Keep this internal.', specialistComment: 'Explain how you selected the sample groups.' });
     await requester.stopResponses(call.callId);
     expect((await owner.query('SELECT choice FROM whatsapp_feedback_offers WHERE call_id=$1', [call.callId])).rows[0])
       .toEqual({ choice: null });
@@ -321,14 +329,12 @@ describe('M2 API / persistent worker boundary (synthetic transport and privacy)'
     await dispatcher.dispatchNext();
     // Synthetic choice for this restricted role verification. The inbound transport binds the choice in the product suite.
     await workerPool.query("UPDATE whatsapp_feedback_offers SET choice='accepted',decided_at=clock_timestamp() WHERE call_id=$1", [call.callId]);
-    await requester.interaction!('record_answer_feedback', { investigationId, requestId: randomUUID(),
-      answerId: answer.id, answerVersion: 1, origin: 'agent',
-      criteria: { relevance: 'met', completeness: 'partially_met', clarity: 'met', usefulness: 'not_assessed' },
-      comment: 'Keep this internal.', specialistComment: 'Explain how you selected the sample groups.' });
     const restarted = worker(false, privacy);
     await restarted.consultations.flushNotices();
     await restarted.dispatchNext();
     expect(sends.at(-1)?.content).toContain('Explain how you selected the sample groups.');
+    // PRD-27 §5.9 (D-E27-11): the message names the answer it is about.
+    expect(sends.at(-1)?.content).toMatch(/^Feedback on your answer 1 of 1 \([A-Z][a-z]{2} \d{1,2} at \d{2}:\d{2}, São Paulo time\): «Compare the sample groups\.»/);
     expect(sends.at(-1)?.content).not.toContain('Keep this internal.');
     expect((await owner.query('SELECT attempt_count FROM feedback_deliveries')).rows).toEqual([{ attempt_count: 1 }]);
   });

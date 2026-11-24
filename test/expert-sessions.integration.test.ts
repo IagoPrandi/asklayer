@@ -10,7 +10,8 @@ import { createPool, withTransaction, type DatabasePool } from '../src/db/pool.j
 import { runMigrations } from '../src/db/migrate.js';
 import { CallService } from '../src/services/call-service.js';
 import { syntheticPrivacy } from './helpers/privacy.js';
-import { ANSWER_REVIEW, SESSION_INVITATION, startResponseWindow } from '../src/consultations/expert-session.js';
+import { SESSION_INVITATION, startResponseWindow } from '../src/consultations/expert-session.js';
+import { answerReviewText } from '../src/consultations/answer-notices.js';
 import { digest } from '../src/interactions/privacy.js';
 import { ChannelOutbox } from '../src/channels/outbox.js';
 import { bindBaileysAccount } from '../src/whatsapp/baileys/identity.js';
@@ -52,7 +53,7 @@ describe('Telegram session conversation',()=>{
     await send('My first draft',2);
     expect(await answerCount()).toBe(0);
     expect((await calls.getCall(call.callId)).messages).toHaveLength(0);
-    expect(messenger.sendNotice.mock.calls.at(-1)![1]).toBe(ANSWER_REVIEW);
+    expect(messenger.sendNotice.mock.calls.at(-1)![1]).toBe(answerReviewText(1,'My first draft'.length,'en'));
     await send('NO',3);
     await send('My revised answer',4);
     expect(await answerCount()).toBe(0);

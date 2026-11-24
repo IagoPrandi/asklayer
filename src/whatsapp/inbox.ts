@@ -4,6 +4,9 @@ import { ChannelIdentityService } from '../channels/identities.js';
 import { whatsappLinkHash, type WhatsAppEvent } from './events.js';
 import { validateAccount, type BaileysAccount } from './baileys/identity.js';
 import { resolveWebLink } from './web-link.js';
+import { queueControlNotice } from './control-notices.js';
+import { isAnsweredRefusal, refusalNotice } from './entry-notices.js';
+import type { InteractionLanguage } from '../channels/interaction-language.js';
 export interface InboxRow {
     id: string;
     kind: 'text' | 'status';
@@ -68,6 +71,16 @@ export class WhatsAppInbox {
             for (const event of events) {
                 const admission = this.extension ? await this.extension.admit(client, event) : 'default';
                 if (admission === 'ignore') { ignored++; continue; }
+                // A refused specialist message is stored (reason only, no content) and answered once, but only for an admitted sender.
+                const refusal = event.kind === 'unsupported' && event.userId && isAnsweredRefusal(event.reason) ? event.reason : undefined;
+                let language: InteractionLanguage | undefined;
+                if (refusal) {
+                    language = admission === 'allow' && this.account ? (await client.query<{ interaction_language: InteractionLanguage }>(
+                        `SELECT e.interaction_language FROM expert_channel_identities i JOIN experts e ON e.id=i.expert_id
+                          WHERE i.channel='whatsapp' AND i.business_account_id=$1 AND i.external_user_id=$2 AND i.active
+                          AND i.invitation_consent_at IS NOT NULL`, [this.phoneNumberId, event.userId])).rows[0]?.interaction_language : undefined;
+                    if (!language) { ignored++; continue; }
+                }
                 const link = event.kind === 'text' ? whatsappLinkHash(event.content) : undefined;
                 if (this.account && link && event.replyTo) { ignored++; continue; }
                 if (admission !== 'allow' && this.account && event.kind === 'text') {
@@ -79,12 +92,13 @@ export class WhatsAppInbox {
                         if (!link || !await knownLink(client, link)) { ignored++; continue; }
                     }
                 }
-                const result = await client.query(`INSERT INTO channel_inbox_events(business_account_id,event_key,kind,external_message_id,
+                const result = await client.query<{ id: string }>(`INSERT INTO channel_inbox_events(business_account_id,event_key,kind,external_message_id,
           external_user_id,reply_to_external_id,content,provider_status,provider_timestamp,state,reason,link_code_hash,reply_author_jid,reply_chat_jid)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT DO NOTHING RETURNING id`, [this.phoneNumberId, event.key, event.kind, event.messageId ?? null, event.userId ?? null, event.replyTo ?? null,
                     link ? null : event.content ?? null, event.status ?? null, event.timestamp ?? null, event.kind === 'unsupported' ? 'unsupported' : 'pending', event.reason ?? null,
                     link ?? null, event.replyAuthorJid ?? null, event.replyChatJid ?? null]);
                 received += result.rowCount ?? 0;
+                if (refusal && language && result.rows[0]) await queueControlNotice(client, result.rows[0], refusalNotice(refusal, language, event.length));
             }
             return { received, duplicates: events.length - received - ignored, unsupported: events.filter(e => e.kind === 'unsupported').length,
                 ...(this.account ? { ignored } : {}) };

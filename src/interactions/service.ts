@@ -9,7 +9,7 @@ import { AppError, ConflictError, InputError, NotFoundError } from '../domain/er
 import type { ExpertMessenger } from '../telegram/client.js';
 import { authorizeInvestigation, ownerHash } from './access.js';
 import { presentReport, reportSourceIds, releasedReportSources } from './report.js';
-import { feedbackText } from './feedback-text.js';
+import { ANSWER_IDENTITY_COLUMNS, answerIdentityOf, feedbackText, type AnswerIdentityRow } from './feedback-text.js';
 import {
   digest,
   type PrivacyService,
@@ -24,7 +24,8 @@ import {
 } from './schema.js';
 
 type FeedbackCriteria = z.infer<typeof feedbackInputSchema>['criteria'];
-const hasAgentFeedback = `EXISTS(SELECT 1 FROM answer_feedback f
+/** The agent recorded feedback for the exact released version of message `m` (call `c`). Used by completion and by stop_responses. */
+export const hasAgentFeedback = `EXISTS(SELECT 1 FROM answer_feedback f
   WHERE f.investigation_id=c.investigation_id AND f.answer_id=m.id AND f.answer_version=m.version AND f.origin='agent')`;
 
 export function parseInput<T>(schema: z.ZodType<T>, raw: unknown): T {
@@ -510,8 +511,8 @@ export class InteractionService {
           question_id: string;
           assessment: { criteria: FeedbackCriteria };
           interaction_language: InteractionLanguage;
-        }>(
-          `SELECT f.answer_id,f.question_id,f.assessment,c.interaction_language FROM answer_feedback f
+        } & AnswerIdentityRow>(
+          `SELECT f.answer_id,f.question_id,f.assessment,c.interaction_language,${ANSWER_IDENTITY_COLUMNS} FROM answer_feedback f
            JOIN messages m ON m.id=f.answer_id JOIN calls c ON c.id=m.call_id WHERE f.id=$1 AND f.investigation_id=$2`,
           [feedbackId, id],
         )
@@ -538,10 +539,11 @@ export class InteractionService {
       )).rowCount)
         throw new ConflictError('FEEDBACK_RECONCILIATION_REQUIRED', 'Reconcile the existing feedback delivery before authorizing another send');
       const deliveryId = randomUUID();
-      const content = feedbackText(feedback.assessment.criteria, input.dimensions, input.comment, feedback.interaction_language);
+      const content = feedbackText(feedback.assessment.criteria, input.dimensions, input.comment, feedback.interaction_language, answerIdentityOf(feedback));
+      // The header carries the start of the answer (free text), so the pattern screening sees the whole message.
       const approval = await this.privacy.approveEnvelope(
         content,
-        input.comment,
+        content,
       );
       await saveInspection(client, approval, 'shared_feedback', id);
       const row = (
@@ -560,8 +562,8 @@ export class InteractionService {
           JOIN answer_feedback f ON f.id=d.feedback_id JOIN messages m ON m.id=f.answer_id JOIN calls c ON c.id=m.call_id WHERE d.id=$1`,[delivery.deliveryId])).rows[0];
         if (!row || !await isWhatsAppCall(client,row.call_id)) return false;
         if (digest(row.content)!==row.approved_digest) throw new InputError('PRIVACY_CONTENT_CHANGED','Shared feedback changed after inspection');
-        if (!whatsapp || !await whatsapp.isCall(client,row.call_id)) await queueConsultationNotice(client,row.call_id,`feedback:${delivery.deliveryId}`,row.content,delivery.deliveryId,input.comment);
-        else await whatsapp.enqueueNotice(client,row.call_id,`feedback:${delivery.deliveryId}`,row.content,delivery.deliveryId,input.comment);
+        if (!whatsapp || !await whatsapp.isCall(client,row.call_id)) await queueConsultationNotice(client,row.call_id,`feedback:${delivery.deliveryId}`,row.content,delivery.deliveryId,row.content);
+        else await whatsapp.enqueueNotice(client,row.call_id,`feedback:${delivery.deliveryId}`,row.content,delivery.deliveryId,row.content);
         return true;
       });
       if (queued) return delivery;
@@ -579,7 +581,7 @@ export class InteractionService {
       );
     const dispatchApproval = await this.privacy.approveEnvelope(
       prepared.content,
-      input.comment,
+      prepared.content,
     );
     // Commit the claim before network I/O. A crash or timeout is never blindly retried.
     const claimed = await withTransaction(this.pool, async (client) => {

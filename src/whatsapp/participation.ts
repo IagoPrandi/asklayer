@@ -8,6 +8,7 @@ import type { WhatsAppEvent } from './events.js';
 import type { InboxRow, WhatsAppInboxExtension } from './inbox.js';
 import type { BaileysAccount } from './baileys/identity.js';
 import { queueControlNotice } from './control-notices.js';
+import { isAnsweredRefusal } from './entry-notices.js';
 import type { WhatsAppConsultationService } from './consultations.js';
 import type { WhatsAppInvitationService } from './invitations.js';
 import { feedbackChoice, hasAnnouncedFeedbackOffer, processFeedbackReply } from './feedback-offers.js';
@@ -48,6 +49,14 @@ export class WhatsAppParticipationService implements WhatsAppInboxExtension {
     return true;
   }
   async admit(client: DatabaseClient, event: WhatsAppEvent): Promise<'allow' | 'ignore' | 'default'> {
+    // A refused message (too long, not text) is answered like ordinary text: only an active, consenting specialist in a live session
+      // (a call that is not closed and whose invitation was accepted: the state in which ExpertSessionService takes a draft).
+    if (event.kind === 'unsupported' && event.userId && isAnsweredRefusal(event.reason)) {
+      const live = await client.query(`SELECT 1 FROM expert_channel_identities i WHERE i.channel='whatsapp' AND i.business_account_id=$1
+        AND i.external_user_id=$2 AND i.active AND i.invitation_consent_at IS NOT NULL
+        AND EXISTS(SELECT 1 FROM calls c WHERE c.channel_identity_id=i.id AND c.status<>'closed' AND NOT c.invitation_pending)`, [this.account.namespace, event.userId]);
+      return live.rowCount ? 'allow' : 'ignore';
+    }
     if (event.kind !== 'text') return 'default';
     // Capability hashing/admission stays owned by the existing link workflow.
     if (/^LINK\s+[A-Za-z0-9_-]{32}$/.test(event.content?.trim() ?? '')) return 'default';

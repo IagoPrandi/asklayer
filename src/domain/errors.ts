@@ -36,3 +36,9 @@ export class ServiceUnavailableError extends AppError {
     this.name = 'ServiceUnavailableError';
   }
 }
+
+/** A new consultation names the specialist; the specialty comes from them (PRD-27 §5.4). */
+export function expertRequiredError(): InputError {
+  return new InputError('EXPERT_REQUIRED',
+    'Provide the expertId of the invited specialist who already accepted (use get_consultation_context and get_expert_invitation); the specialty comes from the specialist, so no topic is needed.');
+}
