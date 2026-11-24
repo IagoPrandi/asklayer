@@ -55,8 +55,8 @@ describe('M26.5.1 the list', () => {
     expect(rows.map(match => match[1])).toEqual([`/expert/history/${ID}`, `/expert/history/${OTHER}`]);
     expect(rows[0]![2]).toContain('<time datetime="2026-11-10T15:00:00.000Z">Nov 10</time>');
     expect(rows[0]![2]).toContain('<span class="hist-title" title="Queue choice">Queue choice</span>');
-    expect(rows[0]![2]).toContain('<span aria-hidden="true">3 ans.</span><span class="sr-only">3 answers</span>');
-    expect(rows[1]![2]).toContain('<span aria-hidden="true">no ans.</span><span class="sr-only">No answers</span>');
+    expect(rows[0]![2]).toContain('<span aria-hidden="true">3 answers</span><span class="sr-only">3 answers</span>');
+    expect(rows[1]![2]).toContain('<span aria-hidden="true">No answers</span><span class="sr-only">No answers</span>');
     expect(rows[0]![2]!.match(/class="chip/g)).toHaveLength(1);
     expect(rows[0]![2]).not.toContain('hist-mark');
     expect(historyPage(view([item({ answers: 3 })]), context('pt-BR'))).toContain('<time datetime="2026-11-10T15:00:00.000Z">10 nov</time>');
@@ -390,6 +390,17 @@ describe('M26.5 safety and text', () => {
     const late = new Date('2026-11-11T01:30:00Z');
     expect(historyPage(view([item({ title: null, startedAt: late })]), context('en'))).toContain('Consultation on November 10');
     expect(sessionPage(session({ startedAt: late }), ID, context('pt-BR'))).toContain('10 de novembro de 2026 às 22:30');
+  });
+
+  it('counts the answers of a row in full words in English and short in Portuguese, for one, several and none', () => {
+    const counts = (answers: number, language: 'en' | 'pt-BR') => historyPage(view([item({ answers })]), context(language)).match(/<span class="hist-answers"><span aria-hidden="true">([^<]*)<\/span><span class="sr-only">([^<]*)<\/span>/)!.slice(1);
+    expect(counts(1, 'en')).toEqual(['1 answer', '1 answer']);
+    expect(counts(14, 'en')).toEqual(['14 answers', '14 answers']);
+    expect(counts(0, 'en')).toEqual(['No answers', 'No answers']);
+    expect(counts(1, 'pt-BR')).toEqual(['1 resp.', '1 resposta']);
+    expect(counts(14, 'pt-BR')).toEqual(['14 resp.', '14 respostas']);
+    expect(counts(0, 'pt-BR')).toEqual(['sem resp.', 'Sem respostas']);
+    expect(historyPage(view([item({ answers: 3 })]), context('en'))).not.toContain('ans.');
   });
 
   it('translates every new message into Portuguese, with its accents', () => {

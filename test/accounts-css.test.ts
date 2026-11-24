@@ -50,7 +50,7 @@ describe('history styles (PRD-26 M26.5)', () => {
   });
 
   it('gives every column of a list row a fixed width and the chip column room for the longest chip', () => {
-    expect(declared(portal, '.hist-row', 'grid-template-columns')).toBe('64px minmax(0, 1fr) 64px 152px 14px');
+    expect(declared(portal, '.hist-row', 'grid-template-columns')).toBe('64px minmax(0, 1fr) 84px 152px 14px');
     expect(declared(portal, '.hist-title', 'white-space')).toBe('nowrap');
     expect(declared(portal, '.hist-title', 'text-overflow')).toBe('ellipsis');
   });
@@ -59,6 +59,14 @@ describe('history styles (PRD-26 M26.5)', () => {
     expect(declared(portal, '.hist-session', 'height')).toBe('max(480px, calc(100dvh - var(--hist-top, 72px) - 20px))');
     expect(declared(portal, '.hist-chat', 'overflow-y')).toBe('auto');
     expect(declared(portal, '.hist-chat', 'min-height')).toBe('0');
+  });
+
+  it('anchors the conversation so its visually hidden labels do not stretch the document below the footer', () => {
+    expect(declared(portal, '.hist-chat', 'position')).toBe('relative');
+  });
+
+  it('gives the link of the missing session a 44 px target', () => {
+    expect(declared(portal, '.hist-back', 'min-height')).toBe('44px');
   });
 
   it('keeps white text on the filled history controls and a 44 px target on every control', () => {

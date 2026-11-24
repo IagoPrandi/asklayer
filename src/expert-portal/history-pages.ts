@@ -94,8 +94,9 @@ ${filters.status === 'all' ? '' : `<input type="hidden" name="status" value="${f
 }
 
 function row(item: HistoryPage['items'][number], language: Language, t: Translate): string {
-  const count = item.answers === 0 ? t('no ans.') : t('{count} ans.', { count: String(item.answers) });
   const full = item.answers === 0 ? t('No answers') : t(item.answers === 1 ? '{count} answer' : '{count} answers', { count: String(item.answers) });
+  // English shows the full words; Portuguese keeps the short "resp." (the two abbreviation keys exist only for it, so English never shows "ans.").
+  const count = language !== 'pt-BR' ? full : item.answers === 0 ? t('no ans.') : t('{count} ans.', { count: String(item.answers) });
   const title = escapeHtml(titleOf(item.title, item.startedAt, language));
   return `<li><a class="hist-row" href="${HISTORY_PATH}/${escapeHtml(item.id)}"><span class="hist-date">${timeTag(item.startedAt, shortDay(item.startedAt, language))}</span>`
     + `<span class="hist-title" title="${title}">${title}</span><span class="hist-answers"><span aria-hidden="true">${count}</span><span class="sr-only">${full}</span></span>`
@@ -291,6 +292,6 @@ export function sessionPage(session: HistorySession, callId: string, { language,
 /** The one answer for a session of another account, an id that does not exist and a malformed id: it never carries the id. */
 export function sessionNotFoundPage({ language, supportEmail }: ExpertPageContext): string {
   const t = translator(language);
-  const body = `<h1>${t('Consultation not found.')}</h1><p>${t('This consultation does not exist or is not in your history.')}</p><p><a href="${HISTORY_PATH}">${t('Back to history')}</a></p>`;
+  const body = `<h1>${t('Consultation not found.')}</h1><p>${t('This consultation does not exist or is not in your history.')}</p><p><a class="hist-back" href="${HISTORY_PATH}">${t('Back to history')}</a></p>`;
   return frame({ language, supportEmail, current: 'history', title: 'Consultation | AskHuman', body, path: HISTORY_PATH });
 }

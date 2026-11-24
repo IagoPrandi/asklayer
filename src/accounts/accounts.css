@@ -338,7 +338,7 @@ textarea[aria-invalid="true"] { border-color: var(--error); border-width: 2px; }
 /* The dense list: one row a session, the whole row is the link. Every column has a fixed width that fits the longest chip. */
 .hist-month { position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px 8px 6px; border-bottom: 1px solid var(--line); background: var(--paper); font: 650 12px/1.6 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .hist-rows { list-style: none; margin: 0 0 12px; padding: 0; }
-.hist-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px 152px 14px; align-items: center; gap: 0 12px; min-height: 44px; padding: 6px 8px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
+.hist-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 84px 152px 14px; align-items: center; gap: 0 12px; min-height: 44px; padding: 6px 8px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
 .hist-row:hover { background: var(--beige); }
 .hist-row:focus-visible { outline-offset: -3px; }
 .hist-row::after { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-top: 2px solid var(--muted); transform: rotate(45deg); justify-self: end; }
@@ -402,6 +402,7 @@ a.hist-step:hover, a.hist-num:hover { border-color: var(--brown); }
 /* --hist-top is set by expert.js to where the session starts (the header wraps on a phone); 72px is the header of a wide screen */
 .hist-session { display: flex; flex-direction: column; height: max(480px, calc(100dvh - var(--hist-top, 72px) - 20px)); }
 .hist-crumbrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; }
+.hist-back { display: inline-flex; align-items: center; min-height: 44px; }
 .hist-crumb, .hist-pager a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; }
 .hist-pager { display: flex; gap: 0 20px; }
 .hist-detail-head h1 { font-size: clamp(22px, 2.6vw, 28px); line-height: 1.15; letter-spacing: -.02em; }
@@ -412,7 +413,7 @@ a.hist-step:hover, a.hist-num:hover { border-color: var(--brown); }
 .hist-chipbtn { min-height: 44px; padding: 4px 12px; border: 1px solid var(--edge); border-radius: 999px; background: transparent; color: var(--brown); font-size: 13px; cursor: pointer; }
 .hist-chipbtn:hover { border-color: var(--brown); }
 .hist-chipbtn[aria-pressed="true"] { border-color: var(--button-fill); background: var(--button-fill); color: #fff; font-weight: 650; }
-.hist-chat { display: flex; flex-direction: column; flex: 0 1 auto; gap: 4px; min-height: 0; margin-top: 8px; padding: 14px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--edge); border-radius: 14px; background: var(--card); }
+.hist-chat { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; gap: 4px; min-height: 0; margin-top: 8px; padding: 14px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--edge); border-radius: 14px; background: var(--card); }
 .hist-turn { display: flex; flex-direction: column; gap: 4px; }
 .hist-turn + .hist-turn { margin-top: 10px; }
 .hist-none { margin: 0; padding: 8px; font-size: 13px; color: var(--muted); }
