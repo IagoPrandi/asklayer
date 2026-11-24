@@ -1,5 +1,18 @@
 # Worklog
 
+## 2026-11-24 — E27: verificação depois do push de `main`
+
+Continuação da entrada “E27 integrada em `main`”. Push de `main` (`d405d7f..699995f`), da branch `e27/resposta-especialista-mcp` e da tag `e27-resposta-especialista-mcp` feito com a autorização do responsável (“autorizo”).
+
+| Item | Registro |
+|---|---|
+| Deployment automática | O push de `main` gerou `dpl_DkDbQFkL2W2KusMLJh2RwDQuSvkm` (Production), que ficou pronta e tomou o alias de `www.useaskhuman.com`, antes servido pelo candidato promovido à mão `dpl_7tDmvaYfEyKkCK5PfKrMJ7DdEf4q`. O código é o mesmo (`main` = pacote publicado mais documentos) |
+| Verificação | `check-alias` confirmou o alias na nova deployment em READY (23:28 UTC); 23 de 23 checks no domínio sem autenticação da plataforma; logs de erro da nova deployment: 0 registros em 20 minutos (`output/e27-release/public-alias-after-push.json` e `public-smoke-after-push.json`) |
+| Rollback | `vercel promote dpl_7tDmvaYfEyKkCK5PfKrMJ7DdEf4q` (mesmo código) ou `dpl_HY2GDDbogR9isQeG8zAPW2SaZG71` (primeira publicação da E27, sem a M27.4.6 e a M27.4.7) |
+| Esta entrada | Só documentos; commit local, sem push (cada push de `main` gera outra deployment automática) |
+
+---
+
 ## 2026-11-24 — E27 integrada em `main`: merge e tag `e27-resposta-especialista-mcp`
 
 **Branch:** `e27/resposta-especialista-mcp` → `main`. Merge `--no-ff` `0f7a69c` e tag anotada `e27-resposta-especialista-mcp` no merge. Push das duas branches e da tag na entrada seguinte, depois do envio.
