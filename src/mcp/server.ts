@@ -180,7 +180,7 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
     {
       title: 'Get expert answers',
       description:
-        'Return new, not-yet-delivered expert messages and the exact prompt each one answers. A successful read consumes the returned messages. A long answer arrives in parts of about 20,000 characters: while a message has hasMore true, call get_answer again for the next part, and do not treat the answer as complete before the last one. expertSession.activity shows whether the specialist is writing (drafting) without revealing the text.',
+        'Return new, not-yet-delivered expert messages and the exact prompt each one answers. A successful read consumes the returned messages. A long answer (up to 200,000 characters) arrives in parts of about 20,000 characters: while a message has hasMore true, call get_answer again for the next part, and do not treat the answer as complete before the last one. expertSession.activity shows whether the specialist is writing (drafting) without revealing the text.',
       inputSchema: { callId: callIdSchema },
       outputSchema: {
         expertSession:expertSessionSchema.optional(),
