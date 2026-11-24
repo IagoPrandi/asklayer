@@ -1,5 +1,92 @@
 # Worklog
 
+## 2026-11-24 — E27: correção da falha nova de `whatsapp-consultations` e dos documentos
+
+**Branch:** `e27/resposta-especialista-mcp` (HEAD `bcbd7a8`). Sem commit: o orquestrador revisa e commita. Só leitura no git; código de produto não alterado (só texto de descrição e instrução do MCP).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (§5.1 a §5.5), `docs/PRDs/PRD-Geral-Implementacao.md` (linha do PRD-27 na §3), `src/consultations/expert-session.ts`, `test/whatsapp-consultations.integration.test.ts`, `README.md`, `docs/public-access.md`, `docs/whatsapp-operations.md`, `docs/expert-agent-interaction.md`, `src/mcp/instructions.ts`, `src/mcp/server.ts`, `.claude/skills/prd-etapas/references/modelo-worklog.md`.
+
+Nenhum custo real: base PostgreSQL descartável local (`askhuman_e27_fix_test`, apagada ao fim e confirmada em `pg_database`); sem Neon, AWS, Vercel nem rede externa.
+
+O responsável: tarefa delegada pelo orquestrador (correção antes da publicação da E27).
+
+| Item | Registro |
+|---|---|
+| Diagnóstico | Expectativa antiga do teste, não defeito do produto. Texto solto de especialista com sessão ativa já virava rascunho em `d405d7f` (e o seguinte o substituía); só não vira resposta sem `ENVIAR`. Com a M27.3 (`b2a0f7c`) o rascunho acumula (“Loose answer
+
+Initial answer”) e o auxiliar `send()`, que só confirma se o rascunho é igual ao texto enviado, não enviou `YES` |
+| Correção de registro | A falha foi classificada “pré-existente” por engano no relatório da M27.4: a comparação foi com `HEAD`, que já tinha a M27.3. É efeito da M27.3 |
+| Teste | `test/whatsapp-consultations.integration.test.ts`: asserções originais mantidas; acrescentados rascunho `parts:2` com o conteúdo acumulado, confirmação manual e conteúdo da resposta final |
+| Documentos | `docs/whatsapp-operations.md`, `docs/expert-agent-interaction.md` (acúmulo, limites, avisos, `EDITAR`, exclusão e edição sem efeito); `docs/public-access.md`, `README.md`, `src/mcp/instructions.ts`, `src/mcp/server.ts` (limite de 200.000 caracteres junto das partes de 20.000); `README.md` (espera na sessão paga alinhada: chamada longa ou laço de 45 s com `keepWaiting`); `docs/PRDs/PRD-Geral-Implementacao.md` (linha do PRD-27) |
+| Resultados | `whatsapp-consultations.integration` 31 de 31; 12 arquivos vizinhos (`expert-sessions`, `expert-answer-accumulation`, `whatsapp-participation`, `whatsapp.integration`, `expert-entry` (integração e unitário), `continuous-consultation`, `free-runtime`, `public-mcp` (integração e unitário), `mcp-ask-wait`, `mcp-long-answer`) 190 de 190; `tsc` e `lint` sem erros; `check_prds.py` PASS |
+| Mutação | Acúmulo trocado por substituição em `expert-session.ts`: o teste ajustado falhou (`messages` não vazio); restaurado byte a byte (sha256 igual, `git diff` vazio) |
+
+---
+
+## 2026-11-24 — E27: M27.6 (verificação integral e coerência dos documentos) — entregue em parte
+
+**Branch:** `e27/resposta-especialista-mcp` (HEAD `bcbd7a8`). Sem commit: aguarda decisão do responsável. Só leitura no git; nenhum código, teste, configuração nem migration alterado.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (inteiro: M27.6, §8, §9, §10 e as notas das M27.2 a M27.5), `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, linha do PRD-27 na tabela e seção PRD-27), `WORKLOG.md` (entradas “E27” do topo e a entrada “E26: M26.6 … entregue” como base de comparação), `.claude/skills/prd-etapas/references/modelo-worklog.md` (§1 a §3), `docs/public-access.md` (“Asking and waiting”), `README.md`, `src/mcp/instructions.ts`, `docs/whatsapp-operations.md` e `docs/expert-agent-interaction.md`, e os diffs de `expert-session.ts`, `control-notices.ts` e `test/helpers/specialist-session.ts`. Os `SKILL.md` de `prd-etapas` e de `askhuman-prd-governance` não foram reabertos nesta tarefa; os três verificadores foram executados.
+
+Nenhum custo real: sem Neon, AWS, Vercel nem WhatsApp; nada publicado. M27.6.2 (ensaio real) fora desta tarefa.
+
+| Item | Registro |
+|---|---|
+| Lint, tipos e build | `npm run build` 0; `npx tsc --noEmit` 0 (sem saída); `npm run lint` 0; `git diff main --check` 0 |
+| Migrations | `npm run db:migrate` em banco vazio: 44 migrations aplicadas em ordem (a 043 e a 044 por último), colunas `expert_answer_drafts.parts`, `expert_answer_drafts.updated_at` e `messages.delivered_parts` presentes; segunda execução sem efeito |
+| Suíte inteira (branch, `--pool=vmThreads`, base descartável) | 85 arquivos: 77 aprovados, 6 falhos, 2 pulados; 1.695 testes: 1.671 aprovados, 13 falhos, 11 pulados; 2.077 s |
+| `main` (`d405d7f`, `git archive` fora do repositório, base descartável) | Dos seis arquivos falhos na branch, 4 falham no `main` (`calls` 1, `payments` 3, `public-access` 2, `live-test-startup` 4: 10 testes); `whatsapp-consultations` e `expert-portal` passam |
+| Verificadores | `verificar_prd.py` OK; `check_prds.py` PASS (27 PRDs); `verificar_portao.py --etapa E27 --base main --sequencia` OK (aprovado). `verificar_prd.py` repetido depois da edição do PRD |
+| Credenciais | ver abaixo |
+
+### Falhas da suíte inteira (13 testes)
+
+| Arquivo | Teste | Classe | Evidência em `main` |
+|---|---|---|---|
+| `calls.integration` | “creates a call for an explicitly selected expert” (`interactionLanguage` extra no objeto) | pré-existente | falha igual |
+| `payments.integration` | “discovers exact prices and specialists…” (`interactionLanguage` extra) | pré-existente | falha igual |
+| `payments.integration` | “preserves the maximum rendered free initial within the Telegram limit” (`QUESTION_TOO_LONG`) | pré-existente | falha igual |
+| `payments.integration` | “preserves the maximum rendered free followup within the Telegram limit” | pré-existente | falha igual |
+| `payments.integration` | “blocks incompatible or inconclusive imported history until verified” (hook de 10 s) | instável | passa no `main` na mesma rodada e passa na rodada isolada da branch |
+| `payments.integration` | “never infers a legacy asset scope or zero cost…” (`ConflictError` em cascata do hook) | instável | idem |
+| `payments.integration` | “does not repeat or reapply a wallet command after uncertain notice delivery” (apareceu só na rodada isolada da branch) | instável | isolado: passa duas vezes na branch e duas no `main` |
+| `public-access.integration` | “runs the operator CLI with private exclusive delivery…” | pré-existente | falha igual |
+| `public-access.integration` | “upgrades an existing M2 database with exclusive operator issuance…” | pré-existente | falha igual |
+| `live-test-startup` (4 testes) | `process.chdir() is not supported in workers` | pré-existente | falha igual (4) |
+| `expert-portal.integration` | hooks `afterAll` (10 s e 60 s ao apagar a base temporária); os 88 testes passam | instável | passa no `main`; isolado na branch, passa |
+| **`whatsapp-consultations.integration`** | **“maps Reply exactly, ignores loose/wrong-author text and preserves late attribution through follow-up and restart” (linha 485: `expected [] to have a length of 1`)** | **NOVA** | **passa no `main`; falha na branch na rodada inteira e isolada (determinística)** |
+
+**Causa provável da falha nova (investigada só no código, sem correção):** a M27.3 passou a acrescentar ao rascunho em vez de substituí-lo. O teste envia “Loose answer” sem resposta, que vira rascunho, e depois “Initial answer” respondendo à pergunta, que agora é acrescentado (`Loose answer`, linha em branco, `Initial answer`). O roteiro de confirmação do teste (função `send`) só envia `YES` quando o rascunho é exatamente “Initial answer”; sem `YES` nada é enviado e `getCall` devolve zero mensagens. É efeito do comportamento decidido e aprovado (acúmulo, §5.2), não de defeito aparente do código de produto; a correção provável é no teste (descartar o rascunho solto com `NO`/`EDITAR` antes, ou confirmar o rascunho acumulado). **Não confirmei com uma execução alterada**, pois a tarefa não altera testes. O critério “Nenhuma falha nova em relação a `main`” **não está atendido** até essa correção e nova verificação, ou decisão do responsável.
+
+### Incoerências nos documentos (listadas, não corrigidas)
+
+1. `PRD-Geral-Implementacao.md`, tabela da §3, linha do PRD-27: “Somente especificação e medições… Nenhum código de produto” e “13 achados”; o PRD tem 14 achados e há código das M27.2 a M27.5. O cabeçalho e a seção PRD-27 contam a história certa (datas e milestones aprovados).
+2. O PRD geral não tem uma seção chamada “Situação das etapas”; a situação está no cabeçalho e na tabela da §3.
+3. `docs/whatsapp-operations.md` e `docs/expert-agent-interaction.md` descrevem a sessão do especialista sem o acúmulo, o aviso com contagem, os avisos de texto longo e de tipo não suportado e os limites 65.536 e 200.000.
+4. `docs/public-access.md`, `README.md` e `src/mcp/instructions.ts` citam as partes de cerca de 20.000 caracteres, mas não o limite de 200.000 da resposta acumulada (o número aparece só em `src/` e no PRD).
+5. `README.md` ainda manda “repeat bounded `wait_for_answer` calls” na seção da sessão paga; vale para o caminho pago, a conferir.
+
+Conferidos sem incoerência: nada exige `topic` no fluxo gratuito (`docs/public-access.md`, `README.md`, instruções); padrão da espera em chamada longa em `docs/public-access.md`, `README.md` e instruções; D-E27-1 a D-E27-8 decididas no PRD e as citadas no WORKLOG existem; M27.4.5 e o critério 9 da M27.4 estão `[ ]` com a transferência à M27.6.2 escrita; nenhum `[x]` sem evidência.
+
+### Varredura de credenciais (contagens, sem valores)
+
+Alvos: `git diff main..HEAD`, `git log main..HEAD -p`, os 43 arquivos alterados pela etapa, o PRD, o WORKLOG e os arquivos do rascunho (logs, scripts e relatórios), mais `.env`, `.env.local` e `.env.preview.local` (valores com 8 ou mais caracteres lidos em memória, nunca impressos) e a senha do contêiner de teste.
+
+| Categoria | Ocorrências |
+|---|---|
+| `postgres://usuario:senha@` com senha real | 0 (1 cadeia sintética `synthetic:` em `test/whatsapp-baileys-transport.test.ts`, que já está no `main`; 10 com senha de exemplo ou variável) |
+| `AKIA…`, chave privada PEM, JWT `ey…`, `sk-…`, `Bearer` longo | 0, 0, 0, 0, 0 |
+| `.env` versionado | 0 (só `.env.example` está no Git) |
+| Valores de chave sensível do `.env` (segredo, token, senha, chave, URL de banco) e senha do contêiner, buscados literalmente | 0 em todos os alvos |
+| Valores de configuração não secreta do `.env` (URL da API, endereços públicos Solana, e-mail de suporte, região AWS, versão de privacidade) | presentes em README, PRDs, WORKLOG, `docs/public-access.md` e diffs: são públicos |
+
+Nenhum segredo encontrado. `git status` do repositório sem arquivo novo de configuração ou segredo; nada fora da etapa alterado. Bases descartáveis e pasta extraída do `main` apagadas ao fim.
+
+**Pendente de autorização do responsável:** M27.6.2 (publicação da migration 043 e 044 no Neon, da imagem do worker na AWS e da função na Vercel, e ensaio real com o número do especialista, com a medição da chamada longa por cliente), decisão sobre a falha nova (corrigir o teste legado), correção das incoerências de documentos e a assinatura da Definition of Done. Nenhuma caixa foi marcada.
+
+---
+
 ## 2026-11-24 — E27: M27.5 (Diagnóstico do atraso do worker) — aprovada por critérios
 
 **Branch:** `e27/resposta-especialista-mcp`. Commits de código e de documentação, sem push (não pedido).
