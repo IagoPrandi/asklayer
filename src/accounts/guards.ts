@@ -8,6 +8,7 @@ import { ensureOwner, type AccountOwner } from './owners.js';
 import { fetchHeaders, portalResponders } from './routes.js';
 
 export type GuardOptions = { auth: Auth; pool: DatabasePool; origin: string; supportEmail: string };
+export type PageRender = (language: Language) => string;
 export type Account = { userId: string; email: string; owner: AccountOwner };
 
 /** Shapes an application error like every other portal JSON error; anything else is an outage for the shared handler. */
@@ -32,13 +33,19 @@ export function sessionGuards(app: FastifyInstance, { auth, pool, origin, suppor
     return { userId: session.user.id, email: session.user.email, owner: await ensureOwner(pool, session.user.id) };
   };
 
-  const page = (path: string, render: (account: Account, request: FastifyRequest) => Promise<(language: Language) => string>) =>
+  /**
+   * A page renders HTML with 200. A route with a parameter may instead answer `{ status, render }`, such as the 404 of an id that is
+   * not the account's; the guards (session, deactivation) run before, exactly as for every other page.
+   */
+  const page = (path: string, render: (account: Account, request: FastifyRequest) => Promise<PageRender | { status: number; render: PageRender }>) =>
     app.get(path, async (request, reply) => {
       const language = negotiate(request, reply);
       const account = await accountOf(request);
-      if (!account) return reply.redirect(`${SIGN_IN_PATH}?next=${encodeURIComponent(path)}`);
+      // A route with a parameter returns to the address that was opened; a fixed route returns to its own path, as before.
+      if (!account) return reply.redirect(`${SIGN_IN_PATH}?next=${encodeURIComponent(path.includes(':') ? request.url.split('?')[0]! : path)}`);
       if (account.owner.disabled) return html(reply, language, deactivatedPage({ language, supportEmail }), 403);
-      return html(reply, language, (await render(account, request))(language));
+      const rendered = await render(account, request);
+      return typeof rendered === 'function' ? html(reply, language, rendered(language)) : html(reply, language, rendered.render(language), rendered.status);
     });
 
   /** An action: needs a session (401 otherwise) and an active owner (403 once deactivated). */

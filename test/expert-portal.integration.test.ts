@@ -1083,7 +1083,7 @@ describe('M24.2 Settings, the redirect of the old profile address and the shared
   it('gives every portal page the monogram, the landing language picker and the footer, in English and Portuguese', async () => {
     const alice = await person('alice@example.org');
     await onboard(alice);
-    const pages: [string, string | undefined][] = [['/expert', alice.cookie], ['/expert/settings', alice.cookie], ['/app', alice.cookie], ['/app/account', alice.cookie],
+    const pages: [string, string | undefined][] = [['/expert', alice.cookie], ['/expert/history', alice.cookie], ['/expert/settings', alice.cookie], ['/app', alice.cookie], ['/app/account', alice.cookie],
       ['/sign-in', undefined], ['/consent?client_id=x', undefined]];
     for (const [path, cookie] of pages) for (const lang of ['en', 'pt-BR']) {
       const label = `${path} ${lang}`;

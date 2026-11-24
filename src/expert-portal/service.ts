@@ -9,6 +9,7 @@ import { confirmsEmail, revokeAccountAccess } from '../accounts/deactivation.js'
 import { digest } from '../runtime/public-identity.js';
 import { WHATSAPP_CONSENT_VERSION } from '../whatsapp/participation-notice.js';
 import { completeLinkedinAddress, countryCode, formatContactPhone, whatsappCountry } from './profile-format.js';
+import { historySummary, listHistory, normalizeHistoryQuery, readHistorySession, type HistoryPage, type HistorySession, type HistorySummary } from './history.js';
 
 export const LINK_CODE_MINUTES = 10;
 /** Codes one account may create per hour; each new code revokes the previous one, so this only bounds the rows. */
@@ -401,3 +402,20 @@ export async function deactivateExpertAccount(pool: DatabasePool, userId: string
     await revokeAccountAccess(client, userId, ownerId);
   });
 }
+
+/** What the history page shows: one page of sessions and the summary of the same scope (PRD-26 M26.3). */
+export type HistoryView = { page: HistoryPage; summary: HistorySummary };
+
+/**
+ * The history for the account's specialist. The raw query string goes through the allow-list of `normalizeHistoryQuery` (a
+ * parameter that is not on the list, repeated or too long becomes its default); the page past the last becomes the last in
+ * `listHistory`. The list and the summary are independent reads, so they run together.
+ */
+export async function loadHistoryView(pool: DatabasePool, userId: string, rawQuery: Readonly<Record<string, unknown>>, now: Date = new Date()): Promise<HistoryView> {
+  const filters = normalizeHistoryQuery(rawQuery);
+  const [page, summary] = await Promise.all([listHistory(pool, userId, filters, now), historySummary(pool, userId, filters, now)]);
+  return { page, summary };
+}
+
+/** One session of the account; undefined for another account's session, an id that does not exist and a malformed id (the route answers 404 to all). */
+export const loadSessionView = (pool: DatabasePool, userId: string, callId: string): Promise<HistorySession | undefined> => readHistorySession(pool, userId, callId);

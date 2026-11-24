@@ -5,11 +5,15 @@ import { checkRegistrationField, registrationFieldMax } from '../src/channels/re
 import { PARTICIPATION_NOTICE, WHATSAPP_CONSENT_VERSION } from '../src/whatsapp/participation-notice.js';
 import { WHATSAPP_CONSENT_VERSION as REEXPORTED } from '../src/whatsapp/participation.js';
 import { initialsOf, profilePage, settingsPage, whatsappLink } from '../src/expert-portal/pages.js';
+import { historyHref, historyPage, sessionNotFoundPage, sessionPage } from '../src/expert-portal/history-pages.js';
+import { HISTORY_DEFAULTS, type HistoryRound, type HistorySession } from '../src/expert-portal/history.js';
+import type { HistoryView } from '../src/expert-portal/service.js';
 import { agentView, listOf, type AgentViewInput } from '../src/expert-portal/agent-view.js';
 import type { PrivacySettings } from '../src/expert-portal/privacy.js';
 import { expertPortuguese, WEB_PARTICIPATION_NOTICE } from '../src/expert-portal/copy.js';
 import { availabilityOf, linkedinAddress, maskEmail, parseProfessional, saveInteractionLanguage, type ExpertView } from '../src/expert-portal/service.js';
 
+const ID = '11111111-1111-4111-8111-111111111111';
 const context = (language: 'en' | 'pt-BR') => ({ language, supportEmail: 'support@askhuman.test', whatsappNumber: '+15550000009' });
 const empty: ExpertView = { link: { kind: 'none' }, steps: { link: false, profile: false, terms: false, free: false }, eligible: false, stopped: false };
 const linked: ExpertView = { ...empty, link: { kind: 'linked' }, steps: { link: true, profile: true, terms: true, free: true }, eligible: true, number: '••••1234',
@@ -135,14 +139,19 @@ describe('the /expert pages', () => {
   });
 });
 
-describe('M24.2 navigation: Profile and Settings only', () => {
+describe('M24.2 navigation (M26.3: Profile, History and Settings)', () => {
+  const sessionView: HistorySession = { title: 'Queue choice', startedAt: new Date('2026-11-10T12:00:00Z'), state: 'ok', whatsappAccepted: true, previousId: null, nextId: null, rounds: [] };
+  const listView: HistoryView = { page: { filters: HISTORY_DEFAULTS, items: [], total: 0, page: 1, pageCount: 1, pageSize: 20 },
+    summary: { total: { met: 0, partiallyMet: 0, notMet: 0, assessed: 0 }, byCriterion: {} as HistoryView['summary']['byCriterion'], byMonth: [] } };
   const everyPage = (language: 'en' | 'pt-BR') => [profilePage(empty, context(language)), profilePage(linked, context(language), privacy),
-    settingsPage(empty, context(language), 'ana@example.test'), settingsPage(linked, context(language), 'ana@example.test')];
-  it.each(['en', 'pt-BR'] as const)('lists two links, no overview, no counters and no link to the agent area (%s)', language => {
-    const [profile, settings] = language === 'en' ? ['Profile', 'Settings'] : ['Perfil', 'Configurações'];
+    settingsPage(empty, context(language), 'ana@example.test'), settingsPage(linked, context(language), 'ana@example.test'),
+    historyPage(listView, context(language)), sessionPage(sessionView, ID, context(language)), sessionNotFoundPage(context(language))];
+  it.each(['en', 'pt-BR'] as const)('lists three links (Profile, History, Settings), no overview, no counters and no link to the agent area (%s)', language => {
+    const [profile, history, settings] = language === 'en' ? ['Profile', 'History', 'Settings'] : ['Perfil', 'Histórico', 'Configurações'];
     for (const html of everyPage(language)) {
       const nav = html.match(/<nav class="site-nav"[^>]*>(.*?)<\/nav>/)![1]!;
-      expect([...nav.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map(match => [match[1], match[2]])).toEqual([['/expert', profile], ['/expert/settings', settings]]);
+      expect([...nav.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map(match => [match[1], match[2]]))
+        .toEqual([['/expert', profile], ['/expert/history', history], ['/expert/settings', settings]]);
       expect(html).not.toMatch(/Overview|Visão geral|Your agent|Seu agente|Invitations received|Convites recebidos|Consultations answered|Consultas respondidas|class="app-nav/);
       expect(html).not.toContain('href="/app');
       expect(html).not.toContain('/expert/profile');
@@ -150,6 +159,7 @@ describe('M24.2 navigation: Profile and Settings only', () => {
     }
     expect(everyPage(language)[1]).toContain(`aria-current="page">${profile}</a>`);
     expect(everyPage(language)[3]).toContain(`aria-current="page">${settings}</a>`);
+    for (const index of [4, 5, 6]) expect(everyPage(language)[index]).toContain(`aria-current="page">${history}</a>`);
   });
   it('has no pause or resume button on the profile: they live in Settings', () => {
     for (const html of [profilePage(linked, context('en'), privacy), profilePage({ ...linked, expert: { ...linked.expert!, pausedAt: new Date() } }, context('en'), privacy)]) {
@@ -532,5 +542,93 @@ describe('the portal role definitions of the specialist portal', () => {
       'expert_history_session(text, uuid)']);
     expect(grants.expert_preference_events?.usage).toBeUndefined();
     expect(grants.professional_profile_events?.usage).toBe(true);
+  });
+});
+
+describe('M26.3 the provisional history pages', () => {
+  const evil = `<script>alert(1)</script> "quoted" & 'single'`;
+  const escaped = '&lt;script&gt;alert(1)&lt;/script&gt; &quot;quoted&quot; &amp; &#39;single&#39;';
+  const item = (over: Partial<HistoryView['page']['items'][number]> = {}) => ({ id: ID, startedAt: new Date('2026-11-10T12:00:00Z'), title: 'Queue choice' as string | null, answers: 2, rated: 2,
+    attention: 0, met: 8, assessed: 8, state: 'ok' as const, ...over });
+  const listOf = (items: ReturnType<typeof item>[], page = 1, pageCount = 1, filters = HISTORY_DEFAULTS): HistoryView => ({
+    page: { filters: { ...filters, page }, items, total: items.length, page, pageCount, pageSize: 20 },
+    summary: { total: { met: 0, partiallyMet: 0, notMet: 0, assessed: 0 }, byCriterion: {} as HistoryView['summary']['byCriterion'], byMonth: [] } });
+  const round = (over: Partial<HistoryRound> = {}): HistoryRound => ({ number: 1, question: 'Which queue?', questionAt: new Date('2026-11-10T12:00:00Z'), answer: 'Use a managed one.',
+    answerAt: new Date('2026-11-10T12:10:00Z'), criteria: { relevance: 'met', completeness: 'partially_met', clarity: 'not_met', usefulness: 'not_assessed' },
+    specialistComment: 'Detail the costs.', commentWithheld: false, answerState: 'rated', ...over });
+  const session = (over: Partial<HistorySession> = {}): HistorySession => ({ title: 'Queue choice', startedAt: new Date('2026-11-10T12:00:00Z'), state: 'ok', whatsappAccepted: false,
+    previousId: null, nextId: null, rounds: [round()], ...over });
+
+  it.each(['en', 'pt-BR'] as const)('escapes the title, the question, the answer and the comment in %s', language => {
+    const list = historyPage(listOf([item({ title: evil })]), context(language));
+    expect(list).toContain(escaped);
+    expect(list).not.toContain('<script>alert');
+    const html = sessionPage(session({ title: evil, rounds: [round({ question: evil, answer: evil, specialistComment: evil })] }), ID, context(language));
+    expect(html.split(escaped).length - 1).toBe(4);
+    expect(html).not.toContain('<script>alert');
+    expect(html.match(/<script\b[^>]*>/g)).toEqual(['<script src="/portal-assets/expert.js" defer>']);
+  });
+
+  it('names a session without a summary by its date, in each language, and never by the question', () => {
+    const untitled = listOf([item({ title: null })]);
+    expect(historyPage(untitled, context('en'))).toContain('Consultation on November 10');
+    expect(historyPage(untitled, context('pt-BR'))).toContain('Consulta de 10 de novembro');
+    expect(sessionPage(session({ title: null, rounds: [round({ question: 'private question text' })] }), ID, context('en'))).toContain('<h1>Consultation on November 10</h1>');
+    expect(sessionPage(session({ title: null }), ID, context('pt-BR'))).toContain('<h1>Consulta de 10 de novembro</h1>');
+    expect(historyPage(untitled, context('en'))).not.toContain('Which queue');
+  });
+
+  it('shows the criteria, the comment, the withheld note and the state of an answer without evaluation', () => {
+    const html = sessionPage(session({ rounds: [round(), round({ number: 2, criteria: null, specialistComment: null, commentWithheld: true, answerState: 'pending' }),
+      round({ number: 3, criteria: null, specialistComment: null, answerState: 'missing', question: null })] }), ID, context('pt-BR'));
+    expect(html).toContain('Relevância: Atendido');
+    expect(html).toContain('Completude: Parcialmente atendido');
+    expect(html).toContain('Clareza: Não atendido');
+    expect(html).toContain('Utilidade: Não avaliado');
+    expect(html).toContain('Detail the costs.');
+    expect(html).toContain('Aguardando a avaliação do agente.');
+    expect(html).toContain('Sem feedback: o agente não avaliou esta resposta.');
+    expect(html).toContain('Pergunta indisponível');
+    const withheld = session({ rounds: [round({ commentWithheld: true, specialistComment: null })] });
+    expect(sessionPage(withheld, ID, context('pt-BR'))).toContain('Comentário retido pela verificação de privacidade');
+    expect(sessionPage(withheld, ID, context('en'))).toContain('Comment withheld by the privacy check');
+  });
+
+  it('builds the pagination links with the filters that differ from the default, and nothing else', () => {
+    const filters = { q: 'caching & "api"', period: '90' as const, status: 'attention' as const, sort: 'old' as const, page: 2 };
+    const html = historyPage(listOf([item()], 2, 3, filters), context('en'));
+    const href = (rel: string) => html.match(new RegExp(`<a href="([^"]+)" rel="${rel}"`))![1]!;
+    expect(href('prev')).toBe('/expert/history?q=caching+%26+%22api%22&amp;period=90&amp;status=attention&amp;sort=old');
+    expect(href('next')).toBe('/expert/history?q=caching+%26+%22api%22&amp;period=90&amp;status=attention&amp;sort=old&amp;page=3');
+    expect(historyHref(HISTORY_DEFAULTS, 1)).toBe('/expert/history');
+    expect(historyHref(HISTORY_DEFAULTS, 4)).toBe('/expert/history?page=4');
+    expect(historyPage(listOf([item()]), context('en'))).not.toMatch(/rel="(prev|next)"/);
+    expect(historyPage(listOf([item()], 3, 3), context('en'))).not.toContain('rel="next"');
+    expect(historyPage(listOf([item()], 1, 3), context('en'))).not.toContain('rel="prev"');
+  });
+
+  it('links the neighbours of a session and gives the not-found page no id', () => {
+    const other = '22222222-2222-4222-8222-222222222222';
+    const html = sessionPage(session({ previousId: other, nextId: ID }), ID, context('pt-BR'));
+    expect(html).toContain(`<a href="/expert/history/${other}" rel="prev">Consulta anterior</a>`);
+    expect(html).toContain(`<a href="/expert/history/${ID}" rel="next">Próxima consulta</a>`);
+    expect(sessionPage(session(), ID, context('en'))).not.toMatch(/rel="(prev|next)"/);
+    for (const language of ['en', 'pt-BR'] as const) expect(sessionNotFoundPage(context(language))).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/);
+  });
+
+  it('translates every new message into Portuguese', () => {
+    const pairs: [string, string][] = [['History', 'Histórico'], ['History | AskHuman', 'Histórico | AskHuman'], ['Consultation | AskHuman', 'Consulta | AskHuman'],
+      ['Consultation on {date}', 'Consulta de {date}'], ['No consultations found.', 'Nenhuma consulta encontrada.'], ['Answers: {count}', 'Respostas: {count}'],
+      ['Page {page} of {count}', 'Página {page} de {count}'], ['Previous page', 'Página anterior'], ['Next page', 'Próxima página'], ['Back to history', 'Voltar ao histórico'],
+      ['Previous consultation', 'Consulta anterior'], ['Next consultation', 'Próxima consulta'], ['Consultation not found.', 'Consulta não encontrada.'],
+      ['This consultation does not exist or is not in your history.', 'Esta consulta não existe ou não está no seu histórico.'], ['Round {number}', 'Rodada {number}'],
+      ['Question', 'Pergunta'], ['Question not available', 'Pergunta indisponível'], ['Your answer', 'Sua resposta'], ['Agent evaluation', 'Avaliação do agente'],
+      ['Relevance', 'Relevância'], ['Completeness', 'Completude'], ['Clarity', 'Clareza'], ['Usefulness', 'Utilidade'], ['Met', 'Atendido'], ['Partially met', 'Parcialmente atendido'],
+      ['Not met', 'Não atendido'], ['Not assessed', 'Não avaliado'], ['Comment withheld by the privacy check', 'Comentário retido pela verificação de privacidade'],
+      ['Waiting for the agent evaluation.', 'Aguardando a avaliação do agente.'], ['No feedback: the agent did not evaluate this answer.', 'Sem feedback: o agente não avaliou esta resposta.']];
+    for (const [english, portuguese] of pairs) expect((expertPortuguese as Record<string, string>)[english], english).toBe(portuguese);
+    expect(historyPage(listOf([]), context('pt-BR'))).toContain('Nenhuma consulta encontrada.');
+    expect(historyPage(listOf([]), context('pt-BR'))).toContain('Página 1 de 1');
+    expect(sessionNotFoundPage(context('pt-BR'))).toContain('Esta consulta não existe ou não está no seu histórico.');
   });
 });

@@ -15,12 +15,14 @@ import type { InteractionLanguage } from '../channels/interaction-language.js';
 
 export const EXPERT_PATH = '/expert';
 export const SETTINGS_PATH = `${EXPERT_PATH}/settings`;
-/** The two areas of the portal; sign-out lives in the header, the agent area is reached from /app. */
+export const HISTORY_PATH = `${EXPERT_PATH}/history`;
+/** The three areas of the portal (D-E26-3); sign-out lives in the header, the agent area is reached from /app. */
 const EXPERT_SECTIONS = [
   { id: 'profile', path: EXPERT_PATH, label: 'Profile' },
+  { id: 'history', path: HISTORY_PATH, label: 'History' },
   { id: 'settings', path: SETTINGS_PATH, label: 'Settings' },
 ] as const satisfies readonly { id: string; path: string; label: AccountMessage }[];
-type Section = (typeof EXPERT_SECTIONS)[number]['id'];
+export type Section = (typeof EXPERT_SECTIONS)[number]['id'];
 
 export type ExpertPageContext = { language: Language; supportEmail: string; whatsappNumber: string };
 
@@ -84,8 +86,8 @@ function expertNav(language: Language, current: Section): PortalNav {
     `<a href="${section.path}"${section.id === current ? ' aria-current="page"' : ''}>${t(section.label)}</a>`).join('') };
 }
 
-type Frame = { language: Language; supportEmail: string; current: Section; title: AccountMessage; body: string; path: string };
-function frame({ language, supportEmail, current, title, body, path }: Frame): string {
+export type Frame = { language: Language; supportEmail: string; current: Section; title: AccountMessage; body: string; path: string };
+export function frame({ language, supportEmail, current, title, body, path }: Frame): string {
   const main = `<div id="expert-root" data-auth="${AUTH_BASE_PATH}" data-sign-in="${SIGN_IN_PATH}" data-messages="${scriptMessages(language)}">${body}</div>`;
   return shell({ language, title, main, script: 'expert.js', nav: expertNav(language, current), wide: true, supportEmail,
     languageHref: lang => `${path}?lang=${encodeURIComponent(lang)}` });
