@@ -23,7 +23,7 @@ export function createDomainApi({ callService, interactions, invitations, paymen
       if (!payments) throw new ServiceUnavailableError('PAYMENTS_DISABLED', 'Financial sessions require payments to be enabled');
       return payments.endSession(sessionId);
     },
-    askExpert: (question, topic, options) => callService.createCall({ question, topic, ...options, ...(token ? { accessToken: token } : {}) }, false),
+    askExpert: (question, topic, options) => callService.createCall({ question, ...(topic !== undefined ? { topic } : {}), ...options, ...(token ? { accessToken: token } : {}) }, false),
     sendFollowup: (callId, message, options) => callService.addUserMessage(callId, message, undefined, {...options,...(token ? { accessToken: token } : {})}, false),
     getAnswer: (callId) => callService.getCall(callId,token),
     stopResponses: (callId) => callService.stopResponses(callId,token),

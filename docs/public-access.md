@@ -183,7 +183,7 @@ In the local free catalog, `get_consultation_context` lists the available specia
 | `get_consultation_context` | Registered free WhatsApp specialists with active channel/participation consent on the pinned account |
 | `create_investigation`, `update_investigation` | Create/activate the caller's investigation and maintain attributed state/report |
 | `invite_expert`, `get_expert_invitation`, `cancel_expert_invitation` | Owned investigation; consent, availability, exact invitation and ACCEPT remain required |
-| `ask_expert`, `send_followup` | Owned active investigation/call, free participation and session/queue/deadline checks; no model review |
+| `ask_expert`, `wait_for_answer` | Owned active investigation/call, free participation and session/queue/deadline checks; no model review; see "Asking and waiting" below |
 | `get_answer`, `get_investigation`, `get_investigation_history` | Owner-only reads; drafts stay private until the specialist confirms YES; no automatic evaluation |
 | `get_answer_feedback`, `record_answer_feedback`, `share_answer_feedback` | Existing owner/reference checks and explicit opt-in sharing remain; optional feedback is not answer validation |
 | `stop_responses` | Owner-only end of collection and release of the specialist |
@@ -193,6 +193,25 @@ Calls without a verifiable investigation are excluded even when their UUID exist
 Nested invitation/feedback IDs are checked again by the domain. Cross-owner reads
 cannot consume answers or modify history/feedback. Errors remain sanitized.
 The reviewed legacy profile retains its original contract separately.
+
+### Asking and waiting — `ask_expert` and `wait_for_answer`
+
+**`ask_expert` in the free catalog has no `topic`.** The specialty comes from the specialist. The first question after the acceptance of the invitation needs `expertId` (the specialist who accepted), `question`, `investigationId` and a stable `requestId`. A client with an older schema in cache that still sends `topic` is tolerated: the field is ignored and never causes an error. A new consultation without `expertId` fails with `EXPERT_REQUIRED`, which tells the agent to use `get_consultation_context` and `get_expert_invitation`. The stored specialty is the specialist's own at the time of creation.
+
+The `requestId` serves repetitions. Repeating the call with the same `requestId`, `question` and `expertId` returns the same consultation, with or without a `topic` in the request and even if the specialist's specialty changed in between. The same `requestId` with a different `question` or `expertId` is `IDEMPOTENCY_CONFLICT`. To continue with the same specialist, send `callId` and the new `question` (no `expertId`). The paid stdio path and the internal HTTP route keep their `topic`.
+
+**Errors.** Every failure has a stable `code`. An unexpected failure answers `MCP_OPERATION_FAILED` with an `errorId` (a random identifier) that is also written to the server log with the error type only, never personal data or content.
+
+**`wait_for_answer` is a blocking wait, repeated like the wait for a subagent.** The agent repeats it until there is an answer, the consultation ends or the response deadline passes; a specialist who is still writing (`expertSession.activity` `drafting`, with `draftParts`, never the text) does not end it. If the client has subagents or background tasks, the wait can be delegated to one.
+
+| Mode | When | Limit per call |
+| --- | --- | --- |
+| Loop | Always when the call has no `progressToken` (or when the server is forced to `waitMode: 'loop'`): call again while `keepWaiting` is true | `timeoutSeconds` up to 45 (default 40) |
+| Long (default) | The call carries a `progressToken` (`DEFAULT_WAIT_MODE = 'long'` in `src/mcp/wait.ts`, chosen by the responsible on 24/11/2026; the production rehearsal measures it per client). A client that sends `progressToken` but does not renew its time limit at each progress notification gives up the long call (measured with the MCP SDK: it reaches the end only with `resetTimeoutOnProgress`); it then calls again in the loop mode | Up to 270 s (default 270); an MCP progress notification every 15 s with `activity` and `draftParts` only; an answer ends the call within about 2 s; cancelling by the client stops the wait |
+
+Without an answer the result has `timedOut: true` and, when the consultation state is known, `keepWaiting` (true while the session is active and the deadline has not passed), `responseDeadlineAt`, `secondsRemaining` and `activity`. With `keepWaiting: true` the agent calls `wait_for_answer` again and does not hand the turn back to the user; after the deadline or when the consultation ended, `keepWaiting` is false and the text says what to do. With an answer, the exits are a follow-up to the same specialist (`ask_expert` with `callId`) or `stop_responses`. A long answer arrives in parts of about 20,000 characters: while `hasMore` is true, call `get_answer` again. All these fields are optional additions to the previous contract.
+
+The function `api/mcp.ts` has `maxDuration` 300 s in `vercel.json` for the long mode; the limit of the Vercel plan is confirmed when the change is published.
 
 ### Specialty directory and search — `get_consultation_context`
 

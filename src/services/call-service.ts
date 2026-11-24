@@ -12,7 +12,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import type { ConsultationOptions } from '../consultations/schema.js';
 import { consultationContext } from '../consultations/service.js';
 import type { QueryResultRow } from 'pg';
-import { ConflictError, InputError, NotFoundError, ServiceUnavailableError } from '../domain/errors.js';
+import { ConflictError, expertRequiredError, InputError, NotFoundError, ServiceUnavailableError } from '../domain/errors.js';
 import type { CallAnswer, CallStatus, CallSummary } from '../domain/types.js';
 import { readPublicExpert, type IdentityClock } from '../preferences/public-expert.js';
 import { resolveBilling, type EffectiveBilling } from '../preferences/domain.js';
@@ -66,7 +66,8 @@ interface CreateCallInput {
   buyerWallet?: string;
   expertId?: string;
   question: QuestionInput;
-  topic: string;
+  /** Absent in the free MCP flow (PRD-27 §5.4): the specialty then comes from the selected specialist. */
+  topic?: string;
 }
 
 interface TelegramReplyInput {
@@ -130,21 +131,24 @@ export class CallService {
   async createCall(input: CreateCallInput, allowPaid = true): Promise<CallSummary> {
     const question = renderQuestion(input.question);
     assertNoContactDetails(question);
-    const topic = requireText(input.topic, 'topic');
-    const initialApproval = await this.privacyService.approve(`${questionEnvelope(question)}\nRouting topic\n${topic}`);
+    const requestedTopic = input.topic === undefined ? undefined : requireText(input.topic, 'topic');
+    // Free MCP flow (no topic): the specialist alone routes the call, so the topic is neither required nor part of the replay terms.
+    if (requestedTopic === undefined && !input.expertId) throw expertRequiredError();
+    const initialTerms = requestedTopic === undefined ? ['initial', question, input.expertId ?? null] : ['initial', question, requestedTopic, input.expertId ?? null];
+    const initialApproval = await this.privacyService.approve(requestedTopic === undefined ? questionEnvelope(question) : `${questionEnvelope(question)}\nRouting topic\n${requestedTopic}`);
     const callId = randomUUID();
     const originalMessageId = randomUUID();
 
     const result: CallSummary = await withTransaction(this.pool, async (client) => {
       await this.lockExistingBudget(client, input.buyerWallet);
-      const operation = await this.prepareInvestigationRound(client,input.investigationId,input.accessToken,input.requestId,['initial',question,topic,input.expertId ?? null]);
+      const operation = await this.prepareInvestigationRound(client,input.investigationId,input.accessToken,input.requestId,initialTerms);
       if (operation) {
         const call = (await client.query<CallRow>('SELECT * FROM calls WHERE id=$1',[operation.call_id])).rows[0]!;
         const payment = await this.paymentForMessage(client,call.id,operation.message_id);
         const warning = await this.questionWarning(client,call.id);
         return { callId:call.id,status:call.status,billing:payment ? 'paid' as const : 'free' as const,expert:await readPublicExpert(client,call.expert_id,call.id,this.clock,this.freePrivacy),...(payment ? {payment} : {}),...(warning ? {warning} : {}) };
       }
-      const replay = await this.findPaidReplay(client, input.buyerWallet, input, ['initial', question, topic, input.expertId ?? null]);
+      const replay = await this.findPaidReplay(client, input.buyerWallet, input, initialTerms);
       if (replay) {
         const warning = await this.questionWarning(client,replay.call_id);
         return { callId: replay.call_id, status: replay.call_status, billing: 'paid', expert: await readPublicExpert(client, replay.expert_id, replay.call_id, this.clock),
@@ -152,16 +156,21 @@ export class CallService {
       }
       const expert = input.expertId
         ? await this.lockExpertById(client, input.expertId)
-        : await this.lockAvailableExpertByTopic(client, topic);
-      const matches = await client.query('SELECT 1 FROM experts WHERE id=$1 AND lower(specialty)=lower($2)',[expert.id,topic]);
-      if (!matches.rowCount) throw new InputError('EXPERT_TOPIC_MISMATCH','The selected expert does not match the requested specialty');
+        : await this.lockAvailableExpertByTopic(client, requestedTopic!);
+      // The stored specialty is the specialist's own at creation time; a requested topic must still match it.
+      const specialty = (await client.query<{ specialty: string }>('SELECT specialty FROM experts WHERE id=$1',[expert.id])).rows[0]!.specialty;
+      if (requestedTopic !== undefined) {
+        const matches = await client.query('SELECT 1 FROM experts WHERE id=$1 AND lower(specialty)=lower($2)',[expert.id,requestedTopic]);
+        if (!matches.rowCount) throw new InputError('EXPERT_TOPIC_MISMATCH','The selected expert does not match the requested specialty');
+      }
+      const topic = requestedTopic ?? specialty;
       const billing = this.billingFor(expert);
       if (expert.preferred_channel === 'whatsapp' && billing.mode === 'paid' && !this.whatsapp?.()?.paidEnabled)
         throw new ServiceUnavailableError('WHATSAPP_PAID_NOT_ENABLED','Paid WhatsApp capability must be explicitly enabled');
 
       this.requirePaidAccess(billing, allowPaid);
       if (billing.mode === 'paid')
-        await this.preparePaidRequest(client, input.buyerWallet, input, ['initial', question, topic, input.expertId ?? null]);
+        await this.preparePaidRequest(client, input.buyerWallet, input, initialTerms);
 
       const whatsapp = expert.preferred_channel === 'whatsapp' ? this.whatsapp?.() : undefined;
       const accepted = whatsapp ? await whatsapp.invitations.consume(client,input.investigationId,expert.id,input.question,billing.mode) : undefined;
@@ -204,7 +213,7 @@ export class CallService {
         [originalMessageId, call.id, deliveredQuestion],
       );
       await saveInspection(client,approval,'question',input.investigationId,originalMessageId,deliveredQuestion);
-      await this.recordInvestigationOperation(client,input.investigationId,input.requestId,['initial',question,topic,input.expertId ?? null],call.id,originalMessageId);
+      await this.recordInvestigationOperation(client,input.investigationId,input.requestId,initialTerms,call.id,originalMessageId);
       const warning = await this.questionWarning(client,call.id);
       if (!whatsapp) {
         const invitation = sessionText(billing.mode==='paid' ? PAID_SESSION_INVITATION:SESSION_INVITATION,language);
@@ -219,7 +228,7 @@ export class CallService {
           privacyInspectionId:approval.id,
           callId: call.id, questionMessageId: originalMessageId, expertWallet: expert.wallet_address,
           ...(input.buyerWallet ? { buyerWallet: input.buyerWallet } : {}),
-          ...this.paidTerms(input, ['initial', question, topic, input.expertId ?? null]),
+          ...this.paidTerms(input, initialTerms),
         });
         if (!whatsapp) await client.query(`UPDATE calls SET invitation_expires_at=LEAST(invitation_expires_at,$2::timestamptz-($3::double precision*interval '1 millisecond')) WHERE id=$1`,
           [call.id,payment.deadlineAt,this.payments!.config.responseTimeoutMs]);

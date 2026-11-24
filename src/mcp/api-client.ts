@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { paymentSummarySchema } from '../payments/schema.js';
 import { z } from 'zod';
 import { consultationContextSchema, expertSessionSchema, publicExpertSchema, sessionDetailSchema, type ConsultationOptions, type StartSessionInput, type SessionDetail, type ConsultationContext } from '../consultations/schema.js';
@@ -62,7 +63,8 @@ export interface AskHumanApi {
   getSession(sessionId: string): Promise<SessionDetail>;
   endSession(sessionId: string): Promise<SessionDetail>;
   stopResponses(callId: string): Promise<CallSummaryResult>;
-  askExpert(question: QuestionInput, topic: string, options?: ConsultationOptions): Promise<CallSummaryResult>;
+  /** `topic` is absent in the free MCP flow: the specialty comes from the selected specialist. */
+  askExpert(question: QuestionInput, topic: string | undefined, options?: ConsultationOptions): Promise<CallSummaryResult>;
   sendFollowup(callId: string, message: QuestionInput, options?: ConsultationOptions): Promise<FollowupResult>;
   getAnswer(callId: string, signal?: AbortSignal): Promise<CallAnswerResult>;
   interaction?(operation:string,input:Record<string,unknown>):Promise<Record<string,unknown>>;
@@ -139,7 +141,7 @@ export class HttpAskHumanApi implements AskHumanApi {
   private requireSession(options: ConsultationOptions) {
     if (this.buyer && (!options.sessionId || !options.requestId)) throw new AskHumanApiError('SESSION_REQUIRED', 'Paid calls require sessionId and a stable requestId; authorize a session first', 400);
   }
-  async askExpert(question: QuestionInput, topic: string, options: ConsultationOptions = {}): Promise<CallSummaryResult> {
+  async askExpert(question: QuestionInput, topic: string | undefined, options: ConsultationOptions = {}): Promise<CallSummaryResult> {
     if (this.buyer && this.paying)
       throw new AskHumanApiError(
         'BUYER_CALL_IN_PROGRESS',
@@ -363,6 +365,10 @@ export function publicToolError(error: unknown) {
   const domain = error instanceof Error && 'code' in error && typeof error.code === 'string';
   const code = known ? error.code : domain ? String(error.code) : 'MCP_OPERATION_FAILED';
   const recovery = known ? error.recovery : undefined;
+  // An unknown failure gets a random identifier, logged next to the error type only: no personal data, no content, no message.
+  const errorId = known || domain ? undefined : randomUUID();
+  if (errorId) process.stderr.write(`${JSON.stringify({ level: 'error', code, errorId, errorType: error instanceof Error ? error.name : typeof error })}
+`);
   return {
     isError: true,
     content: [
@@ -371,7 +377,8 @@ export function publicToolError(error: unknown) {
         text: JSON.stringify({
           error: {
             code,
-            message: paymentErrorMessage(code) ?? (known || domain ? error.message : 'The MCP operation failed'),
+            message: paymentErrorMessage(code) ?? (known || domain ? error.message : `The MCP operation failed. Quote errorId ${errorId} when reporting it.`),
+            ...(errorId ? { errorId } : {}),
             ...(recovery ? { recovery } : {}),
           },
         }),

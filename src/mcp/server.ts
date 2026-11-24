@@ -1,3 +1,6 @@
+import { InputError, ServiceUnavailableError, expertRequiredError } from '../domain/errors.js';
+import { DEFAULT_WAIT_MODE, DEFAULT_WAIT_TIMING, WAIT_LIMITS, WAIT_PROGRESS_MS, waitForAnswer, type WaitMode, type WaitTiming } from './wait.js';
+import type { CallAnswerResult } from './api-client.js';
 import { invitationInputSchema } from '../whatsapp/invitations.js';
 import { paymentSummarySchema } from '../payments/schema.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -27,7 +30,15 @@ const callIdSchema = z
   .describe('The Expert Call identifier returned by ask_expert');
 const statusSchema = z.enum(['open', 'answered', 'closed', 'awaiting_deposit']);
 
-export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULTATION_INSTRUCTIONS, financialTools = true): McpServer {
+export interface McpServerOptions {
+  /** Default of the wait: see `DEFAULT_WAIT_MODE`. Tests and a deployment can force the other one (`loop`). */
+  waitMode?: WaitMode;
+  waitTiming?: Partial<WaitTiming>;
+}
+
+export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULTATION_INSTRUCTIONS, financialTools = true, options: McpServerOptions = {}): McpServer {
+  const waitMode = options.waitMode ?? DEFAULT_WAIT_MODE;
+  const waitTiming: WaitTiming = { ...DEFAULT_WAIT_TIMING, ...options.waitTiming };
   const server = new McpServer(
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
@@ -61,7 +72,7 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
     annotations:{readOnlyHint:operation.name.startsWith('get_'),destructiveHint:false,openWorldHint:['share_answer_feedback','invite_expert'].includes(operation.name)},
   },async (input:Record<string,unknown>)=>{
     try {
-      if (!api.interaction) throw new Error('This client does not support investigation operations');
+      if (!api.interaction) throw new ServiceUnavailableError('INTERACTION_UNSUPPORTED', 'This client does not support investigation operations');
       const result = await api.interaction(operation.name,input);
       return toolResult(result,modelReadableResult(operation.description,result));
     } catch(error) {return publicToolError(error);}
@@ -106,7 +117,7 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
     {
       title: 'Ask or continue with a human expert',
       description:
-        financialTools ? 'Open a focused human consultation, or provide callId to continue the same specialist conversation. A paid round deposits fund plus fee within the authorized session and persistent general budget. Save its call ID; human responses take time. Billing follows the expert settings at quote time; free rounds need no session and spend nothing. Select expertId when a topic has mixed billing modes or for another perspective.' : 'Ask the selected free specialist after their exact invitation is accepted, or provide callId to continue the same conversation. Use an owned active investigation and stable requestId. Human answers take time; no contextual review, automated answer evaluation or payment is performed.',
+        financialTools ? 'Open a focused human consultation, or provide callId to continue the same specialist conversation. A paid round deposits fund plus fee within the authorized session and persistent general budget. Save its call ID; human responses take time. Billing follows the expert settings at quote time; free rounds need no session and spend nothing. Select expertId when a topic has mixed billing modes or for another perspective.' : FREE_ASK_EXPERT_DESCRIPTION,
       inputSchema: {
         ...(financialTools ? { sessionId: z.string().uuid().optional().describe('Required for a paid round: user-authorized session') } : {}),
         requestId: z.string().uuid().optional().describe(financialTools ? 'Required for paid work: stable operation UUID; reuse only with identical terms' : 'Stable operation UUID; reuse on retries only with identical terms'),
@@ -114,12 +125,14 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
         expertId: z.string().uuid().optional().describe('Choose an exact discovered expert for a new consultation'),
         investigationId:z.string().uuid().optional(),
         question: questionSchema.describe(financialTools ? 'Prefer version 1 structure: objective, sanitized context, separate facts/hypotheses, questions array, constraints and expectedResponse. Every input passes privacy inspection before quotation.' : 'Prefer version 1: objective, user-selected context, facts/hypotheses, questions, constraints and expectedResponse. This release forwards content without contextual review.'),
-        topic: z
+        // The free flow has no topic (PRD-27 §5.4): the specialty comes from the invited specialist. A client with the old
+        // schema in cache that still sends one is tolerated: the object schema strips the unknown key before the handler runs.
+        ...(financialTools ? { topic: z
           .string()
           .trim()
           .min(1)
           .max(120)
-          .describe('Expert specialty used for exact, case-insensitive routing').optional(),
+          .describe('Expert specialty used for exact, case-insensitive routing').optional() } : {}),
       },
       outputSchema: {
         expertSession:expertSessionSchema.optional(),
@@ -138,15 +151,19 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
         openWorldHint: true,
       },
     },
-    async ({ question, topic, callId, ...options }) => {
+    async (input: { question: z.infer<typeof questionSchema>; callId?: string | undefined; topic?: string | undefined; [key: string]: unknown }) => {
       try {
+        const { question, callId, topic: sentTopic, ...options } = input;
+        // Only the paid flow routes by topic; the free flow ignores whatever an old client still sends.
+        const topic = financialTools ? sentTopic : undefined;
         const cleanOptions = Object.fromEntries(Object.entries(options).filter(([,value])=>value!==undefined));
         if (callId) {
-          if (topic || options.expertId) throw new Error('Do not provide topic or expertId when continuing a call');
+          if (topic || options.expertId) throw new InputError('FOLLOWUP_ROUTING_NOT_ALLOWED', financialTools ? 'Do not provide topic or expertId when continuing a call with callId' : 'Do not provide expertId when continuing a call with callId; the same specialist answers');
           const result = await api.sendFollowup(callId, question, cleanOptions);
           return toolResult({ ...result, callId }, modelReadableResult('Question accepted for the existing consultation.', { ...result, callId }));
         }
-        if (!topic) throw new Error('A topic is required for a new consultation');
+        if (financialTools && !topic) throw new InputError('TOPIC_REQUIRED', 'A topic is required for a new paid consultation');
+        if (!financialTools && !options.expertId) throw expertRequiredError();
         const result = await api.askExpert(question, topic, cleanOptions);
         return toolResult(
           result,
@@ -225,40 +242,85 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
 
   server.registerTool('wait_for_answer', {
     title: 'Wait for an expert answer',
-    description: 'Wait up to the requested limit for new messages on this call. Cancellation stops waiting; released answers remain in investigation history.',
-    inputSchema: { callId: callIdSchema, timeoutSeconds: z.number().int().min(1).max(25).default(20) },
+    description: waitDescription(waitMode),
+    inputSchema: { callId: callIdSchema, timeoutSeconds: z.number().int().min(1).max(WAIT_LIMITS.long.maxSeconds).optional().describe(`Seconds this call may stay open. Without progress support it is limited to ${WAIT_LIMITS.loop.maxSeconds} (default ${WAIT_LIMITS.loop.defaultSeconds}); with it, to ${WAIT_LIMITS.long.maxSeconds}`) },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, async ({ callId, timeoutSeconds }, extra) => {
     try {
-      const deadline = Date.now() + timeoutSeconds * 1000;
-      const waitSignal = AbortSignal.any([extra.signal, AbortSignal.timeout(timeoutSeconds * 1000)]);
-      while (!waitSignal.aborted) {
-        let onAbort: (() => void) | undefined;
-        const aborted = new Promise<null>(resolve => {
-          onAbort = () => resolve(null);
-          if (waitSignal.aborted) onAbort();
-          else waitSignal.addEventListener('abort', onAbort, { once: true });
-        });
-        let answer;
-        try { answer = await Promise.race([aborted, api.getAnswer(callId, waitSignal)]); }
-        catch (error) { if (waitSignal.aborted) break; throw error; }
-        finally { if (onAbort) waitSignal.removeEventListener('abort', onAbort); }
-        if (!answer) break;
-        if (answer.messages.length || answer.status === 'closed' || Date.now() >= deadline)
-          return toolResult(answer, modelReadableResult(`Wait completed.${moreParts(answer.messages)}`, answer));
-        await new Promise<void>(resolve => {
-          const timer = setTimeout(done, Math.min(2000, Math.max(0, deadline - Date.now())));
-          function done() { clearTimeout(timer); waitSignal.removeEventListener('abort', done); resolve(); }
-          waitSignal.addEventListener('abort', done, { once: true });
-          if (waitSignal.aborted) done();
-        });
+      const progressToken = extra._meta?.progressToken;
+      // The long mode needs a progress token to keep the client connection alive; without one the call is a bounded loop step.
+      const longMode = waitMode === 'long' && progressToken !== undefined;
+      const bounds = longMode ? WAIT_LIMITS.long : WAIT_LIMITS.loop;
+      const seconds = Math.min(timeoutSeconds ?? bounds.defaultSeconds, bounds.maxSeconds);
+      let sent = 0;
+      const outcome = await waitForAnswer({
+        read: signal => api.getAnswer(callId, signal), signal: extra.signal, timeoutMs: seconds * 1000, timing: waitTiming,
+        ...(longMode ? { progress: async ({ elapsedSeconds, last }: { elapsedSeconds: number; last: CallAnswerResult | undefined }) => {
+          sent += 1;
+          await extra.sendNotification({ method: 'notifications/progress', params: { progressToken, progress: Math.max(elapsedSeconds, sent), message: progressMessage(last) } });
+        } } : {}),
+      });
+      if (outcome.kind === 'cancelled') return toolResult({ callId, timedOut: false }, 'Waiting was cancelled. Released answers remain in investigation history.');
+      if (outcome.kind === 'answer') {
+        const { answer } = outcome;
+        const text = answer.messages.length === 0 ? `The consultation is closed and no new answer arrived. ${CLOSED_NEXT}` : `Wait completed.${moreParts(answer.messages)} ${ANSWERED_NEXT}`;
+        const finished = { ...answer, keepWaiting: false };
+        return toolResult(finished, modelReadableResult(text, finished));
       }
-      const text = extra.signal.aborted ? 'Waiting was cancelled.' : 'The waiting limit elapsed.';
-      return toolResult({ callId, timedOut: !extra.signal.aborted }, `${text} Read investigation history to recover any released answers.`);
+      const result = timedOutResult(callId, outcome.last, waitTiming.now());
+      return toolResult(result.structured, `${result.text}\n\n${JSON.stringify(result.structured, null, 2)}`);
     } catch (error) { return publicToolError(error); }
   });
 
   return server;
+}
+
+const ANSWERED_NEXT = 'To ask this specialist something else, use ask_expert with callId; to release the specialist when you need nothing more, use stop_responses.';
+const CLOSED_NEXT = 'Do not wait again. Read investigation history to recover any released answer; if you still need an expert, open a new consultation.';
+
+const FREE_ASK_EXPERT_DESCRIPTION = 'Ask the selected free specialist after their exact invitation is accepted, or provide callId to continue the same conversation. '
+  + 'The first question after the acceptance needs expertId (the invited specialist who accepted: see get_consultation_context and get_expert_invitation), question, investigationId (an owned active investigation) and a stable requestId; there is no topic, the specialty comes from the specialist. '
+  + 'Without expertId a new consultation fails with EXPERT_REQUIRED. The requestId is for repetitions: repeating the call with the same requestId, question and expertId returns the same consultation instead of opening another; the same requestId with a different question or expertId is a conflict. '
+  + 'To continue with the same specialist, send callId and the new question (with a new requestId) and no expertId. Human answers take time: call wait_for_answer next. No contextual review, automated answer evaluation or payment is performed.';
+
+function waitDescription(mode: WaitMode): string {
+  const limit = mode === 'long'
+    ? `With a progressToken the call stays open up to ${WAIT_LIMITS.long.maxSeconds} seconds and reports progress every ${WAIT_PROGRESS_MS / 1000} seconds; without one it is limited to ${WAIT_LIMITS.loop.maxSeconds} seconds (default ${WAIT_LIMITS.loop.defaultSeconds}).`
+    : `Each call is limited to ${WAIT_LIMITS.loop.maxSeconds} seconds (default ${WAIT_LIMITS.loop.defaultSeconds}).`;
+  return 'Blocking wait for the specialist answer on this call, as if waiting for a subagent. The call stays open until an answer arrives, the consultation ends or the response deadline passes, and a specialist who is still writing (expertSession.activity drafting) does not end it. '
+    + `${limit} When the result has keepWaiting true, call wait_for_answer again at once and repeat until there is an answer, the consultation ends or the deadline passes: do not hand the turn back to the user in between, and do not read investigation history instead of waiting. `
+    + 'If the call times out or your client does not support progress, call it again: that is the loop mode, up to 45 seconds per call. '
+    + 'If your client has subagents or background tasks, delegate this wait to one so the main agent can continue its work. '
+    + 'After an answer, ask the same specialist something else with ask_expert and callId, or release the specialist with stop_responses. A long answer arrives in parts: while hasMore is true, call get_answer for the next part. Cancellation stops waiting; released answers remain in investigation history.';
+}
+
+/** Activity and draft count only: the progress message never carries what the specialist wrote. */
+function progressMessage(last: CallAnswerResult | undefined): string {
+  const session = last?.expertSession;
+  const draft = session?.draftParts ? `, draftParts: ${session.draftParts}` : '';
+  return `Still waiting for the specialist (activity: ${session?.activity ?? 'unknown'}${draft}). Keep waiting.`;
+}
+
+/** No answer within this call: tell the agent whether to wait again, until when and why (PRD-27 §5.5). */
+function timedOutResult(callId: string, last: CallAnswerResult | undefined, nowMs: number): { structured: Record<string, unknown>; text: string } {
+  const session = last?.expertSession;
+  const deadline = session ? (session.state === 'awaiting_acceptance' ? session.invitationExpiresAt : session.responseDeadlineAt) : null;
+  const secondsRemaining = deadline ? Math.max(0, Math.ceil((Date.parse(deadline) - nowMs) / 1000)) : undefined;
+  const deadlinePassed = secondsRemaining === 0;
+  const open = session !== undefined && last?.status !== 'closed' && session.state !== 'ended' && !deadlinePassed;
+  const structured: Record<string, unknown> = { callId, timedOut: true,
+    ...(session ? { keepWaiting: open } : {}),
+    ...(deadline ? { responseDeadlineAt: deadline } : {}),
+    ...(secondsRemaining !== undefined ? { secondsRemaining } : {}),
+    ...(session?.activity ? { activity: session.activity } : {}),
+    ...(session?.draftParts ? { draftParts: session.draftParts } : {}),
+    ...(last ? { status: last.status } : {}) };
+  if (!session) return { structured, text: 'No answer arrived within this wait and the state of the consultation is unknown. Call get_answer to read the consultation, then wait again if it is still open. Released answers remain in investigation history.' };
+  if (open) {
+    const writing = session.activity === 'drafting' ? ' The specialist is writing an answer now.' : '';
+    return { structured, text: `No answer yet, but the specialist can still answer${deadline ? ` until ${deadline} (${secondsRemaining} seconds left)` : ''}.${writing} Call wait_for_answer again; do not hand the turn back to the user until there is an answer, the consultation ends or the deadline passes.` };
+  }
+  return { structured, text: `The wait is over without an answer: ${deadlinePassed ? 'the response deadline passed' : 'the consultation ended'}. Do not wait again. Read investigation history to recover any released answer, use stop_responses if the specialist is still held, and tell the user that no answer arrived.` };
 }
 
 function toolResult<T extends Record<string, unknown>>(structuredContent: T, text: string) {
