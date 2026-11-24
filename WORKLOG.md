@@ -1,5 +1,99 @@
 # Worklog
 
+## 2026-11-24 — E27: PRD e M27.1 aprovados
+
+**Branch:** `e27/resposta-especialista-mcp`. Commit de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skills `prd-etapas` e `askhuman-prd-governance`, `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (inteiro), `docs/PRDs/PRD-Geral-Implementacao.md` (entrada e seção PRD-27) e as entradas anteriores da E27 neste WORKLOG. O `PRD.md` da raiz está ausente.
+
+O responsável: “aprovo o prd27, implemente”.
+
+- [x] **M27.1 aprovado** (24/11/2026) — PRD-27 v0.2 aprovado e reconhecimento fechado. O PRD fica em `docs/PRDs`, ignorado pelo Git; esta linha é o registro commitado da aprovação, como o portão exige.
+
+| Item | Registro |
+|---|---|
+| Aprovação | PRD-27 v0.2 e M27.1 (reconhecimento) aprovados. Status do PRD, “Visão geral dos PRDs” e seção do PRD-27 em `PRD-Geral-Implementacao.md` (versão 1.12) contam a mesma história |
+| Decisões | D-E27-2, D-E27-3, D-E27-4 e D-E27-7 decididas pela confirmação das propostas padrão; D-E27-1, D-E27-5 e D-E27-6 já eram decisões dele |
+| Limite da autorização | “Implemente” cobre a implementação local, os testes e os commits. **Não** cobre push, migration 043 no Neon, troca do worker na AWS, publicação na Vercel nem o ensaio real com o número do especialista (D-E27-7: só com autorização própria). A M27.6 e a Definition of Done exigem o aceite explícito dele |
+| Próximo | M27.2 a M27.5, uma de cada vez, com `verificar_portao.py --etapa E27 --milestone M27.x` antes de qualquer código e subagente implementador por milestone; M27.6 fica para o aceite dele |
+
+---
+
+## 2026-11-24 — E27: impressão digital da repetição sem o `topic` (critério da M27.4)
+
+**Branch:** `e27/resposta-especialista-mcp`. Sem commit: o PRD segue aguardando aprovação.
+
+**Documentos abertos antes da tarefa:** os da entrada anterior, `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (§5.4, §5.8 e M27.4) e `src/services/call-service.ts` (linhas 131 a 205 e 765 a 812), `src/db/migrations/001_initial_schema.up.sql` e `src/mcp/server.ts`.
+
+O responsável: “aprovado, inclua a impressão digital no critério”.
+
+| Item | Registro |
+|---|---|
+| Alteração | Aceita a proposta de incluir a impressão digital no critério: no fluxo gratuito, a impressão digital do `requestId` da primeira pergunta passa de `['initial', question, topic, expertId]` para a pergunta e o `expertId`. Entrou em §5.4, em M27.4.1, em um critério novo da M27.4 e no teste do MCP (§5.8) |
+| Justificativa conferida no código | O `topic` só confere a igualdade com a especialidade quando há `expertId` (`call-service.ts:154-155`, `EXPERT_TOPIC_MISMATCH`) e roteia apenas sem `expertId`; `calls.topic` é `NOT NULL` com o mesmo limite de 120 caracteres da especialidade |
+| Leitura do “aprovado” | Registrado como aceite da inclusão da impressão digital. **Não** foi tratado como aprovação do PRD nem das decisões D-E27-2, D-E27-3, D-E27-4 e D-E27-7; a M27.1 segue desmarcada até o responsável confirmar |
+| Pendente | Confirmação explícita do responsável sobre o PRD e as decisões D-E27-2, D-E27-3, D-E27-4 e D-E27-7. Nenhum código de produto foi escrito |
+
+---
+
+## 2026-11-24 — E27: decisões D-E27-5 (espera longa) e D-E27-6 (remover o `topic`)
+
+**Branch:** `e27/resposta-especialista-mcp`. Sem commit: o PRD segue aguardando aprovação.
+
+**Documentos abertos antes da tarefa:** os da entrada “E27: decisão D-E27-1” e `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (§3, §5.4, §5.5, §7 M27.4, §9 e §10).
+
+O responsável: “acrescente 1, se não funcionar, deixe o laço como fallback. em relação ao erro de topic, o melhor não seria remover?”
+
+| Item | Registro |
+|---|---|
+| D-E27-5 | Decidida: modo longo com notificações de progresso do MCP como preferido (teto de 270 s por chamada, `maxDuration` de `api/mcp.ts` de 60 para 300 s dentro do plano da Vercel) e o laço de 45 s como fallback, sempre implementado. O padrão é escolhido pela medição por cliente (M27.4.5) |
+| D-E27-6 | Decidida: `topic` removido do esquema de `ask_expert` do fluxo gratuito, porque a consulta já exige o `expertId` de um convite aceito e a especialidade vem do especialista. Cliente com esquema antigo em cache que envie `topic` é tolerado (ignorado, sem erro); nova consulta sem `expertId` dá `EXPERT_REQUIRED`. Caminho pago e rota HTTP interna não mudam |
+| Registros | PRD-27 (§3, §5.4, §5.5, M27.4.1 a M27.4.5, §9, §10) e PRD geral (versão 1.11) atualizados |
+| Pendente | Aprovação do PRD e das decisões D-E27-2, D-E27-3, D-E27-4 e D-E27-7. Nenhum código de produto foi escrito |
+
+---
+
+## 2026-11-24 — E27: decisão D-E27-1 (limite de 100.000 caracteres)
+
+**Branch:** `e27/resposta-especialista-mcp`. Sem commit: o PRD segue aguardando aprovação.
+
+**Documentos abertos antes da tarefa:** os da entrada “E27: PRD da resposta do especialista e da espera do MCP (rascunho)” e `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (§5.1 a §5.5, §7, §9 e §10).
+
+O responsável: “o limite de texto deve ser elevado para 100 mil caracteres.”
+
+| Item | Registro |
+|---|---|
+| Decisão | D-E27-1 decidida: 100.000 caracteres na resposta acumulada (proposta inicial: 16.000); 65.536 por mensagem recebida, o máximo do WhatsApp |
+| Consequência no PRD | Entrega ao agente em partes de cerca de 20.000 caracteres com `part`, `partCount` e `hasMore` (§5.3), porque 100.000 caracteres passam do limite padrão de saída de ferramenta MCP do Claude Code; critério da M27.3 com resposta de 100.000 caracteres no portal e no MCP; estimativa da M27.3 de 1,25 para 1,75 d (total ≈ 5,25 d) |
+| Pergunta registrada | O responsável perguntou se há outro modo de o agente tratar o especialista como subagente. D-E27-5 passou a incluir o experimento de espera longa com notificações de progresso (M27.4.5) e a instrução de delegar a espera a um subagente do cliente; a decisão fica com o responsável |
+| Pendente | Aprovação do PRD e das decisões D-E27-2 a D-E27-7. Nenhum código de produto foi escrito |
+
+---
+
+## 2026-11-24 — E27: PRD da resposta do especialista e da espera do MCP (rascunho)
+
+**Branch:** `e27/resposta-especialista-mcp`, criada a partir de `main`. Sem commit: o PRD aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, as skills `prd-etapas` (SKILL.md e modelos de PRD de etapa e de WORKLOG), `askhuman-prd-governance` e `askhuman-production-release`, `docs/PRDs/PRD-Geral-Implementacao.md` (visão geral e seção do PRD-26), `docs/PRDs/Lancamento/PRD-E25-Busca-de-Especialistas-no-MCP.md` e `PRD-E26-Historico-do-Especialista.md` (cabeçalho e estrutura), `docs/aws-codex.md` e `docs/aws-worker.md` (acesso à AWS), `docs/neon-interaction.md`, `vercel.json`, `src/mcp/server.ts`, `api-client.ts`, `instructions.ts`, `domain-api.ts` e `http.ts`, `src/consultations/expert-session.ts`, `src/whatsapp/baileys/events.ts`, `inbox.ts`, `consultations.ts`, `participation.ts`, `control-notices.ts`, `worker.ts` e `baileys/runtime.ts`, `src/channels/outbox.ts`, `src/services/call-service.ts` (trechos) e a transcrição da sessão “Melhor arquitetura de IA”. Raiz `PRD.md` ausente.
+
+Nenhum custo real. Efeitos reais, todos de leitura e autorizados pelo responsável (“basta solicitar credencial que libero” e “você pode conectar com o neon e aws”): consultas `SELECT` na base de interação (papel dono, sessão com `default_transaction_read_only=on`, só estados, horários e tamanhos; nenhum conteúdo de mensagem), um comando de leitura do journal do worker por SSM (`journalctl`, só códigos de evento) e métricas da EC2 no CloudWatch. O login AWS foi renovado pelo responsável no navegador (perfil `askhuman`, método de `docs/aws-codex.md`). Nada foi escrito em banco, host ou serviço.
+
+O responsável: “investigue todos esses pontos e corrija”.
+
+| Item | Registro |
+|---|---|
+| Portão | PRD da E27 inexistente: criado em rascunho, sem código de produto (regra do portão da `prd-etapas`); o pedido “corrija” fica para depois da aprovação |
+| PRD | `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` v0.1: 13 achados, seis milestones (M27.1 a M27.6) e as decisões D-E27-1 a D-E27-7 com proposta |
+| Causa 1 | Respostas longas descartadas: `events.ts:44` (`content.length > 4096`) grava `unsupported_text` sem remetente; 5 ocorrências na janela do teste (10:42:28, 10:44:18, 10:52:50, 10:53:49 e 11:01:04), sem aviso ao especialista. Também explica o follow-up “não detectado” |
+| Causa 2 | Só “Oi” entregue: cada mensagem substitui o rascunho (`expert-session.ts:146-151`); a “Oi” foi a única mensagem aceita e o `ENVIAR` das 10:44:48 a liberou como resposta inteira |
+| Causa 3 | Erro no envio da pergunta: `ask_expert` sem `topic` lança `Error` sem código (`server.ts:149`), exibido como `MCP_OPERATION_FAILED`; as duas falhas duraram menos de 1 s e a chamada com `topic` funcionou |
+| Causa 4 | Agente que não espera: `wait_for_answer` limitado a 25 s, resultado que manda ler o histórico e três turnos devolvidos ao usuário; a função aceita até 60 s |
+| Atraso de 41 s | Um evento em 293 (mediana de 0,14 a 0,58 s por dia). Descartados: reconexão, reinício, falha de ciclo (journal sem `BAILEYS_WORKER_FAILED`) e CPU (`t3.micro` com 1,0 a 1,3 % de uso e `CPUCreditBalance` no máximo, 288). Causa não identificada; a M27.5 mede o ciclo por etapa |
+| Registros | PRD-27 na visão geral e seção detalhada em `PRD-Geral-Implementacao.md` (versão 1.11); `check_prds.py` e `verificar_prd.py` abaixo |
+| Pendente | Aprovação do PRD e das decisões D-E27-1 a D-E27-7 pelo responsável, que abre a M27.1. Nenhum código de produto, teste ou migration foi escrito; o esquema e o worker em produção seguem como estavam |
+
+---
+
 ## 2026-11-24 — E26: verificação depois do push de `main`
 
 Continuação da entrada “E26 concluída: merge, tag e publicação em produção”. Push de `e26/historico-especialista` (nova), `main` (`a498cbf..a5852c9`, que também leva os dois commits de documentação da E25 que ainda não tinham ido ao remoto) e da tag `e26-historico-especialista` às 09:23 (America/Sao_Paulo), com a autorização “publique”. Como previsto, o push gerou uma deployment de Production automática (`dpl_A2fdLNg7mYGWufjz7Y221wEk7sfT`) que tomou o domínio da candidata promovida (`dpl_H9TA9ek9KXMZPRTpd1P2YzZdJZxd`, que continua READY como rollback imediato para o mesmo código). `check-alias` confirmou `www.useaskhuman.com` na nova deployment em READY; 23 de 23 checks sem autenticação da plataforma; `/expert/history` redireciona a `/sign-in?next=%2Fexpert%2Fhistory`; 0 registros de erro nos primeiros 15 minutos. Nenhuma troca do worker. A worktree do pacote foi removida depois de remover a junção de `node_modules` com `rmdir` (338 entradas intactas). Esta entrada não foi enviada ao remoto, para não gerar outra deployment só por documentação; segue no próximo push. Pendência mantida: abrir `/expert/history` autenticado com um especialista real.
