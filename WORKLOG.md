@@ -1,5 +1,85 @@
 # Worklog
 
+## 2026-11-23 — E26: PRD e M26.1 aprovados
+
+**Branch:** `e26/historico-especialista`. Commits de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skills `prd-etapas` e `askhuman-prd-governance`, `docs/PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md` (inteiro), `docs/PRDs/PRD-Geral-Implementacao.md` (entrada e seção PRD-26), `PRD-E23` e `PRD-E24` (notas de escopo) e as entradas anteriores desta tarefa neste WORKLOG. O `PRD.md` da raiz está ausente.
+
+O responsável: “aprovo suas sugestões, prossiga com prd”.
+
+- [x] **M26.1 aprovado** (23/11/2026) — PRD-26 v0.2 aprovado e reconhecimento fechado. O PRD fica em `docs/PRDs`, ignorado pelo Git; esta linha é o registro commitado da aprovação, como o portão exige.
+
+| Item | Registro |
+|---|---|
+| Aprovação | O PRD-26 v0.2 e a M26.1 (reconhecimento) foram aprovados pelo responsável. Status do PRD, “Visão geral dos PRDs” e seção do PRD-26 em `PRD-Geral-Implementacao.md` (versão 1.03) contam a mesma história. |
+| Decisões | D-E26-2, D-E26-4, D-E26-6 e D-E26-7 decididas pela confirmação das propostas; D-E26-5 teve a leitura de “de265” dita ao responsável antes da aprovação, sem objeção. D-E26-1, D-E26-3 e D-E26-5 já eram decisões dele. |
+| Refinos | Achado 8 corrigido (4.000 caracteres, não 16.000); §5.2 com a forma `LATERAL`; critério de tempo (250 ms com 5.000 sessões) na M26.2; proporção de convites sem `summary` fora da medição (dados privados). |
+| Verificação | `verificar_prd.py` OK; `check_prds.py` PASS (26 PRDs); `git diff --check` limpo. |
+| Commits | `docs(e26): skill de design corrigida e protótipo do histórico` e `docs(e26): PRD do histórico do especialista e M26.1 (reconhecimento) aprovada`. Os hashes constam na resposta ao responsável. |
+| Próximo | M26.2 (leitura segura no banco), depois M26.3 a M26.6, uma de cada vez, com `verificar_portao.py --etapa E26 --milestone M26.x` antes de qualquer código e subagente implementador por milestone. |
+
+---
+
+## 2026-11-23 — E26: M26.1 — medições em banco descartável
+
+**Branch:** `e26/historico-especialista`. Sem alteração de código de produto.
+
+**Documentos abertos antes da tarefa:** PRD-26 (§2.1, §5.2, M26.1), `src/db/migrations` 001, 018, 025, 036 e 039, `src/interactions/service.ts` (consultas de resposta e avaliação) e `src/db/portal-roles.ts`.
+
+Nenhum custo real: banco local descartável, dados sintéticos.
+
+| Item | Registro |
+|---|---|
+| Ambiente | Banco `askhuman_e26_recon_test` no contêiner PostgreSQL 17 local (`docker compose`), criado e apagado nesta tarefa; as outras bases do contêiner não foram tocadas. As 40 migrations foram aplicadas por `psql` em transação única cada. Credenciais do contêiner lidas só dentro dele, sem exibição. |
+| Carga | 60 especialistas, 22.700 sessões (um especialista com 5.000, os demais com 300), 76.876 mensagens (38.438 respostas), 34.904 avaliações, 3.440 convites sem resumo (15% por construção), com `session_replication_role = replica` para dispensar chaves estrangeiras e gatilhos. Scripts em `scratchpad`, fora do repositório. |
+| Limites | Inserção de 4.001 caracteres recusada em `messages.content` e `calls.original_question`; convite limitado a 3.600. |
+| Classificação | Especialista com 5.000 sessões: 2.862 pontos de atenção, 1.511 tudo atendido, 385 aguardando e 242 sem feedback, igual nas duas formas de consulta. |
+| Consulta da lista | Versão com CTE: 146–226 ms (tudo), 1.383–1.564 ms (30 dias, 650 repetições da agregação). Versão `LATERAL`: 109–132 ms (tudo, página 250, pontos de atenção), 30–38 ms (30 dias), 57–83 ms (busca), 13–17 ms (300 sessões). Resumo por critério e mês: 102 ms. |
+| Limites da medição | Cache quente, máquina local, dados sintéticos; não prova o tempo no Neon nem mede a proporção real de convites sem `summary`. |
+
+---
+
+## 2026-11-23 — E26: D-E26-5 decidida (design suave em todos os portais)
+
+**Branch:** `e26/historico-especialista`. Sem commit: o PRD aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `docs/PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md` (§1, §3, §5.5, M26.4, §9, §10), `docs/PRDs/PRD-Geral-Implementacao.md` (entrada e seção PRD-26), `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md` (nota de escopo da E26), `.claude/skills/askhuman-design/SKILL.md` e o WORKLOG anterior desta tarefa.
+
+O responsável: “de265 vale para todos. explique melhor”. Li “de265” como D-E26-5 e o pedido de explicação como referente à D-E26-2; a leitura de D-E26-5 fica para confirmação na aprovação do PRD.
+
+| Item | Registro |
+|---|---|
+| Decisão | D-E26-5: os tokens de borda, os botões secundários, os campos e os selos suaves valem para `/expert`, `/app`, `/admin` e o login, não só para o portal do especialista. A proposta anterior foi substituída. Só o design muda; estrutura, áreas e textos de `/app`, `/admin` e do login ficam como estão. |
+| PRD-26 | §1, §3 (dentro e fora), §5.5, M26.4 (nome, objetivo, submilestones e critérios, com testes de `/app`, `/admin` e login), DoD, tabela de decisões e riscos atualizados; esforço da M26.4 de 1 para 1,5 d e total de 5,25 para 5,75 dias. |
+| Registros | PRD geral (entrada e seção do PRD-26), nota de escopo do PRD-24 e skill de design (tokens em `accounts.css`, valem para todos os portais). |
+| Pendente | Aprovação do PRD pelo responsável; D-E26-2 e D-E26-4, D-E26-6 e D-E26-7 seguem como proposta. Nenhum código foi escrito. |
+
+---
+
+## 2026-11-23 — E26: PRD do histórico do especialista (rascunho)
+
+**Branch:** `e26/historico-especialista`, criada a partir de `main`. Sem commit: o PRD aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, as skills `prd-etapas` (SKILL.md e modelos de PRD de etapa e de WORKLOG), `askhuman-prd-governance`, `askhuman-design` e a memória do projeto sobre branch de funcionalidade; `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, tabela, seções PRD-24 e PRD-25), `docs/PRDs/Lancamento/PRD-Colaboracao-Continua-Agente-Especialista.md`, `PRD-E23-Feedback-Obrigatorio-MCP.md` e `PRD-E24-Portal-Especialista-V2.md`; código lido: `src/expert-portal` (`pages.ts`, `routes.ts`, `service.ts`), `src/db/portal-roles.ts`, `src/interactions/schema.ts`, `service.ts` e `privacy.ts`, `src/whatsapp/feedback-offers.ts`, migrations 001, 018, 025, 036 e 039, `src/expert-landing/landing.css` e `src/accounts/accounts.css`. O `PRD.md` da raiz está ausente.
+
+Nenhum custo real: leitura de código, protótipo estático e Edge sem interface; nenhum banco foi aberto e nada foi publicado.
+
+O responsável: “corrija a skill de design com base nas orientações dadas nessa sessão. implemente essa página. inclua a adequação do design do portal do especialista”.
+
+| Item | Registro |
+|---|---|
+| Portão | `verificar_portao.py --etapa E26` deu **FALHA**, como esperado: o PRD não está aprovado (M26.1 desmarcado). O script também apontou como “fora de `docs/PRDs/`” a skill de design e o protótipo `proposta-historico.html`, que são documentação pedida na tarefa e não alteram `src/`, `test/` nem configuração. A segunda FALHA pede `--base` (não há uma única branch `feat/*`). Nada foi reinterpretado; a implementação não começou. |
+| PRD | `docs/PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md` v0.1: 13 achados, seis milestones (M26.1 a M26.6) e as decisões D-E26-1 a D-E26-7. `verificar_prd.py`: OK. |
+| Achados principais | O papel do portal só lê `calls(id, expert_id)` e `messages(call_id, author)`; `answer_feedback.assessment` mistura critérios com comentário interno e sinais de segurança, então a leitura exige funções `SECURITY DEFINER` que devolvam só `criteria` e `specialistComment`; o banco não tem `unaccent`; o título seguro é `whatsapp_invitations.summary`, nulo em convites anteriores à migration 036. |
+| Decisões | D-E26-1 (feedback sempre no portal, salvo falha do agente) e D-E26-3 (Histórico como terceira área e resumo agregado) vêm de pedido do responsável nesta sessão; D-E26-2 e D-E26-4 a D-E26-7 estão como proposta. |
+| Registros | Entrada PRD-26 na visão geral e seção detalhada em `PRD-Geral-Implementacao.md` (versão 1.02); notas de escopo “*E26 (proposta, 23/11/2026)*” em `PRD-E23` (após a M23.3) e `PRD-E24` (§3), sem alterar nenhum aceite histórico. `check_prds.py`: PASS, 26 PRDs. `git diff --check`: limpo. |
+| Skill de design | `.claude/skills/askhuman-design/SKILL.md` corrigida: três áreas (Perfil, Histórico, Configurações); bordas suaves com `--edge`, `--edge-green` e `--edge-warn` (valores dos botões da landing), campos incluídos por decisão do responsável; selos sem círculo; regras do Histórico (lista de 20 por página, linha com um selo, resumo, sessão em balões na altura da tela, textos longos recolhidos sem contagem, sobreposição de colunas); dica de QA com Edge sem interface e iframe de 390 px. A skill avisa que o portal publicado ainda tem duas áreas até o PRD-26 fechar. |
+| Protótipo | `docs/portal-especialista-v2/proposta-historico.html` (novo, 119 sessões fictícias) verificado no Edge sem interface: DOM de 8 rotas sem erro, capturas a 1440 e 390 px e conferência da paginação nas páginas 1, 3 e 6. Não foi verificado com teclado nem leitor de tela. |
+| Pendente | Aprovação do PRD pelo responsável, que abre a M26.1. Nenhum código de produto, teste ou migration foi escrito. |
+
+---
+
 ## 2026-11-22 — Compactação da abertura institucional e novo fecho
 
 Abri `AGENTS.md`, `.claude/CLAUDE.md`, as skills de design e pós-alteração e o `AskHuman-Landing-Page-Institucional.md`. O `PRD.md` da raiz está ausente. A mudança é um ajuste visual e de texto pedido pelo responsável, sem alteração de marco.
