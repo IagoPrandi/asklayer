@@ -180,6 +180,27 @@ describe('M27.4.6 stop_responses needs the feedback of the agent', () => {
     expect(await status(callId)).toBe('closed');
   });
 
+  // Regression found by the final suite: the summary of a stop must carry the payment state read AFTER the close
+  // (a funded round becomes refunding, an unfunded one expires). With the rule on, the read for the rule must not replace it.
+  it('criterion 2: with the rule on, the summary of a paid stop carries the payment read after the close, and a paid stop needs no feedback', async () => {
+    const callId = await openCall();
+    await addAnswer(callId, 'The method is a randomized trial.');
+    const seen: string[] = [];
+    const spy = vi.spyOn(freeCalls as unknown as { currentPayment: (client: { query: typeof pool.query }, id: string) => Promise<unknown> }, 'currentPayment')
+      .mockImplementation(async (client, id) => {
+        const state = ((await client.query('SELECT status FROM calls WHERE id=$1', [id])).rows[0] as { status: string }).status;
+        seen.push(state);
+        return state === 'closed' ? { status: 'refunding', reason: 'RESPONSE_PERIOD_STOPPED' } : { status: 'funded' };
+      });
+    try {
+      const result = await freeCalls.stopResponses(callId, token);
+      expect(seen).toContain('closed');
+      expect(seen.at(-1)).toBe('closed');
+      expect(result).toMatchObject({ billing: 'paid', payment: { status: 'refunding', reason: 'RESPONSE_PERIOD_STOPPED' } });
+      expect(await status(callId)).toBe('closed');
+    } finally { spy.mockRestore(); }
+  });
+
   it('criterion 2: the default composition (paid path and internal route) is not blocked', async () => {
     const callId = await openCall();
     await addAnswer(callId, 'The method is a randomized trial.');

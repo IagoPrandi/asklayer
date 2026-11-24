@@ -368,11 +368,13 @@ export class CallService {
       if (this.payments) await this.payments.lockBudgetForCall(client, callId);
       const call = (await client.query<CallRow>('SELECT * FROM calls WHERE id=$1 FOR UPDATE', [callId])).rows[0];
       if (!call) throw new NotFoundError('CALL_NOT_FOUND', 'Call not found');
-      const payment = await this.currentPayment(client, callId);
       // Only the agent's own request on a free call: the system closes (deadline, window, expired invitation) call sessions.close directly.
-      if (this.requireFeedbackToStop && !payment && call.status !== 'closed') await this.requireFeedbackBeforeStop(client, callId);
+      // This read is only for the rule: the summary below reads the payment after the close, as it always did.
+      const paidBeforeStop = this.requireFeedbackToStop ? await this.currentPayment(client, callId) : undefined;
+      if (this.requireFeedbackToStop && !paidBeforeStop && call.status !== 'closed') await this.requireFeedbackBeforeStop(client, callId);
       await this.sessions.close(client,callId,'The requester ended this session. You can receive new consultation requests.');
       const status = (await client.query<{ status: CallStatus }>('SELECT status FROM calls WHERE id=$1', [callId])).rows[0]!.status;
+      const payment = await this.currentPayment(client, callId);
       return { callId, status, billing: payment ? 'paid' as const : 'free' as const, expert: await readPublicExpert(client, call.expert_id, callId, this.clock, this.freePrivacy), ...(payment ? { payment } : {}) };
     });
     await this.flushNotices();
