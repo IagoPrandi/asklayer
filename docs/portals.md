@@ -16,7 +16,7 @@ concrete deployment, as in `.claude/skills/askhuman-post-change/references/produ
 | --- | --- | --- | --- |
 | `/mcp` | `api/mcp.ts` | `askhuman_interaction_api` | `POST /mcp`: `ah_` keys and OAuth access tokens, 24 hours (consultations only 09:00–21:00 America/Sao_Paulo) |
 | `/admin`, `/admin/*` | `api/admin.ts` | `askhuman_admin_web` | Review queue, specialists, accounts, operation, audit. It shares the portal header and footer, so it also needs `PORTAL_SUPPORT_EMAIL` at startup (D-E24-10) |
-| `/sign-in`, `/consent`, `/app`, `/app/*`, `/expert`, `/expert/*`, `/api/auth/*`, `/.well-known/*`, `/portal-assets/*` | `api/portal.ts` | `askhuman_portal` | Sign-in (Google and e-mail link), OAuth server, the person's pages and the specialist portal (Profile and Settings) |
+| `/sign-in`, `/consent`, `/app`, `/app/*`, `/expert`, `/expert/*`, `/api/auth/*`, `/.well-known/*`, `/portal-assets/*` | `api/portal.ts` | `askhuman_portal` | Sign-in (Google and e-mail link), OAuth server, the person's pages and the specialist portal (Profile, History and Settings) |
 | everything else (`/`, `/experts/*`, `/terms`, `/public/*`, `/internal/maintenance`) | `api/index.ts` | landing roles, own database | Unchanged landing |
 
 `/experts` belongs to the landing and `/expert` to the portal: the rewrites match whole path segments, so neither captures the
@@ -180,8 +180,10 @@ by E24, D-E24-3). After the activation is complete the portal no longer shows th
 
 ### Specialist portal (E24)
 
-[PRD-24](PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md) reorganized `/expert` into two areas, **Profile** and **Settings**.
-There is no overview page, no counter of invitations or consultations and no link to `/app` in the specialist's navigation.
+[PRD-24](PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md) reorganized `/expert` into two areas, **Profile** and **Settings**, and
+[PRD-26](PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md) added a third, **History** (see [Specialist history](#specialist-history-e26)).
+The navigation shows the three areas: Profile, History and Settings. There is no overview page, no counter of invitations or
+consultations and no link to `/app` in the specialist's navigation.
 Every signed-in account can open `/expert` from the **Specialist portal** link on any `/app` page, including before linking
 WhatsApp. Registration exists only in the portal: the WhatsApp `REGISTER` and Telegram `/register` commands were removed
 (D-E24-12).
@@ -191,6 +193,8 @@ WhatsApp. Registration exists only in the portal: the WhatsApp `REGISTER` and Te
 | `GET /expert` | Profile: identity header, activation panel (only while incomplete), "About you" and the card "How the agent sees you" |
 | `GET /expert/profile` | 302 to `/expert`, keeping the query (including `lang`), so old links keep working |
 | `GET /expert/settings` | Settings: WhatsApp, Account and Security |
+| `GET /expert/history` | History: the account's sessions, 20 per page, with the ratings summary. Query parameters (an allow-list; a missing, repeated or invalid value takes the default, so the page never fails on a parameter): `q` (search by subject, trimmed, at most 80 characters, default empty, accent- and case-insensitive), `period` (`all`, `30`, `90`, `180` days; default `all`), `status` (`all`, `ok`, `attention`, `nofb`; default `all`), `sort` (`recent`, `old`, `attention`; default `recent`) and `page` (positive integer; default 1, and a page past the last is read as the last) |
+| `GET /expert/history/:id` | One session of the account, with every answer, its question and the agent's evaluation. A session of another account, an id that does not exist and a malformed id all get the same 404 page, which never carries the id |
 | `POST /expert/link`, `/expert/profile`, `/expert/professional`, `/expert/privacy` | Link code, profile data, professional profile and visibility of each detail |
 | `POST /expert/participation` | Accepts the terms and chooses free participation in one transaction (the last activation step) |
 | `POST /expert/settings` | Conversation language, without resaving the profile |
@@ -198,7 +202,9 @@ WhatsApp. Registration exists only in the portal: the WhatsApp `REGISTER` and Te
 | `POST /expert/account/deactivate` | Deactivates the account after the typed e-mail matches; also pauses the invitations in the same transaction (D-E24-9); an administrator's suspension is left as it was |
 
 Every `POST` takes JSON only, from the portal origin, with a session, and reads and writes only the signed-in account's
-specialist through `expert_accounts`.
+specialist through `expert_accounts`. Every page of the portal, the history included, is sent with `Cache-Control: no-store`, and a
+request without a session is redirected to `/sign-in` with `next` set to the address that was opened (for
+`/expert/history/:id`, the path without its query).
 
 **Profile.** The identity header shows the initials avatar, name, specialty and country, a status chip and the profile review
 line, with AskHuman's message when more information was requested. The chip reads *Available for invitations* only when
@@ -251,15 +257,85 @@ The 2026-11-20 release (`dpl_E1hZu1Loxr7mfK66PjbEagni7PKq`) applied migration 03
 The optional description lives outside the structured profile JSON so deployed catalogue readers using the older JSON schema
 can continue serving their previous fields during rollout.
 
+### Specialist history (E26)
+
+[PRD-26](PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md) added the **History** area (`src/expert-portal/history.ts`,
+`history-pages.ts`; migrations 041 and 042). It lists what the specialist answered and shows the evaluation the agent gave.
+
+**What the pages show.** The list (20 sessions per page) shows, for each session, the subject (the invitation summary, or a
+fallback title built from the date), the start date, the number of answers and one state chip (the per-criterion detail is on
+the session page and in the summary card). Search, period and sort are controls of a GET form, and each status filter carries its count for the same search and
+period, so the page works without JavaScript. A summary card next to the list covers the same sessions as the list with the same
+search, period and status: evaluated criteria met, partially met and not met, the four criteria separately (relevance,
+completeness, clarity and usefulness) and the share of criteria met by month. Only evaluated criteria count; `not_assessed` is
+left out. The session page (`/expert/history/:id`) shows the conversation round by round: the agent's question, the specialist's
+answer and, under it, the evaluation (the four criteria and the comment prepared for the specialist), links to the previous and
+next session in the list order and, for a session with no answer, a short explanation.
+
+**Session states**, by precedence, computed in the database from the answers the agent can read (released answers, or answers
+that need no release) and the agent's evaluation of each one:
+
+| State | Meaning |
+| --- | --- |
+| `none` | The session has no answers: the specialist accepted but sent nothing |
+| `pending` | At least one answer has no evaluation yet and the investigation is still open (draft, active or paused) |
+| `missing` | The same, but the investigation is completed or cancelled: the agent did not record the feedback |
+| `attention` | Every answer is evaluated and at least one criterion is partially met or not met |
+| `ok` | Every answer is evaluated and no criterion is partially met or not met |
+
+The `nofb` (*No feedback*) status filter of the list shows the sessions that are neither `ok` nor `attention`, that is `none`,
+`pending` and `missing`. The `attention` sort puts the sessions with more points of attention first, then the most recent.
+
+**What the portal shows and what it never does.** The portal shows the agent's evaluation (the four criteria and the specialist
+comment) even when the specialist did not ask for it on WhatsApp (D-E26-1); the session page says whether it was also sent to
+WhatsApp or is only in the portal. The WhatsApp offer, `YES` and `NO` still govern only the delivery there. The internal comment
+and the safety signals of the feedback never leave the database: the functions below do not return them. On reading, the
+specialist comment goes through the same check as the WhatsApp feedback (`assertNoContactDetails`): a comment that holds an
+e-mail address, a phone number or a link is withheld and the page says so, while the criteria stay (D-E26-2).
+
+**Without and with JavaScript.** Every page works without JavaScript. With it (`expert.js`), long texts fold to a few lines with a
+button to unfold them (only where the text really overflows) and a long session (6 or more rounds, or a text over 600
+characters) gets a toolbar to unfold every text and to keep only the rounds with points of attention. The session also fills the
+height of the window below the header (see *Design* below).
+
+**Safe reading in the database.** The portal role has no grant on `answer_feedback`. Migration 041 creates three `SECURITY DEFINER`
+functions (`search_path = pg_catalog, public`), the only way the portal reads an evaluation: `expert_history_list(p_user, p_q,
+p_since, p_status, p_sort, p_limit, p_offset)`, `expert_history_summary(p_user, p_q, p_since, p_status)` and
+`expert_history_session(p_user, p_call_id)`. They find the specialist by the account's user id through `expert_accounts`, so no
+specialist id travels from the portal, and they return the criteria and the specialist comment only. `PUBLIC` is revoked and
+`ROLE_FUNCTIONS` (`src/db/portal-roles.ts`) grants `EXECUTE` on them to `askhuman_portal` alone; the admin and operator roles do
+not execute them. Migration 042 replaces the summary function so that the month of the ratings chart is the month in Sao Paulo
+time (`America/Sao_Paulo`), the same month the list groups by (041 used UTC). Both migrations are additive.
+
+**Design.** The three border tokens of `src/accounts/accounts.css` (`--edge`, `--edge-green` and `--edge-warn`) have the values
+of the landing's buttons and apply to every portal (`/app`, `/admin`, sign-in and `/expert`). Status chips (seals) have no
+circle. The portal's Content-Security-Policy is `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';
+connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` (`CONTENT_SECURITY_POLICY` in
+`src/accounts/routes.ts`), so there is no inline style and no external image: the rating bars are inline SVG drawn with
+attributes, the search icon is drawn in CSS (`.hist-search::before` and `::after`) and the browser script sets `--hist-top`
+through the CSSOM (`style.setProperty`), which the policy allows.
+
+**Tests.** In this environment, run the unit and integration tests with `npx vitest run --pool=vmThreads <files>`. The
+integration tests need `TEST_DATABASE_URL` pointing to a loopback database whose name ends in `_test`. The E26 test files are
+`test/expert-history.integration.test.ts`, `test/expert-history-routes.integration.test.ts`, `test/expert-history-pages.test.ts`
+and `test/accounts-css.test.ts`.
+
 ## Visual portal preview
 
 Run `npm run preview:portal-ui` and open [the specialist profile](http://127.0.0.1:3101/expert?lang=pt-BR&state=ativo),
-[the settings](http://127.0.0.1:3101/expert/settings?lang=pt-BR) or [the MCP connection guide](http://127.0.0.1:3101/app?lang=pt-BR).
+[the settings](http://127.0.0.1:3101/expert/settings?lang=pt-BR), [the history](http://127.0.0.1:3101/expert/history?lang=pt-BR) or [the MCP connection guide](http://127.0.0.1:3101/app?lang=pt-BR).
 The local server uses the portal's templates and browser assets and serves the three brand files from their sources at
 `/experts/assets/`, as the landing function does in production. It opens the specialist portal and the user portal directly
 with fictional data, plus `/sign-in` and `/consent` for the shared header and footer. `?state=` chooses the specialist state on
 `/expert` and `/expert/settings`: `ativo` (the default), `novo` (profile step pending), `participacao` (terms step pending),
-`pausado`, `suspenso`, `stop` and `semvinculo` (no specialist yet, link step pending). The form fields can be edited to check formatting and layout. Actions
+`pausado`, `suspenso`, `stop` and `semvinculo` (no specialist yet, link step pending). `/expert/history` takes the product's parameters (`q`, `period`, `status`, `sort`, `page`, through the same
+`normalizeHistoryQuery`) over fictional sessions of every state: 119 in total (10 written by hand and 109 generated), on 6
+pages. `?set=poucas` keeps the 8 most recent hand-written sessions and `?set=vazio` shows none (the empty page).
+`/expert/history/<id>` opens one session, with ids of the form `00000000-0000-4000-8000-0000000000NN` (`NN` in hexadecimal): `01`,
+`02`, `04` and `05` have evaluations (`02` with points of attention), `03` is pending, `06` has no feedback, `07` has no answers,
+`08` is a long session (folds and toolbar), `09` has a withheld comment and `0a` has a text at the size limit; `64` to `d0` are the
+generated ones. Any other id shows the 404 page. `/admin`, `/admin/experts`, `/admin/experts/<id>` and `/admin/denied` are served
+with fictional data too (the detail page always shows the same specialist). The form fields can be edited to check formatting and layout. Actions
 that change data are disabled and the server accepts only reads. The visual preview starts without OAuth, e-mail or a database.
 
 The command watches portal sources and rebuilds assets on restart. Use the authenticated preview below to test persistence,
@@ -352,5 +428,6 @@ entries with real roles, missing configuration, wrong role), `test/fastify-funct
 `test/preview-site.integration.test.ts` (preview and file mailer) and
 `test/prepare-portal-database.integration.test.ts` (target checks, install, issue, rotate), and for the specialist portal
 `test/portal-shell.test.ts`, `test/expert-portal.test.ts`, `test/expert-portal.integration.test.ts` and
-`test/e24-contact.integration.test.ts` run on a throwaway loopback `_test`
-database. They prove behavior of the source, not of the hosted environment.
+`test/e24-contact.integration.test.ts`, and for the history `test/expert-history.integration.test.ts`,
+`test/expert-history-routes.integration.test.ts`, `test/expert-history-pages.test.ts` and `test/accounts-css.test.ts` run on a
+throwaway loopback `_test` database (the pages and CSS tests need none). They prove behavior of the source, not of the hosted environment.
