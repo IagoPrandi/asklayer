@@ -1,5 +1,11 @@
 # Worklog
 
+## 2026-11-24 — E26: verificação depois do push de `main`
+
+Continuação da entrada “E26 concluída: merge, tag e publicação em produção”. Push de `e26/historico-especialista` (nova), `main` (`a498cbf..a5852c9`, que também leva os dois commits de documentação da E25 que ainda não tinham ido ao remoto) e da tag `e26-historico-especialista` às 09:23 (America/Sao_Paulo), com a autorização “publique”. Como previsto, o push gerou uma deployment de Production automática (`dpl_A2fdLNg7mYGWufjz7Y221wEk7sfT`) que tomou o domínio da candidata promovida (`dpl_H9TA9ek9KXMZPRTpd1P2YzZdJZxd`, que continua READY como rollback imediato para o mesmo código). `check-alias` confirmou `www.useaskhuman.com` na nova deployment em READY; 23 de 23 checks sem autenticação da plataforma; `/expert/history` redireciona a `/sign-in?next=%2Fexpert%2Fhistory`; 0 registros de erro nos primeiros 15 minutos. Nenhuma troca do worker. A worktree do pacote foi removida depois de remover a junção de `node_modules` com `rmdir` (338 entradas intactas). Esta entrada não foi enviada ao remoto, para não gerar outra deployment só por documentação; segue no próximo push. Pendência mantida: abrir `/expert/history` autenticado com um especialista real.
+
+---
+
 ## 2026-11-24 — E26 concluída: merge, tag e publicação em produção
 
 **Branch:** `e26/historico-especialista` → `main`. Merge `--no-ff` `a0099ee`, tag anotada `e26-historico-especialista` no merge e commit `docs(e26): E26 concluída; merge a0099ee e tag e26-historico-especialista`. Push feito depois da promoção (ver abaixo).
