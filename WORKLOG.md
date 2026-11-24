@@ -1,5 +1,87 @@
 # Worklog
 
+## 2026-11-24 — E27: M27.3 (Resposta em várias mensagens) — aprovada por critérios
+
+**Branch:** `e27/resposta-especialista-mcp`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3 e `references/modelo-worklog.md` §3), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (status, §5.2, §5.3, §5.7, M27.3, decisões e riscos), `docs/PRDs/PRD-Geral-Implementacao.md` (seção PRD-27), a entrada “M27.3 — entregue” deste WORKLOG, a migration 044 e os diffs de `expert-session.ts` e `call-service.ts`.
+
+O responsável: “opção A”.
+
+**Implementação:** subagente Sonnet; conferência do escopo do diff, da migration 044 e dos dois pontos tocados em `call-service.ts` (`getCall` e `expertSession`) pelo orquestrador.
+
+- [x] **M27.3 aprovado** (24/11/2026, por critérios) — registro commitado da aprovação (o PRD fica em `docs/PRDs`, ignorado pelo Git).
+
+| Item | Registro |
+|---|---|
+| D-E27-8 decidida | O especialista do Telegram usa o mesmo `ExpertSessionService`; o acúmulo e o novo aviso de revisão valem para os dois canais (opção A, recomendada). Opção B (parâmetro por canal) não adotada. Entrou na §9 do PRD e no escopo da §3 |
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M27.3 é intermediário (nem a M27.1 nem a última) |
+| Tudo atendido | M27.3.1 a M27.3.4 e os sete critérios com teste nomeado (entrada “— entregue”); nenhum item pendente ou transferido |
+| Suíte limpa | Relatado pelo subagente, sem reexecução (milestone intermediário): arquivos novos e ajustados aprovados (`expert-answer-parts` 12, `expert-answer-accumulation` 13, `mcp-long-answer` 6, `expert-entry` 15 e 7, `expert-sessions`, `continuous-consultation`); rodada ampla de 20 arquivos com 438 testes: 432 aprovados e 6 falhas, das quais 4 pré-existentes reproduzidas no commit `8a68020` (um caso de `calls.integration`, de expectativa antiga sem `interactionLanguage`, e três de `payments.integration`, dois deles pelo limite de 4.096 do Telegram), e 2 que passam isoladas (estado deixado no mesmo banco); 8 de 8 mutações mortas (`mutar_m27_3.py`, no rascunho); `tsc` e `lint` limpos; bases descartáveis apagadas. Cobertura não medida (provedor não instalado; o PRD não fixa meta) |
+| Nada a decidir | D-E27-8 decidida acima. Refinos sem mudar regra decidida: `messages.delivered_parts` (migration 044; guarda o progresso da leitura por partes, `delivered_to_agent` só vira verdadeiro na última), `part`, `partCount` e `hasMore` só quando a resposta tem mais de uma parte, resposta longa segura as seguintes até a última parte ser lida, aviso de revisão explicando `EDITAR` e que apagar no WhatsApp não remove a mensagem (exclusão e edição adiadas), `reviewKey` reconhece o aviso novo pelo texto |
+| Documentos consistentes | `verificar_prd.py` sem `FALHA`; `verificar_portao.py --milestone M27.4` conferido depois dos commits |
+| Publicação | Migrations 043 e 044 só no Neon e worker novo só na AWS na M27.6, com autorização (D-E27-7). Sem push |
+
+**Ponto não medido:** o tempo da lista do histórico com 5.000 sessões (teto de 250 ms do PRD-26) não foi refeito; a lista não lê o texto da resposta. A página de uma sessão com 200.000 caracteres levou 51 ms na leitura e 13 ms para gerar 208 kB, em banco local.
+
+Próximo: M27.4 (`ask_expert` e `wait_for_answer` no MCP), com `verificar_portao.py --etapa E27 --milestone M27.4` antes de qualquer código.
+
+---
+
+## 2026-11-24 — E27: M27.3 (Resposta em várias mensagens) — entregue
+
+**Branch:** `e27/resposta-especialista-mcp`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3, §5 e §7; `references/modelo-worklog.md` §2), `docs/PRDs/Lancamento/PRD-E27-Resposta-do-Especialista-e-Espera-do-MCP.md` (inteiro; em especial §2.2 achados 4, 5 e 11, §3, §4, §5.2, §5.3, §5.7, §5.8, M27.3, D-E27-1, D-E27-2, D-E27-4 e riscos), as entradas “M27.2 — entregue” e “pedidos do responsável” deste WORKLOG, `src/consultations/expert-session.ts`, `src/whatsapp/control-notices.ts`, `src/whatsapp/entry-notices.ts`, `src/whatsapp/consultations.ts`, as migrations 026, 041, 042 e 043 (`up` e `down`), `src/services/call-service.ts` (`getCall` e `expertSession`), `src/mcp/server.ts`, `src/mcp/api-client.ts`, `src/consultations/schema.ts`, `src/db/free-roles.ts`, `src/expert-portal/history.ts` e `history-pages.ts`, `src/telegram/notices.ts` e os testes `expert-sessions.integration`, `expert-entry`, `expert-entry.integration`, `expert-history.integration`, `continuous-consultation` e `helpers/specialist-session`.
+
+Nenhum custo real: PostgreSQL descartável local (bases `askhuman_e27_m273_test`, `askhuman_e27_m273b_test` e `askhuman_e27_m273c_test`, criadas para a tarefa e apagadas ao fim), nenhuma rede externa, nenhuma ação no Neon, AWS ou Vercel.
+
+**Implementação:** subagente Sonnet (esforço high), por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M27.3.1 | `044_expert_answer_accumulation.up/down.sql`: `expert_answer_drafts.parts` e `updated_at`, `messages.delivered_parts` (aditivas; `updated_at` com padrão estável e depois `clock_timestamp()`, sem reescrever a tabela; o `down` recusa com `MIGRATION_044_DOWN_PARTIAL_DELIVERY` se houver resposta lida pela metade). `src/consultations/expert-session.ts`: mensagem com rascunho aberto acrescenta (`content||'\n\n'||nova`, `parts+1`, `updated_at`), cancela o aviso de revisão ainda não enviado e enfileira o da revisão atual; estouro de 200.000 não acrescenta, mantém o rascunho e avisa quanto cabe; `ANSWER_REVIEW` removido. `src/consultations/answer-notices.ts` (novo): avisos de revisão, de estouro e de texto longo em EN e PT-BR, singular e plural, milhar do idioma, e `isAnswerReviewText` (chave `answer-review:` do Telegram). `src/whatsapp/entry-notices.ts`: o aviso de texto longo diz que as partes são somadas |
+| M27.3.2 | `ENVIAR` e `EDITAR` inalterados (uma mensagem com o texto acumulado; descarte do rascunho inteiro). Histórico do portal: nada cortava o texto (funções SQL e páginas), nenhuma mudança; medido com 200.000 caracteres |
+| M27.3.3 | `src/consultations/answer-parts.ts` (novo): `splitAnswer` (20.000, fim de linha, depois espaço, entre grafemas com `Intl.Segmenter`). `src/services/call-service.ts`: `getCall` entrega uma parte por leitura, só a parte devolvida vira entregue, `part`, `partCount` e `hasMore` só em resposta com mais de uma parte; `expertSession` com `activity` e `draftParts`. `src/consultations/schema.ts`, `src/domain/types.ts`, `src/mcp/api-client.ts`, `src/mcp/server.ts`: campos opcionais, descrição de `get_answer`, texto “chame get_answer de novo” em `get_answer` e `wait_for_answer` |
+| M27.3.4 | `test/expert-answer-parts.test.ts` (12), `test/expert-answer-accumulation.integration.test.ts` (13), `test/mcp-long-answer.test.ts` (6); ajustados `expert-entry.test`, `expert-entry.integration`, `expert-sessions.integration` e `helpers/specialist-session` ao aviso novo |
+
+### Evidências (critérios da M27.3)
+
+| Critério | Teste e resultado |
+|---|---|
+| Três mensagens e `ENVIAR` geram uma mensagem com as três, na ordem | `expert-answer-accumulation.integration`: “criterion 1” (rascunho 1, 2 e 3 partes; uma só mensagem `expert`; `get_answer` a devolve inteira) e “NO / EDITAR discards the whole accumulated draft” |
+| Aviso da revisão anterior não enviado é cancelado e o novo tem a contagem certa | “criterion 2” (`cancelled`, `cancelled`, `pending` com “3 messages” e a contagem exata; só o aviso do 3 é enviado; aviso já enviado não é cancelado) |
+| `ENVIAR` antes do aviso atual enviado continua recusado e manda aguardar | “criterion 3” (EN) e “criterion 3 in Portuguese” |
+| Estouro do limite total: nada perdido e o aviso diz o que fazer | “criterion 4 and 6” (3 × 65.000 caracteres, a mensagem de 5.000 não entra, rascunho idêntico por igualdade e hash, “4,994 characters more fit”, nenhum aviso de revisão novo; 4.994 cabem e fecham 200.000) e a versão em PT-BR |
+| 200.000 caracteres inteiros no portal e em partes idênticas ao original | “criterion 5”: leitura do histórico e página idênticas ao original; `get_answer` em partes de até 20.000 caracteres, `part` 1..N, `hasMore` só falso na última, hashes das partes todos diferentes, concatenação igual ao original por igualdade e hash, estado de entrega correto entre leituras; `expert-answer-parts.test` (20.000, 20.001, sem espaços, pares substitutos, emoji, 200.000) |
+| Acima de 200.000 não é gravada e o especialista sabe o que cabe | “criterion 4 and 6”, “criterion 6” (a restrição `23514` do banco recusa 200.001 em `messages` e em `expert_answer_drafts`) e os textos de estouro (`expert-answer-parts.test`) |
+| `get_answer` mostra `activity: drafting` e nunca o conteúdo | “criterion 7” (`idle`, `drafting` com `draftParts` 1, 2 e 3, nenhum trecho do texto na saída, `idle` depois do `ENVIAR`, `ended`) e `mcp-long-answer.test` |
+
+- **Mutações** (`mutar_m27_3.py`, no rascunho da sessão): 8 mortas de 8 (acréscimo vira substituição; estouro descarta o rascunho; `ENVIAR` sem o aviso da revisão atual enviado; novo aviso não cancela o anterior; partição perde um caractere por corte; `hasMore` errado na última parte; primeira parte marca a resposta como entregue; `activity` expõe o conteúdo); código restaurado byte a byte e estado do Git idêntico depois.
+- **Portal com a resposta de 200.000 caracteres** (PostgreSQL local descartável): leitura da sessão 51 ms, página de 208 kB gerada em 13 ms, lista 10 ms. Nenhuma função nem página limita o texto; a lista e o resumo nem leem `messages.content`, então o teto de 250 ms com 5.000 sessões do PRD-26 não muda.
+- **Suíte:** `tsc` e `lint` limpos. Arquivos rodados do módulo e vizinhos (20 arquivos, 438 testes): 432 passaram e 6 falharam em 438, cerca de 11 min, em um banco usado por várias rodadas: quatro falhas já existem em `main` e duas (`identity-redaction` e “recovers a committed pending receipt” de `payments`) passam sozinhas e em banco limpo (estado deixado por rodadas anteriores e ordem), mais um tempo esgotado do gancho de limpeza da suíte de migration 043 de `expert-entry.integration`, que passa sozinho em 7 de 7 (21 a 32 s), e uma falha única de `telegram-preferences` que passa sozinha em 33 de 33; todos os testes novos e ajustados passam (`expert-answer-parts` 12, `expert-answer-accumulation` 13, `mcp-long-answer` 6, `expert-entry` 15 + 7, `expert-sessions`, `continuous-consultation`, `public-mcp*`, `free-api`, `whatsapp`, `e24-contact`, `interactions`, `expert-history*`). Falhas que já existem em `main` (reproduzidas no código do commit `8a68020`, extraído com `git archive` para uma pasta fora do repositório): `calls.integration` (“creates a call for an explicitly selected expert”, campo `interactionLanguage` no especialista) e três de `payments.integration` (uma de preços e especialistas, com o mesmo campo, e duas de limite de 4.096 caracteres do Telegram). Cobertura não medida (o provedor não está instalado).
+
+### Decisões de implementação e desvios
+
+- **`messages.delivered_parts` (migration 044):** o PRD só cita `parts` e `updated_at` na 044, mas entregar só a parte devolvida exige guardar quantas partes o agente já leu. Coluna aditiva, com padrão 0; `delivered_to_agent` continua sendo o indicador “tudo entregue”. Registrado na §5.7 do PRD.
+- **`src/services/call-service.ts`:** alterado só em `getCall` (partição, entrega por parte) e `expertSession` (`activity`, `draftParts`), porque é onde vivem; nada em `createCall`, impressão digital, pagamentos ou Telegram.
+- **`part`, `partCount` e `hasMore` só em resposta com mais de uma parte:** uma resposta curta mantém o formato anterior (contrato aditivo, testes existentes intactos).
+- **Ordem entre respostas:** uma resposta com mais partes segura as seguintes até a última parte ser lida; depois, as curtas entram na mesma leitura enquanto couberem em 20.000 caracteres no total.
+- **Aviso de revisão mais longo que o texto do PRD:** acrescenta “descartar tudo” e “apagar uma mensagem no WhatsApp não a remove da resposta”, porque exclusão e edição foram adiadas e o aviso não pode prometer o contrário (anotado na §5.2).
+- **`ANSWER_REVIEW` removido:** o aviso depende da contagem; o Telegram reconhece o aviso novo pelo texto (`isAnswerReviewText`) para manter a chave `answer-review:` e o cancelamento no `flush`. O Telegram recebe o mesmo texto de revisão (a sessão é compartilhada).
+- **Pergunta mais nova que o rascunho:** o rascunho antigo é substituído, como antes da M27.3 (a mensagem responde à pergunta atual).
+- **Não feito (fora da M27.3):** `ask_expert` sem `topic`, modo longo, `keepWaiting` e `maxDuration` (M27.4); diagnóstico do worker (M27.5); exclusão e edição de mensagem (adiadas pelo responsável).
+
+### Pendente
+
+- Aprovação da M27.3 (intermediária; o orquestrador confere as condições da §3 do `prd-etapas`).
+- Migrations 043 e 044 só chegam ao Neon e o worker novo só vai à AWS na M27.6, com autorização (D-E27-7); o worker da AWS ainda roda a imagem anterior, compatível com o esquema novo.
+
+---
+
 ## 2026-11-24 — E27: M27.2 (Entrada do especialista sem perda) — aprovada por critérios
 
 **Branch:** `e27/resposta-especialista-mcp`. Commits de código e de documentação, sem push (não pedido).
