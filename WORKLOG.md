@@ -1,5 +1,77 @@
 # Worklog
 
+## 2026-11-23 — E26: M26.2 (Leitura segura no banco) — aprovada por critérios
+
+**Branch:** `e26/historico-especialista`. Commits de código e de documentação, sem push (não pedido).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (SKILL.md §3 e `references/modelo-worklog.md` §3), `docs/PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md` (status, M26.2, §5.2, decisões), `docs/PRDs/PRD-Geral-Implementacao.md` (seção PRD-26), a entrada “M26.2 — entregue” deste WORKLOG e, no código, `src/db/migrations/041_expert_history.up.sql`, `src/expert-portal/history.ts`, o diff de `src/db/portal-roles.ts` e `src/services/call-service.ts` (criação de chamadas).
+
+**Implementação:** subagente Sonnet (esforço medium), uma rodada de correção; conferência dos critérios, leitura dos pontos de integração e commits pelo orquestrador. Submilestones e evidências: entrada “M26.2 — entregue” logo abaixo.
+
+- [x] **M26.2 aprovado** (23/11/2026, por critérios) — registro commitado da aprovação (o PRD fica em `docs/PRDs`, ignorado pelo Git).
+
+| Condição (SKILL.md §3) | Conferência do orquestrador |
+|---|---|
+| Milestone elegível | M26.2 é intermediário (nem a M26.1 nem a última) |
+| Tudo atendido | M26.2.1 a M26.2.4 e os seis critérios com teste nomeado ou medição (entrada abaixo); nenhum item pendente ou transferido |
+| Suíte limpa | Relatado pelo subagente, sem reexecução: `tsc` e `eslint` limpos; 26 testes de integração do histórico aprovados, 0 pulados; `expert-portal.integration.test.ts` com 88 aprovados; `e22-privacy.integration.test.ts` aprovado; mutações das regras críticas 5 de 5 mortas; consultas medidas entre 6 e 154 ms com 5.000 sessões (limite de 250 ms). **Limite:** os testes unitários não carregam neste ambiente (erro `Cannot read properties of undefined (reading 'config')`, igual em `test/interaction-privacy.test.ts`, sem relação com a mudança; `node_modules/@vitest` só tem `mocker` e `spy`; não investiguei nem mexi na instalação). A única asserção unitária afetada, em `test/expert-portal.test.ts`, foi atualizada e conferida em tempo de execução: a lista do teste (5 funções) é igual, na mesma ordem, a `ROLE_FUNCTIONS[PORTAL_ROLE]`. A suíte inteira, com os testes unitários, fica para a M26.6 e depende de recuperar o ambiente |
+| Nada a decidir | Nenhuma D-E26 aberta. Questão do subagente (chamadas sem investigação ficam fora do histórico): refino `*M26.2:*` sem mudar regra decidida, porque `call-service` ainda aceita `investigationId ?? null` mas toda chamada do WhatsApp exige investigação (gatilho `validate_whatsapp_consultation`) e Telegram e pagamentos estão fora (D-E21-21, D-E22-21); o responsável pode reabrir |
+| Documentos consistentes | `verificar_prd.py` sem `FALHA`; `verificar_portao.py --milestone M26.3` conferido depois dos commits |
+| Publicação | Commits de código e de documentação desta tarefa, sem push; hashes na resposta ao responsável |
+
+Próximo: M26.3 (Serviço e rotas), delegada a subagente novo na mesma tarefa.
+
+---
+
+## 2026-11-23 — E26: M26.2 (Leitura segura no banco) — entregue
+
+**Branch:** `e26/historico-especialista`. Sem commit: aguarda aprovação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (`SKILL.md` §3, §5 e §7, e `references/modelo-worklog.md` §2), `docs/PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md` (inteiro: §2.2, §4, §5.2, §5.3, §5.7, `### M26.2` e as decisões D-E26-1, D-E26-2, D-E26-4, D-E26-6 e D-E26-7), `src/db/portal-roles.ts`, as migrations 001, 018, 024, 025, 031, 032, 036, 039 e 040, `src/interactions/schema.ts`, `src/interactions/contact-guard.ts`, `src/whatsapp/feedback-offers.ts`, `src/expert-portal/privacy.ts` e `service.ts`, `test/expert-portal.integration.test.ts` e `test/e22-privacy.integration.test.ts`. O `PRD.md` da raiz está ausente.
+
+**Implementação:** subagente Sonnet (esforço medium), por delegação do orquestrador; aguarda a revisão dele. Nenhum custo real: base local descartável `askhuman_e26_m262_test` (PostgreSQL 17 do contêiner local), criada e apagada nesta tarefa; as outras bases do contêiner não foram tocadas; credenciais lidas do `.env` em tempo de execução, sem exibição nem registro.
+
+| Submilestone | Entregue |
+|---|---|
+| M26.2.1 | `src/db/migrations/041_expert_history.up.sql` e `.down.sql`: `expert_history_list` (uma linha por sessão, 20 por página, `total` por `count(*) OVER ()`), `expert_history_summary` (critério por mês e nível) e `expert_history_session` (cabeçalho, rodadas, vizinhos), todas `SECURITY DEFINER`, `search_path = pg_catalog, public`, `REVOKE ALL … FROM PUBLIC`; forma `LATERAL` com os critérios por expressão direta; nenhum índice novo |
+| M26.2.2 | Estados por precedência (`none`, `pending`, `missing`, `attention`, `ok`), filtros `all`/`ok`/`attention`/`nofb`, ordenações `recent`/`old`/`attention`, período, busca sem acento e sem caixa (`translate`, curingas escapados) e paginação, dentro das funções; valor inválido dá erro explícito |
+| M26.2.3 | `src/expert-portal/history.ts` (novo): `normalizeHistoryQuery`, `listHistory`, `historySummary`, `readHistorySession`, com tipos explícitos e sem `any`; `assertNoContactDetails` sobre o comentário (bloqueado: `specialistComment: null`, `commentWithheld: true`, sem erro); página acima do último vira o último |
+| M26.2.4 | `ROLE_FUNCTIONS[PORTAL_ROLE]` com as três assinaturas em `src/db/portal-roles.ts`; `test/expert-history.integration.test.ts` (26 testes, papéis reais, dois especialistas, sessões em todos os estados, marcadores de vazamento) |
+
+### Evidências (critérios da M26.2)
+
+| Critério | Teste e resultado |
+|---|---|
+| A nunca recebe dado de B; UUID alheio e inexistente respondem igual | `gives specialist A only A sessions and specialist B only B sessions…`, `answers the same, no row at all…`, `does not let a search term or a status filter reach another specialist`: lista, resumo e detalhe isolados; alheio e inexistente devolvem nenhuma linha, e o módulo devolve `undefined` também para id malformado |
+| Nada de `comment`, `safetySignals`, `origin='user'`, `owner_hash` ou dado do agente | `returns exactly the documented columns…` (colunas exatas das três funções) e `never carries the private comment…`: `INTERNO-SECRETO-123`, `USER-FEEDBACK-SECRET-456`, hash do dono, `personal_data_requested` e `instruction_attempt` ausentes de todas as saídas, com o banco guardando-os |
+| Avaliada aparece com critérios com oferta aceita, recusada, sem decisão ou ausente; `pending` e `missing` | `shows an answer the agent evaluated…` e `calls an answer without an evaluation pending while the investigation is open and missing once it is closed` (`draft`/`active`/`paused` aguardando; `completed`/`cancelled` sem feedback; avaliação de outra versão não conta) |
+| Paginação de 20 sem repetidos nem omitidos; página acima do último vira o último | `returns 20, 20 and 5 sessions…` (45 sessões, empates de horário, ordem igual à do banco) e `turns a page past the last into the last…` |
+| Papel do portal sem `SELECT` em `answer_feedback` nem além do concedido em `messages`; `EXECUTE` só do portal | `keeps the evaluation, the messages and the offers unreadable for the portal role…` (42501 em 13 consultas) e `lets the portal execute the three functions and nobody else` (`FREE_API_ROLE`, `FREE_WORKER_ROLE`, `FREE_IDENTITY_ROLE` e `PUBLIC` sem `EXECUTE`; conexões reais da API e do worker recusadas) |
+| Desempenho (5.000 sessões) em até 250 ms | Rascunho (`gen.sql`, 22.700 sessões, 12 chamadas por consulta na mesma conexão, cache quente, máquina local): lista página 1 de 82 a 127 ms; página 250 de 86 a 123 ms; filtro de pontos de atenção de 79 a 103 ms; resumo de 94 a 128 ms (filtro de atenção de 111 a 154 ms); detalhe de 6 a 11 ms. Máximo 154 ms. Saída em `scratchpad/perf_m262_out.txt` |
+| Mutações mortas | 5 de 5 (`scratchpad/mutar_m26_2.py`, saída em `mutar_m26_2_out.txt`) |
+
+- **Mutações:** sem o escopo por `expert_accounts`, 12 testes falham; com o comentário interno no lugar do comentário ao especialista, 5; com `pending` e `missing` trocados, 3; sem o filtro de `release_status`, 5; sem `assertNoContactDetails`, 1 (`withholds a comment that holds an e-mail address…`). Cada arquivo restaurado, com o sha256 conferido; cada rodada com base nova.
+- **Suíte:** `npx vitest run test/expert-history.integration.test.ts`: 26 passaram, 0 pulados, 11 s. `npx tsc --noEmit -p tsconfig.json` limpo. `npx eslint` limpo em `src/expert-portal/history.ts`, `src/db/portal-roles.ts` e `test/expert-history.integration.test.ts`. `test/expert-portal.integration.test.ts` (a concessão nova no papel do portal): 88 passaram, 0 pulados, 238 s, executado sozinho; `test/e22-privacy.integration.test.ts`: 4 passaram na mesma execução dos três arquivos (118 testes aprovados ao todo, 26 do histórico). Na primeira execução conjunta o `beforeAll` de “M21.5.1 migration 032 against a scratch database” estourou o tempo (120 s) por sobrecarga da máquina (outra execução do vitest em paralelo); sozinho, esse teste passa em 54 s e o arquivo inteiro passa (88 aprovados). Não executado: `test/accounts.test.ts`, `test/accounts-app.test.ts` e `test/admin-portal.test.ts` falham ao carregar neste ambiente (“Cannot read properties of undefined (reading 'config')”), sem relação com a mudança (nenhum deles foi alterado); não investiguei nem tentei consertar a instalação.
+
+### Decisões de implementação e desvios
+
+- **Título de reserva fora do banco:** a função devolve `title` nulo e o título “Consulta de <dia e mês>” depende do idioma da página (M26.5); anotado como refino `*M26.2:*` na §5.2 do PRD (D-E26-6 mantida).
+- **Plano genérico:** na sexta chamada na mesma conexão o plano genérico do `plpgsql` deixava a lista e o resumo mais lentos (cerca de 80 para 130 ms); as duas funções fixam `plan_cache_mode = force_custom_plan`. Refino `*M26.2:*` na §5.2.
+- **Resumo em uma só passagem:** o resumo usa somas por janela sobre as respostas das sessões em escopo, no lugar de classificar e juntar de novo. Sem mudança de regra.
+- **Maiúsculas acentuadas no mapa de `translate`** e `%`, `_`, `\` escapados no termo: refinos `*M26.2:*`, sem mudar a regra da D-E26-7.
+- **Chamadas sem investigação (refino, não decisão):** `calls.investigation_id` é anulável, e a lista, o resumo e os vizinhos usam `JOIN investigations`, como medido na M26.1. A revisão do orquestrador confirmou no código que toda chamada do WhatsApp exige investigação (gatilho `validate_whatsapp_consultation`) e que o histórico é do fluxo do WhatsApp (D-E21-21, D-E22-21); chamadas sem investigação ficam fora, porque não há avaliação nem estado “aguardando”. Proporção em produção não medida (dado privado). Anotado como refino `*M26.2:*` na §5.2; o responsável pode reabrir.
+- **Asserção atualizada (revisão):** `test/expert-portal.test.ts` (“may execute the eligibility and history functions…”) agora espera as cinco funções do papel do portal, na ordem de `portal-roles.ts`; nenhum outro teste, script ou documento fora de `docs/PRDs` enumera as funções do portal (`test/admin-portal.test.ts:71` compara o papel de administrador, que não mudou).
+- **Limitação do ambiente:** os testes unitários falham ao carregar com “Cannot read properties of undefined (reading 'config')”, inclusive `test/interaction-privacy.test.ts`, sem relação com a mudança; causa não investigada. A asserção atualizada não pôde ser executada; validada só por `tsc --noEmit` e `eslint`.
+- **Dados de teste:** o teste semeia com `SET LOCAL session_replication_role = replica`, que exige o proprietário administrativo da base, o mesmo que o teste já exige para migrar e criar papéis; chaves estrangeiras e gatilhos das outras tabelas ficam desligados só durante a semeadura.
+- **Não feito (fora da M26.2):** rotas, páginas, CSS, textos de interface e `service.ts` (M26.3 em diante); nenhum arquivo fora do escopo foi alterado; `PRD-Geral-Implementacao.md` intocado.
+
+### Pendente
+
+- Revisão do orquestrador e aprovação da M26.2 (critérios com caixas desmarcadas no PRD).
+- Base descartável `askhuman_e26_m262_test` apagada ao fim; `node_modules` e dependências intocados.
+
+---
+
 ## 2026-11-23 — E26: PRD e M26.1 aprovados
 
 **Branch:** `e26/historico-especialista`. Commits de documentação, sem push (não pedido).
