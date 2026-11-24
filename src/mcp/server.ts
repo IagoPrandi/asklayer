@@ -163,7 +163,7 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
     {
       title: 'Get expert answers',
       description:
-        'Return new, not-yet-delivered expert messages and the exact prompt each one answers. A successful read consumes the returned messages.',
+        'Return new, not-yet-delivered expert messages and the exact prompt each one answers. A successful read consumes the returned messages. A long answer arrives in parts of about 20,000 characters: while a message has hasMore true, call get_answer again for the next part, and do not treat the answer as complete before the last one. expertSession.activity shows whether the specialist is writing (drafting) without revealing the text.',
       inputSchema: { callId: callIdSchema },
       outputSchema: {
         expertSession:expertSessionSchema.optional(),
@@ -180,6 +180,9 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
             billing: z.enum(['free', 'paid']),
             round: z.number().int().positive().optional(),
             content: z.string(),
+            part: z.number().int().positive().optional().describe('Only on a long answer: the number of the part in this message'),
+            partCount: z.number().int().positive().optional().describe('Only on a long answer: how many parts the answer has'),
+            hasMore: z.boolean().optional().describe('Only on a long answer: true while later parts remain; call get_answer again to read them'),
             createdAt: z.string(),
             replyTo: z
               .object({
@@ -213,7 +216,7 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
           result.messages.length === 0
             ? `No new expert messages for Expert Call ${callId}; status is ${result.status}.`
             : `Received ${result.messages.length} new expert message(s) for Expert Call ${callId}.`;
-        return toolResult(result, modelReadableResult(summary, result));
+        return toolResult(result, modelReadableResult(`${summary}${moreParts(result.messages)}`, result));
       } catch (error) {
         return publicToolError(error);
       }
@@ -242,7 +245,7 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
         finally { if (onAbort) waitSignal.removeEventListener('abort', onAbort); }
         if (!answer) break;
         if (answer.messages.length || answer.status === 'closed' || Date.now() >= deadline)
-          return toolResult(answer, modelReadableResult('Wait completed.', answer));
+          return toolResult(answer, modelReadableResult(`Wait completed.${moreParts(answer.messages)}`, answer));
         await new Promise<void>(resolve => {
           const timer = setTimeout(done, Math.min(2000, Math.max(0, deadline - Date.now())));
           function done() { clearTimeout(timer); waitSignal.removeEventListener('abort', done); resolve(); }
@@ -263,6 +266,12 @@ function toolResult<T extends Record<string, unknown>>(structuredContent: T, tex
     structuredContent,
     content: [{ type: 'text' as const, text }],
   };
+}
+
+/** PRD-27 §5.3: an answer read in parts must never look complete before its last part. */
+function moreParts(messages: { part?: number | undefined; partCount?: number | undefined; hasMore?: boolean | undefined }[]): string {
+  const partial = messages.find(message => message.hasMore);
+  return partial ? ` This answer is long and is delivered in parts: you received part ${partial.part} of ${partial.partCount}. It is not complete yet; call get_answer again to read the next part, and repeat until hasMore is false.` : '';
 }
 
 function modelReadableResult<T extends Record<string, unknown>>(

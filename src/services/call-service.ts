@@ -1,5 +1,6 @@
 import type { InteractionLanguage } from '../channels/interaction-language.js';
 import { assertNoContactDetails } from '../interactions/contact-guard.js';
+import { ANSWER_PART_CHARACTERS, splitAnswer } from '../consultations/answer-parts.js';
 import { ExpertSessionService, SESSION_INVITATION, PAID_SESSION_INVITATION, sessionText, startResponseWindow } from '../consultations/expert-session.js';
 import type { WhatsAppConsultationService } from '../whatsapp/consultations.js';
 import { readPaymentSummary } from '../payments/service.js';
@@ -46,6 +47,7 @@ interface CallRow extends QueryResultRow {
 
 interface MessageRow extends QueryResultRow {
   version: number;
+  delivered_parts: number;
   payment_round: number | null;
   id: string;
   author: 'expert';
@@ -254,7 +256,7 @@ export class CallService {
 
       const messagesResult = await client.query<MessageRow>(
         `
-          SELECT answer.id, answer.author, answer.content, answer.created_at,answer.version,
+          SELECT answer.id, answer.author, answer.content, answer.created_at,answer.version,answer.delivered_parts,
                  paid.round AS payment_round,
                  answer.reply_to_message_id,
                  prompt.content AS reply_to_content,
@@ -276,12 +278,19 @@ export class CallService {
         [callId, call.original_message_id],
       );
 
-      const messageIds = messagesResult.rows.map(({ id }) => id);
-      if (messageIds.length > 0) {
-        await client.query(
-          'UPDATE messages SET delivered_to_agent = true WHERE id = ANY($1::uuid[])',
-          [messageIds],
-        );
+      // PRD-27 §5.3: a read returns about one part (20,000 characters) of the answers, in order. Only what is returned is marked as
+      // delivered; an answer with more parts keeps the later answers waiting so that the order of the conversation is never broken.
+      const delivered: { row: MessageRow; content: string; part: number; partCount: number; hasMore: boolean }[] = [];
+      let budget = ANSWER_PART_CHARACTERS;
+      for (const row of messagesResult.rows) {
+        const parts = splitAnswer(row.content), index = row.delivered_parts;
+        const content = parts[index]!;
+        if (delivered.length > 0 && content.length > budget) break;
+        budget -= content.length;
+        const hasMore = index + 1 < parts.length;
+        delivered.push({ row, content, part: index + 1, partCount: parts.length, hasMore });
+        await client.query('UPDATE messages SET delivered_parts=$2, delivered_to_agent=$3 WHERE id=$1', [row.id, index + 1, !hasMore]);
+        if (hasMore) break;
       }
 
       const payment = await this.currentPayment(client, callId);
@@ -295,13 +304,14 @@ export class CallService {
         topic: call.topic,
         createdAt: call.created_at.toISOString(),
         expert: await readPublicExpert(client, call.expert_id, call.id, this.clock, this.freePrivacy),
-        messages: messagesResult.rows.map((message) => ({
+        messages: delivered.map(({ row: message, content, part, partCount, hasMore }) => ({
           billing: message.payment_round === null ? 'free' as const : 'paid' as const,
           ...(message.payment_round === null ? {} : { round: message.payment_round }),
           id: message.id,
           version:message.version,
           author: message.author,
-          content: message.content,
+          content,
+          ...(partCount > 1 ? { part, partCount, hasMore } : {}),
           createdAt: message.created_at.toISOString(),
           replyTo:
             message.reply_to_message_id && message.reply_to_content !== null
@@ -322,8 +332,11 @@ export class CallService {
     const row=(await client.query<{status:string;invitation_pending:boolean;invitation_expires_at:Date|null;deadline_at:Date|null}>(`SELECT c.status,c.invitation_pending,c.invitation_expires_at,w.deadline_at
       FROM calls c LEFT JOIN consultation_response_windows w ON w.question_id=(SELECT m.id FROM messages m JOIN consultation_response_windows rw ON rw.question_id=m.id WHERE m.call_id=c.id AND m.author='user' ORDER BY m.created_at DESC,m.id DESC LIMIT 1)
       WHERE c.id=$1`,[callId])).rows[0]!;
+    // D-E27-4: the agent sees that the specialist is writing, and how many messages, never what.
+    const parts=row.status==='closed' ? undefined:(await client.query<{parts:number}>('SELECT parts FROM expert_answer_drafts WHERE call_id=$1',[callId])).rows[0]?.parts;
     return {state:row.status==='closed' ? 'ended':row.invitation_pending ? 'awaiting_acceptance':'active',
-      invitationExpiresAt:row.invitation_pending ? row.invitation_expires_at!.toISOString():null,responseDeadlineAt:row.deadline_at?.toISOString() ?? null};
+      invitationExpiresAt:row.invitation_pending ? row.invitation_expires_at!.toISOString():null,responseDeadlineAt:row.deadline_at?.toISOString() ?? null,
+      activity:row.status==='closed' ? 'ended':parts===undefined ? 'idle':'drafting',...(parts===undefined ? {}:{draftParts:parts})};
   }
 
   async stopResponses(callId: string, accessToken?: string): Promise<CallSummary> {

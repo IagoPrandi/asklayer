@@ -108,4 +108,5 @@ export const depositIntentSchema = z.object({
 
 export const expertSessionSchema=z.object({
   state:z.enum(['awaiting_acceptance','active','ended']),invitationExpiresAt:z.string().nullable(),responseDeadlineAt:z.string().nullable(),
+  activity:z.enum(['idle','drafting','ended']).optional(),draftParts:z.number().int().positive().optional(),
 });

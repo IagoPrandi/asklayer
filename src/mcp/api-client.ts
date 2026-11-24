@@ -36,6 +36,9 @@ const callAnswerSchema = callSummarySchema.extend({
       billing: z.enum(['free', 'paid']),
       round: z.number().int().positive().optional(),
       content: z.string(),
+      part: z.number().int().positive().optional(),
+      partCount: z.number().int().positive().optional(),
+      hasMore: z.boolean().optional(),
       createdAt: z.string(),
       replyTo: z
         .object({

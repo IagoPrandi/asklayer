@@ -76,8 +76,8 @@ describe('M27.2 specialist entry limits', () => {
   });
 
   it('words the refusal notices in English and Brazilian Portuguese', () => {
-    expect(refusalNotice('text_too_long', 'en', 70_000)).toBe('Your message has 70,000 characters, above the limit of 65,536 per message. It was not received; please send smaller messages.');
-    expect(refusalNotice('text_too_long', 'pt-BR', 70_000)).toBe('Sua mensagem tem 70.000 caracteres, acima do limite de 65.536 por mensagem. Ela não foi recebida; envie mensagens menores.');
+    expect(refusalNotice('text_too_long', 'en', 70_000)).toBe('Your message has 70,000 characters, above the limit of 65,536 per message. It was not received; please send it in smaller parts, which are added together into the same answer (up to 200,000 characters in total).');
+    expect(refusalNotice('text_too_long', 'pt-BR', 70_000)).toBe('Sua mensagem tem 70.000 caracteres, acima do limite de 65.536 por mensagem. Ela não foi recebida; envie em partes menores, que serão somadas na mesma resposta (até 200.000 caracteres no total).');
     expect(refusalNotice('unsupported_message', 'en')).toBe('I only accept text messages. Your message was not received; please send your answer as text.');
     expect(refusalNotice('unsupported_message', 'pt-BR')).toBe('Só aceito mensagens de texto. Sua mensagem não foi recebida; envie sua resposta como texto.');
   });

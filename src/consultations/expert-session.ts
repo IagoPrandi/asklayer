@@ -7,15 +7,14 @@ import type { ExpertMessenger } from '../telegram/client.js';
 import { TelegramNoticeService } from '../telegram/notices.js';
 import { queueConsultationNotice } from '../whatsapp/consultations.js';
 import { MAX_EXPERT_ANSWER_CHARACTERS } from '../channels/expert-text-limits.js';
+import { ANSWER_SEPARATOR, answerOverflowText, answerReviewText, isAnswerReviewText } from './answer-notices.js';
 
 export const SESSION_INVITATION = 'A new AskHuman consultation is available. Would you like to start a session? Send ACCEPT to start or DECLINE to decline.';
 export const PAID_SESSION_INVITATION = 'A new paid AskHuman consultation is available. Would you like to start a session? Send ACCEPT to start or DECLINE to decline.';
-export const ANSWER_REVIEW = 'Your answer has not been sent. Are you sure you want to send it? Send YES to send it, or NO to edit it. Send DECLINE if you cannot answer this consultation.';
 export const SESSION_GUIDANCE = 'Send your answer here. You will be asked to confirm before it is sent. Send DECLINE if you cannot answer this consultation.';
 const PORTUGUESE_SESSION_TEXT = {
   [SESSION_INVITATION]: "Uma nova consulta do AskHuman está disponível. Deseja iniciar uma sessão? Envie ACEITAR para iniciar ou RECUSAR para recusar.",
   [PAID_SESSION_INVITATION]: "Uma nova consulta remunerada do AskHuman está disponível. Deseja iniciar uma sessão? Envie ACEITAR para iniciar ou RECUSAR para recusar.",
-  [ANSWER_REVIEW]: "Sua resposta ainda não foi enviada. Deseja enviá-la? Envie ENVIAR para enviar ou EDITAR para editá-la. Envie RECUSAR se não puder responder a esta consulta.",
   [SESSION_GUIDANCE]: "Envie sua resposta aqui. Você deverá confirmá-la antes do envio. Envie RECUSAR se não puder responder a esta consulta.",
   "The session has ended. You can receive new consultation requests.": "A sessão terminou. Você pode receber novas solicitações de consulta.",
   "The requester ended this session. You can receive new consultation requests.": "A pessoa solicitante encerrou esta sessão. Você pode receber novas solicitações de consulta.",
@@ -27,7 +26,6 @@ const PORTUGUESE_SESSION_TEXT = {
   "This question is no longer accepting answers. Your answer has not been sent.": "Esta pergunta não está mais aceitando respostas. Sua resposta não foi enviada.",
   "Your answer has been submitted.": "Sua resposta foi enviada.",
   "There is no answer awaiting confirmation. Send your answer here first.": "Não há resposta aguardando confirmação. Envie sua resposta aqui primeiro.",
-  "Please shorten your answer to 200,000 characters before sending it. Your message has not been sent.": "Reduza sua resposta para 200.000 caracteres antes de enviá-la. Sua mensagem não foi enviada.",
   "The invitation has expired. You can receive new consultation requests.": "O convite expirou. Você pode receber novas solicitações de consulta.",
   "The response window has ended. You can receive new consultation requests.": "O prazo de resposta terminou. Você pode receber novas solicitações de consulta.",
   "Half of your response time has passed. Please send and confirm your answer before the response window ends. Send DECLINE if you cannot answer.": "Metade do seu prazo de resposta já passou. Envie e confirme sua resposta antes do fim do prazo. Envie RECUSAR se não puder responder.",
@@ -50,9 +48,14 @@ export async function startResponseWindow(client: Pick<DatabaseClient, 'query'>,
     ON CONFLICT DO NOTHING`, [questionId,timeoutMs]);
 }
 
-export async function discardAnswerDraft(client: DatabaseClient,callId:string) {
+/** The review notice of the current draft, when it has not been sent yet, will never be sent: a newer one replaces it or the draft is gone. */
+async function cancelPendingReview(client: DatabaseClient,callId:string) {
   await client.query(`UPDATE whatsapp_control_notices n SET state='cancelled',content=NULL FROM expert_answer_drafts d
     WHERE d.call_id=$1 AND n.id::text=d.review_key AND n.state='pending'`,[callId]);
+}
+
+export async function discardAnswerDraft(client: DatabaseClient,callId:string) {
+  await cancelPendingReview(client,callId);
   await client.query('DELETE FROM expert_answer_drafts WHERE call_id=$1',[callId]);
 }
 
@@ -101,7 +104,7 @@ export class ExpertSessionService {
       return {handled:true,dispatch:call.id};
     }
     if (command === 'ACCEPT') {await input.notice(sessionText(SESSION_GUIDANCE,call.interaction_language));return {handled:true};}
-    const draft = (await client.query<{question_id:string;content:string;review_key:string}>(
+    const draft = (await client.query<{question_id:string;content:string;review_key:string;parts:number}>(
       'SELECT * FROM expert_answer_drafts WHERE call_id=$1 AND identity_id=$2',[call.id,input.identityId])).rows[0];
     const questionId = (draft && ['YES','NO'].includes(command) ? draft.question_id:input.questionId) ?? call.pending_message_id ?? (await client.query<{id:string}>(
       "SELECT m.id FROM messages m JOIN consultation_response_windows w ON w.question_id=m.id WHERE m.call_id=$1 AND m.author='user' ORDER BY m.created_at DESC,m.id DESC LIMIT 1",[call.id])).rows[0]?.id;
@@ -141,15 +144,22 @@ export class ExpertSessionService {
       || (await client.query("SELECT 1 FROM messages WHERE reply_to_message_id=$1 AND author='expert'",[questionId])).rowCount)) {
       await input.notice(sessionText('There is no answer awaiting confirmation. Send your answer here first.',call.interaction_language)); return {handled:true};
     }
-    if (input.content.length>MAX_EXPERT_ANSWER_CHARACTERS) {
-      await input.notice(sessionText('Please shorten your answer to 200,000 characters before sending it. Your message has not been sent.',call.interaction_language));return {handled:true};
+    // M27.3: a message adds to the answer being written; only the specialist's EDITAR/NO or the confirmation ends it.
+    const adds = draft?.question_id === questionId ? draft : undefined;
+    const used = adds ? adds.content.length+ANSWER_SEPARATOR.length : 0;
+    if (used+input.content.length>MAX_EXPERT_ANSWER_CHARACTERS) {
+      await input.notice(answerOverflowText(call.interaction_language,adds ? {parts:adds.parts,length:adds.content.length}:undefined,input.content.length));return {handled:true};
     }
-    if (draft) await discardAnswerDraft(client,call.id);
-    const reviewKey = await input.notice(sessionText(ANSWER_REVIEW,call.interaction_language));
-    await client.query(`INSERT INTO expert_answer_drafts(call_id,question_id,identity_id,content,review_key)
-      VALUES($1,$2,$3,$4,$5) ON CONFLICT(call_id) DO UPDATE SET question_id=EXCLUDED.question_id,
-      identity_id=EXCLUDED.identity_id,content=EXCLUDED.content,review_key=EXCLUDED.review_key,created_at=clock_timestamp()`,
-    [call.id,questionId,input.identityId,input.content,reviewKey]);
+    if (draft && !adds) await discardAnswerDraft(client,call.id);
+    else if (adds) await cancelPendingReview(client,call.id);
+    const parts = adds ? adds.parts+1 : 1, length = adds ? adds.content.length+ANSWER_SEPARATOR.length+input.content.length : input.content.length;
+    const reviewKey = await input.notice(answerReviewText(parts,length,call.interaction_language));
+    if (adds) await client.query(`UPDATE expert_answer_drafts SET content=content||$2||$3,parts=parts+1,review_key=$4,updated_at=clock_timestamp() WHERE call_id=$1`,
+      [call.id,ANSWER_SEPARATOR,input.content,reviewKey]);
+    else await client.query(`INSERT INTO expert_answer_drafts(call_id,question_id,identity_id,content,review_key) VALUES($1,$2,$3,$4,$5)
+      ON CONFLICT(call_id) DO UPDATE SET question_id=EXCLUDED.question_id,identity_id=EXCLUDED.identity_id,content=EXCLUDED.content,
+      review_key=EXCLUDED.review_key,parts=1,created_at=clock_timestamp(),updated_at=clock_timestamp()`,
+      [call.id,questionId,input.identityId,input.content,reviewKey]);
     return {handled:true};
   }
 
@@ -232,5 +242,5 @@ export class ExpertSessionService {
     await this.notices?.flush();
   }
 
-  reviewKey(content: string) { return `${(content === ANSWER_REVIEW || content === sessionText(ANSWER_REVIEW,'pt-BR')) ? 'answer-review':'session-message'}:${randomUUID()}`; }
+  reviewKey(content: string) { return `${isAnswerReviewText(content) ? 'answer-review':'session-message'}:${randomUUID()}`; }
 }

@@ -85,6 +85,7 @@ describe('Specialist entry without loss on WhatsApp', () => {
       const row = (await pool.query<{ state: string; content: string | null; kind: string }>("SELECT state,content,kind FROM channel_inbox_events WHERE kind='text' AND reason='participation_processed' AND provider_timestamp IS NOT NULL ORDER BY received_at DESC LIMIT 1")).rows[0]!;
       expect(row).toMatchObject({ kind: 'text', state: 'processed' });
       expect(await draft()).toBe(content);
+      await receive({ conversation: 'NO' }); // each size starts a new answer; M27.3 adds the following messages together
     }
     expect(await refusals()).toEqual([]);
   });
@@ -100,7 +101,7 @@ describe('Specialist entry without loss on WhatsApp', () => {
     expect(await refusals()).toEqual([{ reason: 'text_too_long', kind: 'unsupported', state: 'unsupported', content: null, external_user_id: user }]);
     const sent = await notices();
     expect(sent).toHaveLength(control + 1);
-    expect(sent.at(-1)!.content).toBe('Your message has 65,544 characters, above the limit of 65,536 per message. It was not received; please send smaller messages.');
+    expect(sent.at(-1)!.content).toBe('Your message has 65,544 characters, above the limit of 65,536 per message. It was not received; please send it in smaller parts, which are added together into the same answer (up to 200,000 characters in total).');
     expect(await draft()).toBe('My answer so far');
     // Nothing of the content is kept anywhere, and a repeated provider event does not produce a second notice.
     expect(await scalar("SELECT count(*) n FROM channel_inbox_events WHERE content LIKE '%zzzz%' OR content LIKE '%private-%'")).toBe(0);
@@ -117,7 +118,7 @@ describe('Specialist entry without loss on WhatsApp', () => {
     await setup('pt-BR');
     await open();
     await receive({ conversation: 'y'.repeat(MAX_EXPERT_MESSAGE_CHARACTERS + 1) });
-    expect((await notices()).map(n => n.content)).toEqual(['Sua mensagem tem 65.537 caracteres, acima do limite de 65.536 por mensagem. Ela não foi recebida; envie mensagens menores.']);
+    expect((await notices()).map(n => n.content)).toEqual(['Sua mensagem tem 65.537 caracteres, acima do limite de 65.536 por mensagem. Ela não foi recebida; envie em partes menores, que serão somadas na mesma resposta (até 200.000 caracteres no total).']);
   });
 
   it('criterion 3: an unsupported message type from a specialist in a live session is answered, with at most one notice per event', async () => {
