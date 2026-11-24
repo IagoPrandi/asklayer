@@ -1,5 +1,154 @@
 # Worklog
 
+## 2026-11-24 — E26: M26.6 aprovada, Definition of Done assinada e publicação autorizada
+
+**Branch:** `e26/historico-especialista` → `main`.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `AGENTS.md`, skills `prd-etapas` (SKILL.md e `references/modelo-worklog.md` §5) e `askhuman-production-release` (SKILL.md e `references/coordinated-release.md`), `vercel.json`, `.vercelignore`, `docs/portals.md` (preparação do banco), `src/db/portal-roles.ts` (guarda de inicialização e `ROLE_FUNCTIONS`), `docs/PRDs/PRD-Geral-Implementacao.md`, PRD-26 (M26.6 e Definition of Done), PRD-23 (nota `*E26*`) e os recibos de E23, E24 e E25 deste arquivo. Raiz `PRD.md` ausente.
+
+O responsável: “aprovado, publique me produção”.
+
+- [x] **M26.6 aprovado** (24/11/2026) — aceite explícito do responsável e Definition of Done assinada.
+
+| Item | Registro |
+|---|---|
+| Leitura da resposta | A mensagem responde ao pedido de aceite que listava: (1) aceitar os 11 testes que já falhavam no `main`; (2) as observações sem correção; (3) assinar a M26.6 e a Definition of Done; (4) merge `--no-ff` em `main` e tag; (5) publicação em produção. Li “aprovado” como resposta a todos os pontos e “publique em produção” como a autorização própria da publicação do pacote da E26 |
+| M26.6 | Aprovada pelo responsável (não por critérios) |
+| Definition of Done | Assinada; todos os itens marcados com evidência, exceto “merge e tag realizados”, que fecha depois do merge |
+| Testes anteriores à etapa | Os 11 falhos (`calls` 1, `payments` 4, `public-access` 2, `live-test-startup` 4) seguem registrados como falhas anteriores à E26, iguais às do `main` 448ac93, a corrigir em tarefa própria |
+| Observações sem correção | Mantidas como estão (foco após paginar, “← Histórico” sem filtros, links de `/admin` com 21 a 26 px, lema do rodapé em inglês); sem alteração pedida |
+| Commits | `feat(e26): M26.6 — documentação do histórico e da leitura segura` e `docs(e26): M26.6 aprovada; Definition of Done assinada` |
+
+---
+
+## 2026-11-24 — E26: M26.6 (Verificação integral e encerramento) — entregue, aguardando aprovação
+
+**Branch:** `e26/historico-especialista`. Sem commit desta entrega até o aceite; commit `fix(e26)` `6e19da5` já feito para os defeitos do QA. Sem push, merge, tag nem publicação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skill `prd-etapas` (SKILL.md §3, §7 e §8), `docs/PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md` (M26.6, Definition of Done e notas), `docs/PRDs/PRD-Geral-Implementacao.md` (seção PRD-26), as entradas “M26.6.2” e “M26.6.3” deste WORKLOG, `docs/portals.md`, e, nos logs, as saídas da suíte, do lint e do build.
+
+**Implementação:** a verificação integral foi feita pelo orquestrador (lint, build, suíte, mutações, credenciais, vazamento), com um subagente Sonnet para o QA visual (M26.6.2) e outro para a documentação (M26.6.3) e uma rodada de correção dos defeitos do QA. Nenhum custo real.
+
+| Item | Registro |
+|---|---|
+| Lint, tipos e build | `npm run lint` do repositório inteiro, `tsc --noEmit` e `npm run build` limpos |
+| Suíte inteira | `npx vitest run --pool=vmThreads`, base descartável: 77 arquivos, 1.537 aprovados, 11 falhos, 11 pulados, 25 min |
+| Falhas | 11, nos arquivos `calls` (1), `payments` (4), `public-access` (2) e `live-test-startup` (4, `process.chdir() is not supported in workers`). No `main` (448ac93), em cópia de trabalho temporária e base descartável (removidas), os mesmos arquivos têm exatamente os mesmos 11 falhos |
+| Instabilidade | `accounts`, `e24-contact` e `expert-portal` estouraram um hook de 60 s ao apagar a base temporária na rodada completa e `expert-landing` falhou porque o meu comando não passava `LANDING_TEST_DATABASE_URL`; isolados, passam. Os testes de `payments` variam entre rodadas (estouro de hook de 10 s, `ignored_unknown_reply` do Telegram) |
+| Mutações | M26.2 5/5, M26.3 6/6, M26.4 2/2, M26.5 6/6, correção do QA 2/2: 21 mortas, 0 sobreviventes. A primeira passada das rotinas da M26.3 e da M26.5 não valeu por erro do meu comando (sem `--pool=vmThreads`, base apagada pelo subagente, codificação do terminal) e foi refeita. A sétima mutação da M26.3 visava a página provisória substituída na M26.5 |
+| Credenciais | 14 chaves candidatas do `.env`, valores literais, sem exibir: 0 ocorrências de segredo em arquivos, histórico git, logs, relatórios, rascunho e transcrições; `SOLANA_KEYPAIR_DIR` é um caminho de pasta, em 1 arquivo (`WORKLOG.md`) e 1 commit anterior à E26 |
+| Vazamento | Código e funções leem só `criteria` e `specialistComment`; marcadores de teste com 0 ocorrência nos logs; testes de funções e rotas, com marcadores semeados, aprovados |
+| QA visual | 184 páginas (46 rotas, EN e PT, 390 e 1440 px), 0 overflow, 0 erro de console ou de rede, foco de 3 px em 1.228 destinos, 204 passos de fluxo, com e sem JavaScript. **Defeito real:** sessão longa rolava 2.699 px e 3.803 px além do rodapé; corrigido no commit `6e19da5` (remedido: documento igual ao `body`), junto de “1 ans.” em inglês e do alvo do link de volta |
+| Observações sem correção | Foco no `BODY` após paginar; “← Histórico” volta sem filtros nem página; links de `/admin` e do detalhe do especialista com 21 a 26 px (anteriores à etapa); lema do rodapé em inglês no português (vem da landing) |
+| Documentação | `docs/portals.md` (uma frase corrigida por mim), `docs/expert-agent-interaction.md`, notas `*E26*` nos PRD-23 e PRD-24 |
+
+**Para o aceite do responsável:** (1) aceitar ou não os 11 testes que já falhavam no `main`; (2) decidir sobre as observações acima; (3) assinar a Definition of Done e a M26.6; (4) autorizar merge `--no-ff` em `main` e a tag `e26-historico-especialista`; (5) publicação em produção só com autorização própria.
+
+---
+
+## 2026-11-24 — E26: M26.6.2 — correções do QA visual — entregue
+
+**Branch:** `e26/historico-especialista`, HEAD `be99b6e` (mais edições só de documentação). Corrigidos três defeitos do QA visual da M26.6.2; sem commit (o orquestrador revisa). Não foram tocados migrations, banco, rotas, `browser.ts`, dependências nem CSS de outros componentes. A prévia (porta 3101) e o Edge foram encerrados ao terminar; nenhuma base descartável foi criada (nenhum teste de integração afirma o texto alterado).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/askhuman-design/SKILL.md` (seção “Portals”), `docs/PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md` (§5.4, M26.5, M26.6 e a nota do QA na M26.6.2), `WORKLOG.md` (as duas primeiras entradas como modelo), `src/accounts/accounts.css` (blocos `.hist-*`), `src/expert-portal/history-pages.ts`, `src/expert-portal/copy.ts`, `test/accounts-css.test.ts`, `test/expert-history-pages.test.ts`.
+
+**Arquivos alterados:**
+
+| Arquivo | Mudança |
+|---|---|
+| `src/accounts/accounts.css` | `.hist-chat { position: relative }`; coluna do contador de `.hist-row` de 64 para 84 px (a do selo segue em 152 px); nova `.hist-back { display: inline-flex; align-items: center; min-height: 44px }` |
+| `src/expert-portal/history-pages.ts` | contador da linha: em inglês o texto completo (“1 answer”, “14 answers”, “No answers”); em português segue “1 resp.” e “sem resp.” (as chaves `{count} ans.` e `no ans.` ficam só para o português); `sessionNotFoundPage` põe a classe `hist-back` no link |
+| `test/accounts-css.test.ts` | colunas da linha (84 px); `.hist-chat` declara `position: relative`; `.hist-back` declara `min-height: 44px` |
+| `test/expert-history-pages.test.ts` | asserções de “3 answers” e “No answers” em inglês; novo teste do contador (1, 14 e 0, EN e PT, visível e para leitor de tela; EN nunca traz “ans.”) |
+
+**Medidas** (Edge sem interface por DevTools; scripts em `C:/Users/iagoo/AppData/Local/Temp/claude/cf3f3b5bed2e4c61/407a751a-af4a-45aa-86f8-eb41a4a68df4/scratchpad/m267/`, `measure.mjs` e `cdp.mjs`):
+
+| Medida | Antes | Depois |
+|---|---|---|
+| `documentElement.scrollHeight`, sessão `…0008` a 1440 px (body 1.169) | 3.599 | 1.169 |
+| idem a 390 px (body 1.225) | 4.647 | 1.225 |
+| sessão `…0001` a 390 px | 1.409 | 1.225 |
+| sessões `…0001` a `…0010`, 1440 px | — | 1.169 (a `…0010`: 1.234), sempre igual ao body |
+| sessões `…0001` a `…0010`, 390 px | — | 1.225, sempre igual ao body |
+| “Voltar ao histórico” / “Back to history” | 128×21 / 104×21 | 128×44 / 104×44 (EN e PT, 1440 e 390 px) |
+| contador mais largo (texto) | “1 ans.” abreviado | 61,5 px em EN (“14 answers”) e 50,2 px em PT, na coluna de 84 px |
+| linhas das páginas 1 e 3, EN e PT, 1440 e 390 px (date, título, contador, selo, caixas dos elementos) | — | 0 sobreposições e 0 cortes nas 20 linhas de cada página; coluna do selo 152 px a 1440 px |
+
+**Testes:** `npx vitest run --pool=vmThreads test/expert-portal.test.ts test/admin-portal.test.ts test/accounts-app.test.ts test/accounts.test.ts test/accounts-css.test.ts test/expert-history-pages.test.ts`: 212 aprovados (209 na linha de base mais 3 novos); `npx tsc --noEmit -p tsconfig.json` limpo; `npx eslint` nos arquivos alterados limpo. Mutação (`m267/mutar_m26_6.py`, hash restaurado): (a) remover `position: relative` de `.hist-chat` derruba `test/accounts-css.test.ts`; (b) voltar o rótulo em inglês para “ans.” derruba `test/expert-history-pages.test.ts`: 2 mortas de 2.
+
+**Abertos:** os pontos 2 (foco depois de paginar) e 3 (“← Histórico” sem filtros) do QA seguem para decisão; os links de `/admin` abaixo de 44 px ficam fora desta etapa. Nada foi marcado: a caixa da M26.6.2 segue desmarcada.
+
+## 2026-11-24 — E26: M26.6.2 (QA visual completo) — entregue
+
+**Branch:** `e26/historico-especialista`, HEAD `be99b6e` (mais edições só de documentação). Verificação apenas: nenhum código, teste, CSS, configuração ou migration foi alterado; sem commit (o orquestrador revisa). Não foram rodados vitest, build nem lint. A prévia (`scripts/preview-portal-ui.ts`, porta 3101) e o Edge foram encerrados ao terminar. A varredura de vazamento da M26.6 não fez parte desta tarefa.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/askhuman-design/SKILL.md`, `.claude/skills/prd-etapas/SKILL.md` (§7 “QA visual proporcional”), `docs/PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md` (§5.4, §5.5, M26.4, M26.5, M26.6 e as notas `*M26.4:*` e `*M26.5:*`), `scripts/preview-portal-ui.ts`, os scripts de QA anteriores (`m264/capture.mjs`, `m265/qa.mjs`, `m265/cdp.mjs`) e este `WORKLOG.md`.
+
+**Método:** Edge sem interface por DevTools (métricas 1440×900 e 390×844, `Input.dispatchKeyEvent` e `Input.dispatchMouseEvent` reais, `Emulation.setScriptExecutionDisabled`). Scripts novos e capturas em `C:/Users/iagoo/AppData/Local/Temp/claude/cf3f3b5bed2e4c61/407a751a-af4a-45aa-86f8-eb41a4a68df4/scratchpad/m266/`: `cdp.mjs`, `sweep.mjs`, `focus.mjs`, `computed.mjs`, `flows.mjs`, `a_rerun.mjs`, sondas `probe_*.mjs`, capturas em `sweep/` (184) e `flows/`.
+
+| Verificação | Resultado |
+|---|---|
+| Varredura | 46 rotas × EN e PT × 1440 e 390 px = 184 páginas (`/expert` e `/expert/settings` nos 7 estados, lista p1, p3, última, `?set=poucas`, `?set=vazio`, filtro com resultado, sem resultado, busca, ordenação por atenção, 30 dias, as 10 sessões e a inexistente, login, consentimento, 5 de `/app`, 4 de `/admin`): 0 overflow horizontal, 0 erros de console e de rede, 0 títulos sem “AskHuman” |
+| Alvos de toque | 4.034 elementos interativos medidos (`a`, `button`, `input`, `select`, `summary`, `textarea`, `[role=button]`; links em linha dentro de parágrafo ficam fora, 70 casos). Abaixo de 44 px: 188 ocorrências em 64 páginas. Lista, paginação, filtros, campos, sessão, barra de ferramentas e “Mostrar tudo”: 0. As 188: 144 do `input` do interruptor (44×26; o rótulo `.switch` tem 44 px), 32 links de linha de `/admin` e `/admin/experts` (960×25,6 e 358×25,6), 8 no detalhe do especialista (voltar 63×19 e 76×19, LinkedIn 266×21), 4 no “Voltar ao histórico” da sessão inexistente (104×21 e 128×21) |
+| Foco | Tab em 68 percursos (17 páginas × EN e PT × 2 larguras; 30 primeiros destinos da lista, 14 a 25 da sessão, navegação do cabeçalho de `/expert`, `/app`, `/admin` e login): 1.228 destinos, 0 sem contorno `solid` de 3 px (`rgb(48,101,60)`) |
+| Estilos computados | `.button` `rgba(78,52,46,.28)`; `.button.secondary` e cartão do resumo `rgba(48,101,60,.4)`; campos, `.panel`, `.hist-card`, balões, `.hist-fbk`, `.hist-chat`, `.hist-num`, `.hist-step` e `.hist-chipbtn` `rgba(78,52,46,.28)`; `.chip.warn` `rgba(138,90,0,.45)`; `.chip.neutral` `rgba(78,52,46,.28)`; o seletor de idioma não tem borda (por desenho) |
+| Contraste | Selos: “Tudo atendido” 4,78; neutro 4,99; âmbar 8,92; pílulas 9,25 a 10,01 (“não avaliado” 5,18); marcas 5,18 a 9,03. Botão escuro com texto branco: 5,50 em repouso, 6,88 em hover, 4,67 desabilitado. Secundário: 6,43 em repouso e 5,83 em hover |
+| Selos | Nenhum `.chip`, `.badge`, `.hist-pill` ou `.hist-mark` com `::before` nem `::after`; colunas da lista `64 462 64 152 14` px a 1440 (selo mais longo 113 px em EN e 126 px em PT) e quatro colunas a 390 px: 0 sobreposições e 0 filhos fora da linha em 16 medições |
+
+**Fluxos de ponta a ponta** (204 passos: 4 combinações de idioma e largura, JavaScript ligado e desligado; registros em `flows-<idioma>-<largura>.json` e `.log`):
+
+| Fluxo | Resultado | Dado que prova |
+|---|---|---|
+| a | passou | chips `status=attention`, `ok`, `nofb`: URL muda e “Mostrando 1–20 de 69/39 e 1–11 de 11” igual à contagem do chip (12 de 12 nas 4 combinações; a primeira rodada em paralelo teve 4 falhas de temporização e foi repetida em série); “Limpar filtros” e chip “Todas” voltam a 119 |
+| b | passou | busca “cache” por Aplicar e “fila” por Enter (9 sessões); período 30 dias envia sozinho (30 de 119); ordenação “antes os pontos de atenção” põe só selos âmbar nas 5 primeiras linhas |
+| c | passou, com ressalva | Próxima → 21–40 de 119; número 3 → 41–60; Anterior → 21–40; última 101–119 (a 390 px, “Página N de M” sem números). O foco depois de paginar fica em `BODY`, não na primeira sessão |
+| d | passou | linha inteira (clique e Enter) abre a sessão com o título certo; “← Histórico” volta à lista; da sessão 1, “Anterior” vai à 3 (mais nova) e “Seguinte” à 8; a mais nova não tem “Anterior” |
+| e | passou | `?status=attention&page=2` em EN ↔ PT mantém status e página (“Mostrando 21–40 de 69”); `q`, `period`, `sort` e `status` também |
+| f | passou | 14 rodadas: “Mostrar tudo” → “Mostrar menos” (sem dígitos), “Expandir/Recolher tudo”, “Só com pontos de atenção (2)” → “Mostrando 2 de 14 rodadas”; a sessão termina a 20 px do fim da janela (880 de 900; 824 de 844); a roda do mouse rola só a conversa (`scrollTop` 400, `scrollY` 0); Tab chega à conversa com anel de 3 px e PageDown a rola; sessão curta sem barra de ferramentas |
+| g | passou | a 390 px o resumo começa recolhido, abre e fecha; a 1440 px começa aberto |
+| h | passou | sem JavaScript: lista de 20, chip, Aplicar, paginação, sessão, texto de 4.000 caracteres inteiro (`scrollHeight` igual à altura, `-webkit-line-clamp: none`), barra de sessão longa oculta, sem “Mostrar tudo” |
+
+**Defeitos e observações (nada foi corrigido):**
+
+| # | Onde | Evidência | Proposta |
+|---|---|---|---|
+| 1 | sessão de 14 rodadas (`…0008`), 1440 e 390 px | a janela rola 2.699 px (1440) e 3.803 px (390) além do rodapé, em tela em branco (captura `flows/defect-blank-below-footer__en__1440.png`): `documentElement.scrollHeight` 3.599 contra `body` 1.169 (390 px: 4.647 contra 1.225); as sessões curtas não têm o problema. Causa: os `.sr-only` (`position: absolute`) dentro de `.hist-chat` não têm ancestral posicionado, então a rolagem da conversa estende o documento | `.hist-chat { position: relative }`; no navegador (por CSSOM, porque a CSP bloqueia `<style>`) devolveu 1.169 e 1.225 |
+| 2 | lista, depois de paginar | foco em `BODY`; o pedido do orquestrador esperava a primeira sessão e o PRD não especifica | decidir; se desejado, `autofocus` na primeira linha ou âncora `#lista` na paginação |
+| 3 | sessão, “← Histórico” | de `?status=attention&page=2` volta a `/expert/history` (sem filtros nem página) | decidir; o PRD é omisso |
+| 4 | lista em EN | “1 ans.” (abreviação que parece francês; PT mostra “resp.”) | “1 answer” ou “1 reply” |
+| 5 | sessão curta | o `main` mantém a altura da janela (`.hist-session` até 880 px; painel termina em 502 px), deixando um vão antes do rodapé | observação; confirmar se é desejado |
+| 6 | todas as páginas em PT | o lema do rodapé (“Connecting human expertise and artificial intelligence.”) segue em inglês, por `lang="en"` em `navigation.ts` (rodapé da landing) | observação do rodapé herdado |
+| 7 | alvos < 44 px | links de linha de `/admin`, links do detalhe do especialista e “Voltar ao histórico” da sessão inexistente (página nova da E26) | `min-height: 44px` nesses links |
+
+**Não verificado:** produção real (só a prévia com dados fictícios, sem sessão nem banco), outros navegadores além do Edge, tema escuro, leitor de tela e movimento reduzido, varredura de vazamento de campos (M26.6).
+
+- [ ] **M26.6.2** — caixa desmarcada: depende da conferência do orquestrador e da decisão sobre os defeitos acima; a M26.6 só fecha com o aceite explícito do responsável.
+
+---
+
+## 2026-11-24 — E26: M26.6.3 (documentação) — entregue
+
+**Branch:** `e26/historico-especialista`, HEAD `be99b6e`. Somente documentação; sem commit nesta tarefa (o orquestrador revisa e commita). Não foram rodados testes, build, lint nem servidor.
+
+**Documentos abertos antes da tarefa:** `docs/portals.md`, `docs/expert-agent-interaction.md`, `docs/PRDs/Lancamento/PRD-E23-Feedback-Obrigatorio-MCP.md`, `docs/PRDs/Lancamento/PRD-E24-Portal-Especialista-V2.md`, `docs/PRDs/Lancamento/PRD-E26-Historico-do-Especialista.md` e este `WORKLOG.md`.
+
+**O que mudou:**
+
+| Arquivo | Mudança |
+|---|---|
+| `docs/portals.md` | Tabela “What runs where” (portal com Perfil, Histórico e Configurações); introdução do portal do especialista (três áreas); linhas `GET /expert/history` (parâmetros `q`, `period`, `status`, `sort`, `page`, valores e padrões) e `GET /expert/history/:id` (404 único); `Cache-Control: no-store` e redirecionamento ao login; seção nova “Specialist history (E26)” (o que a lista, o resumo e a sessão mostram, estados `none`, `pending`, `missing`, `attention` e `ok`, avaliação no portal mesmo sem envio pelo WhatsApp, comentário interno e sinais de segurança que não saem do banco, verificação do comentário na leitura, 20 por página, sem e com JavaScript, leitura segura pelas três funções, `ROLE_FUNCTIONS`, migrations 041 e 042 com o mês de São Paulo, design e CSP, nota de teste); prévia visual (`/expert/history`, `/expert/history/<id>`, `/admin*`, `?set=poucas` e `?set=vazio`, ids reais); seção Evidence com os quatro testes novos |
+| `docs/expert-agent-interaction.md` | Uma frase em “Feedback e entrega” dizendo que o portal também mostra a avaliação ao especialista (D-E26-1), com link para a seção do `portals.md` |
+| PRD-23 e PRD-24 | Nas notas `*E26 (proposta, 23/11/2026)*`, frase `*E26 (24/11/2026):*`: implementada nas M26.2 a M26.5, aprovadas por critérios (não por aceite explícito); verificação e aceite do PRD-26 pendentes da M26.6; no PRD-24, teste “lists two links…” atualizado para três links na M26.3. Texto original, caixas e aceites históricos preservados |
+| PRD-26 | Nota de evidência em itálico ao lado da M26.6.3, caixa desmarcada |
+
+**Conferido contra o código (não de memória):** rotas e `Cache-Control` (`src/expert-portal/routes.ts`, `src/accounts/guards.ts`, `src/accounts/routes.ts`); valores, padrões, limites (`q` até 80 caracteres, página máxima, 20 por página) e normalização (`src/expert-portal/history.ts`); estados, filtro `nofb`, ordenação, funções e `REVOKE` (`src/db/migrations/041_expert_history.up.sql`, `042`); `ROLE_FUNCTIONS` (`src/db/portal-roles.ts`); CSP (`CONTENT_SECURITY_POLICY`); tokens e `.hist-search` (`src/accounts/accounts.css`); dobra, barra e `--hist-top` (`src/expert-portal/browser.ts`); limites de sessão longa (6 rodadas, 600 caracteres) e SVG (`history-pages.ts`); ids, conjuntos e contagens da prévia (`scripts/preview-portal-ui.ts`: 119 sessões, 10 manuais e 109 geradas, 6 páginas); teste “lists three links” (`test/expert-portal.test.ts`).
+
+**Divergências entre o PRD e o código:** nenhuma que mude a especificação. Observação: na lista o filtro `nofb` inclui as sessões sem resposta (`none`), enquanto no resumo o mesmo filtro só considera sessões com resposta sem avaliação; como o resumo conta apenas critérios avaliados, o resultado é o mesmo.
+
+- [ ] **M26.6.3** — caixa desmarcada: depende da conferência do orquestrador; a M26.6 só fecha com o aceite explícito do responsável.
+
+---
+
 ## 2026-11-24 — E26: M26.5 (Páginas do Histórico) — aprovada por critérios
 
 **Branch:** `e26/historico-especialista`. Commits de código e de documentação, sem push (não pedido).
