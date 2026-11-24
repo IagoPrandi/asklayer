@@ -1,5 +1,31 @@
 # Worklog
 
+## 2026-11-24 — E26 concluída: merge, tag e publicação em produção
+
+**Branch:** `e26/historico-especialista` → `main`. Merge `--no-ff` `a0099ee`, tag anotada `e26-historico-especialista` no merge e commit `docs(e26): E26 concluída; merge a0099ee e tag e26-historico-especialista`. Push feito depois da promoção (ver abaixo).
+
+**Documentos abertos antes da tarefa:** os da entrada anterior, `scripts/prepare-portal-database.ts`, `src/db/migrate.ts` e os recibos de E24 e E25. Raiz `PRD.md` ausente.
+
+O responsável: “aprovado, publique me produção”.
+
+| Item | Registro |
+|---|---|
+| Autorização | “publique” cobre o encerramento (merge, tag e push) e a publicação do pacote da E26 na Vercel e no Neon. Não cobre a troca do worker, que não era necessária |
+| Pacote | Revisão `a0099ee` (árvore idêntica à de `e3aed75`) em worktree isolada. 458 arquivos; contra o pacote publicado da E25 (manifesto `a4b848c1…`): 7 acrescentados (`src/expert-portal/history.ts`, `history-pages.ts`, migrations 041 e 042 com os `down`, `docs/portal-especialista-v2/proposta-historico.html`) e 13 alterados (CSS, `guards.ts`, `portal-roles.ts`, `browser.ts`, `copy.ts`, `pages.ts`, `routes.ts`, `service.ts`, `scripts/preview-portal-ui.ts`, três documentos e este arquivo), nenhum removido. Manifesto SHA-256 `f93738ae12ff216df7149d2be3d962621ef4a64d841e785a14fdfe0a6263b032` (`output/e26-release/candidate-manifest.json`), com a lista do `vercel deploy --dry --json` conferida |
+| Verificação local | No pacote exato: `npm run build`, `npx tsc --noEmit`, `npm run lint` e `git diff --check` limpos. A suíte completa da etapa está na entrada da M26.6 (1.537 aprovados, 11 falhos iguais aos do `main` antes da etapa) |
+| Worker | Sem troca: nenhum arquivo alterado roda no worker WhatsApp (só portal, CSS, migrations e concessões do papel do portal). O worker em serviço segue compatível com o esquema novo (as migrations só criam funções) |
+| Vercel — base | `www.useaskhuman.com` servia `dpl_HRY3EvFd2rpQd3JmigGXX1HXfZt6` (deploy automático do push de `main` da E25), que é o rollback compatível |
+| Vercel — Preview | `dpl_9Hut7xSLV9Q4xqHSu7iLMvS2UyRj`: 10 checks passaram e 12 deram 500 nas rotas de portal e OAuth (as 8 de sempre mais 4 casos desta publicação), o mesmo comportamento dos Previews de E24 e E25: o Preview não tem as variáveis do projeto de interação |
+| Neon | Projeto `askhuman-interaction`, branch `interaction-dev`, banco `askhuman_interaction_dev`, papel `askhuman_migrator`, conexão direta com TLS, obtida pela CLI autenticada e nunca exibida. Antes: ledger até 040, 2 especialistas, 4 consultas `closed`, nenhuma aberta, nenhuma função `expert_history_*`. `npm run db:prepare:portal -- --install --database askhuman_interaction_dev` às 12:16 UTC: migrations 041 e 042 numa transação cada, depois os grants dos papéis numa transação. Ordem escolhida: banco antes da promoção, porque o guarda de inicialização do portal (`assertAccountDatabaseRole`) confere só tabelas, colunas e sequências, nunca funções, então o deployment antigo aceita os grants novos; confirmado: depois da mudança a versão antiga respondeu `/sign-in` 200 e `/expert` 302 |
+| Neon — depois | Ledger com 041 e 042. As três funções são `SECURITY DEFINER` com `search_path = pg_catalog, public`; `EXECUTE` só do papel `askhuman_portal`, negado a `public`, ao admin web, à API e ao worker. Leitura funcional só de contagens (uma transação somente leitura): a conta com sessões devolveu 4 sessões, 8 linhas de resumo, 4 linhas na sessão aberta e os estados `missing`, `pending` e `attention`; a outra, zero. Nenhum título, texto ou identificador foi impresso |
+| Vercel — candidato | `dpl_H9TA9ek9KXMZPRTpd1P2YzZdJZxd`, Production com `--skip-domain`, READY, proteção ativa: 23 de 23 checks (matriz mais 4 casos: tokens de borda e `.hist-chat` no CSS, `--hist-top` no `expert.js`), alias ainda na base. `/expert/history` e `/expert/history/<id>` respondem 302 ao login (na base davam 404) |
+| Promoção | `vercel promote` às 09:22 (America/Sao_Paulo); `check-alias` confirmou `www.useaskhuman.com` no candidato em READY. 23 de 23 checks no domínio sem autenticação da plataforma; `/expert/history` redireciona a `/sign-in?next=%2Fexpert%2Fhistory`. Logs de erro da nova deployment nos primeiros 30 minutos: 0 registros |
+| Ferramentas | A CLI Vercel 64.3.1 não aceita as opções antigas; usei as cópias de `output/e25-release/tools/` (sem `--non-interactive`) e `vercel logs --query 'level:error'`. A skill não foi alterada. Evidências sanitizadas em `output/e26-release/` (`db-before`, `db-after`, `state-*`, `verify-after`, smoke e alias) |
+| Rollback | Promover de volta `dpl_HRY3EvFd2rpQd3JmigGXX1HXfZt6` (`vercel promote`), compatível com o esquema atual porque as funções novas não alteram tabelas nem grants de tabela. Nenhum down aplicado (`041` e `042` `down` só removem as funções) |
+| Pendências | (1) A página autenticada do histórico não foi aberta em produção: não há credencial de especialista autorizada nesta tarefa; a leitura foi provada no banco (funções, grants e contagens) e a rota no domínio (302 ao login). Recomendado: o responsável abrir `/expert/history` com a própria conta. (2) A promoção manual precede o push de `main`, que gera uma deployment automática: conferir o alias e repetir os checks nela (entrada seguinte, se houver mudança). (3) Os 11 testes anteriores à etapa seguem falhando no `main`, a corrigir em tarefa própria |
+
+---
+
 ## 2026-11-24 — E26: M26.6 aprovada, Definition of Done assinada e publicação autorizada
 
 **Branch:** `e26/historico-especialista` → `main`.
