@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Histórico — proposta | AskHuman</title>
+<style>
+/* Tokens idênticos a docs/portal-especialista-v2/proposta.html, src/accounts/accounts.css e src/expert-landing/landing.css */
+:root {
+  --brown: #4e342e; --paper: #faf7f0; --beige: #f5ebdd; --card: #fffdf8; --white: #fff;
+  --green: #40854f; --button-fill: #3a7547; --link: #30653c; --error: #8b2020; --line: #d7c6b8;
+  --warn: #8a5a00; --warn-bg: #fbf0d9; --ok-bg: #e7f1e6; --ok-line: #c3d9c1; --err-bg: #f7e4e2; --muted: rgb(78 52 46 / .74);
+  /* Bordas suaves, as mesmas dos botões da landing: marrom a 28%, verde a 40% */
+  --edge: rgb(78 52 46 / .28); --edge-green: rgb(48 101 60 / .4); --edge-warn: rgb(138 90 0 / .45);
+  --serif: Georgia, 'Times New Roman', serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: var(--brown); background: var(--paper); font-size: 16px; line-height: 1.6;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--paper); }
+h1, h2, h3, p { overflow-wrap: break-word; }
+h1 { font: 400 clamp(30px, 4.4vw, 42px)/1.1 var(--serif); letter-spacing: -.03em; margin: 0; }
+h2 { font: 400 24px/1.2 var(--serif); letter-spacing: -.02em; margin: 0 0 4px; }
+h3 { font-size: 16px; font-weight: 650; margin: 0; }
+p { margin: 0 0 16px; max-width: 65ch; }
+a { color: var(--link); text-underline-offset: 4px; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a, button, input, select, summary, label { touch-action: manipulation; }
+[hidden] { display: none !important; }
+.container { width: min(1120px, calc(100% - 32px)); margin-inline: auto; }
+.micro { font-size: 13px; color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Barra do protótipo (não faz parte do produto) */
+.proto { background: #2b2b2b; color: #fff; font-size: 13px; }
+.proto .container { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-block: 8px; }
+.proto a { color: #fff; padding: 6px 10px; border-radius: 4px; text-decoration: none; border: 1px solid rgb(255 255 255 / .3); }
+.proto a[aria-current] { background: #fff; color: #222; font-weight: 650; }
+
+/* Cabeçalho: monograma + AskHuman, igual às landings */
+.site-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; padding-block: 12px; border-bottom: 1px solid var(--line); }
+.brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; }
+.brand img { display: block; height: 30px; width: auto; }
+.brand .brand-monogram { height: 27px; }
+.site-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.site-nav a, .site-nav button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--brown); font-size: 15px; text-decoration: none; cursor: pointer; }
+.site-nav a:hover, .site-nav button:hover { border-bottom-color: var(--line); }
+.site-nav a[aria-current="page"] { font-weight: 650; border-bottom-color: var(--link); }
+.language-picker { display: flex; align-items: center; gap: 8px; }
+.language-picker select { width: 64px; min-height: 44px; padding: 8px; border: 0; background: transparent; color: var(--brown); font-size: 14px; cursor: pointer; }
+.site-nav .sep { width: 1px; height: 20px; background: var(--line); margin-inline: 8px; }
+.site-nav .signout { color: var(--link); }
+
+main { flex: 1; padding-block: 24px 56px; }
+
+/* Botões e campos */
+.button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 48px; padding: 12px 20px; border: 1px solid rgb(78 52 46 / .28); border-radius: 6px; background: var(--button-fill); color: #fff; font-size: 15px; font-weight: 650; text-decoration: none; cursor: pointer; }
+.button:hover { background: var(--link); }
+.button.secondary { background: transparent; color: var(--link); border-color: var(--edge-green); }
+.button.secondary:hover { background: var(--beige); }
+.button.small { min-height: 44px; padding: 8px 16px; font-size: 14px; }
+select, input[type=search] { display: block; width: 100%; min-height: 44px; padding: 6px 12px; border: 1px solid var(--edge); border-radius: 6px; background: var(--white); }
+input[type=search] { padding-left: 38px; background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%234e342e' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 12px center; }
+
+/* Chips de estado: o texto sempre diz o estado, a cor só reforça */
+.chip { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; padding: 1px 12px; border: 1px solid var(--edge-green); border-radius: 999px; background: var(--ok-bg); font-size: 13px; font-weight: 650; white-space: nowrap; }
+.chip.warn { border-color: var(--edge-warn); background: var(--warn-bg); color: #5c3b00; }
+.chip.neutral { border-color: var(--edge); background: transparent; color: var(--muted); font-weight: 400; }
+
+/* Marcas dos critérios: glifo e forma diferentes, não só cor */
+.mark { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 700; line-height: 1; }
+.mark.met { background: var(--button-fill); }
+.mark.partially_met { background: var(--warn); }
+.mark.not_met { background: var(--error); }
+.mark.not_assessed { background: transparent; border: 1.5px solid var(--muted); color: var(--muted); }
+
+/* Cabeçalho da página */
+.page-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; }
+.page-head p { margin: 4px 0 0; color: var(--muted); }
+h1[tabindex="-1"]:focus { outline: none; }
+
+/* Layout: lista + resumo, o mesmo padrão do Perfil */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 40px; align-items: start; }
+.aside { position: sticky; top: 16px; }
+
+/* Filtros */
+.tools { display: grid; grid-template-columns: minmax(0, 1fr) 190px 190px; gap: 8px; margin-bottom: 8px; }
+.tools label { display: block; position: relative; }
+.segmented { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.segmented button { min-height: 44px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; font-size: 14px; cursor: pointer; }
+.segmented button:hover { border-color: var(--brown); }
+.segmented button[aria-pressed="true"] { border-color: var(--button-fill); background: var(--button-fill); color: #fff; font-weight: 650; }
+.segmented button small { font-size: 12px; opacity: .8; margin-left: 4px; }
+.list-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; margin: 4px 0 0; padding-bottom: 6px; }
+.list-meta p { margin: 0; max-width: none; }
+
+/* Lista densa: uma linha por sessão, a linha inteira é o botão */
+.month { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; margin: 0; padding: 8px 8px 6px; border-bottom: 1px solid var(--line); background: var(--paper); font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rows { list-style: none; margin: 0 0 12px; padding: 0; }
+.row-date .row-count { display: none; }
+.row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 56px 152px 14px; align-items: center; gap: 0 12px; min-height: 44px; padding: 6px 8px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
+.row:hover { background: var(--beige); }
+.row-date { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.row-title { margin: 0; max-width: none; font-size: 14.5px; font-weight: 600; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-count { font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; }
+.row-status { display: flex; justify-content: flex-end; }
+.row-status .chip { min-height: 24px; padding-inline: 10px; font-size: 12px; }
+.row::after { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-top: 2px solid var(--muted); transform: rotate(45deg); justify-self: end; }
+.pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 12px 0 4px; }
+.pg-nums { display: flex; align-items: center; gap: 4px; }
+.pg-num, .pg-step { min-width: 44px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; background: transparent; font-size: 14px; cursor: pointer; }
+.pg-num:hover, .pg-step:hover:not(:disabled) { border-color: var(--brown); }
+.pg-num[aria-current="page"] { border-color: var(--button-fill); background: var(--button-fill); color: #fff; font-weight: 650; }
+.pg-step:disabled { opacity: .45; cursor: not-allowed; }
+.pg-gap { padding: 0 2px; color: var(--muted); }
+.pg-status { display: none; font-size: 13px; color: var(--muted); }
+
+.panel { margin-bottom: 24px; padding: 24px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.empty h2 { margin-bottom: 8px; }
+
+/* Resumo das avaliações */
+.sum-card { padding: 16px 18px; border: 1px solid var(--edge-green); border-radius: 10px; background: var(--card); }
+.sum-card h2 { font: 650 13px/1.3 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0 0 2px; max-width: none; }
+.headline strong { font: 400 36px/1.1 var(--serif); letter-spacing: -.02em; white-space: nowrap; }
+.headline span { font-size: 14px; color: var(--muted); }
+.scope { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+.sub { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.criterion { padding-top: 10px; }
+.criterion-head { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.criterion-head strong { font-weight: 650; }
+.bar { display: flex; height: 10px; margin-top: 5px; border-radius: 5px; overflow: hidden; background: var(--beige); }
+.bar span { display: block; height: 100%; }
+.bar .met { background: var(--button-fill); }
+.bar .partially_met { background: repeating-linear-gradient(135deg, var(--warn) 0 3px, #b98a3a 3px 6px); }
+.bar .not_met { background: var(--error); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
+.legend li { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 8px; border-radius: 2px; display: inline-block; }
+.legend .met { background: var(--button-fill); }
+.legend .partially_met { background: repeating-linear-gradient(135deg, var(--warn) 0 3px, #b98a3a 3px 6px); }
+.legend .not_met { background: var(--error); }
+/* Evolução por mês */
+.trend { display: flex; align-items: flex-end; gap: 4px; height: 96px; margin-top: 8px; }
+.trend-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+.trend-col .val { font-size: 10.5px; line-height: 1.2; color: var(--muted); }
+.trend-col .col { width: 100%; max-width: 26px; border-radius: 3px 3px 0 0; background: var(--button-fill); }
+.trend-col .col.empty { background: var(--beige); }
+.trend-col .m { margin-top: 3px; font-size: 11px; color: var(--muted); text-transform: capitalize; }
+.basis { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.5; color: var(--muted); max-width: none; }
+.how { margin-top: 8px; }
+.how summary { min-height: 44px; display: flex; align-items: center; color: var(--link); cursor: pointer; font-size: 14px; list-style: none; }
+.how summary::-webkit-details-marker { display: none; }
+.how summary::after { content: ''; width: 7px; height: 7px; margin-left: 10px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform .15s; }
+.how[open] summary::after { transform: rotate(-135deg); }
+.how p { font-size: 13px; line-height: 1.5; margin-bottom: 8px; }
+.aside > details > summary { display: none; }
+
+/* Detalhe da sessão: troca de mensagens compacta */
+.crumb { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: 14px; }
+.detail-head h1 { font-size: clamp(22px, 2.6vw, 28px); line-height: 1.15; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+/* A sessão ocupa a altura útil da tela (cabeçalho + respiro); só a conversa rola */
+.session { display: flex; flex-direction: column; height: max(480px, calc(100dvh - var(--top, 0px) - 112px)); }
+.crumbrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; }
+.crumbrow .pager { display: flex; gap: 0 20px; margin: 0; }
+.chat { display: flex; flex-direction: column; gap: 4px; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-top: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.msg { max-width: min(84%, 720px); margin: 0; padding: 7px 12px 6px; border-radius: 14px; font-size: 14px; line-height: 1.45; }
+.msg p { margin: 0; max-width: none; white-space: pre-line; overflow-wrap: anywhere; }
+/* Texto longo: recolhido em poucas linhas, com o tamanho exato no botão */
+.msg p.clamp:not(.open), .fbk-note p.clamp:not(.open) { white-space: normal; }
+.clamp:not(.open) { display: -webkit-box; line-clamp: var(--lines, 6); -webkit-line-clamp: var(--lines, 6); -webkit-box-orient: vertical; overflow: hidden; }
+.clamp.clamped:not(.open) { -webkit-mask-image: linear-gradient(#000 calc(100% - 1.6em), transparent); mask-image: linear-gradient(#000 calc(100% - 1.6em), transparent); }
+.more-link { display: block; min-height: 44px; margin: -10px 0 -12px; padding: 0; border: 0; background: none; color: var(--link); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.msg.a .more-link { margin-left: auto; }
+.turn { display: flex; flex-direction: column; gap: 4px; }
+.turn + .turn { margin-top: 10px; }
+.turn[hidden] { display: none; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; margin-top: 8px; padding: 0 0 4px; background: var(--paper); border-bottom: 1px solid var(--line); }
+.toolbar > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
+.toolbar .chipbtn { min-height: 44px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; font-size: 13px; cursor: pointer; }
+.toolbar .chipbtn[aria-pressed="true"] { border-color: var(--button-fill); background: var(--button-fill); color: #fff; font-weight: 650; }
+.toolbar .chipbtn:hover { border-color: var(--brown); }
+.toolbar p { margin: 0; font-size: 13px; color: var(--muted); max-width: none; }
+.msg .by { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); }
+.msg.q { align-self: flex-start; border-bottom-left-radius: 4px; background: var(--beige); }
+.msg.a { align-self: flex-end; border-bottom-right-radius: 4px; border: 1px solid var(--ok-line); background: var(--ok-bg); }
+.msg.a .by { text-align: right; }
+.gap { height: 8px; }
+.fbk { align-self: flex-end; max-width: min(84%, 720px); margin: 0 0 2px; padding: 6px 10px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); font-size: 13px; line-height: 1.45; }
+.fbk-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; margin-bottom: 4px; font-size: 11px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.fbk-head span:last-child { font-weight: 400; letter-spacing: 0; text-transform: none; }
+.pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.pill { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 1px 9px 1px 4px; border: 1px solid var(--ok-line); border-radius: 999px; background: var(--ok-bg); font-size: 12px; white-space: nowrap; }
+.pill .mark { width: 16px; height: 16px; font-size: 10px; }
+.pill.partially_met { border-color: #e1c88f; background: var(--warn-bg); }
+.pill.not_met { border-color: #dba9a4; background: var(--err-bg); }
+.pill.not_assessed { border-color: var(--line); background: transparent; color: var(--muted); }
+.fbk-note { margin: 6px 0 0; padding-left: 8px; border-left: 3px solid var(--line); font-size: 13px; line-height: 1.45; max-width: none; }
+.fbk-note p { margin: 0; max-width: none; white-space: pre-line; overflow-wrap: anywhere; }
+.wait { align-self: flex-end; max-width: min(84%, 720px); margin: 0 0 2px; padding: 5px 10px; border: 1px dashed var(--line); border-radius: 10px; font-size: 12.5px; color: var(--muted); }
+.wait.warn { border-color: var(--edge-warn); background: var(--warn-bg); color: #5c3b00; }
+.pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 24px; max-width: 760px; margin-top: 8px; font-size: 14px; }
+.pager a { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* Notas do protótipo */
+.notes { margin-top: 40px; padding: 16px 20px; border: 1px dashed var(--edge); border-radius: 10px; font-size: 14px; }
+.notes summary { min-height: 44px; display: flex; align-items: center; font-weight: 650; cursor: pointer; }
+.notes ul { margin: 0; padding-left: 20px; }
+.notes li { margin-bottom: 6px; }
+
+/* Rodapé: mesma estrutura do rodapé das landings */
+.site-footer { border-top: 1px solid var(--line); background: var(--paper); }
+.site-footer .container { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 24px 40px; padding-block: 32px 40px; }
+.footer-brand { max-width: 34ch; }
+.footer-brand img { display: block; height: 96px; width: auto; margin-bottom: 8px; }
+.footer-brand p { margin: 0; }
+.footer-nav { display: grid; grid-template-columns: repeat(2, minmax(0, auto)); gap: 0 40px; }
+.footer-nav a { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; color: var(--brown); }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; gap: 0; }
+  .aside { position: static; order: -1; margin-bottom: 16px; }
+  .aside > details > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 6px 16px; border: 1px solid var(--edge-green); border-radius: 10px; background: var(--card); cursor: pointer; list-style: none; }
+  .aside > details > summary::-webkit-details-marker { display: none; }
+  .aside > details > summary::after { content: ''; flex: none; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform .15s; }
+  .aside > details[open] > summary::after { transform: rotate(-135deg); }
+  .aside > details[open] > summary { margin-bottom: 10px; }
+  .sum-summary-title { font-weight: 650; }
+  .sum-summary-sub { display: block; font-size: 13px; color: var(--muted); }
+  .sum-card h2 { display: none; }
+}
+@media (max-width: 599px) {
+  .site-nav a, .site-nav button { padding: 0 8px; }
+  .site-nav .sep { display: none; }
+  .tools { grid-template-columns: 1fr 1fr; }
+  .tools label:first-child { grid-column: 1 / -1; }
+  .row { grid-template-columns: minmax(0, 1fr) auto 14px; grid-template-areas: "meta status chev" "title title chev"; gap: 2px 10px; padding-block: 8px; }
+  .row-date { grid-area: meta; font-size: 12px; }
+  .row-date .row-count { display: inline; margin-left: 6px; text-align: left; font-size: 12px; }
+  .row > .row-count { display: none; }
+  .row-title { grid-area: title; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .row-status { grid-area: status; }
+  .row::after { grid-area: chev; }
+  .pg-nums { display: none; }
+  .pg-status { display: inline; }
+  .pagination { justify-content: space-between; }
+  .panel { padding: 18px; }
+  .chat { padding: 10px; }
+  .msg, .fbk, .wait { max-width: 94%; }
+  .footer-nav { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="proto" role="navigation" aria-label="Estados do protótipo">
+  <div class="container"><strong>Protótipo (dados fictícios):</strong>
+    <a href="#historico">Histórico · 119 sessões</a>
+    <a href="#poucas">Histórico · 8 sessões</a>
+    <a href="#vazio">Histórico · vazio</a>
+    <a href="#sessao/s1">Sessão · completa</a>
+    <a href="#sessao/s2">Sessão · pontos de atenção</a>
+    <a href="#sessao/s3">Sessão · aguardando o agente</a>
+    <a href="#sessao/s4">Sessão · só no portal</a>
+    <a href="#sessao/s6">Sessão · agente falhou</a>
+    <a href="#sessao/s8">Sessão · mensagens longas</a>
+  </div>
+</div>
+
+<header class="container site-header">
+  <a class="brand" href="#historico" aria-label="AskHuman, início">
+    <img class="brand-monogram" src="../../src/expert-landing/brand/askhuman-monogram.svg" alt="" width="27" height="27">
+    <img src="../../src/expert-landing/brand/askhuman-wordmark.svg" alt="AskHuman" width="182" height="30">
+  </a>
+  <nav class="site-nav" aria-label="Navegação do especialista">
+    <a href="#">Perfil</a>
+    <a href="#historico" id="nav-history" aria-current="page">Histórico</a>
+    <a href="#">Configurações</a>
+    <span class="sep" aria-hidden="true"></span>
+    <form class="language-picker" method="get"><label class="sr-only" for="language">Idioma</label><select id="language" name="lang"><option value="en" lang="en" aria-label="English" title="English">EN</option><option value="pt-BR" lang="pt-BR" aria-label="Português" title="Português" selected>PT</option></select></form>
+    <span class="sep" aria-hidden="true"></span>
+    <button class="signout" type="button">Sair</button>
+  </nav>
+</header>
+
+<main class="container" id="app"></main>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-brand">
+      <a class="brand" href="#historico" aria-label="AskHuman, início"><img src="../../src/expert-landing/brand/askhuman-logo.svg" alt="AskHuman" width="230" height="120" loading="lazy"></a>
+      <p class="micro" lang="en">Connecting human expertise and artificial intelligence.</p>
+    </div>
+    <nav class="footer-nav" aria-label="Rodapé">
+      <a href="#">Para especialistas</a>
+      <a href="#">Privacidade</a>
+      <a href="#">Termos de uso</a>
+      <a href="mailto:support@askhuman.com">support@askhuman.com</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+/* ---------- Dados fictícios ----------
+   O agente sempre avalia cada resposta; enviar a avaliação ao WhatsApp é opcional (campo `wa`).
+   O portal mostra os critérios e o comentário preparado para o especialista. O comentário interno e os
+   sinais de segurança do agente nunca existem aqui.
+   Estados: received (avaliação registrada), pending (o agente ainda não registrou), missing (o agente falhou em registrar),
+   none (a sessão terminou sem resposta enviada). */
+const NOW = new Date('2026-11-23T12:00:00-03:00');
+const CRITERIA = [
+  ['relevance', 'Relevância'],
+  ['completeness', 'Completude'],
+  ['clarity', 'Clareza'],
+  ['usefulness', 'Utilidade'],
+];
+const LEVEL = {
+  met: { label: 'Atendido', short: '', glyph: '✓' },
+  partially_met: { label: 'Parcialmente atendido', short: 'parcial', glyph: '~' },
+  not_met: { label: 'Não atendido', short: 'não atendido', glyph: '✕' },
+  not_assessed: { label: 'Não avaliado', short: 'não avaliado', glyph: '–' },
+};
+const M = 'met', P = 'partially_met', N = 'not_met', X = 'not_assessed';
+const fb = (relevance, completeness, clarity, usefulness, comment) => ({ criteria: { relevance, completeness, clarity, usefulness }, comment });
+
+/* Sessões escritas à mão: cobrem cada estado */
+const SESSIONS = [
+  { id: 's1', at: '2026-11-22T14:10:00-03:00', state: 'received', wa: true,
+    summary: 'Escolha entre fila gerenciada e broker próprio para processar pedidos',
+    rounds: [
+      { asked: '2026-11-22T14:12:00-03:00', q: 'Um sistema de pedidos recebe picos de 300 mensagens por segundo. Faz sentido usar uma fila gerenciada ou operar um broker próprio?', answered: '2026-11-22T14:26:00-03:00', a: 'Com esse volume e uma equipe pequena, eu começaria por uma fila gerenciada. O custo de operar o broker só compensa quando você precisa de ordenação rígida ou latência muito baixa.', fb: fb(M, M, M, M, 'Resposta direta e com o critério de decisão que faltava. Ajudou a descartar o broker próprio.') },
+      { asked: '2026-11-22T14:31:00-03:00', q: 'E como lidar com mensagens duplicadas quando o consumidor reprocessa depois de uma falha?', answered: '2026-11-22T14:44:00-03:00', a: 'Torne o consumidor idempotente: guarde o identificador da mensagem processada e ignore repetições. Entrega duplicada é normal nesse tipo de fila.', fb: fb(M, P, M, M, 'Explicou a ideia certa. Faltou dizer por quanto tempo guardar os identificadores.') },
+      { asked: '2026-11-22T14:50:00-03:00', q: 'Quanto tempo devo guardar esses identificadores?', answered: '2026-11-22T14:58:00-03:00', a: 'Pelo menos o dobro do maior atraso possível de reentrega. Na prática, de 24 a 72 horas cobre quase tudo.', fb: fb(M, M, M, M, 'Fechou a lacuna da pergunta anterior, com uma faixa de valores utilizável.') },
+    ] },
+  { id: 's2', at: '2026-11-20T10:02:00-03:00', state: 'received', wa: true,
+    summary: 'Revisão de um plano de migração de banco de dados sem parada',
+    rounds: [
+      { asked: '2026-11-20T10:05:00-03:00', q: 'O plano é copiar os dados, ativar a escrita dupla por uma semana e depois trocar a leitura. Existe algum risco que não estou vendo?', answered: '2026-11-20T10:31:00-03:00', a: 'O maior risco é divergência silenciosa entre as duas bases. Compare amostras periodicamente e tenha um caminho de volta testado antes de trocar a leitura.', fb: fb(M, P, P, M, 'Apontou o risco principal. A resposta ficou curta para a complexidade da migração e usou termos que o agente teve de interpretar.') },
+      { asked: '2026-11-20T10:40:00-03:00', q: 'Como comparar as duas bases sem sobrecarregar a produção?', answered: '2026-11-20T10:52:00-03:00', a: 'Faça amostragem por faixas de identificador, em horário de menor uso, e compare contagens e somas de verificação antes de comparar linha a linha.', fb: fb(M, M, M, X, 'Boa resposta. Não foi possível avaliar a utilidade, porque a decisão ainda depende de testes.') },
+      { asked: '2026-11-20T11:05:00-03:00', q: 'Vale migrar tudo de uma vez ou por partes?', answered: '2026-11-20T11:20:00-03:00', a: 'Por partes. Comece pela tabela de menor risco e use o aprendizado nas seguintes.', fb: fb(M, N, M, P, 'Não explicou como dividir as partes nem em que ordem, que era o centro da pergunta.') },
+    ] },
+  { id: 's3', at: '2026-11-22T18:20:00-03:00', state: 'pending', wa: false,
+    summary: 'Boas práticas de cache em uma API de consulta com muitos acessos de leitura',
+    rounds: [
+      { asked: '2026-11-22T18:22:00-03:00', q: 'Uma API de consulta recebe muito mais leitura do que escrita. Onde faz mais sentido colocar o cache: na aplicação ou na borda?', answered: '2026-11-22T18:40:00-03:00', a: 'Se a resposta é a mesma para muita gente, na borda. Se depende do usuário, na aplicação, com chave que inclua o que varia. Comece pela borda e meça.', fb: null },
+    ] },
+  { id: 's4', at: '2026-11-12T09:15:00-03:00', state: 'received', wa: false,
+    summary: 'Estratégia de testes para uma integração com um provedor de pagamentos',
+    rounds: [
+      { asked: '2026-11-12T09:17:00-03:00', q: 'Como testar uma integração com um provedor de pagamentos sem depender do ambiente real dele?', answered: '2026-11-12T09:33:00-03:00', a: 'Use o ambiente de testes do provedor para o fluxo principal e um simulador local para falhas e tempo esgotado. Registre as respostas reais para repetir nos testes automáticos.', fb: fb(M, M, M, M, 'Cobriu o fluxo principal e as falhas. Deu um caminho prático para automatizar.') },
+      { asked: '2026-11-12T09:40:00-03:00', q: 'Vale a pena testar também os webhooks?', answered: '2026-11-12T09:49:00-03:00', a: 'Sim, principalmente a repetição e a chegada fora de ordem. É onde costumam aparecer os defeitos.', fb: fb(M, M, M, M, null) },
+    ] },
+  { id: 's5', at: '2026-11-03T18:40:00-03:00', state: 'received', wa: false,
+    summary: 'Dúvida sobre versionamento de contratos de uma API pública',
+    rounds: [
+      { asked: '2026-11-03T18:42:00-03:00', q: 'Como evoluir uma API pública sem quebrar quem já a usa?', answered: '2026-11-03T19:05:00-03:00', a: 'Só acrescente campos, nunca mude o sentido de um existente e anuncie a retirada de algo com prazo claro. Uma versão nova só se não houver outro caminho.', fb: fb(M, M, P, M, 'Boa orientação. Alguns termos ficaram abstratos; um exemplo de mudança segura ajudaria.') },
+    ] },
+  { id: 's6', at: '2026-10-28T11:00:00-03:00', state: 'missing', wa: false,
+    summary: 'Estratégia de deploy gradual para um serviço com muitos clientes',
+    rounds: [
+      { asked: '2026-10-28T11:02:00-03:00', q: 'Como liberar uma mudança arriscada para uma parte dos clientes antes de todos?', answered: '2026-10-28T11:20:00-03:00', a: 'Use uma liberação gradual por porcentagem, comece com clientes internos e acompanhe erros e latência antes de ampliar.', fb: null },
+    ] },
+  { id: 's7', at: '2026-10-20T15:00:00-03:00', state: 'none', wa: false,
+    summary: 'Escolha de índices para uma consulta lenta em uma tabela grande', rounds: [] },
+];
+
+/* Mais 111 sessões geradas de forma determinística, só para mostrar a lista em escala */
+function mulberry(seed) { return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const rand = mulberry(20261123);
+const pick = list => list[Math.floor(rand() * list.length)];
+const SUBJECTS = ['Dimensionamento de filas', 'Estratégia de cache', 'Plano de migração de banco', 'Versionamento de API', 'Índices de banco de dados', 'Observabilidade de serviços', 'Testes de integração', 'Tratamento de erros em pagamentos', 'Idempotência em webhooks', 'Limites de taxa em APIs', 'Arquitetura orientada a eventos', 'Escolha de linguagem para um serviço', 'Segurança de tokens de acesso', 'Gestão de configuração', 'Liberação gradual de mudanças'];
+const QUALS = ['em um sistema de pedidos', 'para uma API pública', 'em uma equipe pequena', 'com picos de acesso', 'em um sistema legado', 'para um produto novo'];
+const FOLLOW = [['Existe algum risco que eu deva observar?', 'O maior risco é decidir sem medir. Defina um critério de sucesso antes de mudar.'], ['E como validar depois?', 'Compare as mesmas métricas antes e depois e mantenha um caminho de volta.'], ['Vale fazer isso de uma vez ou por etapas?', 'Por etapas. Comece pelo caso de menor risco e use o aprendizado nos demais.']];
+const COMMENTS = {
+  met: ['Resposta direta e útil.', 'Cobriu o que era preciso, com critério claro.', 'Clara e objetiva. Ajudou a decidir.'],
+  partially_met: ['Boa direção, mas faltou detalhar um ponto.', 'Ficou curta para a complexidade do caso.'],
+  not_met: ['Não tratou do ponto central da pergunta.'],
+};
+const level = () => { const r = rand(); return r < .8 ? M : r < .93 ? P : r < .97 ? N : X; };
+const worstOf = criteria => { const v = Object.values(criteria); return v.includes(N) ? 'not_met' : v.includes(P) ? 'partially_met' : 'met'; };
+let clock = NOW.getTime() - 36e5 * 3;
+for (let i = 0; i < 111; i++) {
+  clock -= (0.3 + rand() * 2.1) * 864e5;
+  const at = new Date(clock), subject = SUBJECTS[i % 15], qual = QUALS[(i * 7 + Math.floor(i / 15)) % 6];
+  const none = rand() < .05, missing = !none && rand() < .035, pending = !none && !missing && (NOW - at) < 2.5 * 864e5 && rand() < .6;
+  const count = none ? 0 : 1 + Math.floor(rand() * rand() * 4.4);
+  const rounds = Array.from({ length: count }, (_, j) => {
+    const asked = new Date(at.getTime() + j * 25 * 6e4), answered = new Date(asked.getTime() + (5 + rand() * 18) * 6e4);
+    const [fq, fa] = FOLLOW[(j + i) % 3];
+    let feedback = null;
+    if (!missing && !pending) {
+      const c = Object.fromEntries(CRITERIA.map(([k]) => [k, level()]));
+      feedback = { criteria: c, comment: rand() < .88 ? pick(COMMENTS[worstOf(c)]) : null };
+    }
+    return { asked: asked.toISOString(), answered: answered.toISOString(),
+      q: j === 0 ? `Como você abordaria ${subject.toLowerCase()} ${qual}?` : fq,
+      a: j === 0 ? `Eu começaria medindo o cenário atual e só então escolheria a solução. Em ${subject.toLowerCase()}, o mais comum é partir da opção mais simples e evoluir quando houver evidência.` : fa, fb: feedback };
+  });
+  SESSIONS.push({ id: `g${i + 1}`, at: at.toISOString(), summary: `${subject} ${qual}`, rounds, wa: rand() < .6,
+    state: none ? 'none' : missing ? 'missing' : pending ? 'pending' : 'received' });
+}
+/* Sessão de mensagens longas: pergunta e resposta no limite do tamanho, comentário longo e 14 rodadas */
+const TOKEN = 'idempotency_key_8f3a9c2e7b1d4a6f9e0c5b3a2d1f8e7c6b5a4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6';
+const LONG_Q = [
+  'Contexto: estamos reestruturando o processamento de pedidos de uma loja virtual de médio porte. Hoje um único serviço recebe o pedido, valida o estoque, cobra o pagamento, emite a nota fiscal e avisa o cliente, tudo na mesma requisição. Nos dias de promoção a requisição passa de 20 segundos, o tempo esgotado do cliente provoca tentativas repetidas e passamos a ver pedidos duplicados e notas emitidas em dobro.',
+  'Fatos:\n- O volume médio é de 40 pedidos por minuto e chega a 600 por minuto nas promoções.\n- A cobrança usa um provedor externo que responde em 2 a 9 segundos e às vezes devolve erro temporário.\n- A emissão da nota depende de um serviço da contabilidade que fica indisponível por alguns minutos toda madrugada.\n- O estoque fica em um banco relacional e a leitura do saldo é feita sem trava.\n- Cada tentativa repetida gera uma chave nova, como ' + TOKEN + ', e por isso o provedor não reconhece a repetição.',
+  'Hipóteses:\n- Separar o pedido em etapas assíncronas com uma fila entre elas deve reduzir o tempo de resposta.\n- Uma chave de idempotência estável por pedido deve eliminar a cobrança duplicada.\n- Reservar o estoque antes da cobrança pode evitar a venda de itens que acabaram.',
+  'Perguntas:\n1. Qual é a ordem mais segura das etapas: reservar, cobrar, emitir a nota e avisar?\n2. Como desfazer a reserva de estoque quando a cobrança falha depois de uma espera longa?\n3. Em que ponto a nota fiscal deve ser emitida: antes ou depois da confirmação do pagamento?\n4. Como tratar o aviso ao cliente para que ele não receba duas mensagens quando uma etapa é repetida?\n5. Faz sentido guardar o estado do pedido em uma tabela própria ou em eventos?',
+  'Restrições: a equipe tem três pessoas, não podemos parar a loja durante a mudança e o provedor de pagamento não será trocado neste semestre.',
+].join('\n\n');
+const LONG_A = [
+  'Pelo que você descreve, o problema central não é o volume, é fazer tudo na mesma requisição. Eu separaria o pedido em estados e deixaria cada etapa ser repetida com segurança.',
+  'Ordem sugerida: 1) aceitar o pedido e responder logo ao cliente com o estado “recebido”; 2) reservar o estoque com prazo de validade; 3) cobrar com a chave de idempotência do pedido; 4) só então emitir a nota; 5) avisar o cliente. A reserva vem antes da cobrança porque desfazer uma reserva é barato e estornar uma cobrança não é.',
+  'Chave de idempotência: gere uma única vez, na criação do pedido, e use sempre a mesma em todas as tentativas. Guarde-a junto do pedido. Se o provedor aceitar a chave, repetições passam a devolver o resultado da primeira. Se não aceitar, consulte o estado da cobrança antes de tentar de novo.',
+  'Reserva de estoque: dê um prazo (por exemplo, 15 minutos) e libere sozinha quando vencer. Assim, uma cobrança que demora ou falha não deixa o item preso. Quando a cobrança é confirmada depois do prazo, refaça a reserva e, se o item acabou, estorne e avise o cliente.',
+  'Nota fiscal: emita depois da confirmação do pagamento, nunca antes. Como o serviço da contabilidade cai de madrugada, coloque a emissão em uma fila com tentativas espaçadas. O pedido pode ficar como “pago, nota pendente” sem prejuízo para o cliente.',
+  'Aviso ao cliente: trate cada aviso como um pedaço de trabalho com identificador próprio e registre quando foi enviado. Antes de enviar, confira o registro. Assim uma etapa repetida não gera mensagem duplicada.',
+  'Estado do pedido: eu usaria uma tabela própria com o estado atual e um histórico das mudanças. Eventos puros dão mais flexibilidade, mas custam mais para uma equipe de três pessoas. Comece pela tabela e só migre se precisar de reconstruir o passado.',
+  'Para a migração sem parada: ligue o novo fluxo para uma pequena fração dos pedidos, compare os resultados com o fluxo antigo por alguns dias e só então amplie. Mantenha o caminho antigo funcionando até ter confiança.',
+].join('\n\n');
+const LONG_C = 'Resposta muito completa e bem organizada. Tratou cada uma das cinco perguntas na ordem em que foram feitas, deu a justificativa de cada escolha e apontou o que fazer quando algo falha no meio do caminho. A ordem sugerida das etapas e a explicação sobre reservar o estoque antes da cobrança resolveram a dúvida principal do agente. A orientação sobre a chave de idempotência foi precisa e incluiu o caso em que o provedor não a aceita, que era um risco real no contexto descrito. O agente também aproveitou a sugestão de migrar por fração dos pedidos para montar o plano de implantação. Um ponto de melhoria: a resposta não estimou o esforço de cada etapa para uma equipe de três pessoas, e isso teria ajudado a priorizar. No geral, a resposta cobriu o que era preciso, foi clara apesar do tamanho e foi decisiva para a decisão.';
+const longRounds = Array.from({ length: 14 }, (_, j) => {
+  const asked = new Date(Date.parse('2026-11-21T19:00:00-03:00') + j * 22 * 6e4), answered = new Date(asked.getTime() + (6 + (j % 5) * 3) * 6e4);
+  const [fq, fa] = FOLLOW[j % 3];
+  const criteria = { relevance: M, completeness: M, clarity: M, usefulness: M };
+  if (j === 3) criteria.completeness = P;
+  if (j === 9) { criteria.relevance = N; criteria.usefulness = P; }
+  if (j === 6) criteria.clarity = X;
+  return { asked: asked.toISOString(), answered: answered.toISOString(),
+    q: j === 0 ? LONG_Q : `${fq} (parte ${j + 1})`,
+    a: j === 0 ? LONG_A : j === 5 ? `${fa} ${fa} ${fa} ${fa} ${fa}` : fa,
+    fb: { criteria, comment: j === 0 ? LONG_C : j === 3 ? 'Faltou dizer como dividir o trabalho entre as etapas.' : j === 9 ? 'Respondeu a outra pergunta e não ajudou a decidir.' : j % 4 === 1 ? null : pick(COMMENTS.met) } };
+});
+SESSIONS.push({ id: 's8', at: '2026-11-21T19:00:00-03:00', state: 'received', wa: true,
+  summary: 'Revisão completa de uma arquitetura de processamento de pedidos, com perguntas e respostas detalhadas', rounds: longRounds });
+SESSIONS.sort((x, y) => new Date(y.at) - new Date(x.at));
+const HAND = SESSIONS.filter(s => /^s\d/.test(s.id));
+
+/* ---------- Utilidades ---------- */
+const $app = document.getElementById('app');
+const h = (tag, attrs = {}, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === false || v == null) continue;
+    if (k === 'class') el.className = v; else if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(kid));
+  return el;
+};
+const fmtDay = d => new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' }).format(new Date(d)).replace('.', '');
+const fmtFull = d => new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(d));
+const fmtHour = d => new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date(d));
+const fmtMonth = d => { const s = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(d)); return s.charAt(0).toUpperCase() + s.slice(1); };
+const monthKey = d => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; };
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const mark = level => h('span', { class: `mark ${level}`, 'aria-hidden': 'true' }, LEVEL[level].glyph);
+
+function stats(s) {
+  let met = 0, assessed = 0, attention = 0;
+  for (const r of s.rounds) if (r.fb) for (const [key] of CRITERIA) {
+    const v = r.fb.criteria[key];
+    if (v === M) met++;
+    if (v !== X) assessed++;
+    if (v === P || v === N) attention++;
+  }
+  return { met, assessed, attention };
+}
+
+/* ---------- Resumo das avaliações ---------- */
+function summaryOf(list) {
+  const counts = Object.fromEntries(CRITERIA.map(([key]) => [key, { met: 0, partially_met: 0, not_met: 0, not_assessed: 0 }]));
+  const months = new Map();
+  let answers = 0, withFeedback = 0, pending = 0, missing = 0, met = 0, assessed = 0, unassessed = 0;
+  for (const s of list) for (const r of s.rounds) {
+    answers++;
+    if (r.fb) {
+      withFeedback++;
+      const month = months.get(monthKey(s.at)) ?? { met: 0, assessed: 0, at: s.at }; months.set(monthKey(s.at), month);
+      for (const [key] of CRITERIA) {
+        const v = r.fb.criteria[key]; counts[key][v]++;
+        if (v === X) unassessed++; else { assessed++; month.assessed++; }
+        if (v === M) { met++; month.met++; }
+      }
+    } else if (s.state === 'pending') pending++; else missing++;
+  }
+  return { counts, months, answers, withFeedback, pending, missing, met, assessed, unassessed };
+}
+
+function summaryCard(list, filtered) {
+  const s = summaryOf(list);
+  const body = [];
+  if (s.withFeedback === 0) {
+    body.push(h('p', { class: 'basis', style: 'border:0;padding:0;margin:0' },
+      list.length ? 'Nenhuma resposta da lista tem avaliação do agente.' : 'As suas avaliações aparecem aqui depois da primeira sessão avaliada.'));
+  } else {
+    body.push(h('p', { class: 'headline' }, h('strong', {}, `${s.met} de ${s.assessed}`), h('span', {}, 'critérios atendidos')));
+    body.push(h('p', { class: 'scope' }, filtered ? 'Considera só as sessões da lista, com os filtros aplicados.' : 'Considera todas as suas sessões.'));
+    for (const [key, label] of CRITERIA) {
+      const c = s.counts[key], total = c.met + c.partially_met + c.not_met;
+      body.push(h('div', { class: 'criterion' },
+        h('div', { class: 'criterion-head' }, h('strong', {}, label), h('span', { class: 'micro' }, total ? `${c.met} de ${total} atendidos` : 'Sem avaliação')),
+        h('div', { class: 'bar', role: 'img', 'aria-label': `${label}: ${c.met} atendidos, ${c.partially_met} parcialmente, ${c.not_met} não atendidos` },
+          ['met', 'partially_met', 'not_met'].map(level => c[level] ? h('span', { class: level, style: `width:${(c[level] / total) * 100}%` }) : null))));
+    }
+    body.push(h('ul', { class: 'legend', 'aria-label': 'Legenda' },
+      ['met', 'partially_met', 'not_met'].map(level => h('li', {}, h('i', { class: level }), LEVEL[level].label))));
+
+    /* Evolução por mês: só aparece com dois meses ou mais */
+    const keys = [...s.months.keys()].sort();
+    if (keys.length > 1) {
+      body.push(h('p', { class: 'sub' }, 'Atendidos por mês'));
+      body.push(h('div', { class: 'trend', role: 'img',
+        'aria-label': 'Porcentagem de critérios atendidos por mês: ' + keys.map(k => { const m = s.months.get(k); return `${fmtMonth(m.at)}, ${Math.round(m.met / m.assessed * 100)}%`; }).join('; ') },
+        keys.map(k => { const m = s.months.get(k), pct = Math.round(m.met / m.assessed * 100);
+          return h('div', { class: 'trend-col', 'aria-hidden': 'true' }, h('span', { class: 'val' }, `${pct}%`),
+            h('span', { class: 'col', style: `height:${Math.max(3, pct * .6)}px` }),
+            h('span', { class: 'm' }, new Intl.DateTimeFormat('pt-BR', { month: 'short' }).format(new Date(m.at)).replace('.', ''))); })));
+    }
+  }
+  body.push(h('details', { class: 'how' },
+    h('summary', {}, 'Como funciona a avaliação'),
+    h('p', {}, 'O agente que consultou você avalia cada resposta e a avaliação aparece aqui. Ao fim da sessão, você também pode receber a avaliação no WhatsApp, respondendo SIM ao aviso.'),
+    h('p', {}, 'Se o agente não registrar a avaliação, por uma falha, a resposta aparece sem feedback. É a avaliação do agente, não uma verificação do AskHuman.')));
+
+  const sub = s.withFeedback ? `${s.met} de ${s.assessed} critérios atendidos` : 'Sem avaliações ainda';
+  const prev = document.getElementById('sum-details');
+  return h('aside', { class: 'aside', id: 'aside', 'aria-label': 'Suas avaliações' },
+    h('details', { id: 'sum-details', open: prev ? prev.open : innerWidth > 900 },
+      h('summary', {}, h('span', {}, h('span', { class: 'sum-summary-title' }, 'Suas avaliações'), h('span', { class: 'sum-summary-sub' }, sub))),
+      h('div', { class: 'sum-card' }, h('h2', {}, 'Suas avaliações'), body)));
+}
+
+/* ---------- Histórico ---------- */
+const PAGE = 20;
+const ui = { filter: 'all', period: 'all', sort: 'recent', q: '', page: 1 };
+const FILTERS = [['all', 'Todas'], ['ok', 'Tudo atendido'], ['attention', 'Com pontos de atenção'], ['nofb', 'Sem feedback']];
+const SORTS = [['recent', 'Mais recentes'], ['old', 'Mais antigas'], ['attention', 'Pontos de atenção primeiro']];
+const PERIODS = [['all', 'Todo o período'], ['30', 'Últimos 30 dias'], ['90', 'Últimos 90 dias'], ['180', 'Últimos 180 dias']];
+const matches = (s, f) => f === 'all' ? true : f === 'ok' ? s.state === 'received' && stats(s).attention === 0 : f === 'attention' ? s.state === 'received' && stats(s).attention > 0 : s.state !== 'received';
+
+function universe(view) {
+  if (view === 'vazio') return [];
+  const list = view === 'poucas' ? HAND : SESSIONS;
+  const limit = ui.period === 'all' ? 0 : NOW.getTime() - Number(ui.period) * 864e5;
+  return list.filter(s => new Date(s.at).getTime() >= limit);
+}
+
+/* Estado da sessão: o mesmo texto na lista, no filtro e no detalhe */
+function statusOf(s) {
+  if (s.state === 'received') return stats(s).attention
+    ? { cls: 'warn', text: 'Pontos de atenção', hint: 'Há critérios parcialmente atendidos ou não atendidos' }
+    : { cls: '', text: 'Tudo atendido', hint: 'Todos os critérios avaliados foram atendidos' };
+  return { pending: { cls: 'warn', text: 'Aguardando', hint: 'Aguardando o agente registrar a avaliação' },
+    missing: { cls: 'warn', text: 'Sem feedback', hint: 'O agente não registrou a avaliação' },
+    none: { cls: 'neutral', text: 'Sem respostas', hint: 'A sessão terminou sem resposta enviada' } }[s.state];
+}
+const statusChip = s => { const { cls, text, hint } = statusOf(s); return h('span', { class: `chip ${cls}`.trim(), title: hint }, text); };
+
+function row(s) {
+  const count = s.rounds.length ? plural(s.rounds.length, 'resp.', 'resp.') : 'sem resp.';
+  return h('li', {}, h('a', { class: 'row', href: `#sessao/${s.id}` },
+    h('span', { class: 'row-date' }, fmtDay(s.at), h('span', { class: 'row-count' }, count)),
+    h('p', { class: 'row-title', title: s.summary }, s.summary),
+    h('span', { class: 'row-count' }, count),
+    h('div', { class: 'row-status' }, statusChip(s))));
+}
+
+function buildHistory(view) {
+  if (view === 'vazio') {
+    $app.replaceChildren(
+      h('div', { class: 'page-head' }, h('div', {}, h('h1', { id: 'title', tabindex: '-1' }, 'Histórico'), h('p', {}, 'Suas consultas e a avaliação que o agente deu às suas respostas.'))),
+      h('section', { class: 'panel empty', style: 'max-width:640px' }, h('h2', {}, 'Suas consultas aparecerão aqui'),
+        h('p', {}, 'Quando você responder a uma consulta pelo WhatsApp, a sessão fica registrada neste histórico, com o que foi perguntado e o que você respondeu.'),
+        h('p', { style: 'margin:0' }, 'A avaliação do agente para cada resposta também aparece aqui, sem precisar pedir.')),
+      notes());
+    return;
+  }
+  const chips = h('div', { class: 'segmented', role: 'group', 'aria-label': 'Filtrar sessões' },
+    FILTERS.map(([key, label]) => h('button', { type: 'button', 'data-key': key, onclick: () => { ui.filter = key; ui.page = 1; update(view); } }, label, h('small', {}, ''))));
+  const tools = h('div', { class: 'tools' },
+    h('label', {}, h('span', { class: 'sr-only' }, 'Buscar por assunto'), h('input', { type: 'search', id: 'q', placeholder: 'Buscar por assunto', value: ui.q, autocomplete: 'off', oninput: e => { ui.q = e.target.value; ui.page = 1; update(view); } })),
+    h('label', {}, h('span', { class: 'sr-only' }, 'Período'), h('select', { id: 'period', onchange: e => { ui.period = e.target.value; ui.page = 1; update(view); } }, PERIODS.map(([v, t]) => h('option', { value: v, selected: ui.period === v }, t)))),
+    h('label', {}, h('span', { class: 'sr-only' }, 'Ordenar por'), h('select', { id: 'sort', onchange: e => { ui.sort = e.target.value; ui.page = 1; update(view); } }, SORTS.map(([v, t]) => h('option', { value: v, selected: ui.sort === v }, t)))));
+  $app.replaceChildren(
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', { id: 'title', tabindex: '-1' }, 'Histórico'), h('p', {}, 'Suas consultas e a avaliação que o agente deu às suas respostas.'))),
+    h('div', { class: 'layout' },
+      h('div', {}, tools, chips,
+        h('div', { class: 'list-meta' }, h('p', { class: 'micro', id: 'count', role: 'status', 'aria-live': 'polite' })),
+        h('div', { id: 'list' })),
+      h('aside', { id: 'aside' })),
+    notes());
+  update(view);
+}
+
+/* Paginação: 20 sessões por página; números só quando cabem (primeira, última e vizinhas da atual) */
+function pagination(view, pages, current) {
+  const go = n => { ui.page = n; update(view); document.querySelector('.tools')?.scrollIntoView(); document.querySelector('#list .row')?.focus({ preventScroll: true }); };
+  const shown = [...new Set([1, pages, current - 1, current, current + 1].filter(n => n >= 1 && n <= pages))].sort((a, b) => a - b);
+  const nums = []; let last = 0;
+  for (const n of shown) {
+    if (n - last > 1) nums.push(h('span', { class: 'pg-gap', 'aria-hidden': 'true' }, '…'));
+    nums.push(h('button', { class: 'pg-num', type: 'button', 'aria-label': `Página ${n}`, 'aria-current': n === current ? 'page' : null, onclick: () => go(n) }, String(n)));
+    last = n;
+  }
+  return h('nav', { class: 'pagination', 'aria-label': 'Paginação da lista' },
+    h('button', { class: 'pg-step', type: 'button', disabled: current === 1, onclick: () => go(current - 1) }, '← Anterior'),
+    h('div', { class: 'pg-nums' }, nums),
+    h('span', { class: 'pg-status' }, `Página ${current} de ${pages}`),
+    h('button', { class: 'pg-step', type: 'button', disabled: current === pages, onclick: () => go(current + 1) }, 'Próxima →'));
+}
+
+function update(view) {
+  const searched = universe(view).filter(s => s.summary.toLowerCase().includes(ui.q.trim().toLowerCase()));
+  for (const b of document.querySelectorAll('.segmented button')) {
+    const key = b.dataset.key;
+    b.setAttribute('aria-pressed', String(ui.filter === key));
+    b.querySelector('small').textContent = String(searched.filter(s => matches(s, key)).length);
+  }
+  const list = searched.filter(s => matches(s, ui.filter));
+  if (ui.sort === 'old') list.reverse();
+  if (ui.sort === 'attention') list.sort((x, y) => stats(y).attention - stats(x).attention || new Date(y.at) - new Date(x.at));
+  const pages = Math.max(1, Math.ceil(list.length / PAGE));
+  ui.page = Math.min(Math.max(1, ui.page), pages);
+  const first = (ui.page - 1) * PAGE;
+  const page = list.slice(first, first + PAGE);
+
+  document.getElementById('count').textContent = list.length ? `Mostrando ${first + 1}–${first + page.length} de ${plural(list.length, 'sessão', 'sessões')}` : '0 sessões';
+  const wrap = document.getElementById('list');
+  if (!list.length) {
+    wrap.replaceChildren(h('section', { class: 'panel empty' }, h('h2', {}, 'Nenhuma sessão encontrada'),
+      h('p', {}, 'Mude a busca, o período ou o filtro para ver outras sessões.'),
+      h('button', { class: 'button secondary small', type: 'button', onclick: () => { Object.assign(ui, { filter: 'all', period: 'all', q: '', page: 1 }); buildHistory(view); } }, 'Limpar filtros')));
+  } else {
+    const nodes = [];
+    if (ui.sort === 'attention') nodes.push(h('ul', { class: 'rows' }, page.map(row)));
+    else {
+      const groups = new Map();
+      for (const s of page) { const k = monthKey(s.at); groups.set(k, [...(groups.get(k) ?? []), s]); }
+      for (const [k, items] of groups) {
+        const total = list.filter(s => monthKey(s.at) === k).length;
+        nodes.push(h('h2', { class: 'month' }, h('span', {}, fmtMonth(items[0].at)), h('span', {}, plural(total, 'sessão', 'sessões'))), h('ul', { class: 'rows' }, items.map(row)));
+      }
+    }
+    if (pages > 1) nodes.push(pagination(view, pages, ui.page));
+    wrap.replaceChildren(...nodes);
+  }
+  document.getElementById('aside').replaceWith(summaryCard(list, ui.filter !== 'all' || ui.q.trim() !== '' || ui.period !== 'all'));
+}
+
+/* ---------- Detalhe da sessão: conversa compacta ---------- */
+/* Texto longo: recolhido em poucas linhas; o botão só aparece se o texto realmente passa do limite */
+function body(text, lines = 6, tag = 'p') {
+  const p = h(tag, { class: 'clamp', style: `--lines:${lines}` }, text);
+  const btn = h('button', { class: 'more-link', type: 'button', 'aria-expanded': 'false', hidden: true });
+  btn.textContent = 'Mostrar tudo';
+  btn.addEventListener('click', () => {
+    const open = p.classList.toggle('open');
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? 'Mostrar menos' : 'Mostrar tudo';
+    fitClamps();
+  });
+  return [p, btn];
+}
+function fitClamps() {
+  for (const p of document.querySelectorAll('.clamp')) {
+    const btn = p.nextElementSibling;
+    if (p.classList.contains('open')) { p.classList.remove('clamped'); btn.hidden = false; continue; }
+    const over = p.scrollHeight > p.clientHeight + 1;
+    p.classList.toggle('clamped', over); btn.hidden = !over;
+  }
+}
+addEventListener('resize', () => document.querySelector('.chat') && fitClamps());
+
+function feedbackBubble(s, r) {
+  if (r.fb) {
+    return h('div', { class: 'fbk', role: 'group', 'aria-label': 'Avaliação do agente' },
+      h('div', { class: 'fbk-head' }, h('span', {}, 'Avaliação do agente'), h('span', {}, s.wa ? 'Também enviada ao seu WhatsApp' : 'Só no portal')),
+      h('div', { class: 'pills' }, CRITERIA.map(([key, label]) => { const v = r.fb.criteria[key];
+        return h('span', { class: `pill ${v}`, title: `${label}: ${LEVEL[v].label}` }, mark(v), label, v === M ? null : h('span', { class: 'micro', style: 'color:inherit;opacity:.85' }, `· ${LEVEL[v].short}`),
+          h('span', { class: 'sr-only' }, `: ${LEVEL[v].label}`)); })),
+      r.fb.comment ? h('div', { class: 'fbk-note' }, body(r.fb.comment, 3)) : null);
+  }
+  return s.state === 'pending'
+    ? h('div', { class: 'wait' }, 'Aguardando a avaliação do agente. Ela aparece aqui quando for registrada.')
+    : h('div', { class: 'wait warn' }, 'Sem avaliação: o agente não registrou o feedback desta resposta.');
+}
+
+function renderSession(id) {
+  const s = SESSIONS.find(x => x.id === id);
+  if (!s) { location.hash = '#historico'; return; }
+  const idx = SESSIONS.indexOf(s);
+  const { met, assessed } = stats(s);
+  const many = s.rounds.length >= 6, attn = r => r.fb && Object.values(r.fb.criteria).some(v => v === P || v === N);
+  const turns = s.rounds.length
+    ? s.rounds.map((r, i) => h('div', { class: 'turn', 'data-attn': attn(r) ? '1' : '0' },
+        h('div', { class: 'msg q' }, body(r.q, 6), h('span', { class: 'by' }, `Agente${many ? ` · rodada ${i + 1}` : ''} · ${fmtHour(r.asked)}`)),
+        h('div', { class: 'msg a' }, body(r.a, 6), h('span', { class: 'by' }, `Você · ${fmtHour(r.answered)}`)),
+        feedbackBubble(s, r)))
+    : [h('p', { class: 'micro', style: 'margin:0;padding:8px' }, 'Você aceitou a consulta, mas a sessão terminou sem uma resposta enviada. Sem resposta, não há avaliação.')];
+  const attnCount = s.rounds.filter(attn).length;
+  const longText = s.rounds.some(r => r.q.length > 600 || r.a.length > 600);
+  let toolbar = null;
+  if (many || longText) {
+    const status = h('p', { role: 'status', 'aria-live': 'polite' }, plural(s.rounds.length, 'rodada', 'rodadas'));
+    let onlyAttn = false, allOpen = false;
+    const apply = () => {
+      for (const t of document.querySelectorAll('.turn')) t.hidden = onlyAttn && t.dataset.attn !== '1';
+      status.textContent = onlyAttn ? `Mostrando ${attnCount} de ${plural(s.rounds.length, 'rodada', 'rodadas')}` : plural(s.rounds.length, 'rodada', 'rodadas');
+      fitClamps();
+    };
+    const expand = h('button', { class: 'chipbtn', type: 'button', onclick: e => {
+      allOpen = !allOpen;
+      for (const p of document.querySelectorAll('.clamp')) { p.classList.toggle('open', allOpen); const b = p.nextElementSibling; b.setAttribute('aria-expanded', String(allOpen)); b.textContent = allOpen ? 'Mostrar menos' : 'Mostrar tudo'; }
+      e.currentTarget.textContent = allOpen ? 'Recolher tudo' : 'Expandir tudo'; fitClamps(); } }, 'Expandir tudo');
+    const filter = attnCount ? h('button', { class: 'chipbtn', type: 'button', 'aria-pressed': 'false', onclick: e => {
+      onlyAttn = !onlyAttn; e.currentTarget.setAttribute('aria-pressed', String(onlyAttn)); apply(); } }, `Só com pontos de atenção (${attnCount})`) : null;
+    toolbar = h('div', { class: 'toolbar', role: 'toolbar', 'aria-label': 'Ferramentas da conversa' }, h('div', {}, expand, filter), status);
+  }
+
+  const prev = SESSIONS[idx + 1], next = SESSIONS[idx - 1];
+  $app.replaceChildren(h('div', { class: 'session' },
+    h('div', { class: 'crumbrow' },
+      h('a', { class: 'crumb', href: '#historico' }, '← Histórico'),
+      h('nav', { class: 'pager', 'aria-label': 'Outras sessões' },
+        prev ? h('a', { href: `#sessao/${prev.id}` }, '← Anterior') : null,
+        next ? h('a', { href: `#sessao/${next.id}` }, 'Seguinte →') : null)),
+    h('div', { class: 'detail-head' },
+      h('h1', { id: 'title', tabindex: '-1' }, s.summary),
+      h('ul', { class: 'meta' },
+        h('li', {}, fmtFull(s.at)), h('li', {}, s.rounds.length ? plural(s.rounds.length, 'resposta', 'respostas') : 'Sem respostas'),
+        assessed ? h('li', {}, `${met} de ${assessed} critérios atendidos`) : null,
+        h('li', {}, statusChip(s)))),
+    toolbar,
+    h('div', { class: 'chat', role: 'log', tabindex: '0', 'aria-label': 'Conversa da sessão' }, turns)),
+    notes());
+  setChrome();
+}
+
+function notes() {
+  return h('details', { class: 'notes' }, h('summary', {}, 'Notas da proposta (fora do produto)'),
+    h('ul', {},
+      h('li', {}, 'O agente sempre avalia; o envio ao WhatsApp é opcional. O portal mostra a avaliação de toda resposta, e só marca “sem feedback” quando o agente falhou em registrar. Isso muda o PRD-23, que mantinha a avaliação privada sem o SIM do especialista.'),
+      h('li', {}, 'O portal mostra os critérios e o comentário preparado para o especialista (specialistComment), depois da mesma inspeção de privacidade do WhatsApp. O comentário interno e os sinais de segurança nunca aparecem. Sem comentário, só os critérios.'),
+      h('li', {}, 'Escala: a lista tem 20 sessões por página, com paginação (cursor no servidor), busca por assunto, período, quatro filtros com contagem e três ordenações. As sessões são agrupadas por mês, com o cabeçalho do mês fixo na rolagem.'),
+      h('li', {}, 'Cada linha mostra só o status da sessão (Tudo atendido, Pontos de atenção, Aguardando, Sem feedback ou Sem respostas), o mesmo texto dos filtros. “Pontos de atenção primeiro” põe no alto o que merece leitura.'),
+      h('li', {}, 'Bordas dos contêineres, dos botões e dos campos de preenchimento seguem os botões da landing: marrom a 28% e verde a 40%. Nos campos, a borda suave fica abaixo de 3:1 de contraste; o foco por teclado continua com o anel de 3 px e o rótulo ou o texto de apoio identifica cada campo.'),
+      h('li', {}, 'O resumo segue os filtros da lista e avisa quando isso acontece. O gráfico por mês só aparece com dois meses ou mais. Não há nota única, porque o PRD-05 não está implementado.'),
+      h('li', {}, 'O PRD-24 proíbe visão geral e contadores no portal do especialista. O resumo exige registrar essa mudança de escopo.'),
+      h('li', {}, 'As 111 sessões extras são geradas no navegador, só para esta demonstração. Modelo escuro, inglês e animações ficam para a implementação.')));
+}
+
+/* ---------- Rotas ---------- */
+function route() {
+  const hash = location.hash.slice(1) || 'historico';
+  const [name, id] = hash.split('/');
+  document.querySelectorAll('.proto a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === `#${hash}`));
+  if (name === 'sessao') { renderSession(id); fitClamps(); document.title = 'Sessão — proposta | AskHuman'; }
+  else { buildHistory(name === 'vazio' ? 'vazio' : name === 'poucas' ? 'poucas' : 'historico'); document.title = 'Histórico — proposta | AskHuman'; }
+  window.scrollTo(0, 0);
+  document.getElementById('title')?.focus({ preventScroll: true });
+}
+/* A barra do protótipo não existe no produto: a conversa ocupa a altura que sobra depois dela */
+function setChrome() { document.documentElement.style.setProperty('--top', `${document.querySelector('.proto').offsetHeight}px`); }
+addEventListener('resize', setChrome);
+addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>

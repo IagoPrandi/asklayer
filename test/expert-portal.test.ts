@@ -5,11 +5,15 @@ import { checkRegistrationField, registrationFieldMax } from '../src/channels/re
 import { PARTICIPATION_NOTICE, WHATSAPP_CONSENT_VERSION } from '../src/whatsapp/participation-notice.js';
 import { WHATSAPP_CONSENT_VERSION as REEXPORTED } from '../src/whatsapp/participation.js';
 import { initialsOf, profilePage, settingsPage, whatsappLink } from '../src/expert-portal/pages.js';
+import { historyPage, sessionNotFoundPage, sessionPage } from '../src/expert-portal/history-pages.js';
+import { HISTORY_DEFAULTS, type HistorySession } from '../src/expert-portal/history.js';
+import type { HistoryView } from '../src/expert-portal/service.js';
 import { agentView, listOf, type AgentViewInput } from '../src/expert-portal/agent-view.js';
 import type { PrivacySettings } from '../src/expert-portal/privacy.js';
 import { expertPortuguese, WEB_PARTICIPATION_NOTICE } from '../src/expert-portal/copy.js';
 import { availabilityOf, linkedinAddress, maskEmail, parseProfessional, saveInteractionLanguage, type ExpertView } from '../src/expert-portal/service.js';
 
+const ID = '11111111-1111-4111-8111-111111111111';
 const context = (language: 'en' | 'pt-BR') => ({ language, supportEmail: 'support@askhuman.test', whatsappNumber: '+15550000009' });
 const empty: ExpertView = { link: { kind: 'none' }, steps: { link: false, profile: false, terms: false, free: false }, eligible: false, stopped: false };
 const linked: ExpertView = { ...empty, link: { kind: 'linked' }, steps: { link: true, profile: true, terms: true, free: true }, eligible: true, number: '••••1234',
@@ -135,14 +139,19 @@ describe('the /expert pages', () => {
   });
 });
 
-describe('M24.2 navigation: Profile and Settings only', () => {
+describe('M24.2 navigation (M26.3: Profile, History and Settings)', () => {
+  const sessionView: HistorySession = { title: 'Queue choice', startedAt: new Date('2026-11-10T12:00:00Z'), state: 'ok', whatsappAccepted: true, previousId: null, nextId: null, rounds: [] };
+  const listView: HistoryView = { page: { filters: HISTORY_DEFAULTS, items: [], total: 0, page: 1, pageCount: 1, pageSize: 20 },
+    summary: { total: { met: 0, partiallyMet: 0, notMet: 0, assessed: 0 }, byCriterion: {} as HistoryView['summary']['byCriterion'], byMonth: [] }, counts: { all: 0, ok: 0, attention: 0, nofb: 0 } };
   const everyPage = (language: 'en' | 'pt-BR') => [profilePage(empty, context(language)), profilePage(linked, context(language), privacy),
-    settingsPage(empty, context(language), 'ana@example.test'), settingsPage(linked, context(language), 'ana@example.test')];
-  it.each(['en', 'pt-BR'] as const)('lists two links, no overview, no counters and no link to the agent area (%s)', language => {
-    const [profile, settings] = language === 'en' ? ['Profile', 'Settings'] : ['Perfil', 'Configurações'];
+    settingsPage(empty, context(language), 'ana@example.test'), settingsPage(linked, context(language), 'ana@example.test'),
+    historyPage(listView, context(language)), sessionPage(sessionView, ID, context(language)), sessionNotFoundPage(context(language))];
+  it.each(['en', 'pt-BR'] as const)('lists three links (Profile, History, Settings), no overview, no counters and no link to the agent area (%s)', language => {
+    const [profile, history, settings] = language === 'en' ? ['Profile', 'History', 'Settings'] : ['Perfil', 'Histórico', 'Configurações'];
     for (const html of everyPage(language)) {
       const nav = html.match(/<nav class="site-nav"[^>]*>(.*?)<\/nav>/)![1]!;
-      expect([...nav.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map(match => [match[1], match[2]])).toEqual([['/expert', profile], ['/expert/settings', settings]]);
+      expect([...nav.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map(match => [match[1], match[2]]))
+        .toEqual([['/expert', profile], ['/expert/history', history], ['/expert/settings', settings]]);
       expect(html).not.toMatch(/Overview|Visão geral|Your agent|Seu agente|Invitations received|Convites recebidos|Consultations answered|Consultas respondidas|class="app-nav/);
       expect(html).not.toContain('href="/app');
       expect(html).not.toContain('/expert/profile');
@@ -150,6 +159,7 @@ describe('M24.2 navigation: Profile and Settings only', () => {
     }
     expect(everyPage(language)[1]).toContain(`aria-current="page">${profile}</a>`);
     expect(everyPage(language)[3]).toContain(`aria-current="page">${settings}</a>`);
+    for (const index of [4, 5, 6]) expect(everyPage(language)[index]).toContain(`aria-current="page">${history}</a>`);
   });
   it('has no pause or resume button on the profile: they live in Settings', () => {
     for (const html of [profilePage(linked, context('en'), privacy), profilePage({ ...linked, expert: { ...linked.expert!, pausedAt: new Date() } }, context('en'), privacy)]) {
@@ -526,8 +536,10 @@ describe('the portal role definitions of the specialist portal', () => {
     expect(grants.expert_review_events?.update).toBeUndefined();
     expect(grants.expert_review_events?.delete).toBeUndefined();
   });
-  it('may execute the eligibility functions and holds the serial sequence it writes through', () => {
-    expect(ROLE_FUNCTIONS[PORTAL_ROLE]).toEqual(['expert_is_eligible(uuid, text)', 'expert_can_participate(uuid, text)']);
+  it('may execute the eligibility and history functions and holds the serial sequence it writes through', () => {
+    expect(ROLE_FUNCTIONS[PORTAL_ROLE]).toEqual(['expert_is_eligible(uuid, text)', 'expert_can_participate(uuid, text)',
+      'expert_history_list(text, text, timestamptz, text, text, int, int)', 'expert_history_summary(text, text, timestamptz, text)',
+      'expert_history_session(text, uuid)']);
     expect(grants.expert_preference_events?.usage).toBeUndefined();
     expect(grants.professional_profile_events?.usage).toBe(true);
   });

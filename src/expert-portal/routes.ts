@@ -4,8 +4,9 @@ import { jsonBody, sessionGuards } from '../accounts/guards.js';
 import { requestLanguage } from '../expert-landing/i18n.js';
 import type { DatabasePool } from '../db/pool.js';
 import { readOwnPrivacy, saveOwnPrivacy } from './privacy.js';
-import { EXPERT_PATH, SETTINGS_PATH, profilePage, settingsPage, whatsappLink } from './pages.js';
-import { acceptParticipation, beginWebLink, deactivateExpertAccount, loadExpertView, saveInteractionLanguage, saveProfessional, saveProfile, setPaused } from './service.js';
+import { EXPERT_PATH, HISTORY_PATH, SETTINGS_PATH, profilePage, settingsPage, whatsappLink } from './pages.js';
+import { historyPage, sessionNotFoundPage, sessionPage } from './history-pages.js';
+import { acceptParticipation, beginWebLink, deactivateExpertAccount, loadExpertView, loadHistoryView, loadSessionView, saveInteractionLanguage, saveProfessional, saveProfile, setPaused } from './service.js';
 
 /** The profile forms exceed the portal's 4 KiB default (1,000 characters of education alone can take 4 KiB). */
 const FORM_BODY_LIMIT = 16 * 1024;
@@ -28,6 +29,18 @@ export function registerExpertRoutes(app: FastifyInstance, { auth, pool, origin,
   page(SETTINGS_PATH, async ({ userId, email }) => {
     const view = await loadExpertView(pool, userId);
     return language => settingsPage(view, context(language), email);
+  });
+  // The history (PRD-26): the list takes its filters from the query string (an allow-list, see `normalizeHistoryQuery`); a session
+  // that is not the account's, an id that does not exist and a malformed id all get the same 404.
+  page(HISTORY_PATH, async ({ userId }, request) => {
+    const view = await loadHistoryView(pool, userId, request.query as Record<string, unknown>);
+    return language => historyPage(view, context(language));
+  });
+  page(`${HISTORY_PATH}/:id`, async ({ userId }, request) => {
+    const { id } = request.params as { id: string };
+    const session = await loadSessionView(pool, userId, id);
+    if (!session) return { status: 404, render: language => sessionNotFoundPage(context(language)) };
+    return language => sessionPage(session, id.toLowerCase(), context(language));
   });
   // The Profile used to live here: bookmarks and old links keep working, with the language choice and any other parameter.
   app.get(`${EXPERT_PATH}/profile`, (request, reply) => {

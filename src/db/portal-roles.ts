@@ -132,7 +132,10 @@ export const ROLE_GRANTS: Readonly<Record<AccountRole, RoleGrants>> = {
 
 /** Functions a role may call (EXECUTE is revoked from PUBLIC by the migration that creates them). */
 export const ROLE_FUNCTIONS: Readonly<Record<AccountRole, readonly string[]>> = {
-  [PORTAL_ROLE]: ['expert_is_eligible(uuid, text)', 'expert_can_participate(uuid, text)'],
+  // E26 M26.2: the history reads evaluations only through these functions; no role but the portal may execute them.
+  [PORTAL_ROLE]: ['expert_is_eligible(uuid, text)', 'expert_can_participate(uuid, text)',
+    'expert_history_list(text, text, timestamptz, text, text, int, int)', 'expert_history_summary(text, text, timestamptz, text)',
+    'expert_history_session(text, uuid)'],
   [ADMIN_WEB_ROLE]: ['expert_is_eligible(uuid, text)', 'expert_can_participate(uuid, text)'],
   [ACCOUNT_OPERATOR_ROLE]: [],
 };

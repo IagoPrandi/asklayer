@@ -448,6 +448,91 @@ document.addEventListener('submit', event => {
   else if (form?.id === 'deactivate-form') { event.preventDefault(); void deactivate(form); }
 });
 
+// ---------------------------------------------------------------- History: the filters, the summary and the long sessions (PRD-26)
+// The pages are complete without this script: a GET form, links and whole texts. It adds what needs the browser.
+const historyTools = document.querySelector<HTMLFormElement>('.hist-tools');
+historyTools?.addEventListener('change', event => { if (event.target instanceof HTMLSelectElement) historyTools.requestSubmit(); });
+
+// The summary is open beside the list on a wide screen and folded above it on a narrow one.
+const historySummaryDetails = document.querySelector<HTMLDetailsElement>('.hist-sum');
+if (historySummaryDetails) {
+  const wide = matchMedia('(min-width: 901px)');
+  const fitSummary = () => { historySummaryDetails.open = wide.matches; };
+  fitSummary();
+  wide.addEventListener('change', fitSummary);
+}
+
+/**
+ * A long text is folded to the lines its `data-clamp` says, and the button to unfold it exists only when the text really overflows
+ * (measured, never guessed from the length). A folded text that fits shows no button.
+ */
+const foldedTexts = [...document.querySelectorAll<HTMLElement>('[data-clamp]')];
+const foldButton = (text: HTMLElement): HTMLButtonElement => text.nextElementSibling as HTMLButtonElement;
+function setFold(text: HTMLElement, open: boolean): void {
+  const button = foldButton(text);
+  text.classList.toggle('open', open);
+  button.setAttribute('aria-expanded', String(open));
+  button.textContent = message(open ? 'HIST_SHOW_LESS' : 'HIST_SHOW_ALL');
+}
+/** Measures a text folded (an open one is folded for the measurement and unfolded again) and shows the button only when it overflows. */
+function fitFolds(): void {
+  for (const text of foldedTexts) {
+    if (text.offsetParent === null) continue;
+    const wasOpen = text.classList.contains('open');
+    text.classList.remove('open');
+    const over = text.scrollHeight > text.clientHeight + 1;
+    if (wasOpen) text.classList.add('open');
+    text.classList.toggle('over', over);
+    foldButton(text).hidden = !over;
+  }
+}
+for (const text of foldedTexts) {
+  text.classList.add('hist-fold');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'hist-more';
+  button.hidden = true;
+  text.after(button);
+  setFold(text, false);
+  button.addEventListener('click', () => { setFold(text, !text.classList.contains('open')); });
+}
+if (foldedTexts.length > 0) {
+  fitFolds();
+  addEventListener('resize', fitFolds);
+}
+
+// The session fills the height of the window below whatever is above it: the header is taller on a phone, so its real position is measured.
+const historySession = document.querySelector<HTMLElement>('.hist-session');
+if (historySession) {
+  const fitSession = () => { historySession.style.setProperty('--hist-top', `${Math.round(historySession.getBoundingClientRect().top + scrollY)}px`); };
+  fitSession();
+  addEventListener('resize', fitSession);
+}
+
+// A long session has a toolbar: unfold or fold every text, and keep only the rounds with points of attention.
+const historyToolbar = document.querySelector<HTMLElement>('.hist-toolbar');
+if (historyToolbar) {
+  historyToolbar.hidden = false;
+  const turns = [...document.querySelectorAll<HTMLElement>('.hist-turn')];
+  const counter = historyToolbar.querySelector<HTMLElement>('p[data-total]')!;
+  let allOpen = false;
+  historyToolbar.querySelector<HTMLButtonElement>('[data-action="expand"]')?.addEventListener('click', event => {
+    allOpen = !allOpen;
+    for (const text of foldedTexts) if (!foldButton(text).hidden || text.classList.contains('open')) setFold(text, allOpen);
+    const button = event.currentTarget as HTMLButtonElement;
+    button.textContent = message(allOpen ? 'HIST_COLLAPSE_ALL' : 'HIST_EXPAND_ALL');
+    button.setAttribute('aria-pressed', String(allOpen));
+  });
+  historyToolbar.querySelector<HTMLButtonElement>('[data-action="attention"]')?.addEventListener('click', event => {
+    const button = event.currentTarget as HTMLButtonElement;
+    const only = button.getAttribute('aria-pressed') !== 'true';
+    button.setAttribute('aria-pressed', String(only));
+    for (const turn of turns) turn.hidden = only && turn.dataset.attention !== '1';
+    counter.textContent = only ? message('HIST_ROUNDS_SHOWN').replace('{shown}', counter.dataset.attention ?? '').replace('{total}', counter.dataset.total ?? '') : counter.dataset.base ?? '';
+    fitFolds();
+  });
+}
+
 // A page opened while a code is waiting (a reload, another tab) keeps following it.
 const waiting = document.querySelector<HTMLElement>('#link-region[data-link="waiting"]');
 if (waiting?.dataset.expires) watchLink(Date.parse(waiting.dataset.expires));
