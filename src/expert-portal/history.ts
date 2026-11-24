@@ -10,6 +10,8 @@ import { assertNoContactDetails } from '../interactions/contact-guard.js';
  */
 export const HISTORY_PAGE_SIZE = 20;
 export const HISTORY_Q_MAX = 80;
+/** The highest page sent to the database: the SQL offset is a 32-bit integer, and any page this high is past the last one (read as the last). */
+export const HISTORY_PAGE_MAX = Math.floor(2_147_483_647 / HISTORY_PAGE_SIZE);
 
 export const HISTORY_PERIODS = ['all', '30', '90', '180'] as const;
 export const HISTORY_STATUSES = ['all', 'ok', 'attention', 'nofb'] as const;
@@ -35,7 +37,7 @@ const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is
 /**
  * Allow-list normalisation of the query string. A value outside the list, repeated or of another type becomes the default
  * (`q` empty, `all`, `all`, `recent`, page 1): the history never fails on a parameter. `q` is trimmed and a term over
- * 80 characters is invalid, so it becomes the empty search. `page` is a positive integer; clamping to the last page needs the total
+ * 80 characters is invalid, so it becomes the empty search. `page` is a positive integer, at most `HISTORY_PAGE_MAX`; clamping to the last page needs the total
  * and happens in `listHistory`.
  */
 export function normalizeHistoryQuery(raw: Readonly<Record<string, unknown>>): HistoryFilters {
@@ -46,7 +48,7 @@ export function normalizeHistoryQuery(raw: Readonly<Record<string, unknown>>): H
     period: isOneOf(HISTORY_PERIODS, raw.period) ? raw.period : HISTORY_DEFAULTS.period,
     status: isOneOf(HISTORY_STATUSES, raw.status) ? raw.status : HISTORY_DEFAULTS.status,
     sort: isOneOf(HISTORY_SORTS, raw.sort) ? raw.sort : HISTORY_DEFAULTS.sort,
-    page: page >= 1 ? page : 1,
+    page: page >= 1 ? Math.min(page, HISTORY_PAGE_MAX) : 1,
   };
 }
 

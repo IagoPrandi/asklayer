@@ -4,7 +4,7 @@ import { createPool, type DatabaseClient, type DatabasePool } from '../src/db/po
 import { runMigrations } from '../src/db/migrate.js';
 import { FREE_API_ROLE, FREE_IDENTITY_ROLE, FREE_WORKER_ROLE, installFreeDatabaseRoles } from '../src/db/free-roles.js';
 import { PORTAL_ROLE, installAccountDatabaseRoles } from '../src/db/portal-roles.js';
-import { HISTORY_DEFAULTS, HISTORY_PAGE_SIZE, historySummary, listHistory, normalizeHistoryQuery, readHistorySession } from '../src/expert-portal/history.js';
+import { HISTORY_DEFAULTS, HISTORY_PAGE_MAX, HISTORY_PAGE_SIZE, historySummary, listHistory, normalizeHistoryQuery, readHistorySession } from '../src/expert-portal/history.js';
 
 // This fixture migrates and truncates. It must never select a hosted or existing product database.
 const url = process.env.TEST_DATABASE_URL;
@@ -420,6 +420,8 @@ describe('M26.2.2 pagination of twenty', () => {
     const past = await list('user-pages', { page: 99 });
     expect(past.page).toBe(3); expect(past.filters.page).toBe(3);
     expect(past.items.map(item => item.id)).toEqual(last.items.map(item => item.id));
+    const huge = await list('user-pages', normalizeHistoryQuery({ page: '999999999' }));
+    expect(huge.page).toBe(3); expect(huge.items.map(item => item.id)).toEqual(last.items.map(item => item.id));
     const filtered = await list('user-pages', { page: 40, status: 'attention' });
     expect(filtered.page).toBe(filtered.pageCount);
     expect(filtered.items.length).toBeGreaterThan(0);
@@ -436,6 +438,9 @@ describe('M26.2.3 the query parameters are validated against an allow-list', () 
     expect(normalizeHistoryQuery({ period: '7', status: 'x', sort: 'name', page: '0' })).toEqual({ q: '', period: 'all', status: 'all', sort: 'recent', page: 1 });
     expect(normalizeHistoryQuery({ period: ['30', '90'], status: ['ok'], sort: 1, page: ['2'], q: ['a'] })).toEqual(HISTORY_DEFAULTS);
     for (const page of ['-1', '1.5', 'abc', '', '1e3', ' 2', '99999999999']) expect(normalizeHistoryQuery({ page }).page, page).toBe(1);
+    // A page the 32-bit SQL offset cannot hold is capped (107374182 = floor((2^31 - 1) / 20)), not sent on.
+    expect(HISTORY_PAGE_MAX).toBe(107_374_182);
+    for (const page of ['107374182', '107374183', '999999999']) expect(normalizeHistoryQuery({ page }).page, page).toBe(107_374_182);
     expect(normalizeHistoryQuery({ q: 'x'.repeat(80) }).q).toHaveLength(80);
     expect(normalizeHistoryQuery({ q: 'x'.repeat(81) }).q).toBe('');
     expect(normalizeHistoryQuery({ q: `${' '.repeat(10)}${'x'.repeat(80)}` }).q).toHaveLength(80);
