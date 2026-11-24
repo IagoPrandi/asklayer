@@ -31,7 +31,9 @@ const get = (path: string, cookie?: string) => fetch(`${portal.origin}${path}`, 
 const read = async (path: string, who?: Person) => { const response = await get(path, who?.cookie); return { response, status: response.status, body: await response.text() }; };
 
 type Level = 'met' | 'partially_met' | 'not_met' | 'not_assessed';
-type Spec = { at: string; summary?: string | null; comment?: string; criteria?: [Level, Level, Level, Level]; question?: string; answer?: string; userSide?: boolean };
+type Spec = { at: string; summary?: string | null; comment?: string; criteria?: [Level, Level, Level, Level]; question?: string; answer?: string; userSide?: boolean;
+  /** The agent never evaluated the answer: awaited while the investigation is open, without feedback once it is closed. */
+  unrated?: 'pending' | 'missing' };
 const experts = new Map<string, string>();
 
 /** One synthetic session with one answered round (foreign keys and triggers of the other tables are off for the seeding transaction). */
@@ -48,7 +50,7 @@ async function seed(who: Person, spec: Spec): Promise<string> {
     }
     const investigation = randomUUID(), call = randomUUID(), invitation = randomUUID(), identity = randomUUID(), question = randomUUID(), answer = randomUUID();
     await client.query(`INSERT INTO investigations(id,owner_hash,request_id,input_hash,objective,dossier,state,max_rounds,wait_until)
-      VALUES($1,$2,$3,'h','objective','{}'::jsonb,'completed',10,now()+interval '1 day')`, [investigation, `${OWNER}-${call}`, randomUUID()]);
+      VALUES($1,$2,$3,'h','objective','{}'::jsonb,$4,10,now()+interval '1 day')`, [investigation, `${OWNER}-${call}`, randomUUID(), spec.unrated === 'pending' ? 'active' : 'completed']);
     await client.query(`INSERT INTO whatsapp_invitations(id,investigation_id,request_id,input_digest,identity_id,expert_id,investigation_version,question,question_digest,
       inspection_id,consent_event_id,expires_at,state,summary) VALUES($1,$2,$3,'d',$4,$5,1,'invitation question','qd',$6,$7,now()+interval '1 day','consumed',$8)`,
     [invitation, investigation, `r-${call}`, identity, expert, randomUUID(), randomUUID(), spec.summary ?? null]);
@@ -59,7 +61,7 @@ async function seed(who: Person, spec: Spec): Promise<string> {
     await client.query(`INSERT INTO messages(id,call_id,author,content,created_at,release_status,version) VALUES($1,$2,'expert',$3,$4,'released',1)`,
       [answer, call, spec.answer ?? 'Synthetic answer', new Date(started.getTime() + 600_000)]);
     const [relevance, completeness, clarity, usefulness] = spec.criteria ?? ['met', 'met', 'met', 'met'];
-    for (const origin of spec.userSide ? ['agent', 'user'] as const : ['agent'] as const)
+    for (const origin of spec.unrated ? [] : spec.userSide ? ['agent', 'user'] as const : ['agent'] as const)
       await client.query(`INSERT INTO answer_feedback(investigation_id,answer_id,answer_version,question_id,origin,request_id,input_hash,assessment,version)
         VALUES($1,$2,1,$3,$4,$5,'h',$6::jsonb,1)`, [investigation, answer, question, origin, randomUUID(),
         JSON.stringify({ criteria: { relevance, completeness, clarity, usefulness }, comment: origin === 'user' ? USER_SIDE : INTERNAL,
@@ -198,10 +200,10 @@ describe('M26.3 routes: parameters', () => {
     expect(await read(`/expert/history?q=${'a'.repeat(81)}`, alice)).toMatchObject({ status: 200, body: plain });
     const longEnough = await read(`/expert/history?q=${'a'.repeat(80)}`, alice);
     expect(longEnough.status).toBe(200);
-    expect(longEnough.body).toContain('No consultations found.');
+    expect(longEnough.body).toContain('No sessions found');
     // Wildcards and the SQL metacharacters are literal text.
     for (const q of ['%25', '_', '%5C', '%27%3B%20DROP%20TABLE%20calls%3B--'])
-      expect((await read(`/expert/history?q=${q}`, alice)).body, q).toContain('No consultations found.');
+      expect((await read(`/expert/history?q=${q}`, alice)).body, q).toContain('No sessions found');
   });
 
   it('keeps page one for a page that is zero, negative, text or fractional, and the last page for one past the last', async () => {
@@ -209,7 +211,7 @@ describe('M26.3 routes: parameters', () => {
     for (let n = 0; n < 25; n++) await seed(alice, { at: new Date(Date.UTC(2026, 10, 1, 0, n)).toISOString(), summary: `Session number ${String(n).padStart(2, '0')}` });
     const first = (await read('/expert/history', alice)).body;
     expect(first).toContain('Page 1 of 2');
-    expect(first.match(/<li>/g)).toHaveLength(20);
+    expect(first.match(/class="hist-row"/g)).toHaveLength(20);
     expect(first).toContain('rel="next"');
     expect(first).not.toContain('rel="prev"');
     for (const page of ['0', '-1', 'abc', '1.5', '', '1e3', '0001x', '99999999999999999999']) {
@@ -218,7 +220,7 @@ describe('M26.3 routes: parameters', () => {
     }
     const second = (await read('/expert/history?page=2', alice)).body;
     expect(second).toContain('Page 2 of 2');
-    expect(second.match(/<li>/g)).toHaveLength(5);
+    expect(second.match(/class="hist-row"/g)).toHaveLength(5);
     expect(second).toContain('rel="prev"');
     expect(second).not.toContain('rel="next"');
     for (const page of ['3', '999', '999999999', '107374182', '107374183']) expect(await read(`/expert/history?page=${page}`, alice), `page=${page}`).toMatchObject({ status: 200, body: second });
@@ -229,10 +231,10 @@ describe('M26.3 routes: parameters', () => {
     for (let n = 0; n < 25; n++) await seed(alice, { at: new Date(Date.UTC(2026, 10, 1, 0, n)).toISOString(), summary: `Session number ${String(n).padStart(2, '0')}` });
     const { body } = await read('/expert/history?q=session&sort=old&period=all&status=ok', alice);
     expect(body).toContain('rel="next"');
-    expect(body.match(/<a href="([^"]+)" rel="next"/)![1]).toBe('/expert/history?q=session&amp;status=ok&amp;sort=old&amp;page=2');
+    expect(body.match(/<a class="hist-step" href="([^"]+)" rel="next"/)![1]).toBe('/expert/history?q=session&amp;status=ok&amp;sort=old&amp;page=2');
     const next = await read('/expert/history?q=session&status=ok&sort=old&page=2', alice);
     expect(next.body).toContain('Page 2 of 2');
-    expect(next.body.match(/<a href="([^"]+)" rel="prev"/)![1]).toBe('/expert/history?q=session&amp;status=ok&amp;sort=old');
+    expect(next.body.match(/<a class="hist-step" href="([^"]+)" rel="prev"/)![1]).toBe('/expert/history?q=session&amp;status=ok&amp;sort=old');
   });
 });
 
@@ -246,9 +248,10 @@ describe('M26.3 routes: content', () => {
     expect(body).toContain('Which &lt;b&gt;queue&lt;/b&gt;?');
     expect(body).toContain('Use &lt;i&gt;one&lt;/i&gt; &quot;managed&quot;.');
     expect(body).toContain('Detail the &lt;u&gt;costs&lt;/u&gt;.');
-    expect(body).toContain('Relevance: Met');
-    expect(body).toContain('Completeness: Partially met');
-    expect(body).toContain('Clarity: Not met');
+    expect(body).toContain('<li class="hist-pill met" title="Relevance: Met">');
+    expect(body).toContain('<li class="hist-pill partially_met" title="Completeness: Partially met">');
+    expect(body).toContain('<li class="hist-pill not_met" title="Clarity: Not met">');
+    expect(body).toContain('<li class="hist-pill not_assessed" title="Usefulness: Not assessed">');
     expect(body).not.toMatch(/<(b|i|u|script)>/);
     expect(body.match(/<script\b[^>]*>/g)).toEqual(['<script src="/portal-assets/expert.js" defer>']);
   });
@@ -263,6 +266,22 @@ describe('M26.3 routes: content', () => {
     expect(body).toContain('private-question-text-xyz');
     expect(body).toContain('Comentário retido pela verificação de privacidade');
     expect(body).not.toContain('ana@example.com');
+  });
+
+  it('shows the evaluation of each answer with its glyph in both languages, and the state of an answer nobody evaluated', async () => {
+    const { alice, ids } = await world();
+    const pending = await seed(alice, { at: '2026-11-07T12:00:00Z', summary: 'Waiting session', unrated: 'pending' });
+    const missing = await seed(alice, { at: '2026-11-06T12:00:00Z', summary: 'Failed session', unrated: 'missing' });
+    const pt = (await read(`/expert/history/${ids.a1}?lang=pt-BR`, alice)).body;
+    expect(pt).toContain('Completude<span class="hist-level"> · parcial</span>');
+    expect(pt).toContain('<span class="hist-mark partially_met" aria-hidden="true">~</span>');
+    expect(pt).toContain('Só no portal');
+    expect(pt).toContain('Avaliação do agente');
+    expect((await read(`/expert/history/${pending}?lang=pt-BR`, alice)).body).toContain('Aguardando a avaliação do agente. Ela aparece aqui quando for registrada.');
+    expect((await read(`/expert/history/${missing}?lang=pt-BR`, alice)).body).toContain('Sem avaliação: o agente não registrou o feedback desta resposta.');
+    expect((await read(`/expert/history/${pending}`, alice)).body).toContain('Waiting for the agent evaluation. It appears here when it is recorded.');
+    expect((await read(`/expert/history/${missing}`, alice)).body).toContain('No evaluation: the agent did not record the feedback for this answer.');
+    expect((await read('/expert/history?lang=pt-BR', alice)).body).toContain('Aguardando');
   });
 
   it('never carries the private comment, the safety signals, the user-side evaluation or the owner hash', async () => {
@@ -297,7 +316,82 @@ describe('M26.3 routes: content', () => {
     const stranger = await person('stranger@example.org');
     const { status, body } = await read('/expert/history', stranger);
     expect(status).toBe(200);
-    expect(body).toContain('No consultations found.');
+    expect(body).toContain('Your consultations will appear here');
+    expect(body).not.toContain('hist-tools');
     expect((await read(`/expert/history/${randomUUID()}`, stranger)).status).toBe(404);
+  });
+});
+
+describe('M26.5 the list: counts on the chips, the summary and the filters', () => {
+  /** Two sessions with everything met, three with points of attention, one awaited and one without feedback. */
+  async function crowd(who: Person) {
+    const at = (day: number) => new Date(Date.UTC(2026, 10, day, 12)).toISOString();
+    for (const [index, title] of ['Alpha one', 'Alpha two'].entries()) await seed(who, { at: at(20 - index), summary: title });
+    for (const [index, title] of ['Alpha three', 'Beta four', 'Beta five'].entries()) await seed(who, { at: at(15 - index), summary: title, criteria: ['met', 'partially_met', 'not_met', 'not_assessed'] });
+    await seed(who, { at: at(10), summary: 'Beta six', unrated: 'pending' });
+    await seed(who, { at: at(9), summary: 'Gamma seven', unrated: 'missing' });
+  }
+  type Chip = { href: string; label: string; count: number };
+  const chips = (body: string): Record<string, Chip> => Object.fromEntries([...body.matchAll(/<a class="hist-filter" href="([^"]+)"[^>]*>([^<]*)<small>([^<]*)<\/small>/g)]
+    .map(match => { const href = match[1]!.replace(/&amp;/g, '&'); return [new URL(href, 'http://x').searchParams.get('status') ?? 'all', { href, label: match[2]!, count: Number(match[3]) }]; }));
+  const rowsOf = (body: string) => (body.match(/class="hist-row"/g) ?? []).length;
+
+  it.each([['en', ['All', 'All met', 'With attention points', 'No feedback']], ['pt-BR', ['Todas', 'Tudo atendido', 'Com pontos de atenção', 'Sem feedback']]] as const)('counts each chip, and the count equals the rows that filter shows (%s)', async (language, labels) => {
+    const alice = await person('alice@example.org');
+    await crowd(alice);
+    for (const query of ['', '&q=beta', '&period=30', '&q=alpha&sort=old']) {
+      const { body } = await read(`/expert/history?lang=${language}${query}`, alice);
+      const found = chips(body);
+      expect(Object.values(found).map(chip => chip.label), query).toEqual(labels);
+      for (const status of ['all', 'ok', 'attention', 'nofb'] as const) {
+        const chip = found[status]!;
+        const answer = await read(`${chip.href}${chip.href.includes('?') ? '&' : '?'}lang=${language}`, alice);
+        expect(rowsOf(answer.body), `${query} ${status}`).toBe(chip.count);
+        expect(chips(answer.body)[status]!.count, `${query} ${status}`).toBe(chip.count);
+        expect(answer.body, `${query} ${status}`).toContain(`<a class="hist-filter" href="${chip.href.replace(/&/g, '&amp;')}" aria-current="true">`);
+      }
+    }
+    expect(chips((await read('/expert/history', alice)).body)).toMatchObject({ all: { count: 7 }, ok: { count: 2 }, attention: { count: 3 }, nofb: { count: 2 } });
+    expect(chips((await read('/expert/history?q=beta', alice)).body)).toMatchObject({ all: { count: 3 }, ok: { count: 0 }, attention: { count: 2 }, nofb: { count: 1 } });
+  });
+
+  it('shows the summary of the list, follows the filters and leaves out the criteria nobody assessed', async () => {
+    const alice = await person('alice@example.org');
+    await crowd(alice);
+    // two sessions all met (8 of 8) and three with one met in three assessed (3 of 9)
+    const all = (await read('/expert/history', alice)).body;
+    expect(all).toContain('<strong>11 of 17</strong><span>criteria met</span>');
+    expect(all).toContain('Considers all your sessions.');
+    expect(all).toContain('aria-label="Clarity: 2 met, 0 partially met, 3 not met"');
+    expect(all).not.toMatch(/Based on|based on/);
+    expect(all).not.toContain('Met by month');
+    const attention = (await read('/expert/history?status=attention', alice)).body;
+    expect(attention).toContain('<strong>3 of 9</strong>');
+    expect(attention).toContain('Considers only the sessions in the list, with the filters applied.');
+    const portuguese = (await read('/expert/history?lang=pt-BR&status=ok', alice)).body;
+    expect(portuguese).toContain('<strong>8 de 8</strong><span>critérios atendidos</span>');
+    expect(portuguese).toContain('Considera só as sessões da lista, com os filtros aplicados.');
+    expect((await read('/expert/history?status=nofb', alice)).body).toContain('No answer in the list has an agent evaluation.');
+  });
+
+  it('shows the months of the summary when the sessions span two or more', async () => {
+    const alice = await person('alice@example.org');
+    await seed(alice, { at: '2026-10-10T12:00:00Z', summary: 'October one' });
+    await seed(alice, { at: '2026-11-10T12:00:00Z', summary: 'November one', criteria: ['met', 'partially_met', 'met', 'met'] });
+    const { body } = await read('/expert/history', alice);
+    expect(body).toContain('Met by month');
+    expect(body).toContain('<span class="hist-val">100%</span>');
+    expect(body).toContain('<span class="hist-val">75%</span>');
+    expect(body).toContain('<h2 class="hist-month">November 2026</h2>');
+  });
+
+  it('groups the page by month in Brazilian time and writes no inline style or script', async () => {
+    const alice = await person('alice@example.org');
+    // 01:30 UTC on 1 December is 22:30 on 30 November in São Paulo
+    await seed(alice, { at: '2026-12-01T01:30:00Z', summary: 'Late night session' });
+    const { body } = await read('/expert/history', alice);
+    expect(body).toContain('<h2 class="hist-month">November 2026</h2>');
+    expect(body).toContain('<time datetime="2026-12-01T01:30:00.000Z">Nov 30</time>');
+    expect(body).not.toMatch(/\sstyle=|\son[a-z]+=|<script>/);
   });
 });

@@ -89,12 +89,31 @@ export async function listHistory(pool: Pick<DatabasePool, 'query'>, userId: str
   };
 }
 
+/** Sessions per status filter, for the counts on the filter chips. */
+export type HistoryCounts = Record<HistoryStatus, number>;
+
+/**
+ * The number of sessions each status filter would show for the same search and period (the chips carry them). One read per status
+ * with a page of one session: the total comes with every row (`count(*) OVER ()`), so no row beyond the first is needed.
+ * `skip` is the status whose total the caller already has (the list itself), left out of the reads and returned as 0.
+ */
+export async function historyCounts(pool: Pick<DatabasePool, 'query'>, userId: string, filters: HistoryFilters, now: Date = new Date(), skip?: HistoryStatus): Promise<HistoryCounts> {
+  const from = since(filters.period, now);
+  const totals = await Promise.all(HISTORY_STATUSES.map(async status => {
+    if (status === skip) return 0;
+    const { rows } = await pool.query<{ total: string }>('SELECT total FROM expert_history_list($1::text,$2::text,$3::timestamptz,$4::text,$5::text,$6::int,$7::int)',
+      [userId, filters.q, from, status, HISTORY_DEFAULTS.sort, 1, 0]);
+    return Number(rows[0]?.total ?? 0);
+  }));
+  return Object.fromEntries(HISTORY_STATUSES.map((status, index) => [status, totals[index]!])) as HistoryCounts;
+}
+
 export type CriterionCount = { met: number; partiallyMet: number; notMet: number; assessed: number };
 export type HistorySummary = {
   /** Evaluated criteria over every answer of the sessions in scope (`not_assessed` is not counted). */
   total: CriterionCount;
   byCriterion: Record<Criterion, CriterionCount>;
-  /** Ascending by month (`YYYY-MM`, UTC month of the session start). */
+  /** Ascending by month (`YYYY-MM`, the month of the session start in Brazilian time, as the list groups it; migration 042). */
   byMonth: { month: string; met: number; assessed: number }[];
 };
 type SummaryRow = { month: string; criterion: Criterion; level: Exclude<CriterionLevel, 'not_assessed'>; n: number };

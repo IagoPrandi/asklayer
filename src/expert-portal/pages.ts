@@ -68,6 +68,11 @@ function scriptMessages(language: Language): string {
     LANGUAGE_SAVED: t('Conversation language saved.'),
     EMAIL_CONFIRMATION_MISMATCH: t('The e-mail does not match this account.'),
     ACCOUNT_DEACTIVATED: t('This account is deactivated. Its keys and connected apps were revoked.'),
+    HIST_SHOW_ALL: t('Show all'),
+    HIST_SHOW_LESS: t('Show less'),
+    HIST_EXPAND_ALL: t('Expand all'),
+    HIST_COLLAPSE_ALL: t('Collapse all'),
+    HIST_ROUNDS_SHOWN: t('Showing {shown} of {total} rounds'),
     UNSAVED: t('You have unsaved changes.'),
     SAVING: t('Saving…'),
     CARD_NAME_EMPTY: t('Your name'),
@@ -86,11 +91,17 @@ function expertNav(language: Language, current: Section): PortalNav {
     `<a href="${section.path}"${section.id === current ? ' aria-current="page"' : ''}>${t(section.label)}</a>`).join('') };
 }
 
+/** `path` may carry a query (the history filters): the language switch keeps it and only `lang` changes. */
 export type Frame = { language: Language; supportEmail: string; current: Section; title: AccountMessage; body: string; path: string };
+const withLanguage = (path: string, lang: Language): string => {
+  const url = new URL(path, 'https://portal.invalid');
+  url.searchParams.set('lang', lang);
+  return `${url.pathname}${url.search}`;
+};
 export function frame({ language, supportEmail, current, title, body, path }: Frame): string {
   const main = `<div id="expert-root" data-auth="${AUTH_BASE_PATH}" data-sign-in="${SIGN_IN_PATH}" data-messages="${scriptMessages(language)}">${body}</div>`;
   return shell({ language, title, main, script: 'expert.js', nav: expertNav(language, current), wide: true, supportEmail,
-    languageHref: lang => `${path}?lang=${encodeURIComponent(lang)}` });
+    languageHref: lang => withLanguage(path, lang) });
 }
 
 const feedback = `<p class="field-error" id="form-error" role="alert" hidden></p><p class="status" id="status" role="status" aria-live="polite"></p>`;
