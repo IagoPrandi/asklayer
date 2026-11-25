@@ -1,5 +1,21 @@
 # Worklog
 
+## 2026-11-25 — E27: M27.7 integrada em main e verificada depois do push
+
+O responsável: “faça o push e o merge em main”. Escopo: push da branch, merge `--no-ff` em `main` e push de `main`; a tag `e27-resposta-especialista-mcp` (no merge `0f7a69c`) não foi movida nem recriada.
+
+| Item | Registro |
+|---|---|
+| Merge | `883b0d8` (`--no-ff`, `main` estava em `7d155de`, igual a `origin/main`) |
+| Push | `e27/resposta-especialista-mcp` em `d2be988`; `main` em `883b0d8` (`origin/main` igual) |
+| Implantação automática | `dpl_fg1l3vg0q…` (Production, Ready em cerca de 2 min), criada às 13:56:53 (horário de Brasília); `www.useaskhuman.com` e `useaskhuman.com` passaram a apontar para ela |
+| Verificação | Smoke público 19 de 19 em `www.useaskhuman.com` (`output/e27-m27-7-smoke-public-main.json`); página inicial 200 |
+| Observação | O código da implantação automática é o da M27.7 já ensaiada (a diferença para o candidato anterior é só documentação e o commit de merge); não houve migration nem troca do worker |
+
+**Pendências abertas:** tag da M27.7 (decisão do responsável: manter `e27-resposta-especialista-mcp` em `0f7a69c` ou criar outra); ajuste de `smoke.mjs` para a CLI 64.3.1.
+
+---
+
 ## 2026-11-25 — E27: M27.7 aprovada e Definition of Done atualizada
 
 **Branch:** `e27/resposta-especialista-mcp` (HEAD `7d155de` antes dos commits desta tarefa). Sem push, merge nem tag.
