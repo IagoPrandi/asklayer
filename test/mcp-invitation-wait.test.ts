@@ -101,7 +101,7 @@ describe('M27.4.7 get_expert_invitation waits for the acceptance', () => {
   });
 
   it('criterion 3: loop mode without a progressToken is limited to 45 seconds and sends no progress', async () => {
-    for (const [requested, expectedSeconds] of [[270, 45], [20, 20]] as const) {
+    for (const [requested, expectedSeconds] of [[180, 45], [20, 20]] as const) {
       const { client, close } = await connect(() => Promise.resolve(invitation('awaiting_expert_acceptance')), { waitMode: 'long' });
       try {
         const started = Date.now();
@@ -116,20 +116,20 @@ describe('M27.4.7 get_expert_invitation waits for the acceptance', () => {
     }
   });
 
-  it('criterion 3: long mode with a progressToken stays open up to 270 s and reports progress every 15 seconds', async () => {
+  it('criterion 3: long mode with a progressToken stays open up to 180 s and reports progress every 15 seconds', async () => {
     const { client, close } = await connect(() => Promise.resolve(invitation('awaiting_expert_acceptance', future(900))), { waitMode: 'long' });
     try {
       const updates: { progress: number; message?: string | undefined }[] = [];
       const started = Date.now();
       let finishedAt = 0;
-      const pending = client.callTool({ name: 'get_expert_invitation', arguments: args({ timeoutSeconds: 270 }) }, undefined,
+      const pending = client.callTool({ name: 'get_expert_invitation', arguments: args({ timeoutSeconds: 180 }) }, undefined,
         { ...NO_TIMEOUT, onprogress: update => updates.push({ progress: update.progress, message: update.message }) })
         .then(result => { finishedAt = Date.now(); return result; });
       await vi.advanceTimersByTimeAsync(300_000);
       const result = await pending;
-      expect(Math.round((finishedAt - started) / 1000)).toBe(270);
-      expect(updates.length).toBeGreaterThanOrEqual(17);
-      expect(updates.length).toBeLessThanOrEqual(18);
+      expect(Math.round((finishedAt - started) / 1000)).toBe(180);
+      expect(updates.length).toBeGreaterThanOrEqual(11);
+      expect(updates.length).toBeLessThanOrEqual(12);
       const progress = updates.map(update => update.progress);
       expect(progress).toEqual([...progress].sort((a, b) => a - b));
       expect(progress[0]).toBeGreaterThanOrEqual(15);
@@ -140,6 +140,23 @@ describe('M27.4.7 get_expert_invitation waits for the acceptance', () => {
     } finally { await close(); }
   });
 
+  it('criterion 1: a timeoutSeconds above 180 is limited to 180 s without error in long mode', async () => {
+    for (const requested of [180, 270, 600]) {
+      const { client, close } = await connect(() => Promise.resolve(invitation('awaiting_expert_acceptance', future(900))), { waitMode: 'long' });
+      try {
+        let finishedAt = 0;
+        const started = Date.now();
+        const pending = client.callTool({ name: 'get_expert_invitation', arguments: args({ timeoutSeconds: requested }) }, undefined, { ...NO_TIMEOUT, onprogress: () => undefined })
+          .then(result => { finishedAt = Date.now(); return result; });
+        await vi.advanceTimersByTimeAsync(400_000);
+        const result = await pending;
+        expect(result.isError).not.toBe(true);
+        expect(structured(result)).toMatchObject({ keepWaiting: true, timedOut: true });
+        expect(Math.round((finishedAt - started) / 1000)).toBe(180);
+      } finally { await close(); }
+    }
+  });
+
   it('criterion 3: long mode ends within one poll when the acceptance arrives in the middle', async () => {
     const changesAt = Date.now() + 31_000;
     const { client, close } = await connect(() => Promise.resolve(Date.now() >= changesAt ? invitation('accepted', future(500), { callId }) : invitation('awaiting_expert_acceptance')), { waitMode: 'long' });
@@ -147,7 +164,7 @@ describe('M27.4.7 get_expert_invitation waits for the acceptance', () => {
       const updates: number[] = [];
       const started = Date.now();
       let finishedAt = 0;
-      const pending = client.callTool({ name: 'get_expert_invitation', arguments: args({ timeoutSeconds: 270 }) }, undefined,
+      const pending = client.callTool({ name: 'get_expert_invitation', arguments: args({ timeoutSeconds: 180 }) }, undefined,
         { ...NO_TIMEOUT, onprogress: update => updates.push(update.progress) }).then(result => { finishedAt = Date.now(); return result; });
       await vi.advanceTimersByTimeAsync(60_000);
       expect(structured(await pending)).toMatchObject({ status: 'accepted', keepWaiting: false });
@@ -167,7 +184,7 @@ describe('M27.4.7 get_expert_invitation waits for the acceptance', () => {
     const { client, close } = await connect(interaction, { waitMode: 'long' });
     try {
       const controller = new AbortController();
-      const pending = client.callTool({ name: 'get_expert_invitation', arguments: args({ timeoutSeconds: 270 }) }, undefined, { ...NO_TIMEOUT, signal: controller.signal }).catch((error: unknown) => error);
+      const pending = client.callTool({ name: 'get_expert_invitation', arguments: args({ timeoutSeconds: 180 }) }, undefined, { ...NO_TIMEOUT, signal: controller.signal }).catch((error: unknown) => error);
       await vi.advanceTimersByTimeAsync(20_000);
       expect(started).toBeGreaterThan(5);
       const readsBefore = started;
@@ -195,13 +212,13 @@ describe('M27.4.7 get_expert_invitation waits for the acceptance', () => {
     } finally { await close(); }
   });
 
-  it('criterion 3: timeoutSeconds is optional in the schema and limited to 270', async () => {
+  it('criterion 3: timeoutSeconds is optional in the schema and limited to 180', async () => {
     const { client, close } = await connect(vi.fn());
     try {
       const tool = (await client.listTools()).tools.find(({ name }) => name === 'get_expert_invitation')!;
       expect(tool.inputSchema.required).toEqual(expect.arrayContaining(['investigationId', 'invitationId']));
       expect(tool.inputSchema.required).not.toContain('timeoutSeconds');
-      expect((tool.inputSchema.properties as Record<string, { maximum?: number }>).timeoutSeconds!.maximum).toBe(270);
+      expect((tool.inputSchema.properties as Record<string, { maximum?: number }>).timeoutSeconds!.maximum).toBe(180);
     } finally { await close(); }
   });
 });

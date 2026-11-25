@@ -1,5 +1,5 @@
 import { InputError, ServiceUnavailableError, expertRequiredError } from '../domain/errors.js';
-import { DEFAULT_WAIT_MODE, DEFAULT_WAIT_TIMING, WAIT_LIMITS, WAIT_PROGRESS_MS, pollUntil, waitForAnswer, waitPlan, type WaitMode, type WaitTiming } from './wait.js';
+import { DEFAULT_WAIT_MODE, DEFAULT_WAIT_TIMING, WAIT_LIMITS, WAIT_PROGRESS_MS, WAIT_REPEAT_RULES, pollUntil, waitForAnswer, waitPlan, type WaitMode, type WaitTiming } from './wait.js';
 import type { CallAnswerResult } from './api-client.js';
 import { invitationInputSchema } from '../whatsapp/invitations.js';
 import { paymentSummarySchema } from '../payments/schema.js';
@@ -58,7 +58,7 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
   });
   const operations = [
     {name:'invite_expert',description:'Send a WhatsApp invitation with the required non-identifying summary for an exact investigation question and billing mode. Write the question in the selected specialist’s interactionLanguage. No consultation, deposit or question dispatch occurs until exact authenticated ACCEPT and ask_expert. Requires explicit expertId and owner access. After inviting, wait for the acceptance with get_expert_invitation and timeoutSeconds, then ask with ask_expert; do not ask the user to check whether the specialist accepted.',schema:invitationInputSchema.extend(idInput)},
-    {name:'get_expert_invitation',description:invitationDescription(waitMode),schema:z.object({...idInput,invitationId:z.string().uuid(),timeoutSeconds:z.number().int().min(1).max(WAIT_LIMITS.long.maxSeconds).optional().describe(`Optional. Wait for the acceptance for up to this many seconds instead of reading once. Without progress support it is limited to ${WAIT_LIMITS.loop.maxSeconds} (default ${WAIT_LIMITS.loop.defaultSeconds}); with it, to ${WAIT_LIMITS.long.maxSeconds}`)})},
+    {name:'get_expert_invitation',description:invitationDescription(waitMode),schema:z.object({...idInput,invitationId:z.string().uuid(),timeoutSeconds:timeoutSecondsSchema(`Optional. Wait for the acceptance for up to this many seconds instead of reading once. Without progress support it is limited to ${WAIT_LIMITS.loop.maxSeconds} (default ${WAIT_LIMITS.loop.defaultSeconds}); with it, to ${WAIT_LIMITS.long.maxSeconds}`)})},
     {name:'cancel_expert_invitation',description:'Cancel an unconsumed owned invitation. A consumed invitation keeps its consultation; use stop_responses for that call.',schema:z.object({...idInput,invitationId:z.string().uuid()})},
     { name:'create_investigation', description:'Create a private, persistent dossier. This grants no spending permission. Requires the configured owner access token.', schema:investigationInputSchema },
     { name:'get_investigation', description:'Recover objective, versioned synthesis, time limits, costs, pending calls and feedback coverage. Does not consume answers.', schema:z.object(idInput) },
@@ -265,7 +265,7 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
   server.registerTool('wait_for_answer', {
     title: 'Wait for an expert answer',
     description: waitDescription(waitMode),
-    inputSchema: { callId: callIdSchema, timeoutSeconds: z.number().int().min(1).max(WAIT_LIMITS.long.maxSeconds).optional().describe(`Seconds this call may stay open. Without progress support it is limited to ${WAIT_LIMITS.loop.maxSeconds} (default ${WAIT_LIMITS.loop.defaultSeconds}); with it, to ${WAIT_LIMITS.long.maxSeconds}`) },
+    inputSchema: { callId: callIdSchema, timeoutSeconds: timeoutSecondsSchema(`Seconds this call may stay open. Without progress support it is limited to ${WAIT_LIMITS.loop.maxSeconds} (default ${WAIT_LIMITS.loop.defaultSeconds}); with it, to ${WAIT_LIMITS.long.maxSeconds}`) },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, async ({ callId, timeoutSeconds }, extra) => {
     try {
@@ -295,6 +295,11 @@ export function createAskHumanMcpServer(api: AskHumanApi, instructions = CONSULT
   return server;
 }
 
+/** The advertised maximum follows the long-mode cap, but a larger value is limited by `waitPlan` instead of rejected (M27.7, D-E27-12). */
+function timeoutSecondsSchema(description: string) {
+  return z.number().int().min(1).optional().describe(description).meta({ maximum: WAIT_LIMITS.long.maxSeconds });
+}
+
 const PENDING_INVITATION = 'awaiting_expert_acceptance';
 
 function invitationDescription(mode: WaitMode): string {
@@ -304,6 +309,7 @@ function invitationDescription(mode: WaitMode): string {
   return 'Read the owned invitation: acceptance, expiry and resulting call reference. Transport receipts do not mean acceptance. '
     + `Pass timeoutSeconds to wait instead of reading once: the call stays open until the specialist accepts, declines (reported as cancelled), the invitation expires or is cancelled. ${limit} `
     + 'While the result has keepWaiting true, call get_expert_invitation again at once with timeoutSeconds, and do not hand the turn back to the user until the invitation is accepted, declined or expired. '
+    + 'If the call ends with a connection or timeout error (for example "no response or progress", "timeout" or a closed connection), call get_expert_invitation again at once, without handing the turn back to the user, until the invitation is accepted, declined or expired. '
     + 'After the acceptance, ask the specialist with ask_expert (expertId and investigationId); never ask the user to check whether the specialist accepted.';
 }
 
@@ -350,6 +356,7 @@ function waitDescription(mode: WaitMode): string {
   return 'Blocking wait for the specialist answer on this call, as if waiting for a subagent. The call stays open until an answer arrives, the consultation ends or the response deadline passes, and a specialist who is still writing (expertSession.activity drafting) does not end it. '
     + `${limit} When the result has keepWaiting true, call wait_for_answer again at once and repeat until there is an answer, the consultation ends or the deadline passes: do not hand the turn back to the user in between, and do not read investigation history instead of waiting. `
     + 'If the call times out or your client does not support progress, call it again: that is the loop mode, up to 45 seconds per call. '
+    + `${WAIT_REPEAT_RULES} `
     + 'If your client has subagents or background tasks, delegate this wait to one so the main agent can continue its work. '
     + 'After an answer, ask the same specialist something else with ask_expert and callId, or release the specialist with stop_responses. A long answer arrives in parts: while hasMore is true, call get_answer for the next part. Cancellation stops waiting; released answers remain in investigation history.';
 }
