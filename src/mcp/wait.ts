@@ -1,17 +1,22 @@
 import type { CallAnswerResult } from './api-client.js';
 
 /**
- * PRD-27 §5.5 (D-E27-5). `long` keeps one call open for up to 270 s and reports progress every 15 s; `loop` is the
+ * PRD-27 §5.5 (D-E27-5). `long` keeps one call open for up to 180 s and reports progress every 15 s; `loop` is the
  * fallback: calls of at most 45 s that tell the agent to call again. The responsible chose `long` as the default
  * (24/11/2026); the production rehearsal of M27.6 measures it per client and may return the default to `loop` by
- * changing only this constant. A call without `progressToken` always uses `loop`.
+ * changing only this constant. A call without `progressToken` always uses `loop`. M27.7 (D-E27-12): the claude.ai connector
+ * cuts a call between 225 s and 240 s (270 s failed 3 of 3; 90 s and 180 s passed), so the long mode is capped at 180 s and
+ * the agent repeats the call until the answer, the end of the consultation or the deadline. A larger `timeoutSeconds` is
+ * limited to the cap, without error.
  */
 export type WaitMode = 'long' | 'loop';
 export const DEFAULT_WAIT_MODE: WaitMode = 'long';
 export const WAIT_LIMITS = {
   loop: { defaultSeconds: 40, maxSeconds: 45 },
-  long: { defaultSeconds: 270, maxSeconds: 270 },
+  long: { defaultSeconds: 180, maxSeconds: 180 },
 } as const;
+/** M27.7: what the agent does when a wait call ends with an error instead of a result; shared by the instructions and the descriptions. */
+export const WAIT_REPEAT_RULES = 'The wait ends only with an answer, the end of the consultation or the deadline. If a wait call ends with a connection or timeout error (for example "no response or progress", "timeout" or a closed connection), call wait_for_answer again at once, without handing the turn back to the user, until there is an answer, the consultation ends or the deadline passes. If after such an error the consultation is answered but the call did not bring the message (reading the wait consumes it), read get_investigation_history to recover it before waiting again.';
 export const WAIT_POLL_MS = 2_000;
 export const WAIT_PROGRESS_MS = 15_000;
 

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAskHumanMcpServer, type McpServerOptions } from '../src/mcp/server.js';
 import { createMcpFetchHandler } from '../src/mcp/fetch.js';
 import { FREE_CONNECTION_INSTRUCTIONS, CONSULTATION_INSTRUCTIONS } from '../src/mcp/instructions.js';
-import { DEFAULT_WAIT_MODE } from '../src/mcp/wait.js';
+import { DEFAULT_WAIT_MODE, WAIT_LIMITS } from '../src/mcp/wait.js';
 import type { AskHumanApi } from '../src/mcp/api-client.js';
 
 const SECRET = 'PRIVATE-DRAFT-TEXT-THAT-MUST-NEVER-LEAK';
@@ -190,7 +190,7 @@ describe('M27.4.2 wait_for_answer', () => {
 
   it('loop mode: without a progressToken the call is limited to 45 seconds, with a default of 40', async () => {
     const callId = randomUUID();
-    for (const [requested, expectedSeconds] of [[undefined, 40], [270, 45]] as const) {
+    for (const [requested, expectedSeconds] of [[undefined, 40], [180, 45]] as const) {
       const getAnswer = vi.fn().mockImplementation(() => Promise.resolve(answer(callId)));
       const { client, close } = await connect({ getAnswer }, { options: { waitMode: 'long' } });
       try {
@@ -218,8 +218,8 @@ describe('M27.4.2 wait_for_answer', () => {
       const pending = withToken.client.callTool({ name: 'wait_for_answer', arguments: { callId } }, undefined, { ...NO_TIMEOUT, onprogress }).then(r => { finishedAt = Date.now(); return r; });
       await vi.advanceTimersByTimeAsync(300_000);
       expect((await pending).structuredContent).toMatchObject({ timedOut: true, keepWaiting: true });
-      expect(Math.round((finishedAt - started) / 1000)).toBe(270);
-      expect(onprogress.mock.calls.length).toBeGreaterThanOrEqual(17);
+      expect(Math.round((finishedAt - started) / 1000)).toBe(180);
+      expect(onprogress.mock.calls.length).toBeGreaterThanOrEqual(11);
     } finally { await withToken.close(); }
     const without = await connect({ getAnswer: read() });
     try {
@@ -239,7 +239,7 @@ describe('M27.4.2 wait_for_answer', () => {
       const onprogress = vi.fn();
       let finishedAt = 0;
       const started = Date.now();
-      const pending = client.callTool({ name: 'wait_for_answer', arguments: { callId, timeoutSeconds: 270 } }, undefined, { ...NO_TIMEOUT, onprogress }).then(r => { finishedAt = Date.now(); return r; });
+      const pending = client.callTool({ name: 'wait_for_answer', arguments: { callId, timeoutSeconds: 180 } }, undefined, { ...NO_TIMEOUT, onprogress }).then(r => { finishedAt = Date.now(); return r; });
       await vi.advanceTimersByTimeAsync(120_000);
       expect((await pending).structuredContent).toMatchObject({ timedOut: true, keepWaiting: true });
       expect(Math.round((finishedAt - started) / 1000)).toBe(45);
@@ -264,9 +264,9 @@ describe('M27.4.2 wait_for_answer', () => {
           .then(result => { finishedAt = Date.now(); return result; });
         await vi.advanceTimersByTimeAsync(300_000);
         const result = await pending;
-        // 270 s call, one notification every 15 s: the one at 270 s is replaced by the result.
-        expect(updates.length).toBeGreaterThanOrEqual(17);
-        expect(updates.length).toBeLessThanOrEqual(18);
+        // 180 s call, one notification every 15 s: the one at 180 s is replaced by the result.
+        expect(updates.length).toBeGreaterThanOrEqual(11);
+        expect(updates.length).toBeLessThanOrEqual(12);
         const progress = updates.map(update => update.progress);
         expect(progress).toEqual([...progress].sort((a, b) => a - b));
         expect(new Set(progress).size).toBe(progress.length);
@@ -278,7 +278,7 @@ describe('M27.4.2 wait_for_answer', () => {
           expect(update.message).toContain('draftParts: 2');
           expect(update.message).not.toContain(SECRET);
         }
-        expect(Math.round((finishedAt - started) / 1000)).toBe(270);
+        expect(Math.round((finishedAt - started) / 1000)).toBe(180);
         expect(result.structuredContent).toMatchObject({ timedOut: true, keepWaiting: true, activity: 'drafting', draftParts: 2 });
       } finally { await close(); }
     });
@@ -328,6 +328,128 @@ describe('M27.4.2 wait_for_answer', () => {
         expect(inFlight).toBe(0);
       } finally { await close(); }
     });
+  });
+});
+
+describe('M27.7 the total wait covers the deadline: cap of 180 s and repetition after an error', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** One call of the agent's loop, with a progressToken (long mode); the simulated clock moves one second at a time so laps add up exactly. */
+  async function lap(client: Client, callId: string) {
+    let finishedAt = 0;
+    const started = Date.now();
+    const pending = client.callTool({ name: 'wait_for_answer', arguments: { callId } }, undefined, { ...NO_TIMEOUT, onprogress: () => undefined })
+      .then(result => { finishedAt = Date.now(); return result; });
+    while (finishedAt === 0) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      if (Date.now() - started > 400_000) throw new Error('the call never ended');
+    }
+    return { result: await pending, startedAt: started, endedAt: finishedAt };
+  }
+
+  it('criterion 1: the long mode is capped at 180 s with a default of 180, the loop mode and DEFAULT_WAIT_MODE do not change', async () => {
+    expect(WAIT_LIMITS).toEqual({ loop: { defaultSeconds: 40, maxSeconds: 45 }, long: { defaultSeconds: 180, maxSeconds: 180 } });
+    expect(DEFAULT_WAIT_MODE).toBe('long');
+    const callId = randomUUID();
+    // 270 and 600 are limited to 180 s without error (a client with a cached schema or old instructions may still send them).
+    for (const requested of [undefined, 180, 270, 600]) {
+      const { client, close } = await connect({ getAnswer: vi.fn().mockImplementation(() => Promise.resolve(answer(callId))) });
+      try {
+        let finishedAt = 0;
+        const started = Date.now();
+        const pending = client.callTool({ name: 'wait_for_answer', arguments: { callId, ...(requested ? { timeoutSeconds: requested } : {}) } }, undefined, { ...NO_TIMEOUT, onprogress: () => undefined })
+          .then(result => { finishedAt = Date.now(); return result; });
+        await vi.advanceTimersByTimeAsync(400_000);
+        const result = await pending;
+        expect(result.isError).not.toBe(true);
+        expect(result.structuredContent).toMatchObject({ timedOut: true, keepWaiting: true });
+        expect(Math.round((finishedAt - started) / 1000)).toBe(180);
+      } finally { await close(); }
+    }
+    const { client, close } = await connect({});
+    try {
+      const tool = (await client.listTools()).tools.find(({ name }) => name === 'wait_for_answer')!;
+      expect((tool.inputSchema.properties as Record<string, { maximum?: number }>).timeoutSeconds!.maximum).toBe(180);
+      expect(tool.inputSchema.required).toEqual(['callId']);
+      expect(tool.description).toContain('up to 180 seconds');
+      expect(tool.description).not.toContain('270');
+    } finally { await close(); }
+  });
+
+  it('criterion 2: tools/list and the free and paid instructions say the wait ends only with answer, end or deadline, repeat after an error, and read the history', async () => {
+    const { client, close } = await connect({});
+    try {
+      const tools = (await client.listTools()).tools;
+      const wait = tools.find(({ name }) => name === 'wait_for_answer')!.description!;
+      const invitation = tools.find(({ name }) => name === 'get_expert_invitation')!.description!;
+      const rules = [
+        'The wait ends only with an answer, the end of the consultation or the deadline',
+        'connection or timeout error', 'no response or progress', 'closed connection',
+        'call wait_for_answer again at once, without handing the turn back to the user',
+        'the consultation is answered but the call did not bring the message', 'get_investigation_history',
+      ];
+      for (const text of [wait, client.getInstructions()!, CONSULTATION_INSTRUCTIONS]) {
+        for (const phrase of rules) expect(text).toContain(phrase);
+        expect(text).not.toContain('270');
+        expect(text).toContain('up to 180 seconds');
+      }
+      expect(client.getInstructions()).toContain('subagents or background tasks');
+      expect(invitation).toContain('connection or timeout error');
+      expect(invitation).toContain('call get_expert_invitation again at once');
+      expect(invitation).toContain('up to 180 seconds');
+    } finally { await close(); }
+    expect(FREE_CONNECTION_INSTRUCTIONS).toContain('get_investigation_history to recover it');
+  });
+
+  it('criterion 3: repeating the 180 s call while keepWaiting is true covers the whole deadline and ends with keepWaiting false only after it', async () => {
+    const callId = randomUUID();
+    const deadline = future(600);
+    const getAnswer = vi.fn().mockImplementation(() => Promise.resolve(answer(callId, { expertSession: session({ responseDeadlineAt: deadline }) })));
+    const { client, close } = await connect({ getAnswer });
+    try {
+      const deadlineMs = Date.parse(deadline);
+      const laps: { keepWaiting: boolean; secondsRemaining: number; seconds: number; endedAt: number }[] = [];
+      do {
+        const { result, startedAt, endedAt } = await lap(client, callId);
+        const body = result.structuredContent as { keepWaiting: boolean; secondsRemaining: number; timedOut: boolean };
+        expect(result.isError).not.toBe(true);
+        expect(body.timedOut).toBe(true);
+        laps.push({ keepWaiting: body.keepWaiting, secondsRemaining: body.secondsRemaining, seconds: (endedAt - startedAt) / 1000, endedAt });
+        expect(laps.length).toBeLessThan(10);
+      } while (laps.at(-1)!.keepWaiting);
+      expect(laps).toHaveLength(4);
+      for (const { seconds } of laps) expect(seconds).toBeLessThanOrEqual(180);
+      const remaining = laps.map(({ secondsRemaining }) => secondsRemaining);
+      expect(remaining).toEqual([...remaining].sort((a, b) => b - a));
+      expect(new Set(remaining).size).toBe(remaining.length);
+      // No lap ends with keepWaiting false before the deadline; the first to end after it is the one that says false.
+      for (const lapped of laps.slice(0, -1)) { expect(lapped.keepWaiting).toBe(true); expect(lapped.endedAt).toBeLessThan(deadlineMs); }
+      expect(laps.at(-1)!.endedAt).toBeGreaterThanOrEqual(deadlineMs);
+      expect(laps.at(-1)).toMatchObject({ keepWaiting: false, secondsRemaining: 0 });
+    } finally { await close(); }
+  });
+
+  it('criterion 3: an answer that arrives in the middle of the second lap ends that call within one read cycle, with the whole message', async () => {
+    const callId = randomUUID();
+    const deadline = future(600);
+    const content = 'Complete answer of the specialist. '.repeat(400);
+    const arrivesAt = Date.now() + 250_000;
+    const getAnswer = vi.fn().mockImplementation(() => Promise.resolve(Date.now() >= arrivesAt
+      ? answer(callId, { status: 'answered', expertSession: session({ responseDeadlineAt: deadline }), messages: [{ ...message(), content }] })
+      : answer(callId, { expertSession: session({ responseDeadlineAt: deadline }) })));
+    const { client, close } = await connect({ getAnswer });
+    try {
+      const first = await lap(client, callId);
+      expect(first.result.structuredContent).toMatchObject({ timedOut: true, keepWaiting: true });
+      expect(first.endedAt).toBeLessThan(arrivesAt);
+      const second = await lap(client, callId);
+      expect(second.startedAt).toBeLessThan(arrivesAt);
+      expect(second.endedAt).toBeGreaterThanOrEqual(arrivesAt);
+      expect(second.endedAt - arrivesAt).toBeLessThanOrEqual(2_000);
+      expect(second.result.structuredContent).toMatchObject({ keepWaiting: false, messages: [{ content }] });
+      expect(second.result.structuredContent).not.toHaveProperty('timedOut');
+    } finally { await close(); }
   });
 });
 
