@@ -1,5 +1,190 @@
 # Worklog
 
+## 2026-11-25 — E27: M27.7 aprovada e Definition of Done atualizada
+
+**Branch:** `e27/resposta-especialista-mcp` (HEAD `7d155de` antes dos commits desta tarefa). Sem push, merge nem tag.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, o PRD da E27 (M27.7 e §8), o PRD geral (`PRD-Geral-Implementacao.md`) e o WORKLOG.
+
+O responsável, depois da publicação e do ensaio em produção da M27.7: “aceito”.
+
+- [x] **M27.7 aprovado** (25/11/2026, aceite explícito do responsável: “aceito”, depois da publicação e do ensaio em produção de 25/11/2026) — registro commitado da aprovação (o PRD fica em `docs/PRDs`, ignorado pelo Git). A M27.7 é a última milestone da etapa.
+
+| Item | Registro |
+|---|---|
+| PRD da E27 | M27.7 aprovada: milestone, M27.7.1 a M27.7.4 e os quatro critérios marcados, cada um com a evidência já registrada e a nota “Aceito pelo responsável em 25/11/2026”; Status atualizado |
+| Definition of Done | Item da revisão de 25/11/2026 (espera total que cobre o prazo e repetição depois de erro) marcado: verificado em teste e em produção e aceito pelo responsável. Os itens de 24/11/2026 e as transferências daquela data seguem como estavam |
+| PRD geral | Versão 1.21: PRD-27 com a M27.7 aceita em 25/11/2026 |
+| Commits | `feat(e27): M27.7 — …` (código, testes e documentos públicos) e `docs(e27): M27.7 aprovada …` (este registro e o PRD geral) |
+| Não autorizado | Push, merge `--no-ff` e tag; ajuste de `smoke.mjs` para a CLI 64.3.1 (que repassa `--non-interactive` ao `curl`) |
+
+**Pendências abertas:** push, merge e tag dependem de autorização própria; `smoke.mjs` precisa de ajuste para a CLI atual; a resposta lida pelo servidor e perdida na janela de corte (227 a 270 s) deixou de ser relevante com o teto de 180 s, e Codex e ChatGPT seguem fora do escopo por decisão do responsável.
+
+---
+
+## 2026-11-25 — E27: M27.7 publicada na Vercel e ensaiada em produção
+
+**Branch:** `e27/resposta-especialista-mcp` (HEAD `7d155de`; as mudanças da M27.7 foram commitadas com o aceite (entrada seguinte, acima)). Publicação feita direto pela CLI, sem push; `main`, a branch e o remoto continuam em `7d155de`.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/askhuman-production-release/SKILL.md`, `.claude/skills/prd-etapas/SKILL.md`, o PRD da E27 (M27.7, §5.5 e D-E27-12) e o PRD geral (seção do PRD-27). `PRD.md` na raiz: ausente, não recriado.
+
+O responsável: “sim, publique na Vercel e faça o ensaio”.
+
+**Escopo autorizado:** publicação na Vercel (candidato Production, promoção e verificação) e ensaio real com o número do especialista (o próprio responsável). **Não** cobre push, merge, tag, migration, troca do worker nem commit.
+
+| Item | Registro |
+|---|---|
+| Versão em produção antes | `dpl_GLkWm3CCLb5CuHz2pEajTLquzVTV` (READY, criada em 24/11/2026 23:32 UTC), com o código de `main` = `HEAD`: `git diff main HEAD` sem diferença em `src`, `api`, `vercel.json` e dependências. É o alvo de rollback |
+| Pacote | `git archive HEAD` em estágio isolado (scratchpad) mais exatamente 5 arquivos do delta (`src/mcp/instructions.ts`, `src/mcp/server.ts`, `src/mcp/wait.ts`, `README.md`, `docs/public-access.md`); `diff -rq` contra o `HEAD` listou só esses 5 e o vínculo `.vercel`. `vercel deploy --dry`: 467 arquivos, 31.395.189 bytes, 8 ignorados. Manifesto SHA-256 `b3647196f41f365d…` em `output/e27-m27-7-manifest.json`. Os quatro entrypoints de `api/` e `src/solana/generated/programs` presentes; nenhum `.env`, sessão Baileys, carteira ou chave (os nomes com “baileys” são código, documentação e migrations; `toolchain.env` só tem versões) |
+| Verificações locais do pacote | Mesmo código verificado na entrega: `tsc`, lint e build sem erro; 69 de 69 testes nos 5 arquivos reexecutados pelo orquestrador (44 de 44 nos dois de espera pelo subagente); 8 de 8 mutações (subagente). A suíte inteira e os testes de integração com banco não foram rodados |
+| Candidato | `vercel deploy --prod --skip-domain` em 15:18 a 15:20 UTC: `dpl_xojwM7eWazGqMdKGj4MSRNaFb8WP`, READY, sem alias; o domínio público seguiu em `dpl_GLkWm3CC…` |
+| Verificação HTTP do candidato protegido | 19 de 19 (`smoke.mjs --mode staged`, `output/e27-m27-7-smoke-staged.json`). **Intercorrência da ferramenta:** a CLI 64.3.1 repassa `--non-interactive` ao `curl` (“option --non-interactive: is unknown”), e as 19 verificações deram `vercel-curl-failed` (dois comandos no Git Bash e no PowerShell). Sem alterar o script da skill, usei um adaptador fora do repositório (`--vercel-cli`) que remove só esse argumento; o script da skill precisa de ajuste, anotado como pendência |
+| Promoção | `vercel promote dpl_xojwM7eWazGqMdKGj4MSRNaFb8WP` às 15:22:57 UTC (3 s); `check-alias.mjs` confirmou o alias `www.useaskhuman.com` no ID novo, READY (`output/e27-m27-7-alias.json`) |
+| Verificação pública | `smoke.mjs --mode public`: 19 de 19; logs de erro da nova deployment (15 min): 0 registros |
+| Rollback | `vercel promote dpl_GLkWm3CCLb5CuHz2pEajTLquzVTV` (mesmo código sem a M27.7; sem migration envolvida). Não usado |
+
+### Ensaio real (15:23 a 15:48 UTC, conector do claude.ai, Claude Code, especialista de IA)
+
+| Medição | Resultado |
+|---|---|
+| Convite e pergunta | Investigação, convite aceito (`get_expert_invitation` com `timeoutSeconds` 120) e pergunta na mesma sessão |
+| Volta 1: `timeoutSeconds: 270` sem resposta (15:25:05 a 15:28:07) | **181,6 s**, `keepWaiting: true`, `secondsRemaining` 715, **sem corte**. O servidor limitou o pedido ao teto de 180 s, sem erro (antes da M27.7: três de três chamadas de 270 s cortadas pelo conector) |
+| Volta 2: 180 s (15:28:12 a 15:31:13) | 181,6 s, `keepWaiting: true`, `secondsRemaining` 529. O responsável não enviou no horário combinado (12:29:35 a 12:30:00, hora local); o histórico (que não consome) só tinha a pergunta |
+| Volta 3: 180 s (15:31:39,96 a 15:32:55,19), resposta no meio | Resposta de duas mensagens acumuladas (“Teste” e “Teste 2”) criada às 15:32:53,148; a chamada voltou às 15:32:55,185, **2,0 s depois** e 75,2 s dentro da volta, com a mensagem inteira e `keepWaiting: false`. O `get_answer` seguinte veio vazio (a leitura da espera consome) |
+| Laço até o prazo, depois de um follow-up (15:33:18 a 15:48:18) | Cinco chamadas de 180 s sem resposta: 181,2, 181,9, 182,1 e 181,7 s (`keepWaiting: true`, `secondsRemaining` 717, 528, 344 e 160) e a quinta, de 158,6 s, com `keepWaiting: false`, `status: closed` e sessão `ended`, 2 s depois do prazo (15:48:16,5). Espera total de 15 min; nenhuma volta cortada nem com erro |
+| Limpeza | Investigação cancelada; consulta encerrada pelo prazo (sem `stop_responses`). A resposta de teste ficou sem feedback do agente (`feedback_pending` na investigação cancelada), sem efeito |
+
+**Conferência contra os critérios da M27.7:** critério 1 (teto em 180 s, sem erro) provado em produção pela volta 1; critério 3 (espera total cobre o prazo e resposta no meio da volta) provado pelas voltas 3 e do laço; critério 4 (ensaio em produção) atendido por este ensaio; critério 2 (instruções e descrições) provado em teste, e o texto novo só aparece para o agente quando o conector atualizar o esquema (nesta sessão o esquema anterior continuou em uso e o servidor limitou o pedido de 270 s mesmo assim).
+
+**Pendente:** aceite explícito do responsável (M27.7 é a última milestone, com a Definition of Done a atualizar); depois do aceite, commits `feat(e27): M27.7 — …` e `docs(e27): M27.7 aprovada …` na mesma tarefa; push exige autorização própria; ajuste do `smoke.mjs` para a CLI atual; resposta lida pelo servidor e perdida no corte e Codex e ChatGPT seguem fora do escopo.
+
+---
+
+## 25/11/2026 — E27: M27.7 (espera que cobre o prazo) — entregue
+
+**Branch:** `e27/resposta-especialista-mcp`. Sem commit: aguarda a revisão do orquestrador. Nada publicado e nenhuma ferramenta MCP do AskHuman chamada.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md` (§3, §5 e §7), `.claude/skills/prd-etapas/references/modelo-worklog.md` (§2), o PRD da E27 (§5.5 com a “Revisão de 25/11/2026”, a seção M27.7, D-E27-12 e o registro da mudança de escopo da M27.4) e a entrada de 25/11/2026 deste WORKLOG. O PRD geral não foi alterado.
+
+**Implementação:** subagente por delegação do orquestrador; aguarda a revisão dele.
+
+| Submilestone | Entregue |
+|---|---|
+| M27.7.1 | `src/mcp/wait.ts`: `WAIT_LIMITS.long` em 180/180 (cabeçalho cita a medição) e `WAIT_REPEAT_RULES` (constante exportada com as regras de espera total, repetição depois de erro e leitura do histórico). `src/mcp/instructions.ts`: `WAIT_INSTRUCTIONS` (gratuita e paga) deriva 180 e 45 de `WAIT_LIMITS` e inclui `WAIT_REPEAT_RULES`; a frase de subagentes e tarefas em segundo plano ficou como estava. `src/mcp/server.ts`: descrição de `wait_for_answer` com `WAIT_REPEAT_RULES`, descrição de `get_expert_invitation` com a repetição depois de erro, e `timeoutSecondsSchema` (esquema de `timeoutSeconds` das duas ferramentas) |
+| M27.7.2 | `test/mcp-ask-wait.test.ts` (4 testes novos no grupo “M27.7 the total wait covers the deadline…” e asserções de 270 s trocadas por 180 s) e `test/mcp-invitation-wait.test.ts` (1 teste novo, asserções trocadas). 44 testes nos dois arquivos |
+| M27.7.3 | `docs/public-access.md` (tabela do modo longo, parágrafo da espera total com a repetição depois de erro e o histórico, espera do convite) e `README.md` (linha de `wait_for_answer`) |
+| M27.7.4 (parte local) | `tsc`, lint e build sem erro; testes afetados verdes (abaixo). Publicação e ensaio em produção: pendentes |
+
+### Evidências (critérios da M27.7)
+
+| Critério | Teste e resultado |
+|---|---|
+| 1. Limite de 180 s sem erro, laço e padrão inalterados | `criterion 1: the long mode is capped at 180 s with a default of 180, the loop mode and DEFAULT_WAIT_MODE do not change` (pedidos de 180, 270 e 600 s e o padrão terminam em 180 s, sem `isError`; `WAIT_LIMITS` completo; `maximum` 180 no esquema) e `criterion 1: a timeoutSeconds above 180 is limited to 180 s without error in long mode` (convite); `loop mode: without a progressToken the call is limited to 45 seconds, with a default of 40` e `criterion 9: the default mode is long…` seguem verdes |
+| 2. `tools/list` e instruções (gratuita e paga) com as regras | `criterion 2: tools/list and the free and paid instructions say the wait ends only with answer, end or deadline, repeat after an error, and read the history`: sete frases em `wait_for_answer`, nas instruções gratuita e paga, e a repetição na descrição de `get_expert_invitation`; nenhum texto cita 270 |
+| 3. Espera total cobre o prazo; resposta no meio da volta | `criterion 3: repeating the 180 s call while keepWaiting is true covers the whole deadline and ends with keepWaiting false only after it` (prazo de 600 s, quatro voltas de 180 s, nenhuma acima de 180 s, `secondsRemaining` decrescente, `keepWaiting: false` só na quarta, depois do prazo) e `criterion 3: an answer that arrives in the middle of the second lap ends that call within one read cycle, with the whole message` (resposta aos 250 s, volta encerrada em até 2 s, 14.000 caracteres inteiros) |
+| 4. Ensaio em produção | Pendente: não é desta tarefa e exige publicação autorizada (D-E27-7) |
+
+- **Mutações (8 de 8 mortas),** script `mutar_m27_7.py` no rascunho da sessão (fora do repositório): teto do longo volta a 270; `Math.min` removido de `waitPlan`; `.max()` no esquema (valor maior passa a dar erro); laço sem `progressToken` deixa de ser de 45 s; `keepWaiting` fica `true` depois do prazo; `keepWaiting` falso antes do prazo; frase de repetir depois de erro removida das instruções; idem da descrição. Cada uma rodou os dois arquivos de teste e o código foi restaurado byte a byte (o `git diff` de `src/` voltou ao mesmo tamanho).
+- **Verificação:** `npx tsc --noEmit`, `npm run lint` e `npm run build` sem erro. Testes: `mcp-ask-wait` e `mcp-invitation-wait` (44 de 44, cerca de 4 s) e, junto de `mcp-long-answer`, `public-mcp`, `e24-contact`, `continuous-consultation`, `mcp-buyer` e `mcp.stdio`, 130 de 130 em 8 arquivos (16,8 s). Não rodados: `mcp-ask-expert.integration`, `free-api.integration`, `feedback-before-stop.integration` e `solana-gateway.integration` (importam os módulos do MCP, mas exigem PostgreSQL/Docker) e a suíte inteira.
+
+### Decisões de implementação e desvios
+
+- **Esquema de `timeoutSeconds` sem `.max()`:** o PRD pede ao mesmo tempo que o `maximum` do esquema acompanhe os 180 s e que um valor maior seja limitado sem erro. Com `.max(180)` a validação do SDK rejeitaria 270 s (um cliente com o esquema ou as instruções antigas em cache). Implementado: `.meta({ maximum: WAIT_LIMITS.long.maxSeconds })`, que anuncia o 180 em `tools/list` sem validar, e `waitPlan` limita. Anotado no PRD (§5.5, `*M27.7:*`). Se o responsável preferir recusar o valor maior, basta trocar `.meta` por `.max`; a mutação 2b mostra que o teste cobre a diferença.
+- **Texto compartilhado:** o `WAIT_INSTRUCTIONS` vale para a conexão paga; só o trecho da espera mudou nela.
+- **Não feito (fora da M27.7 ou aguardando):** publicação, ensaio em produção e o quarto critério; suíte inteira.
+
+### Pendente
+
+- Revisão do orquestrador, verificação e aceite explícito do responsável (M27.7 é a última milestone da etapa).
+- Publicação e ensaio em produção (laço de 180 s até o prazo e resposta no meio de uma volta pelo conector), com autorização à parte.
+
+## 2026-11-25 — E27: teste pendente em produção (medição da chamada longa e espera do aceite com `timeoutSeconds`)
+
+**Branch:** `e27/resposta-especialista-mcp`. Nenhum código nem publicação; só o ensaio em produção e este registro.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md` e o PRD da E27 (M27.4.5, M27.6.2 e os critérios transferidos da M27.6). O PRD geral não foi alterado.
+
+O responsável: “prossiga com o teste que está pendente do prd e27” e, durante a espera: “eu já enviei a resposta”. Especialista do ensaio: o próprio responsável (IA), como nos ensaios anteriores.
+
+**Cliente medido:** Claude Code (extensão do VS Code) pelo conector MCP de produção `claude.ai AskHuman`, que já traz o esquema novo (`timeoutSeconds` inteiro, até 270). Uma execução; horários locais (UTC-3) lidos com `date`, com a latência da ferramenta incluída.
+
+| Cenário | Resultado | Tempo |
+|---|---|---|
+| `get_expert_invitation` com `timeoutSeconds: 270` (espera do aceite) | O servidor aceitou o parâmetro; devolveu `status: accepted`, `consultationReady: true`, `keepWaiting: false` quando o responsável aceitou | cerca de 17 s |
+| `ask_expert` com a pergunta do convite | O convite vale só para a pergunta exata: uma pergunta diferente deu `WHATSAPP_ACCEPTED_INVITATION_REQUIRED`; repetida idêntica, abriu a consulta | — |
+| `wait_for_answer` com `timeoutSeconds: 270`, resposta em cerca de 40 s | Devolveu a resposta (`keepWaiting: false`) | cerca de 40 s |
+| `wait_for_answer` com `timeoutSeconds: 270`, resposta do especialista em 09:50:30 (4 min 45 s depois do início, depois do teto teórico da chamada) | **Falhou no cliente:** `sent no response or progress for 314s; aborting`. O servidor não devolveu o resultado por tempo esgotado aos 270 s, e o cliente não recebeu nenhuma notificação de progresso. A resposta **não se perdeu**: `get_answer` a devolveu depois | 314 s |
+| Sonda `wait_for_answer` com `timeoutSeconds: 90` (sem resposta nova) | Terminou com `timedOut: true`, `keepWaiting: true`, `secondsRemaining` | cerca de 93 s |
+| Sonda `wait_for_answer` com `timeoutSeconds: 180` (sem resposta nova) | Terminou com `timedOut: true`, `keepWaiting: true`, `secondsRemaining` | cerca de 183 s |
+| Feedback e encerramento | Feedback das duas respostas registrado (`specialistComment` incluído) e `stop_responses` encerrou a consulta (`closed`); o `FEEDBACK_PENDING` já estava provado nos ensaios anteriores | — |
+
+**Leitura (sem decidir):** (1) a espera do aceite com `timeoutSeconds` funciona em produção e esse item transferido está atendido neste cliente; (2) a chamada longa de mais de 60 s chega ao fim neste cliente até 180 s (duas sondas), mas a de 270 s não voltou, e o cliente abortou por falta de dado em 314 s; (3) não foi possível ver se o cliente enviou `progressToken` nem quantas notificações recebeu (a ferramenta não as mostra), e o aborto sugere que, se foram enviadas, não chegaram; (4) a causa dos 270 s não foi apurada (candidatos não confirmados: o teto de 300 s da função na Vercel com os 270 s de espera mais o tempo de abertura, o conector do claude.ai ou o próprio cliente; os logs da Vercel não foram consultados); (5) é uma única execução em um único cliente, sem Codex nem ChatGPT. Se o teto de 270 s for reduzido, ou se o padrão voltar ao laço (`DEFAULT_WAIT_MODE`), é decisão do responsável e exige verificação própria.
+
+### Segunda rodada (25/11/2026, 13:17 a 13:53 UTC): qual elo falhou nos 270 s
+
+Pedido do responsável: consultar os logs da Vercel e rodar um cliente mínimo para achar o elo que falhou. Autorização do cliente mínimo: o responsável concedeu o consentimento OAuth no navegador (cliente público `e27-wait-probe`, registro dinâmico, PKCE) e aceitou o convite no WhatsApp; ele foi o especialista, sem resposta durante as esperas. Script de uma execução em `scratchpad` (fora do repositório, com o SDK 1.32.2 do projeto); o token local foi apagado e as investigações de teste, canceladas.
+
+| Medição | Resultado |
+|---|---|
+| Logs da Vercel (`vercel logs requests` e runtime, janela 12:40 a 13:05 UTC) | As chamadas do ensaio chegaram à função `/api/mcp` com `clientUserAgent: Claude-User` (o conector do claude.ai, não o Claude Code direto), todas `200` em modo `streaming_func`. Nenhuma linha de erro nem "Task timed out" para elas; o registro de requisição não tem duração |
+| Repetição pelo conector (13:28 UTC), `wait_for_answer` 270 s com a pergunta sem resposta | **Falhou de novo** com a mesma mensagem do Claude Code: `sent no response or progress for 314s; aborting`. Duas de duas para 270 s; 90 s e 180 s funcionaram (1 de 1 cada) |
+| Cliente mínimo direto no endpoint da Vercel (13:48:51 a 13:53:21 UTC), `wait_for_answer` 270 s sem resposta, `progressToken` e `resetTimeoutOnProgress` | **Funcionou:** 17 notificações de progresso, uma a cada 15 s (`progress` 15 a 255), e o resultado final em 270,3 s, sem erro |
+| Tentativas anteriores do cliente mínimo | Sem efeito sobre a conclusão: o cliente direto usa outra conta e não enxerga a consulta do conector (`CALL_NOT_FOUND`); foi preciso criar investigação, convite e pergunta na própria conta dele |
+
+**Conclusão (uma execução direta e duas pelo conector):** o servidor e a função na Vercel entregam o progresso e o resultado final aos 270 s. A falha acontece depois da Vercel: no conector do claude.ai (que fala com a Vercel) ou entre ele e o Claude Code. O aborto do Claude Code é consequência, porque nada chegou a ele: nem o progresso nem o resultado final. O conector entrega 90 s e 180 s e falha em 270 s.
+
+**O conector entrega o progresso e corta a conexão (inferência pela transcrição da sessão):** as duas chamadas de 270 s que falharam duraram 541,3 s (12:45:44 a 12:54:45 UTC) e 541,1 s (13:28:09 a 13:37:10 UTC) até o aborto, e a mensagem do Claude Code diz 314 s sem resposta nem progresso. O cronômetro conta desde o último evento recebido, então o último evento chegou aos 541 − 314 ≈ 227 s da chamada, nas duas execuções. No cliente direto, o 15º progresso saiu aos 225 s e o 16º aos 240 s: o progresso passou pelo conector até cerca de 225 s e nada mais chegou depois (nem o progresso aos 240 s e 255 s, nem o resultado aos 270 s). Logo, o conector **não descarta o progresso**: ele encerra ou deixa de repassar o fluxo entre 225 s e 240 s de uma chamada. O corte é por duração da chamada no conector, e o Claude Code só aborta 314 s depois, o que faz uma chamada acima desse teto custar cerca de 9 minutos de tempo morto. Limites da inferência: depende de o cronômetro do Claude Code contar desde o último evento (consistente com os dois números, mas não consultei o código dele) e o teto exato do conector fica entre 225 s e 240 s, sem apuração mais fina. Não foi medido o Claude Code com um servidor MCP direto (sem o conector), nem Codex nem ChatGPT.
+
+### Terceira rodada (25/11/2026, 14:07 a 14:41 UTC): laço de 180 s até o prazo e resposta no meio de uma volta
+
+Requisito do responsável: a espera total, somando as chamadas do laço, não deve terminar antes do prazo de respostas. Pedido: testar antes de registrar no PRD. O responsável foi o especialista (aceites e envios de `ENVIAR` nos horários informados). Pelo conector do claude.ai, com o Claude Code; consultas e investigações de teste encerradas e canceladas.
+
+| Medição | Resultado |
+|---|---|
+| Terceira chamada de 270 s pelo conector (14:07:40 a 14:16:41 UTC) | Falhou como as outras duas: 541,3 s até o aborto de 314 s sem evento; o último evento chegou aos cerca de 227 s. Três de três para 270 s. Neste teste a resposta do especialista só foi enviada às 14:19:00 (depois da chamada), por falha no horário combinado, então o caso “resposta que chega depois do corte” **não foi exercitado** |
+| Cenário 1: cinco chamadas de 180 s seguidas, sem resposta, até o prazo (14:21:57 a 14:34:35 UTC) | Quatro voltas limpas de 181,8 a 184,4 s (`keepWaiting: true`, `secondsRemaining` 574, 389, 202 e 15) e a quinta, de 13,7 s, terminou com `keepWaiting: false`, `status: closed` e sessão `ended`, 2 s depois do prazo (14:34:33). Nenhum corte nem erro; intervalo entre voltas de 2 a 3 s. **A espera total cobriu o prazo inteiro (12 min 38 s)** |
+| Cenário 2: resposta no meio de uma volta (consulta aberta às 14:36:03; volta 1 de 181,7 s; resposta criada às 14:40:32,5 UTC na volta 2) | A chamada da volta 2 voltou às 14:40:32,8, 0,3 s depois da criação e 79,5 s dentro da volta, com a mensagem inteira e `keepWaiting: false`. O `get_answer` seguinte veio vazio (a leitura da espera consome a mensagem). Feedback registrado e `stop_responses` encerrou (`closed`) |
+
+**Proposta, aguardando a decisão do responsável (nada alterado no código):** (1) `WAIT_LIMITS.long` com teto e padrão em 180 s, abaixo do corte do conector (225 s a 240 s), medido pelos dois caminhos; (2) acrescentar às instruções e às descrições: quando uma chamada de espera terminar com erro de conexão ou de tempo, chamar `wait_for_answer` de novo até a resposta, o encerramento ou o prazo, e, se o erro se repetir, ler o histórico antes de desistir; (3) o requisito do responsável (a espera total não termina antes do prazo) vira critério da etapa. **Não testado:** a resposta lida pelo servidor e perdida no corte (a janela de 227 s a 270 s) nem os tetos de 210 s e 235 s; isso só importa se o teto continuar acima do corte.
+
+**Pendente:** medição em Codex e ChatGPT; decisão sobre o teto e o padrão (o teto de 270 s funciona direto e falha pelo conector do claude.ai; 180 s funcionou pelos dois e o laço completo foi provado); limite do cliente (se o agente devolve a vez com `keepWaiting`: neste ensaio o agente repetiu a espera por conta própria, mas foram poucas chamadas). Nenhuma caixa do PRD foi marcada: o aceite é do responsável.
+
+### Revisão do PRD redigida (25/11/2026)
+
+**Documentos abertos:** `.claude/CLAUDE.md`, `.claude/skills/askhuman-prd-governance/SKILL.md`, o PRD da E27 (cabeçalho, §5.5, §6, M27.4, M27.6, §8, §9 e §10) e `docs/PRDs/PRD-Geral-Implementacao.md` (cabeçalho, linha e seção do PRD-27). `PRD.md` na raiz: ausente, e não foi recriado.
+
+O responsável: “sim, redija a revisão no PRD” (depois de “quero que teste antes de registrar no prde27” e do requisito “a espera total (considerando os laços) não deve terminar antes do prazo de respostas”).
+
+| Item | Registro |
+|---|---|
+| PRD da E27 | Versão 0.3. §5.5 com a subseção “Revisão de 25/11/2026 (D-E27-12)”; linha de rastreabilidade do pedido; M27.4.8 e três critérios novos (12 a 14) com o registro da mudança de escopo dentro da M27.4; M27.6.4 e um critério na M27.6; item novo na Definition of Done; D-E27-12 e dois riscos; nota do total estimado (≈ 6,25 d). Todos os itens novos desmarcados e com “Pendente: proposta aguardando a aprovação do responsável” |
+| PRD geral | Versão 1.20; última revisão de 25/11/2026; linha e seção do PRD-27 com o teste de 25/11/2026 e a revisão pendente |
+| Preservado | M27.1 a M27.6 e a Definition of Done aceitas em 24/11/2026; M27.4.5 e o critério 9 seguem transferidos, agora parcialmente respondidos (Claude Code pelo conector) |
+| Verificação | `verificar_prd.py` e `verificar_portao.py --sequencia` OK; `check_prds.py` PASS (27 PRDs); `git diff --check` sem erro. Os verificadores não avaliam se o texto é verdadeiro: a revisão manual conferiu os números contra as três rodadas do WORKLOG |
+| **Não feito** | Nenhum código, teste, publicação, commit nem caixa marcada; D-E27-12 aguarda o responsável |
+
+### D-E27-12 decidida e portão da M27.4.8 (25/11/2026)
+
+O responsável: “pode remover teste no codex e gpt. restante aprovado, prossiga com implementação”.
+
+| Item | Registro |
+|---|---|
+| D-E27-12 | Decidida com a variante: a revisão (teto e padrão de 180 s, repetir a espera depois de um erro, espera total que cobre o prazo) vale como proposta; a medição em Codex e ChatGPT sai do escopo da M27.6.4 e do critério dela |
+| Portão | `verificar_portao.py --etapa E27 --milestone M27.4.8`: **FALHA**, “sem a seção `### M27.4.8 — …`”. A revisão está escrita como submilestone dentro da M27.4, já fechada, e o portão só reconhece milestones com seção própria |
+| Conduta | Código **não** iniciado. O portão não foi reinterpretado nem contornado (regra do projeto); a correção do PRD é levada ao responsável |
+
+### Conversão na M27.7 e portão aberto (25/11/2026)
+
+O responsável: “sim, converta na M27.7 e siga com a implementação”.
+
+| Item | Registro |
+|---|---|
+| Conversão | M27.4.8 e M27.6.4 (e os critérios 12 a 14 da M27.4 e o da M27.6) saem do PRD; entra a seção `### M27.7 — Espera que cobre o prazo: teto de 180 s e repetição depois de erro`, depois da M27.6, com M27.7.1 a M27.7.4 e quatro critérios, todos pendentes. O registro da mudança de escopo permanece na M27.4, apontando para a M27.7. Total estimado: 6,25 d |
+| Portão | `verificar_portao.py --etapa E27 --milestone M27.7`: **OK**. `verificar_prd.py` OK |
+| Limites | A publicação e o ensaio em produção (M27.7.4) exigem autorização à parte; a M27.7 é a última milestone e exige o aceite explícito do responsável |
+
+---
+
 ## 2026-11-24 — E27 concluída: M27.6 aprovada e Definition of Done assinada
 
 **Branch:** `e27/resposta-especialista-mcp` e `main` (merge `0f7a69c` e tag `e27-resposta-especialista-mcp` na entrada anterior).
