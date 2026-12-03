@@ -27,6 +27,19 @@ const refusalsPt: Record<ConflictCode, string> = {
 const INVALID_PT = 'Este código de vínculo é inválido, expirou ou já foi usado. Acesse https://www.useaskhuman.com/expert, gere um novo código entre 09:00 e 21:00 (America/Sao_Paulo) e envie a mensagem LINK completa em até 10 minutos.';
 const INVALID = 'This link code is invalid, expired or already used. Open https://www.useaskhuman.com/expert, generate a new code between 09:00 and 21:00 (America/Sao_Paulo), and send the full LINK message within 10 minutes.';
 
+const SYSTEM_ERROR_PT = 'Não foi possível concluir seu vínculo por causa de um erro no sistema do AskHuman. Nada foi alterado. Envie a mensagem LINK novamente; se o código expirou, acesse https://www.useaskhuman.com/expert, gere um novo código entre 09:00 e 21:00 (America/Sao_Paulo) e envie a mensagem LINK completa em até 10 minutos.';
+const SYSTEM_ERROR = 'We could not finish linking your number because of an AskHuman system error. Nothing was changed. Send the LINK message again; if the code has expired, open https://www.useaskhuman.com/expert, generate a new code between 09:00 and 21:00 (America/Sao_Paulo), and send the full LINK message within 10 minutes.';
+
+/**
+ * Text for a sender whose `LINK` message could not be processed because of a system error (its retries are spent). The portal code
+ * carries the language; a code the portal did not create has none, so both languages are sent rather than guessing one.
+ */
+export async function linkSystemErrorNotice(client: DatabaseClient, row: Pick<InboxRow, 'link_code_hash'>): Promise<string> {
+  const language = (await client.query<{ interaction_language: InteractionLanguage }>(
+    'SELECT interaction_language FROM expert_web_link_challenges WHERE code_hash=$1', [row.link_code_hash])).rows[0]?.interaction_language;
+  return language === 'pt-BR' ? SYSTEM_ERROR_PT : language === 'en' ? SYSTEM_ERROR : `${SYSTEM_ERROR_PT}\n\n${SYSTEM_ERROR}`;
+}
+
 /**
  * Resolves `LINK <code>` for a code that the portal created (`expert_web_link_challenges`). Runs inside the transaction of the
  * authenticated inbox event, so the sender is the WhatsApp number that holds the chat: it proves the number to the web account.

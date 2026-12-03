@@ -168,6 +168,14 @@ so the number must be the one the worker is paired with. A specialist becomes el
 participation notice is accepted, the number is linked and free mode is on, unless the admin suspends them or they pause;
 approval by the admin is a later review, not a precondition.
 
+If processing a received `LINK` message fails with a system error, the worker retries it (five attempts in all). When the last
+attempt fails it tells the sender, in the language of the portal code (both languages for a code the portal did not create), that a
+system error stopped the link, that nothing was changed, and to send the `LINK` message again or generate a new code. Notice and
+event state commit together. If the notice itself cannot be written, the event stays `needs_reconciliation` with the reason
+`processing_failed_unnotified`: list those events and contact the sender by another route. This does not cover an unavailable channel
+(no message arrives; the portal then shows its unavailability alert once the code expires) or a database outage (the message stays
+pending and is processed when the database returns).
+
 The recovery worker deployed on 2026-11-20 can process standalone `LINK` messages that WhatsApp supplies on reconnect or that the worker
 staged during a database outage. A still-valid code follows the regular linking flow. A recognized expired or replaced code
 gets instructions to generate a new code in the specialist portal between 09:00 and 21:00 São Paulo time and send it within

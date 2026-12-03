@@ -35,6 +35,31 @@
 | Rollback | Restaurar `image.env.fix405-backup` (imagem `sha256:d8b61fc4022d01b9312eb0286f969a016040527acf81b52e189d3d5ab58efe00`, ainda no host) e reiniciar. Essa imagem não conecta (405): serve só como retorno de código, não de serviço. Sem migration |
 | Limites | **Não verificado:** entrega real de uma mensagem por WhatsApp (convite, resposta, receipts) e a estabilidade ao longo do dia e na próxima abertura de janela (12:00 UTC); exigem participante e autorização próprios. `get_service_status` do MCP segue dizendo `channelReadiness: not_checked`. O Docker Desktop, que iniciei para o build, continua aberto nesta máquina; a imagem local `askhuman-worker:3d7906a` e o pacote em `scratchpad/release-3d7906a` não foram removidos |
 
+### Item cancelado de 01/12/2026 (investigação, só leitura)
+
+Pedido do responsável: “lide com isso e corrija para que o usuário continue com o cadastro”. Consultas somente de leitura ao banco de interação pelo ambiente do worker, só metadados e contagens (sem a pergunta, sem o conteúdo da mensagem e sem identificadores de contato).
+
+| Item | Registro |
+|---|---|
+| O que era | Um aviso (`notice`) de **convite de consulta** de um agente a um especialista, não um cadastro. Criado em 01/12 às 19:52 UTC (16:52 em Brasília), gratuito, em pt-BR, validade de 10 min. Nunca foi reivindicado nem enviado (o canal estava fora do ar) |
+| Por que foi cancelado | O convite passou a `expired` às 20:02 UTC; o ciclo de manutenção então cancelou o aviso pendente com `INVITATION_CLOSED` (`src/whatsapp/invitations.ts`, `close`). O prazo da investigação (`wait_until`) também venceu, às 20:51 UTC. Comportamento previsto: nenhuma mensagem velha é reenviada |
+| Cadastro do especialista | Íntegro: identidade ativa, consentimento `whatsapp-participation-1` e de convite registrados, canal preferido WhatsApp, sem cobrança. Não há nada a restaurar |
+| Outras perdas | Nenhuma encontrada: sem entradas no inbox desde 25/11, sem eventos de participação (cadastro, opt-in, STOP) desde 25/11, nenhuma sessão de cadastro em andamento e nenhuma mensagem recebida depois da reconexão de hoje. Tabela de convites: 13 `consumed`, 1 `cancelled` (20/11), 1 `expired` (este) |
+| Ação | Nenhuma escrita: não reenviei nem recriei o convite (ele só pode ser refeito pelo agente dono da investigação, e enviar a um especialista real exige propósito e autorização próprios) |
+
+### Aviso ao especialista quando um erro do sistema interrompe o vínculo
+
+Pedido do responsável: “o especialista precisa ser notificado quando houve erro no cadastro (devido a erro no sistema) para que saiba que precisa pedir novamente para realizar cadastro”. **Documentos abertos:** `.claude/CLAUDE.md`, PRD geral, PRD-21 (M21.5 e as submilestones M21.5.3), `docs/portals.md`, `docs/free-runtime.md`; `PRD.md` ausente. Escopo autorizado: implementar e verificar localmente; **não** cobre publicação (nenhuma feita), push, merge, tag nem commit.
+
+| Item | Registro |
+|---|---|
+| Achado | O cadastro hoje é pelo portal; o único passo no WhatsApp é `LINK <código>`. Em `src/whatsapp/inbox.ts` (`processOne`, `catch`), uma falha de sistema repetia o evento e, na quinta, o deixava `needs_reconciliation` com `processing_failed` **sem nenhuma resposta**. O portal já avisa quando o código expira sem chegar (indisponibilidade), mas não quando a mensagem chegou e falhou |
+| Mudança | `src/whatsapp/inbox.ts`: `recordProcessingFailure` conta a tentativa e, na última, grava na **mesma transação** o aviso ao remetente (`queueControlNotice`); se o aviso falhar, o evento é fechado com o motivo distinto `processing_failed_unnotified`. `src/whatsapp/web-link.ts`: `linkSystemErrorNotice`, texto no idioma do código do portal (os dois idiomas para código que o portal não criou). Texto: houve erro do sistema, nada foi alterado, envie `LINK` de novo ou gere outro código em `https://www.useaskhuman.com/expert` (09:00 a 21:00, em até 10 min). Docs: `docs/portals.md` e `docs/free-runtime.md` |
+| Testes | 4 novos em `test/expert-portal.integration.test.ts` (falhas reais de banco por trigger): quatro falhas sem aviso e a quinta com aviso em pt-BR, nada vinculado e código ainda `pending` com 0 tentativas, reenviar o mesmo código vincula; aviso em inglês; os dois idiomas para código do Telegram; aviso que falha deixa `processing_failed_unnotified`. Mutação (inbox original): 4 de 4 falham; com a correção, 4 de 4 passam |
+| Regressão | Banco novo `askhuman_m215_test` (Postgres local, porta 55432; já existia como descartável e foi recriado). Arquivo do portal inteiro: **92 de 92**. Nove arquivos de portal e WhatsApp em série: 251 testes aprovados. `tsc`, `lint` geral e `build` com exit 0; `git diff --check` limpo |
+| Falha de infraestrutura de teste (corrigida) | O `afterAll` do bloco “M21.5.1 migration 032 against a scratch database” falhava por tempo (60 s): o `DROP DATABASE` força um checkpoint que sincroniza cerca de 29–30 mil arquivos (os TRUNCATEs por teste), 54 a 68 s no Docker para Windows (log do Postgres), à beira do limite mesmo no original e mais ao somar testes. Limite do hook subido a 180 s, com comentário. Não é efeito da lógica nova (sem os 4 testes e com o `src` novo falhava igual; com o `src` original e o arquivo novo passava) |
+| Limites | **Não publicado**: o worker em produção (`sha256:4f83696f…`) ainda não tem o aviso e exige nova imagem, com autorização. Não verificado em WhatsApp real. Sem cobertura: canal indisponível (nada chega), erros do portal, banco indisponível (a mensagem fica pendente e é processada quando volta). A fila de avisos expira em 30 min e respeita a janela 09h–21h. **Sem aceite**; aceite anterior da M21.5 preservado |
+
 **Observação (não corrigida):** depois de um fechamento sem reconexão (`disconnected`), a sessão não tenta de novo até a janela seguinte (cerca de 12 h), e não há alerta para isso; foi assim que o canal ficou 3 dias fora sem aviso. Fica como pendência para decisão do responsável.
 
 ---

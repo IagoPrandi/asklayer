@@ -3,7 +3,7 @@ import { withTransaction } from '../db/pool.js';
 import { ChannelIdentityService } from '../channels/identities.js';
 import { whatsappLinkHash, type WhatsAppEvent } from './events.js';
 import { validateAccount, type BaileysAccount } from './baileys/identity.js';
-import { resolveWebLink } from './web-link.js';
+import { linkSystemErrorNotice, resolveWebLink } from './web-link.js';
 import { queueControlNotice } from './control-notices.js';
 import { isAnsweredRefusal, refusalNotice } from './entry-notices.js';
 import type { InteractionLanguage } from '../channels/interaction-language.js';
@@ -184,10 +184,30 @@ export class WhatsAppInbox {
         }
         catch (error) {
             if (failedId)
-                await this.pool.query(`UPDATE channel_inbox_events SET attempts=attempts+1,reason='processing_failed',
-        state=CASE WHEN attempts>=4 THEN 'needs_reconciliation' ELSE 'pending' END
-        WHERE id=$1 AND state='pending'`, [failedId]);
+                await this.recordProcessingFailure(failedId);
             throw error;
+        }
+    }
+    /**
+     * Counts a failed attempt. When the last retry is spent, a sender whose `LINK` message could not be processed because of a
+     * system error is told that nothing changed and to send it again; the notice and the new state commit together. If the
+     * notice cannot be written the event is still closed, under a distinct reason, so that the unnotified sender stays visible.
+     */
+    private async recordProcessingFailure(id: string): Promise<void> {
+        try {
+            await withTransaction(this.pool, async (client) => {
+                const row = (await client.query<InboxRow & { state: string }>(`UPDATE channel_inbox_events SET attempts=attempts+1,reason='processing_failed',
+        state=CASE WHEN attempts>=4 THEN 'needs_reconciliation' ELSE 'pending' END
+        WHERE id=$1 AND state='pending' RETURNING *`, [id])).rows[0];
+                if (this.account && row?.state === 'needs_reconciliation' && row.link_code_hash)
+                    await queueControlNotice(client, row, await linkSystemErrorNotice(client, row));
+            });
+        }
+        catch {
+            await this.pool.query(`UPDATE channel_inbox_events SET attempts=attempts+1,
+        reason=CASE WHEN attempts>=4 THEN 'processing_failed_unnotified' ELSE 'processing_failed' END,
+        state=CASE WHEN attempts>=4 THEN 'needs_reconciliation' ELSE 'pending' END
+        WHERE id=$1 AND state='pending'`, [id]);
         }
     }
     private async processLink(client: DatabaseClient, row: InboxRow): Promise<void> {
