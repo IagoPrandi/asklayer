@@ -9,6 +9,13 @@ export interface BaileysIngress {
 export const BAILEYS_TEST_TEXT = 'AskHuman WhatsApp connection test.';
 /** Handshake status WhatsApp returns when it no longer accepts the announced client version (not in DisconnectReason). */
 const CLIENT_VERSION_REJECTED = 405;
+/** The account was opened on another device or process: a retry here would only take the connection back and forth. */
+const CONNECTION_REPLACED: number = DisconnectReason.connectionReplaced;
+/** Waits before each reconnection after a recoverable close: three quick ones, then 1, 5 and 15 minutes, then every 15 minutes. */
+const RECONNECT_DELAYS_MS = [1_000, 3_000, 10_000, 60_000, 300_000, 900_000];
+const QUICK_RECONNECT_MAX_MS = 10_000;
+/** A connection counts as recovered, and the quick attempts return, only after it stays open this long. */
+const STABLE_CONNECTION_MS = 60_000;
 export type BaileysTestState = 'not_sent' | 'sending' | 'accepted' | 'delivered' | 'read' | 'failed' | 'delivery_unknown';
 
 /** Shared session lifecycle. Domain ingress is injected only by the durable M2 runtime. */
@@ -16,7 +23,10 @@ export class BaileysSession {
   private socket: Socket | undefined;
   private stopped = false;
   private reconnects = 0;
+  /** Failed attempts since the last stable connection; it picks the next wait. `reconnects` keeps the total for the status. */
+  private reconnectStreak = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private stableTimer: ReturnType<typeof setTimeout> | undefined;
   private credentialWrites = Promise.resolve();
   private qr: string | undefined;
   private testId: string | undefined;
@@ -56,6 +66,8 @@ export class BaileysSession {
   private async connect(): Promise<void> {
     if (this.stopped) return;
     this.state = 'connecting';
+    // The previous close was already reported; a retry must report its own outcome rather than repeat that code.
+    this.error = undefined;
     try {
       const { socket, saveCreds } = await this.createSocket();
       if (this.stopped) { await socket.end(undefined); return; }
@@ -71,6 +83,9 @@ export class BaileysSession {
         if (update.qr) { this.qr = update.qr; this.state = 'pairing'; }
         if (update.connection === 'open') {
           this.qr = undefined;
+          // A connection that closes again within seconds must not restart the quick attempts and hammer WhatsApp.
+          clearTimeout(this.stableTimer);
+          this.stableTimer = setTimeout(() => { this.reconnectStreak = 0; }, STABLE_CONNECTION_MS);
           if (this.verifyAccount) {
             this.state = 'verifying_account';
             this.accountChecks = this.accountChecks.then(async () => {
@@ -96,11 +111,18 @@ export class BaileysSession {
           if (code === DisconnectReason.loggedOut) {
             this.state = 'logged_out'; this.error = 'BAILEYS_SESSION_REVOKED'; return;
           }
+          clearTimeout(this.stableTimer);
+          // Only a close that names a status that can end by itself is retried. Anything else, including a close with no status,
+          // stays stopped and says why: 440 means the account was opened elsewhere (retrying would fight that device) and
+          // 405 needs a newer client version (a retry cannot fix it).
           const retryable = [DisconnectReason.restartRequired, DisconnectReason.connectionClosed,
             DisconnectReason.connectionLost, DisconnectReason.timedOut, DisconnectReason.unavailableService];
-          if (code !== undefined && retryable.includes(code) && this.reconnects < 3) {
-            const delay = [1000, 3000, 10000][this.reconnects++]!;
-            this.state = 'reconnecting';
+          if (code !== undefined && retryable.includes(code)) {
+            const delay = RECONNECT_DELAYS_MS[Math.min(this.reconnectStreak++, RECONNECT_DELAYS_MS.length - 1)]!;
+            this.reconnects++;
+            // The quick attempts keep the state `reconnecting`; once they are spent the session reports the close and waits.
+            if (delay <= QUICK_RECONNECT_MAX_MS) this.state = 'reconnecting';
+            else { this.state = 'disconnected'; this.error = 'BAILEYS_CONNECTION_CLOSED'; }
             this.timer = setTimeout(() => {
               void this.credentialWrites.then(() => this.connect()).catch(() => {
                 this.state = 'error'; this.error = 'BAILEYS_RECONNECT_FAILED';
@@ -108,7 +130,8 @@ export class BaileysSession {
             }, delay);
           } else {
             this.state = 'disconnected';
-            this.error = code === CLIENT_VERSION_REJECTED ? 'BAILEYS_CLIENT_VERSION_REJECTED' : 'BAILEYS_CONNECTION_CLOSED';
+            this.error = code === CLIENT_VERSION_REJECTED ? 'BAILEYS_CLIENT_VERSION_REJECTED'
+              : code === CONNECTION_REPLACED ? 'BAILEYS_CONNECTION_REPLACED' : 'BAILEYS_CONNECTION_CLOSED';
           }
         }
       });
@@ -157,7 +180,7 @@ export class BaileysSession {
   async failPersistence(code = 'BAILEYS_AUTH_SAVE_FAILED'): Promise<void> {
     if (this.stopped) return;
     this.error = code; this.state = 'error'; this.stopped = true; this.qr = undefined;
-    clearTimeout(this.timer);
+    clearTimeout(this.timer); clearTimeout(this.stableTimer);
     await this.socket?.end(undefined).catch(() => { this.error = 'BAILEYS_PERSIST_AND_CLOSE_FAILED'; });
   }
 
@@ -218,6 +241,7 @@ export class BaileysSession {
   async stop(): Promise<void> {
     this.stopped = true; this.qr = undefined;
     if (this.timer) clearTimeout(this.timer);
+    clearTimeout(this.stableTimer);
     const socket = this.socket; this.socket = undefined;
     if (socket) await socket.end(undefined);
     await Promise.allSettled([...this.activeSends]);

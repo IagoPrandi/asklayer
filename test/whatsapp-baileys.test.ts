@@ -186,6 +186,90 @@ describe('Baileys M0 session', () => {
     await expect(runBaileysTest(['--check-handshake', '--check'], {})).rejects.toThrow('BAILEYS_USAGE');
   });
 
+  describe('reconnection after the quick attempts', () => {
+    const closeWith = (f: ReturnType<typeof fixture>, code?: number) =>
+      f.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: code === undefined ? {} : { output: { statusCode: code } } } });
+    /** The session must wait the whole delay, and reconnect exactly when it ends. */
+    async function expectRetryAfter(f: ReturnType<typeof fixture>, delay: number) {
+      const before = f.create.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(f.create).toHaveBeenCalledTimes(before);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(f.create).toHaveBeenCalledTimes(before + 1);
+    }
+
+    it('keeps trying after the quick attempts, waiting 1, 5 and 15 minutes and then every 15 minutes, and reports each close', async () => {
+      vi.useFakeTimers();
+      const f = fixture(); await f.session.start();
+      for (const delay of [1000, 3000, 10000]) { closeWith(f, DisconnectReason.connectionClosed); await expectRetryAfter(f, delay); }
+      expect(f.session.status()).toMatchObject({ connection: 'connecting', reconnects: 3 });
+      for (const delay of [60_000, 300_000, 900_000, 900_000, 900_000]) {
+        closeWith(f, DisconnectReason.connectionClosed);
+        expect(f.session.status()).toMatchObject({ connection: 'disconnected', error: 'BAILEYS_CONNECTION_CLOSED' });
+        await expectRetryAfter(f, delay);
+        expect(f.session.status().error).toBeNull();
+      }
+      expect(f.session.status().reconnects).toBe(8);
+      await f.session.stop();
+    });
+
+    it('goes back to the quick attempts only after the connection stays open, not after one that closes again at once', async () => {
+      vi.useFakeTimers();
+      const f = fixture(); await f.session.start();
+      for (const delay of [1000, 3000, 10000]) { closeWith(f, DisconnectReason.connectionClosed); await expectRetryAfter(f, delay); }
+      // Opens for five seconds and closes: the next wait continues the sequence (60 s), it does not restart at 1 s.
+      f.ev.emit('connection.update', { connection: 'open' }); await vi.advanceTimersByTimeAsync(5_000);
+      closeWith(f, DisconnectReason.connectionClosed); await expectRetryAfter(f, 60_000);
+      // Opens and stays open for a minute: a later close starts the quick attempts again.
+      f.ev.emit('connection.update', { connection: 'open' }); await vi.advanceTimersByTimeAsync(60_000);
+      expect(f.session.status().connection).toBe('connected');
+      closeWith(f, DisconnectReason.connectionClosed); await expectRetryAfter(f, 1000);
+      await f.session.stop();
+    });
+
+    it('retries every recoverable status with the same waits, and leaves a close with no status stopped', async () => {
+      vi.useFakeTimers();
+      const recoverable = [DisconnectReason.restartRequired, DisconnectReason.connectionClosed, DisconnectReason.connectionLost,
+        DisconnectReason.timedOut, DisconnectReason.unavailableService];
+      for (const code of recoverable) {
+        const f = fixture(); await f.session.start();
+        closeWith(f, code); await expectRetryAfter(f, 1000);
+        await f.session.stop();
+      }
+      const unknown = fixture(); await unknown.session.start(); closeWith(unknown);
+      await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+      expect(unknown.session.status()).toMatchObject({ connection: 'disconnected', error: 'BAILEYS_CONNECTION_CLOSED', reconnects: 0 });
+      expect(unknown.create).toHaveBeenCalledTimes(1); await unknown.session.stop();
+    });
+
+    it('does not retry when the account was opened elsewhere, the session was revoked or the version is refused', async () => {
+      vi.useFakeTimers();
+      const expectations: [number, string][] = [[DisconnectReason.connectionReplaced, 'BAILEYS_CONNECTION_REPLACED'],
+        [405, 'BAILEYS_CLIENT_VERSION_REJECTED'], [DisconnectReason.forbidden, 'BAILEYS_CONNECTION_CLOSED'],
+        [DisconnectReason.badSession, 'BAILEYS_CONNECTION_CLOSED'], [DisconnectReason.multideviceMismatch, 'BAILEYS_CONNECTION_CLOSED']];
+      for (const [code, error] of expectations) {
+        const f = fixture(); await f.session.start(); closeWith(f, code);
+        await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+        expect(f.session.status()).toMatchObject({ connection: 'disconnected', error, reconnects: 0 });
+        expect(f.create).toHaveBeenCalledTimes(1); await f.session.stop();
+      }
+      const revoked = fixture(); await revoked.session.start(); closeWith(revoked, DisconnectReason.loggedOut);
+      await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+      expect(revoked.session.status()).toMatchObject({ connection: 'logged_out', error: 'BAILEYS_SESSION_REVOKED' });
+      expect(revoked.create).toHaveBeenCalledTimes(1); await revoked.session.stop();
+    });
+
+    it('cancels the waiting retry when the session is stopped, as the daily window closing does', async () => {
+      vi.useFakeTimers();
+      const f = fixture(); await f.session.start();
+      for (const delay of [1000, 3000, 10000]) { closeWith(f, DisconnectReason.connectionClosed); await expectRetryAfter(f, delay); }
+      closeWith(f, DisconnectReason.connectionClosed);
+      await f.session.stop();
+      await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000);
+      expect(f.create).toHaveBeenCalledTimes(4); expect(f.session.status().connection).toBe('stopped');
+    });
+  });
+
   it('serializes credential persistence and stops explicitly on a failed write', async () => {
     const save = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Synthetic disk failure'));
     const f = fixture(save); await f.session.start();

@@ -1,5 +1,25 @@
 # Worklog
 
+## 2026-12-03 — Reconexão do WhatsApp com espera crescente
+
+**Branch:** `fix/baileys-reconnect-backoff` (criada a partir de `main` em `b873669`). Sem commit, sem push e sem publicação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, PRD geral, PRD-08 (M2), `docs/whatsapp-baileys.md`, `docs/free-runtime.md`; `PRD.md` ausente.
+
+**Pedido e escopo:** “prossiga com as pendências” e, à pergunta sobre a política de reconexão, a escolha do responsável: **“Tentar de novo com espera crescente”** (sem alerta ativo). Cobre implementar e verificar localmente; **não** cobre commit, push, merge nem publicação do worker.
+
+| Item | Registro |
+|---|---|
+| Pendências tratadas antes | Registro enviado: `origin/main` em `d492bae` às 16:57:53 UTC; nova implantação `dpl_CJVzfoJTF2sVo5ZC1nUkGx6NC9Nb` (Ready, 13:57:55 em Brasília), `check-alias` exit 0, smoke público 19 de 19, 0 erros de log. Estabilidade do worker às 14:00: ativo, 0 reinícios, `/ready` 200, 0 reconexões e 0 erros desde o corte. Conferência da abertura de 04/12 agendada para 09:07 (tarefa da sessão `39c603af`, só dispara com a sessão aberta). O aceite continua com o responsável |
+| Achado | Em `src/whatsapp/baileys/session.ts` o contador `reconnects` nunca zerava: no máximo três tentativas rápidas por vida da sessão; a quarta queda deixava `disconnected` até as 21:00, sem aviso. Compatível (inferência) com os `BAILEYS_CONNECTION_CLOSED` de 23/11 (23:10 UTC) e 25/11 (23:09 UTC, depois de três reconexões nesse dia) e com a duração do incidente de 01 a 03/12 |
+| Mudança | `session.ts`: esperas `[1, 3, 10] s`, depois `[1, 5, 15] min` e `15 min` a cada tentativa seguinte (`reconnectStreak` escolhe a espera; `reconnects` segue como total do status); passada a fase rápida o estado é `disconnected` com `BAILEYS_CONNECTION_CLOSED` e cada tentativa limpa o erro e registra o próprio resultado; o `reconnectStreak` zera só depois de 60 s de conexão aberta (`stableTimer`); `stop()` e `failPersistence` limpam os temporizadores. Sem nova tentativa: logout, 440 (agora `BAILEYS_CONNECTION_REPLACED`), 405, 403, 411, 500 e fechamento sem código. Docs: `docs/whatsapp-baileys.md` e `docs/free-runtime.md` (tabela de códigos) |
+| Testes | 5 novos em `test/whatsapp-baileys.test.ts` (escalonamento completo com os tempos exatos, zerar só depois de conexão estável e não depois de uma que fecha em 5 s, cinco status recuperáveis e o fechamento sem código parado, as paradas sem nova tentativa por 2 h, `stop()` cancela a espera). Arquivo: 24 de 24 |
+| Regressão | Dezesseis arquivos de WhatsApp, worker e runtime em série (`askhuman_m215_test`): **251 de 251**. Uma rodada anterior achou 1 falha minha (`whatsapp-baileys-identity.test.ts`, “ignores account verification completion…”: eu tinha tornado retentável o fechamento sem código, que o teste exige parado); revertido para o contrato original, com meu teste e o doc ajustados. `tsc`, `lint` geral, `build` e `git diff --check` limpos |
+| Mutações | M1 (nunca zera), M2 (só as esperas rápidas), M3 (440 retentado) e M4 (zera ao abrir) mortas (1, 3, 1 e 1 testes falham). M5 (sem `clearTimeout(timer)` no `stop()`) sobreviveu e é **equivalente**: `connect()` já retorna com a sessão parada |
+| Limites | **Não publicado**: o worker em produção (`sha256:b6a52008…`) continua com as três tentativas. Não exercitado com WhatsApp real nem com queda de rede real. Sem alerta ativo (escolha do responsável): a detecção continua sendo a conferência diária e o `/ready`. A retentativa a cada 15 min vale só dentro da janela (a parada das 21:00 a cancela). **Sem aceite**; aceite histórico da M2 preservado |
+
+---
+
 ## 2026-12-03 — Correção do WhatsApp integrada em main e verificada depois do push
 
 O responsável: “sim, faça o push e o merge em main” (à pergunta sobre o push da branch e o merge). Escopo: push da branch, merge `--no-ff` em `main` e push de `main`; **sem** tag, sem nova publicação do worker (já publicado) e sem push deste registro.
