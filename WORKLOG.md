@@ -14,7 +14,7 @@ O responsável: “sim, faça o push e o merge em main” (à pergunta sobre o p
 | Verificação | `check-alias` exit 0 (`ok: true`, READY) para o ID exato; smoke público 19 de 19 (`output/prod-merge-smoke-public.json`); logs de erro dos últimos 30 min: 0 |
 | Observação | As mudanças são do worker (`src/whatsapp/*`) e de testes e documentos; a função da Vercel não as executa. Não houve migration. O worker continua na imagem `sha256:b6a52008…` (commit `aee2623`), publicada às 13:16 |
 
-**Pendências abertas:** aceite do aviso de falha no `LINK` e da correção da versão do WhatsApp; conferir a reconexão na abertura da janela de 04/12/2026 (09:00); decisão sobre alerta e nova tentativa de reconexão depois de um fechamento sem reconexão; este registro (commit seguinte em `main`) ainda não foi enviado ao remoto, e enviá-lo gera nova implantação automática.
+**Pendências abertas:** aceite do aviso de falha no `LINK` e da correção da versão do WhatsApp; conferir a reconexão na abertura da janela de 04/12/2026 (09:00); decisão sobre alerta e nova tentativa de reconexão depois de um fechamento sem reconexão; este registro (`d492bae`) foi enviado depois, a pedido do responsável (“prossiga com as pendências”): `origin/main` em `d492bae` às 16:57:53 UTC e nova implantação automática `dpl_CJVzfoJTF2sVo5ZC1nUkGx6NC9Nb` (Production, Ready, criada às 13:57:55 em Brasília), com `check-alias` exit 0 (`ok: true`), smoke público 19 de 19 e 0 erros de log em 30 min. Estabilidade do worker às 14:00 (44 min depois do corte): ativo, 0 reinícios, `/ready` 200, 0 reconexões, 0 erros e 0 códigos de falha, disco 31%. A conferência da abertura de 04/12 às 09:00 foi agendada para 09:07 (tarefa da sessão, que só dispara com a sessão aberta).
 
 ---
 
