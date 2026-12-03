@@ -7,6 +7,8 @@ export interface BaileysIngress {
   statuses(selfJid: string, event: BaileysEventMap['messages.update']): Promise<void>;
 }
 export const BAILEYS_TEST_TEXT = 'AskHuman WhatsApp connection test.';
+/** Handshake status WhatsApp returns when it no longer accepts the announced client version (not in DisconnectReason). */
+const CLIENT_VERSION_REJECTED = 405;
 export type BaileysTestState = 'not_sent' | 'sending' | 'accepted' | 'delivered' | 'read' | 'failed' | 'delivery_unknown';
 
 /** Shared session lifecycle. Domain ingress is injected only by the durable M2 runtime. */
@@ -104,7 +106,10 @@ export class BaileysSession {
                 this.state = 'error'; this.error = 'BAILEYS_RECONNECT_FAILED';
               });
             }, delay);
-          } else { this.state = 'disconnected'; this.error = 'BAILEYS_CONNECTION_CLOSED'; }
+          } else {
+            this.state = 'disconnected';
+            this.error = code === CLIENT_VERSION_REJECTED ? 'BAILEYS_CLIENT_VERSION_REJECTED' : 'BAILEYS_CONNECTION_CLOSED';
+          }
         }
       });
       socket.ev.on('messages.upsert', event => {

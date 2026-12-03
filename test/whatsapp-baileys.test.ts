@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DisconnectReason, proto, type WASocket } from '@whiskeysockets/baileys';
 import { BAILEYS_TEST_TEXT, BaileysTestSession } from '../src/whatsapp/baileys/session.js';
 import { baileysLogDiagnostic, observeBaileysPairing, protectBaileysConsole } from '../src/whatsapp/baileys/diagnostics.js';
+import { WHATSAPP_WEB_VERSION, baileysSocketOptions } from '../src/whatsapp/baileys/socket-options.js';
 import { baileysTestConfig, buildBaileysTestPanel, checkAuthDirectory, runBaileysTest, verifyBaileysReconnect } from '../scripts/whatsapp-baileys-test.js';
 
 function fixture(saveCreds = vi.fn().mockResolvedValue(undefined)) {
@@ -160,6 +161,29 @@ describe('Baileys M0 session', () => {
     const stopped = fixture(); await stopped.session.start();
     stopped.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: DisconnectReason.restartRequired } } } });
     await stopped.session.stop(); await vi.advanceTimersByTimeAsync(20000); expect(stopped.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('names a client-version rejection (status 405) instead of the generic closed code, without retrying', async () => {
+    vi.useFakeTimers();
+    const f = fixture(); await f.session.start();
+    f.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: 405 } } } });
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(f.session.status()).toMatchObject({ connection: 'disconnected', error: 'BAILEYS_CLIENT_VERSION_REJECTED', reconnects: 0 });
+    expect(f.create).toHaveBeenCalledTimes(1);
+    const other = fixture(); await other.session.start();
+    other.ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: DisconnectReason.badSession } } } });
+    expect(other.session.status().error).toBe('BAILEYS_CONNECTION_CLOSED');
+    await f.session.stop(); await other.session.stop();
+  });
+
+  it('announces one explicit WhatsApp Web version on every socket the product and the panel open', () => {
+    expect(WHATSAPP_WEB_VERSION).toHaveLength(3);
+    expect(WHATSAPP_WEB_VERSION.every(part => Number.isInteger(part) && part > 0)).toBe(true);
+    expect(baileysSocketOptions.version).toBe(WHATSAPP_WEB_VERSION);
+  });
+
+  it('refuses the handshake check combined with another mode', async () => {
+    await expect(runBaileysTest(['--check-handshake', '--check'], {})).rejects.toThrow('BAILEYS_USAGE');
   });
 
   it('serializes credential persistence and stops explicitly on a failed write', async () => {

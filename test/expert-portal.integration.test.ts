@@ -405,6 +405,106 @@ describe('M21.5.3 linking the WhatsApp number from the web', () => {
     expect((await owner.query('SELECT state,destination_user_id FROM channel_link_challenges')).rows).toEqual([{ state: 'claimed', destination_user_id: CHAT_NUMBER }]);
     expect(await count('SELECT count(*) AS n FROM expert_web_link_challenges')).toBe(0);
   });
+
+  describe('a system error while the number is being linked (03/12/2026)', () => {
+    // A real database fault: the link is resolved and the transaction fails when the event is closed, so nothing is kept.
+    const FAULT = 'synthetic system fault';
+    const inject = async (table: 'channel_inbox_events' | 'whatsapp_control_notices') => {
+      await owner.query(`CREATE OR REPLACE FUNCTION m215_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '${FAULT}'; END $$`);
+      await owner.query(table === 'channel_inbox_events'
+        ? `CREATE TRIGGER m215_fault_inbox BEFORE UPDATE ON channel_inbox_events FOR EACH ROW WHEN (starts_with(NEW.reason, 'link_')) EXECUTE FUNCTION m215_fault()`
+        : `CREATE TRIGGER m215_fault_notices BEFORE INSERT ON whatsapp_control_notices FOR EACH ROW EXECUTE FUNCTION m215_fault()`);
+    };
+    const clear = async () => {
+      await owner.query('DROP TRIGGER IF EXISTS m215_fault_inbox ON channel_inbox_events');
+      await owner.query('DROP TRIGGER IF EXISTS m215_fault_notices ON whatsapp_control_notices');
+      await owner.query('DROP FUNCTION IF EXISTS m215_fault()');
+    };
+    const inboxState = async () => (await owner.query<{ state: string; reason: string; attempts: number }>('SELECT state,reason,attempts FROM channel_inbox_events')).rows;
+    const nothingLinked = async () => {
+      expect(await count('SELECT count(*) AS n FROM experts')).toBe(0);
+      expect(await count('SELECT count(*) AS n FROM expert_accounts')).toBe(0);
+    };
+
+    it('keeps retrying without a word, then tells the sender in the language of the portal code that nothing changed', async () => {
+      const alice = await person('alice@example.org');
+      const message = await requestCode(alice);
+      await owner.query(`UPDATE expert_web_link_challenges SET interaction_language='pt-BR'`);
+      await inject('channel_inbox_events');
+      try {
+        expect(await inbox.persist(waEvent(NUMBER, message))).toMatchObject({ received: 1 });
+        for (let attempt = 1; attempt <= 4; attempt++) {
+          await expect(inbox.processOne()).rejects.toThrow(FAULT);
+          expect(await count('SELECT count(*) AS n FROM whatsapp_control_notices')).toBe(0);
+        }
+        expect(await inboxState()).toEqual([{ state: 'pending', reason: 'processing_failed', attempts: 4 }]);
+        await expect(inbox.processOne()).rejects.toThrow(FAULT);
+        expect(await inboxState()).toEqual([{ state: 'needs_reconciliation', reason: 'processing_failed', attempts: 5 }]);
+        expect(await inbox.processOne()).toBe(false);
+      } finally { await clear(); }
+      await nothingLinked();
+      expect((await owner.query('SELECT state,attempts FROM expert_web_link_challenges')).rows).toEqual([{ state: 'pending', attempts: 0 }]);
+      expect((await owner.query('SELECT state FROM whatsapp_control_notices')).rows).toEqual([{ state: 'pending' }]);
+      expect(await controls.dispatchNext()).toBe(true);
+      const told = lastReply(NUMBER);
+      expect(told).toContain('erro no sistema do AskHuman');
+      expect(told).toContain('Nada foi alterado');
+      expect(told).toContain('Envie a mensagem LINK novamente');
+      expect(told).toContain('https://www.useaskhuman.com/expert');
+      expect(told).not.toContain('We could not');
+      expect(told).not.toContain(message.slice(5));
+      // The person sends the same code again, the system works, and the number is linked.
+      expect(await arrive(NUMBER, message)).toMatchObject({ received: 1 });
+      expect(await expertOf(alice)).toMatchObject({ preferred_channel: 'whatsapp' });
+      expect(lastReply(NUMBER)).toContain('agora está vinculado');
+    });
+
+    it('answers in English for an English portal code', async () => {
+      const alice = await person('alice@example.org');
+      const message = await requestCode(alice);
+      await inject('channel_inbox_events');
+      try {
+        expect(await inbox.persist(waEvent(NUMBER, message))).toMatchObject({ received: 1 });
+        for (let attempt = 1; attempt <= 5; attempt++) await expect(inbox.processOne()).rejects.toThrow(FAULT);
+      } finally { await clear(); }
+      expect(await controls.dispatchNext()).toBe(true);
+      expect(lastReply(NUMBER)).toContain('AskHuman system error');
+      expect(lastReply(NUMBER)).toContain('Nothing was changed');
+      expect(lastReply(NUMBER)).not.toContain('Nada foi alterado');
+      await nothingLinked();
+    });
+
+    it('sends both languages when the code was not created by the portal', async () => {
+      const { expert } = await seedEligible(NUMBER);
+      await owner.query(`INSERT INTO expert_channel_identities(expert_id,channel,business_account_id,external_user_id) VALUES($1,'telegram','legacy','900001')`, [expert]);
+      const source = (await owner.query<{ id: string }>(`SELECT id FROM expert_channel_identities WHERE channel='telegram' AND expert_id=$1`, [expert])).rows[0]!.id;
+      const code = 'T'.repeat(32);
+      await owner.query(`INSERT INTO channel_link_challenges(source_identity_id,code_hash,target_channel) VALUES($1,$2,'whatsapp')`, [source, digest(code)]);
+      await inject('channel_inbox_events');
+      try {
+        expect(await inbox.persist(waEvent(CHAT_NUMBER, `LINK ${code}`))).toMatchObject({ received: 1 });
+        for (let attempt = 1; attempt <= 5; attempt++) await expect(inbox.processOne()).rejects.toThrow(FAULT);
+      } finally { await clear(); }
+      expect(await controls.dispatchNext()).toBe(true);
+      expect(lastReply(CHAT_NUMBER)).toContain('Nada foi alterado');
+      expect(lastReply(CHAT_NUMBER)).toContain('Nothing was changed');
+      expect((await owner.query('SELECT state FROM channel_link_challenges')).rows).toEqual([{ state: 'pending' }]);
+    });
+
+    it('keeps the unnotified sender visible when the notice itself cannot be written', async () => {
+      const alice = await person('alice@example.org');
+      const message = await requestCode(alice);
+      await inject('channel_inbox_events');
+      await inject('whatsapp_control_notices');
+      try {
+        expect(await inbox.persist(waEvent(NUMBER, message))).toMatchObject({ received: 1 });
+        for (let attempt = 1; attempt <= 5; attempt++) await expect(inbox.processOne()).rejects.toThrow(FAULT);
+      } finally { await clear(); }
+      expect(await inboxState()).toEqual([{ state: 'needs_reconciliation', reason: 'processing_failed_unnotified', attempts: 5 }]);
+      expect(await count('SELECT count(*) AS n FROM whatsapp_control_notices')).toBe(0);
+      await nothingLinked();
+    });
+  });
 });
 
 describe('M21.5.2 profile, terms and free mode', () => {
@@ -1420,7 +1520,9 @@ describe('M21.5.1 migration 032 against a scratch database', () => {
     scratch.on('error', () => undefined);
     await runMigrations(scratch);
   }, 120_000);
-  afterAll(async () => { await scratch?.end(); await owner.query(`DROP DATABASE IF EXISTS ${scratchName} WITH (FORCE)`); }, 60_000);
+  // DROP DATABASE forces a checkpoint that syncs every file the whole suite created (about 30,000 after the per-test TRUNCATEs):
+  // 50 to 70 s on Docker for Windows, so the former 60 s limit failed by chance and failed more as tests were added.
+  afterAll(async () => { await scratch?.end(); await owner.query(`DROP DATABASE IF EXISTS ${scratchName} WITH (FORCE)`); }, 180_000);
 
   it('protects the rollback while portal data exists and removes everything when none does', async () => {
     const down = await readFile(new URL('../src/db/migrations/032_expert_portal.down.sql', import.meta.url), 'utf8');

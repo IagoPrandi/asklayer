@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, open, readFile, unlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, rm, unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import { baileysTestConfig, checkAuthDirectory, hasBaileysPairedCredentials } from '../src/whatsapp/baileys/auth.js';
@@ -110,9 +111,39 @@ export function buildBaileysTestPanel(session: BaileysTestSession, port: number)
   return app;
 }
 
+/**
+ * Opens one unauthenticated socket in a throwaway directory and reports whether WhatsApp accepts the announced
+ * client version (it then offers a pairing QR). No account, configured session directory or message is involved.
+ */
+export async function checkBaileysHandshake(timeoutMs = 20000): Promise<{ code: string }> {
+  const dir = await mkdtemp(join(tmpdir(), 'askhuman-handshake-'));
+  try {
+    const { state } = await useMultiFileAuthState(dir);
+    const socket = makeWASocket({ auth: state, logger: pino({ level: 'silent' }),
+      browser: Browsers.ubuntu('AskHuman handshake check'), ...baileysSocketOptions });
+    return await new Promise<{ code: string }>(settle => {
+      const timer = setTimeout(() => finish('BAILEYS_HANDSHAKE_TIMEOUT'), timeoutMs);
+      const finish = (code: string) => { clearTimeout(timer); void socket.end(undefined); settle({ code }); };
+      socket.ev.on('connection.update', update => {
+        if (update.qr) finish('BAILEYS_HANDSHAKE_ACCEPTED');
+        else if (update.connection === 'close') {
+          const status = (update.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
+          finish(status === 405 ? 'BAILEYS_CLIENT_VERSION_REJECTED' : 'BAILEYS_HANDSHAKE_CLOSED');
+        }
+      });
+    });
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
 export async function runBaileysTest(args = process.argv.slice(2), env = process.env) {
-  if (args.length > 1 || args.some(arg => !['--check', '--verify-reconnect'].includes(arg)))
-    throw new Error('BAILEYS_USAGE: npm run whatsapp:baileys [-- --check | --verify-reconnect]');
+  if (args.length > 1 || args.some(arg => !['--check', '--check-handshake', '--verify-reconnect'].includes(arg)))
+    throw new Error('BAILEYS_USAGE: npm run whatsapp:baileys [-- --check | --check-handshake | --verify-reconnect]');
+  if (args.includes('--check-handshake')) {
+    const result = await checkBaileysHandshake();
+    console.log(JSON.stringify({ ...result, socketStarted: true, accountInvolved: false }));
+    if (result.code !== 'BAILEYS_HANDSHAKE_ACCEPTED') process.exitCode = 1;
+    return;
+  }
   const config = baileysTestConfig(env);
   config.authDir = await checkAuthDirectory(config.authDir, process.cwd());
   if (args.includes('--check')) {

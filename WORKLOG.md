@@ -1,5 +1,70 @@
 # Worklog
 
+## 2026-12-03 — Incidente: worker WhatsApp sem conexão por versão do cliente rejeitada
+
+**Branch:** `fix/baileys-client-version` (criada a partir de `main` em `5840fcb`). Correção em `3d7906a`; sem push, merge nem tag. Worker publicado na AWS em 03/12/2026 (seção “Publicação do worker”).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skills `askhuman-production-release`, `askhuman-prd-governance` e `askhuman-post-change`, o PRD geral (`PRD-Geral-Implementacao.md`, seções PRD-08, PRD-20 e PRD-27), o PRD-08 (M2), `docs/aws-worker.md`, `docs/free-runtime.md`, `docs/whatsapp-baileys.md`. `PRD.md` na raiz: ausente (não recriado). `AGENTS.md`: presente, não reaberto nesta tarefa.
+
+**Pedido e escopo autorizado:** “verifique se os servidores em produção estão operando adequadamente”, depois “verifique tudo”, “solicite a credencial” (login AWS feito por mim, perfil `askhuman`), “reparear a conta do WhatsApp (QR code)” e, depois do diagnóstico, “sim” para corrigir o código e verificar, deixando a publicação do worker para nova confirmação. **Não** cobre commit, push, merge, tag, troca da imagem do worker nem alteração na Vercel ou no Neon.
+
+| Item | Registro |
+|---|---|
+| Vercel | `www.useaskhuman.com` em `dpl_Ewev81aETTJx1ZKGnurtrmBiHrXd` (Production, Ready; implantação automática do commit `5840fcb` de 30/11 23:29, igual a `main` e `origin/main`). Smoke público 19 de 19 (`output/prod-check-smoke-public.json`); logs de erro dos últimos 30 min: 0 (o plano Hobby só retém esse intervalo). MCP: `get_service_status` OK (`channelReadiness: not_checked`) |
+| AWS — host | `i-0762578a612338fe3` (`t3.micro`, `us-east-2`) running, SSM online; `askhuman-worker` ativo e habilitado; imagem `sha256:d8b61fc4022d01b9…` (a mesma do último recibo), 0 reinícios, no ar desde 24/11; disco 30%, memória normal; `journalctl -p err` da última hora vazio. Só comandos de leitura por SSM |
+| Neon | `SELECT 1` com o ambiente do próprio worker: `db_ok=1` em 75 ms (pode ter consumido um pouco da cota de computação, dentro da janela) |
+| **Falha** | `/ready` do worker **503** em horário de operação (11:15 em Brasília). Journal: última conexão em 30/11 23:50:52 UTC; em 01, 02 e 03/12, na abertura da janela (12:00 UTC), `BAILEYS_CONNECTING` e, em 1 a 5 s, `BAILEYS_CONNECTION_CLOSED`, sem nova tentativa até o fechamento (00:00 UTC). Nenhuma consulta pelo WhatsApp foi entregue ou recebida de 01/12 a 03/12 |
+| Diagnóstico | O código não distingue a causa (`session.ts` só registrava `BAILEYS_CONNECTION_CLOSED`). Painel local numa pasta nova, sem credencial, reproduziu o erro sem gerar QR. Handshake sem conta com a versão embutida no Baileys rc14: **status 405**; com a versão atual do WhatsApp Web `[2,3000,1056491763]`: aceito, QR entregue. O pareamento por QR **não** foi feito: não resolveria, e a sessão do host não foi tocada |
+| Correção | `src/whatsapp/baileys/socket-options.ts` fixa `WHATSAPP_WEB_VERSION` e a passa ao `makeWASocket` do worker e do painel; `src/whatsapp/baileys/session.ts` nomeia o 405 como `BAILEYS_CLIENT_VERSION_REJECTED`; `scripts/whatsapp-baileys-test.ts` ganha `--check-handshake` (socket sem conta em pasta temporária, sem tocar a sessão configurada); runbooks `docs/whatsapp-baileys.md` e `docs/free-runtime.md` atualizados |
+| Verificação local | `npx tsc --noEmit` e `eslint` dos arquivos alterados: limpos. `vitest` (`whatsapp-baileys`, `-transport`, `-identity`, `whatsapp`): **86 de 86** em 4 arquivos (3 testes novos: 405 nomeado sem repetição e outro código preservado, versão explícita nas opções, modo combinado recusado). Handshake real com a versão fixada: `BAILEYS_HANDSHAKE_ACCEPTED`, exit 0. Mutação (linha `version` removida): `BAILEYS_CLIENT_VERSION_REJECTED`, exit 1; arquivo restaurado |
+| Limpeza | Pasta local vazia criada por mim (`~/.askhuman/whatsapp-baileys-repair-20261203`, só com o arquivo de lock) removida; pastas de sessão antigas e a sessão do host intactas |
+| Limites | O handshake aceito prova a versão, não a entrega nem a restauração da sessão do host (não verificadas: dependem da nova imagem). Os testes unitários usam sockets sintéticos. `npm run build` e `npm run lint` passaram (exit 0) e `git diff --check` e o verificador de PRDs (27) também; a suíte inteira não foi executada |
+
+### Publicação do worker (03/12/2026, depois de “prossiga”)
+
+“prossiga” foi lido como autorização para publicar o worker e para o commit local que fixa o SHA do pacote. **Não** cobre push, merge, tag, Vercel nem Neon (nenhum foi tocado).
+
+| Item | Registro |
+|---|---|
+| Pacote | Commit `3d7906a` (`fix(whatsapp): …`) na branch `fix/baileys-client-version`; `git archive` do commit (2.762 arquivos, sem `.env`). Contra a imagem em produção (`24fc270`), o delta de produto é só a correção (4 arquivos) e `src/mcp/{instructions,server,wait}.ts` (M27.7, já publicada na Vercel e não executada pelo worker) |
+| Imagem | `docker build --platform linux/amd64 --target free-worker`; config `sha256:4f83696fcd2f918e25e624e46e1c7fbabffc602d037f9bd8b3f9c2c16c481d3b`; `dist` conferido dentro da imagem (versão fixada e `CLIENT_VERSION_REJECTED` compilados) |
+| Entrega | `image.tar.gz` de 241.837.897 bytes, SHA-256 `42fc6ce818c24a4d216211e012df8f5a6d2da4ca3a5621b9c0f4a3273efd64a2` (conferido no host: OK); bucket privado temporário (acesso público bloqueado, AES-256) e URL pré-assinada de 15 minutos; ID carregado no host igual ao config acima. Bucket e arquivo do host removidos (conta com 0 buckets) |
+| Preflight | Janela aberta (11:51 em Brasília). Fila de saída: 72 `accepted` e 1 `cancelled` (01/12 19:52 UTC, criada durante a queda), nenhuma pendente, enfileirada ou incerta; 1 lease (o worker anterior) |
+| Corte | 11:51:24 (14:51 UTC): `image.env` copiado para `image.env.fix405-backup`, `systemctl stop` (drenagem), 0 containers e 0 travas, `image.env` trocado (0600 root), `systemctl start`. 45 s depois: ativo e habilitado, container na imagem nova, 0 reinícios |
+| Resultado | `/ready` **200** (`ready`); journal: `BAILEYS_RUNTIME_STARTED`, `BAILEYS_CONNECTING`, `BAILEYS_LINK_STAGING_COMPLETED`, `BAILEYS_CONNECTED` (mesma sessão, **sem QR**, sem reparo). Às 11:52: pin `askhuman-account.json` inalterado (17/11, 104 bytes), exatamente 1 lease advisory, fila inalterada, 0 erros de journal e 0 códigos de falha (`CONNECTION_CLOSED`, `CLIENT_VERSION_REJECTED`, `SESSION_REVOKED`, `LEASE_LOST`, `SLOW_TICK`) em 10 min |
+| Rollback | Restaurar `image.env.fix405-backup` (imagem `sha256:d8b61fc4022d01b9312eb0286f969a016040527acf81b52e189d3d5ab58efe00`, ainda no host) e reiniciar. Essa imagem não conecta (405): serve só como retorno de código, não de serviço. Sem migration |
+| Limites | **Não verificado:** entrega real de uma mensagem por WhatsApp (convite, resposta, receipts) e a estabilidade ao longo do dia e na próxima abertura de janela (12:00 UTC); exigem participante e autorização próprios. `get_service_status` do MCP segue dizendo `channelReadiness: not_checked`. O Docker Desktop, que iniciei para o build, continua aberto nesta máquina; a imagem local `askhuman-worker:3d7906a` e o pacote em `scratchpad/release-3d7906a` não foram removidos |
+
+### Item cancelado de 01/12/2026 (investigação, só leitura)
+
+Pedido do responsável: “lide com isso e corrija para que o usuário continue com o cadastro”. Consultas somente de leitura ao banco de interação pelo ambiente do worker, só metadados e contagens (sem a pergunta, sem o conteúdo da mensagem e sem identificadores de contato).
+
+| Item | Registro |
+|---|---|
+| O que era | Um aviso (`notice`) de **convite de consulta** de um agente a um especialista, não um cadastro. Criado em 01/12 às 19:52 UTC (16:52 em Brasília), gratuito, em pt-BR, validade de 10 min. Nunca foi reivindicado nem enviado (o canal estava fora do ar) |
+| Por que foi cancelado | O convite passou a `expired` às 20:02 UTC; o ciclo de manutenção então cancelou o aviso pendente com `INVITATION_CLOSED` (`src/whatsapp/invitations.ts`, `close`). O prazo da investigação (`wait_until`) também venceu, às 20:51 UTC. Comportamento previsto: nenhuma mensagem velha é reenviada |
+| Cadastro do especialista | Íntegro: identidade ativa, consentimento `whatsapp-participation-1` e de convite registrados, canal preferido WhatsApp, sem cobrança. Não há nada a restaurar |
+| Outras perdas | Nenhuma encontrada: sem entradas no inbox desde 25/11, sem eventos de participação (cadastro, opt-in, STOP) desde 25/11, nenhuma sessão de cadastro em andamento e nenhuma mensagem recebida depois da reconexão de hoje. Tabela de convites: 13 `consumed`, 1 `cancelled` (20/11), 1 `expired` (este) |
+| Ação | Nenhuma escrita: não reenviei nem recriei o convite (ele só pode ser refeito pelo agente dono da investigação, e enviar a um especialista real exige propósito e autorização próprios) |
+
+### Aviso ao especialista quando um erro do sistema interrompe o vínculo
+
+Pedido do responsável: “o especialista precisa ser notificado quando houve erro no cadastro (devido a erro no sistema) para que saiba que precisa pedir novamente para realizar cadastro”. **Documentos abertos:** `.claude/CLAUDE.md`, PRD geral, PRD-21 (M21.5 e as submilestones M21.5.3), `docs/portals.md`, `docs/free-runtime.md`; `PRD.md` ausente. Escopo autorizado: implementar e verificar localmente; **não** cobre publicação (nenhuma feita), push, merge, tag nem commit.
+
+| Item | Registro |
+|---|---|
+| Achado | O cadastro hoje é pelo portal; o único passo no WhatsApp é `LINK <código>`. Em `src/whatsapp/inbox.ts` (`processOne`, `catch`), uma falha de sistema repetia o evento e, na quinta, o deixava `needs_reconciliation` com `processing_failed` **sem nenhuma resposta**. O portal já avisa quando o código expira sem chegar (indisponibilidade), mas não quando a mensagem chegou e falhou |
+| Mudança | `src/whatsapp/inbox.ts`: `recordProcessingFailure` conta a tentativa e, na última, grava na **mesma transação** o aviso ao remetente (`queueControlNotice`); se o aviso falhar, o evento é fechado com o motivo distinto `processing_failed_unnotified`. `src/whatsapp/web-link.ts`: `linkSystemErrorNotice`, texto no idioma do código do portal (os dois idiomas para código que o portal não criou). Texto: houve erro do sistema, nada foi alterado, envie `LINK` de novo ou gere outro código em `https://www.useaskhuman.com/expert` (09:00 a 21:00, em até 10 min). Docs: `docs/portals.md` e `docs/free-runtime.md` |
+| Testes | 4 novos em `test/expert-portal.integration.test.ts` (falhas reais de banco por trigger): quatro falhas sem aviso e a quinta com aviso em pt-BR, nada vinculado e código ainda `pending` com 0 tentativas, reenviar o mesmo código vincula; aviso em inglês; os dois idiomas para código do Telegram; aviso que falha deixa `processing_failed_unnotified`. Mutação (inbox original): 4 de 4 falham; com a correção, 4 de 4 passam |
+| Regressão | Banco novo `askhuman_m215_test` (Postgres local, porta 55432; já existia como descartável e foi recriado). Arquivo do portal inteiro: **92 de 92**. Nove arquivos de portal e WhatsApp em série: 251 testes aprovados. `tsc`, `lint` geral e `build` com exit 0; `git diff --check` limpo |
+| Falha de infraestrutura de teste (corrigida) | O `afterAll` do bloco “M21.5.1 migration 032 against a scratch database” falhava por tempo (60 s): o `DROP DATABASE` força um checkpoint que sincroniza cerca de 29–30 mil arquivos (os TRUNCATEs por teste), 54 a 68 s no Docker para Windows (log do Postgres), à beira do limite mesmo no original e mais ao somar testes. Limite do hook subido a 180 s, com comentário. Não é efeito da lógica nova (sem os 4 testes e com o `src` novo falhava igual; com o `src` original e o arquivo novo passava) |
+| Publicação | **Publicado em 03/12/2026 às 13:16 (Brasília)**, com autorização (“sim”) para commit e publicação do worker; sem push, merge, tag, Vercel nem Neon. Commit `aee2623`; `git archive` (2.762 arquivos, sem `.env`); imagem `free-worker` linux/amd64, com `linkSystemErrorNotice`, `processing_failed_unnotified` e `CLIENT_VERSION_REJECTED` conferidos dentro dela; `image.tar.gz` de 241.838.604 bytes, SHA-256 `d4faab8dd9cce099403b58e72615bcd3970b7f3934c4b0f4b46140b4a9832d58` (OK no host); ID carregado `sha256:b6a520086a07bafe5ddcbe8b5ed5addf138f2d893bf83e90357a2f2fd1995b8a`. Entrega por bucket privado temporário (acesso público bloqueado, AES-256, URL de 15 min), removido (0 buckets) e arquivo do host apagado. Preflight às 13:04: `/ready` 200, 72 saídas `accepted` e 1 `cancelled`, nenhuma pendente, nenhum aviso pendente, 1 lease. Corte: `image.env` copiado para `image.env.link-notice-backup`, parada graciosa (0 containers, 0 travas), troca (0600 root), início; 45 s depois: ativo e habilitado, imagem nova, 0 reinícios, `/ready` **200**, `BAILEYS_CONNECTED` (mesma sessão, sem QR). Às 13:17: pin `askhuman-account.json` inalterado (17/11, 104 bytes), 1 lease, fila inalterada, 0 erros e 0 códigos de falha em 10 min. **Rollback:** restaurar `image.env.link-notice-backup` (imagem `sha256:4f83696f…`, com a versão fixa e sem o aviso) e reiniciar; sem migration |
+| Limites | Não verificado em WhatsApp real (nenhuma falha de sistema foi provocada em produção, de propósito). Sem cobertura: canal indisponível (nada chega), erros do portal, banco indisponível (a mensagem fica pendente e é processada quando volta). A fila de avisos expira em 30 min e respeita a janela 09h–21h. **Sem aceite**; aceite anterior da M21.5 preservado |
+
+**Observação (não corrigida):** depois de um fechamento sem reconexão (`disconnected`), a sessão não tenta de novo até a janela seguinte (cerca de 12 h), e não há alerta para isso; foi assim que o canal ficou 3 dias fora sem aviso. Fica como pendência para decisão do responsável.
+
+---
+
 ## 2026-11-25 — E27: M27.7 integrada em main e verificada depois do push
 
 O responsável: “faça o push e o merge em main”. Escopo: push da branch, merge `--no-ff` em `main` e push de `main`; a tag `e27-resposta-especialista-mcp` (no merge `0f7a69c`) não foi movida nem recriada.
