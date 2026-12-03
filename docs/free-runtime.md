@@ -296,6 +296,8 @@ inbox/outbox payloads, credentials, account IDs or drafts during diagnosis.
 | `FREE_RUNTIME_ACTIVE_PAYMENTS_EXIST` | Wrong or unsafe environment. Stop; preserve financial records and select the dedicated free database. |
 | `FREE_RUNTIME_DIRECT_DATABASE_REQUIRED` | Select the direct endpoint, including for the Baileys lease. |
 | `BAILEYS_PAIRING_REQUIRED` / revoked session | Stop, use the private pairing procedure and verify the same account pin. Never rewrite the pin to match another account. |
+| `BAILEYS_CLIENT_VERSION_REJECTED` | WhatsApp refused the announced client version (status 405) right after `BAILEYS_CONNECTING`, with a healthy session and database. Do not re-pair. Run `npm run whatsapp:baileys -- --check-handshake` and update `WHATSAPP_WEB_VERSION` per [the Baileys guide](whatsapp-baileys.md). The session does not retry, so readiness stays 503 until a fixed image restarts the service. |
+| `BAILEYS_CONNECTION_CLOSED` | A non-retryable close that is not a revocation (that is `BAILEYS_SESSION_REVOKED`). Check the handshake first; the code does not carry the status. |
 | `BAILEYS_SESSION_LOCK_UNAVAILABLE` | Verify the exact owner is stopped before touching the lock. After a crash, a stale file requires operator reconciliation; never auto-delete it or loop retries. |
 | `BAILEYS_ACCOUNT_RUNTIME_LOCKED` | Another process owns the account lease. Identify and stop the intended old instance; do not copy the session to evade the lease. |
 | `BAILEYS_DATABASE_LEASE_LOST` / connection lost | Inspect Neon connectivity and the direct session. The socket fails closed. Restore the dependency and restart the verified owner. |

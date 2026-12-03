@@ -37,6 +37,14 @@ For revocation, keep the normal panel running while the operator removes the exa
 
 Observed on 2026-10-21: after the operator confirmed removal, the real panel reached that revoked state. Its authenticated self-test route returned HTTP 409 / `BAILEYS_NOT_CONNECTED` without sending. A second observation after 20 seconds still showed `logged_out`, no QR and zero reconnects. The credentials and account-pin files remained present. No new pairing or credential replacement followed the revocation check.
 
+### Check that WhatsApp accepts the announced client version
+
+```powershell
+npm run whatsapp:baileys -- --check-handshake
+```
+
+Opens one unauthenticated socket in a throwaway directory and waits for the pairing QR, then closes it. It touches no configured session directory, account or message, and prints `BAILEYS_HANDSHAKE_ACCEPTED` (exit 0), `BAILEYS_CLIENT_VERSION_REJECTED` (WhatsApp answered 405, exit 1), `BAILEYS_HANDSHAKE_CLOSED` or `BAILEYS_HANDSHAKE_TIMEOUT`. The product and the panel announce the version pinned in [socket-options.ts](../src/whatsapp/baileys/socket-options.ts) (`WHATSAPP_WEB_VERSION`) instead of the one bundled in Baileys: from 2026-12-01 WhatsApp refused the bundled version of rc14 with 405, so the hosted worker stayed disconnected for days while its session and database were healthy. Run the check before each worker release and whenever `BAILEYS_CLIENT_VERSION_REJECTED` appears in the journal; if it fails, obtain the current version, confirm it with this check and update the constant. A QR scan or a new pairing does not fix a rejected version. The check proves the handshake only, not delivery or a restored session.
+
 ## Private configuration
 
 | Setting | Development behavior |

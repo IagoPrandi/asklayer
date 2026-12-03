@@ -1,5 +1,31 @@
 # Worklog
 
+## 2026-12-03 — Incidente: worker WhatsApp sem conexão por versão do cliente rejeitada
+
+**Branch:** `fix/baileys-client-version` (criada a partir de `main` em `5840fcb`). Sem commit, sem push e sem publicação.
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skills `askhuman-production-release`, `askhuman-prd-governance` e `askhuman-post-change`, o PRD geral (`PRD-Geral-Implementacao.md`, seções PRD-08, PRD-20 e PRD-27), o PRD-08 (M2), `docs/aws-worker.md`, `docs/free-runtime.md`, `docs/whatsapp-baileys.md`. `PRD.md` na raiz: ausente (não recriado). `AGENTS.md`: presente, não reaberto nesta tarefa.
+
+**Pedido e escopo autorizado:** “verifique se os servidores em produção estão operando adequadamente”, depois “verifique tudo”, “solicite a credencial” (login AWS feito por mim, perfil `askhuman`), “reparear a conta do WhatsApp (QR code)” e, depois do diagnóstico, “sim” para corrigir o código e verificar, deixando a publicação do worker para nova confirmação. **Não** cobre commit, push, merge, tag, troca da imagem do worker nem alteração na Vercel ou no Neon.
+
+| Item | Registro |
+|---|---|
+| Vercel | `www.useaskhuman.com` em `dpl_Ewev81aETTJx1ZKGnurtrmBiHrXd` (Production, Ready; implantação automática do commit `5840fcb` de 30/11 23:29, igual a `main` e `origin/main`). Smoke público 19 de 19 (`output/prod-check-smoke-public.json`); logs de erro dos últimos 30 min: 0 (o plano Hobby só retém esse intervalo). MCP: `get_service_status` OK (`channelReadiness: not_checked`) |
+| AWS — host | `i-0762578a612338fe3` (`t3.micro`, `us-east-2`) running, SSM online; `askhuman-worker` ativo e habilitado; imagem `sha256:d8b61fc4022d01b9…` (a mesma do último recibo), 0 reinícios, no ar desde 24/11; disco 30%, memória normal; `journalctl -p err` da última hora vazio. Só comandos de leitura por SSM |
+| Neon | `SELECT 1` com o ambiente do próprio worker: `db_ok=1` em 75 ms (pode ter consumido um pouco da cota de computação, dentro da janela) |
+| **Falha** | `/ready` do worker **503** em horário de operação (11:15 em Brasília). Journal: última conexão em 30/11 23:50:52 UTC; em 01, 02 e 03/12, na abertura da janela (12:00 UTC), `BAILEYS_CONNECTING` e, em 1 a 5 s, `BAILEYS_CONNECTION_CLOSED`, sem nova tentativa até o fechamento (00:00 UTC). Nenhuma consulta pelo WhatsApp foi entregue ou recebida de 01/12 a 03/12 |
+| Diagnóstico | O código não distingue a causa (`session.ts` só registrava `BAILEYS_CONNECTION_CLOSED`). Painel local numa pasta nova, sem credencial, reproduziu o erro sem gerar QR. Handshake sem conta com a versão embutida no Baileys rc14: **status 405**; com a versão atual do WhatsApp Web `[2,3000,1056491763]`: aceito, QR entregue. O pareamento por QR **não** foi feito: não resolveria, e a sessão do host não foi tocada |
+| Correção | `src/whatsapp/baileys/socket-options.ts` fixa `WHATSAPP_WEB_VERSION` e a passa ao `makeWASocket` do worker e do painel; `src/whatsapp/baileys/session.ts` nomeia o 405 como `BAILEYS_CLIENT_VERSION_REJECTED`; `scripts/whatsapp-baileys-test.ts` ganha `--check-handshake` (socket sem conta em pasta temporária, sem tocar a sessão configurada); runbooks `docs/whatsapp-baileys.md` e `docs/free-runtime.md` atualizados |
+| Verificação local | `npx tsc --noEmit` e `eslint` dos arquivos alterados: limpos. `vitest` (`whatsapp-baileys`, `-transport`, `-identity`, `whatsapp`): **86 de 86** em 4 arquivos (3 testes novos: 405 nomeado sem repetição e outro código preservado, versão explícita nas opções, modo combinado recusado). Handshake real com a versão fixada: `BAILEYS_HANDSHAKE_ACCEPTED`, exit 0. Mutação (linha `version` removida): `BAILEYS_CLIENT_VERSION_REJECTED`, exit 1; arquivo restaurado |
+| Limpeza | Pasta local vazia criada por mim (`~/.askhuman/whatsapp-baileys-repair-20261203`, só com o arquivo de lock) removida; pastas de sessão antigas e a sessão do host intactas |
+| Limites | O handshake aceito prova a versão, não a entrega nem a restauração da sessão do host (não verificadas: dependem da nova imagem). Os testes unitários usam sockets sintéticos. `npm run build` e `npm run lint` passaram (exit 0) e `git diff --check` e o verificador de PRDs (27) também; a suíte inteira não foi executada |
+
+**Publicação pendente (precisa de autorização própria):** nova imagem do worker na AWS (o código muda `src/` do worker; sem mudança na Vercel nem migration). Rollback: restaurar `config/image.env` com a imagem `sha256:d8b61fc4022d01b9312eb0286f969a016040527acf81b52e189d3d5ab58efe00` e reiniciar o serviço (a imagem anterior segue no host). Esperado depois: conexão sem QR com a mesma sessão, `/ready` 200 e o pin da conta inalterado; se não conectar, o próximo passo é o reparo de sessão do runbook.
+
+**Observação (não corrigida):** depois de um fechamento sem reconexão (`disconnected`), a sessão não tenta de novo até a janela seguinte (cerca de 12 h), e não há alerta para isso; foi assim que o canal ficou 3 dias fora sem aviso. Fica como pendência para decisão do responsável.
+
+---
+
 ## 2026-11-25 — E27: M27.7 integrada em main e verificada depois do push
 
 O responsável: “faça o push e o merge em main”. Escopo: push da branch, merge `--no-ff` em `main` e push de `main`; a tag `e27-resposta-especialista-mcp` (no merge `0f7a69c`) não foi movida nem recriada.
