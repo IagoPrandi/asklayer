@@ -1,5 +1,23 @@
 # Worklog
 
+## 2026-12-03 — Correção do WhatsApp integrada em main e verificada depois do push
+
+O responsável: “sim, faça o push e o merge em main” (à pergunta sobre o push da branch e o merge). Escopo: push da branch, merge `--no-ff` em `main` e push de `main`; **sem** tag, sem nova publicação do worker (já publicado) e sem push deste registro.
+
+| Item | Registro |
+|---|---|
+| Estado antes | `main` e `origin/main` em `5840fcb`; árvore limpa; alias `www.useaskhuman.com` em `dpl_Ewev81aETTJx1ZKGnurtrmBiHrXd` |
+| Push da branch | `fix/baileys-client-version` em `6b01cc2` (SHA remoto idêntico ao local) |
+| Merge | `cd8fe9e` (`--no-ff`; pais `5840fcb` e `6b01cc2`); árvore idêntica à da branch |
+| Push de `main` | `5840fcb..cd8fe9e` às 16:49:51 UTC; SHA remoto igual ao local |
+| Implantação automática | `dpl_EDGEvX2nVs9Af4NxDkUVWVqSnzhZ` (Production, Ready), criada às 13:49:54 (Brasília), logo depois do push; o alias passou para ela (visto às 16:54 UTC) |
+| Verificação | `check-alias` exit 0 (`ok: true`, READY) para o ID exato; smoke público 19 de 19 (`output/prod-merge-smoke-public.json`); logs de erro dos últimos 30 min: 0 |
+| Observação | As mudanças são do worker (`src/whatsapp/*`) e de testes e documentos; a função da Vercel não as executa. Não houve migration. O worker continua na imagem `sha256:b6a52008…` (commit `aee2623`), publicada às 13:16 |
+
+**Pendências abertas:** aceite do aviso de falha no `LINK` e da correção da versão do WhatsApp; conferir a reconexão na abertura da janela de 04/12/2026 (09:00); decisão sobre alerta e nova tentativa de reconexão depois de um fechamento sem reconexão; este registro (commit seguinte em `main`) ainda não foi enviado ao remoto, e enviá-lo gera nova implantação automática.
+
+---
+
 ## 2026-12-03 — Incidente: worker WhatsApp sem conexão por versão do cliente rejeitada
 
 **Branch:** `fix/baileys-client-version` (criada a partir de `main` em `5840fcb`). Correção em `3d7906a`; sem push, merge nem tag. Worker publicado na AWS em 03/12/2026 (seção “Publicação do worker”).
