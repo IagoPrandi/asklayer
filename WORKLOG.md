@@ -1,5 +1,24 @@
 # Worklog
 
+## 2026-12-03 — Reconexão do WhatsApp integrada em main e verificada depois do push
+
+O responsável: “sim, faça o push e o merge em main”. Escopo: push da branch, merge `--no-ff` em `main` e push de `main`; **sem** tag e sem nova publicação do worker (já publicado).
+
+| Item | Registro |
+|---|---|
+| Estado antes | `main` local em `b873669` (recibo do WORKLOG ainda não enviado) e `origin/main` em `d492bae`; árvore limpa; alias `www.useaskhuman.com` em `dpl_CJVzfoJTF2sVo5ZC1nUkGx6NC9Nb` |
+| Push da branch | `fix/baileys-reconnect-backoff` em `6262b0a` (SHA remoto idêntico ao local) |
+| Merge | `d1f985b` (`--no-ff`; pais `b873669` e `6262b0a`); árvore idêntica à da branch. O merge levou junto o commit local `b873669` |
+| Push de `main` | `d492bae..d1f985b` às 17:47:45 UTC; SHA remoto igual ao local |
+| Implantação automática | `dpl_GuMyZPSihh36KexLbssFbiPMFFwD` (Production, Ready), criada às 14:47:46 (Brasília), logo depois do push; o alias passou para ela (visto às 17:52 UTC) |
+| Verificação | `check-alias` exit 0 (`ok: true`, READY) para o ID exato; smoke público 19 de 19 (`output/prod-merge2-smoke-public.json`); logs de erro dos últimos 30 min: 0 |
+| Worker (14:52) | Imagem `sha256:ef2549ad…` há 20 min: ativo, 0 reinícios, `/ready` 200, 0 reconexões, 0 erros e 0 códigos de falha desde o corte |
+| Observação | As mudanças são do worker (`src/whatsapp/*`), de testes e de documentos; a função da Vercel não as executa. Sem migration |
+
+**Pendências abertas:** aceite da correção da versão do WhatsApp, do aviso de falha no `LINK` e da reconexão com espera crescente; conferência da abertura de 04/12 às 09:07 (tarefa `6cc73904`, só dispara com a sessão aberta); exercício da reconexão com uma queda real; este registro (commit seguinte em `main`) ainda não foi enviado ao remoto, e enviá-lo gera nova implantação automática.
+
+---
+
 ## 2026-12-03 — Reconexão do WhatsApp com espera crescente
 
 **Branch:** `fix/baileys-reconnect-backoff` (criada a partir de `main` em `b873669`). Commit `7bfb37f`; sem push nem merge. Worker publicado na AWS em 03/12/2026 (seção “Publicação do worker”).
