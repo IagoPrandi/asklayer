@@ -15,7 +15,7 @@ O responsável: “sim, faça o push e o merge em main”. Escopo: push da branc
 | Worker (14:52) | Imagem `sha256:ef2549ad…` há 20 min: ativo, 0 reinícios, `/ready` 200, 0 reconexões, 0 erros e 0 códigos de falha desde o corte |
 | Observação | As mudanças são do worker (`src/whatsapp/*`), de testes e de documentos; a função da Vercel não as executa. Sem migration |
 
-**Pendências abertas:** aceite da correção da versão do WhatsApp, do aviso de falha no `LINK` e da reconexão com espera crescente; conferência da abertura de 04/12 às 09:07 (tarefa `6cc73904`, só dispara com a sessão aberta); exercício da reconexão com uma queda real; este registro (commit seguinte em `main`) ainda não foi enviado ao remoto, e enviá-lo gera nova implantação automática.
+**Pendências abertas:** aceite da correção da versão do WhatsApp, do aviso de falha no `LINK` e da reconexão com espera crescente; conferência da abertura de 04/12 às 09:07 (tarefa `6cc73904`, só dispara com a sessão aberta); exercício da reconexão com uma queda real; este registro (`d6ae47a`) foi enviado depois, a pedido do responsável (“sim, envie o commit de registro”): `origin/main` em `d6ae47a` às 18:00:01 UTC e nova implantação automática `dpl_Dra8mqoWpmSbYKTpYfJUDPnhTXHw` (Production, Ready, criada às 15:00:02 em Brasília), com `check-alias` exit 0 (`ok: true`), smoke público 19 de 19 e 0 erros de log em 30 min.
 
 ---
 
