@@ -2,7 +2,7 @@
 
 ## 2026-12-03 — Incidente: worker WhatsApp sem conexão por versão do cliente rejeitada
 
-**Branch:** `fix/baileys-client-version` (criada a partir de `main` em `5840fcb`). Sem commit, sem push e sem publicação.
+**Branch:** `fix/baileys-client-version` (criada a partir de `main` em `5840fcb`). Correção em `3d7906a`; sem push, merge nem tag. Worker publicado na AWS em 03/12/2026 (seção “Publicação do worker”).
 
 **Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, skills `askhuman-production-release`, `askhuman-prd-governance` e `askhuman-post-change`, o PRD geral (`PRD-Geral-Implementacao.md`, seções PRD-08, PRD-20 e PRD-27), o PRD-08 (M2), `docs/aws-worker.md`, `docs/free-runtime.md`, `docs/whatsapp-baileys.md`. `PRD.md` na raiz: ausente (não recriado). `AGENTS.md`: presente, não reaberto nesta tarefa.
 
@@ -20,7 +20,20 @@
 | Limpeza | Pasta local vazia criada por mim (`~/.askhuman/whatsapp-baileys-repair-20261203`, só com o arquivo de lock) removida; pastas de sessão antigas e a sessão do host intactas |
 | Limites | O handshake aceito prova a versão, não a entrega nem a restauração da sessão do host (não verificadas: dependem da nova imagem). Os testes unitários usam sockets sintéticos. `npm run build` e `npm run lint` passaram (exit 0) e `git diff --check` e o verificador de PRDs (27) também; a suíte inteira não foi executada |
 
-**Publicação pendente (precisa de autorização própria):** nova imagem do worker na AWS (o código muda `src/` do worker; sem mudança na Vercel nem migration). Rollback: restaurar `config/image.env` com a imagem `sha256:d8b61fc4022d01b9312eb0286f969a016040527acf81b52e189d3d5ab58efe00` e reiniciar o serviço (a imagem anterior segue no host). Esperado depois: conexão sem QR com a mesma sessão, `/ready` 200 e o pin da conta inalterado; se não conectar, o próximo passo é o reparo de sessão do runbook.
+### Publicação do worker (03/12/2026, depois de “prossiga”)
+
+“prossiga” foi lido como autorização para publicar o worker e para o commit local que fixa o SHA do pacote. **Não** cobre push, merge, tag, Vercel nem Neon (nenhum foi tocado).
+
+| Item | Registro |
+|---|---|
+| Pacote | Commit `3d7906a` (`fix(whatsapp): …`) na branch `fix/baileys-client-version`; `git archive` do commit (2.762 arquivos, sem `.env`). Contra a imagem em produção (`24fc270`), o delta de produto é só a correção (4 arquivos) e `src/mcp/{instructions,server,wait}.ts` (M27.7, já publicada na Vercel e não executada pelo worker) |
+| Imagem | `docker build --platform linux/amd64 --target free-worker`; config `sha256:4f83696fcd2f918e25e624e46e1c7fbabffc602d037f9bd8b3f9c2c16c481d3b`; `dist` conferido dentro da imagem (versão fixada e `CLIENT_VERSION_REJECTED` compilados) |
+| Entrega | `image.tar.gz` de 241.837.897 bytes, SHA-256 `42fc6ce818c24a4d216211e012df8f5a6d2da4ca3a5621b9c0f4a3273efd64a2` (conferido no host: OK); bucket privado temporário (acesso público bloqueado, AES-256) e URL pré-assinada de 15 minutos; ID carregado no host igual ao config acima. Bucket e arquivo do host removidos (conta com 0 buckets) |
+| Preflight | Janela aberta (11:51 em Brasília). Fila de saída: 72 `accepted` e 1 `cancelled` (01/12 19:52 UTC, criada durante a queda), nenhuma pendente, enfileirada ou incerta; 1 lease (o worker anterior) |
+| Corte | 11:51:24 (14:51 UTC): `image.env` copiado para `image.env.fix405-backup`, `systemctl stop` (drenagem), 0 containers e 0 travas, `image.env` trocado (0600 root), `systemctl start`. 45 s depois: ativo e habilitado, container na imagem nova, 0 reinícios |
+| Resultado | `/ready` **200** (`ready`); journal: `BAILEYS_RUNTIME_STARTED`, `BAILEYS_CONNECTING`, `BAILEYS_LINK_STAGING_COMPLETED`, `BAILEYS_CONNECTED` (mesma sessão, **sem QR**, sem reparo). Às 11:52: pin `askhuman-account.json` inalterado (17/11, 104 bytes), exatamente 1 lease advisory, fila inalterada, 0 erros de journal e 0 códigos de falha (`CONNECTION_CLOSED`, `CLIENT_VERSION_REJECTED`, `SESSION_REVOKED`, `LEASE_LOST`, `SLOW_TICK`) em 10 min |
+| Rollback | Restaurar `image.env.fix405-backup` (imagem `sha256:d8b61fc4022d01b9312eb0286f969a016040527acf81b52e189d3d5ab58efe00`, ainda no host) e reiniciar. Essa imagem não conecta (405): serve só como retorno de código, não de serviço. Sem migration |
+| Limites | **Não verificado:** entrega real de uma mensagem por WhatsApp (convite, resposta, receipts) e a estabilidade ao longo do dia e na próxima abertura de janela (12:00 UTC); exigem participante e autorização próprios. `get_service_status` do MCP segue dizendo `channelReadiness: not_checked`. O Docker Desktop, que iniciei para o build, continua aberto nesta máquina; a imagem local `askhuman-worker:3d7906a` e o pacote em `scratchpad/release-3d7906a` não foram removidos |
 
 **Observação (não corrigida):** depois de um fechamento sem reconexão (`disconnected`), a sessão não tenta de novo até a janela seguinte (cerca de 12 h), e não há alerta para isso; foi assim que o canal ficou 3 dias fora sem aviso. Fica como pendência para decisão do responsável.
 
