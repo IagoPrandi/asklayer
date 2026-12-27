@@ -45,7 +45,8 @@ describe('Worker readiness', () => {
     reconcile.mockRejectedValueOnce(new Error('private-connection-credential'));
     await vi.advanceTimersByTimeAsync(500); expect(worker.healthy()).toBe(false);
     expect(error).toHaveBeenCalledWith(undefined);
-    await vi.advanceTimersByTimeAsync(500); expect(worker.healthy()).toBe(true);
+    // The failed cycle counts as idle, so the retry waits the next backoff step (1 s) instead of 500 ms.
+    await vi.advanceTimersByTimeAsync(1000); expect(worker.healthy()).toBe(true);
     await worker.stop(); expect(worker.healthy()).toBe(false);
   });
 });

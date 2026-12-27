@@ -68,7 +68,7 @@ export class BaileysRuntime {
           try { await this.inbox.persist(normalizeBaileysStatuses(binding, self, event)); emit('BAILEYS_STATUS_PERSISTED'); }
           catch { emit('BAILEYS_STATUS_PERSIST_FAILED'); throw new Error('BAILEYS_STATUS_PERSIST_FAILED'); }
         },
-      }, !!this.linkInbox);
+      }, !!this.linkInbox, () => this.worker.wake());
     const transport = new BaileysTransport(binding, this.session);
     const domainAuthorize: Authorize = this.invitations
       ? (client, key, terms) => key.startsWith('whatsapp-invitation:') ? this.invitations!.authorize(client, key, terms)

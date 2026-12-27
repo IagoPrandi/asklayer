@@ -75,7 +75,7 @@ transaction connections cannot preserve that lease; `-pooler` hosts are rejected
 Neon URLs must include `sslmode=require` or a verifying TLS mode. The existing `pg`
 driver and transaction/migration system are retained.
 
-The worker polls every 500 ms and the shared session scheduler every second;
+The worker polls every 500 ms while there is work and backs off to 30 s when idle (a socket event or an opened connection wakes it at once); the shared session scheduler every second;
 an active installation therefore keeps database compute active. Include this in
 the Neon budget. Keep VM and database regions close. The prepared image has been
 verified on linux/amd64; an OCI Ampere/arm64 target requires its own build and

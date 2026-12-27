@@ -9,6 +9,8 @@ export const SLOW_TICK_CODE = 'BAILEYS_WORKER_SLOW_TICK';
 export const WORKER_STAGES = ['before_processing', 'reconcile', 'recover_interrupted', 'inbox_processing',
     'after_processing', 'before_dispatch', 'dispatch'] as const;
 export type WorkerStage = typeof WORKER_STAGES[number];
+/** Wait after each idle cycle: it doubles up to the ceiling; work, a socket event or an opened connection returns it to the first step. */
+export const IDLE_BACKOFF_MS = [500, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const;
 export interface SlowTickReport { stage: WorkerStage; stageMs: number; tickMs: number }
 export interface WorkerMeasurement { now?: () => number; onSlowTick?: (report: SlowTickReport) => void }
 
@@ -23,6 +25,11 @@ export class WhatsAppWorker {
     private stopped = true;
     private lastSuccess = 0;
     private failed = false;
+    /** Index in IDLE_BACKOFF_MS of the wait before the next cycle. */
+    private idleStep = 0;
+    /** A wake() arrived while a cycle was running: repeat right after it, waiting 500 ms. */
+    private wakePending = false;
+    private cycleRunning = false;
     private readonly now: () => number;
     constructor(private readonly inbox: WhatsAppInbox, private readonly onError: (code?: string) => void,
         private readonly dispatcher?: { outbox: ChannelOutbox; connected: () => boolean; beforeDispatch?: () => Promise<void>; beforeProcessing?: () => Promise<void>; afterProcessing?: () => Promise<void> },
@@ -35,7 +42,17 @@ export class WhatsAppWorker {
         this.stopped = false;
         this.lastSuccess = 0;
         this.failed = false;
-        this.schedule();
+        this.idleStep = 0;
+        this.wakePending = false;
+        this.schedule(IDLE_BACKOFF_MS[0]);
+    }
+    /** Runs a cycle now (or right after the running one) and returns the wait to 500 ms. Does nothing while stopped. */
+    wake(): void {
+        if (this.stopped) return;
+        this.idleStep = 0;
+        if (this.cycleRunning) { this.wakePending = true; return; }
+        clearTimeout(this.timer);
+        this.schedule(0);
     }
     async stop(): Promise<void> {
         this.stopped = true;
@@ -46,11 +63,19 @@ export class WhatsAppWorker {
     healthy(now = Date.now()): boolean {
         return !this.stopped && !this.failed && this.lastSuccess > 0 && now - this.lastSuccess < 300_000;
     }
-    private schedule(): void {
+    private schedule(delay: number): void {
         this.timer = setTimeout(() => {
-            this.running = this.tick().finally(() => { if (!this.stopped)
-                this.schedule(); });
-        }, 500);
+            this.cycleRunning = true;
+            this.running = this.tick().then(worked => {
+                this.cycleRunning = false;
+                // A cycle that threw counts as idle, so a database outage does not hammer every 500 ms.
+                if (worked || this.wakePending) this.idleStep = 0;
+                const wait = IDLE_BACKOFF_MS[this.idleStep]!;
+                if (!worked && !this.wakePending) this.idleStep = Math.min(this.idleStep + 1, IDLE_BACKOFF_MS.length - 1);
+                this.wakePending = false;
+                if (!this.stopped) this.schedule(wait);
+            });
+        }, delay);
         this.timer.unref();
     }
     /** Times one stage; the result and any failure pass through untouched. */
@@ -68,7 +93,9 @@ export class WhatsAppWorker {
         }
         if (slowest) this.measurement.onSlowTick({ stage: slowest, stageMs: timings.get(slowest)!, tickMs });
     }
-    private async tick(): Promise<void> {
+    /** Resolves true when the cycle did work (an inbox event or an outbox message was handled). */
+    private async tick(): Promise<boolean> {
+        let worked = false;
         const timings = new Map<WorkerStage, number>();
         const started = this.now();
         try {
@@ -78,13 +105,13 @@ export class WhatsAppWorker {
             if (dispatcher) await this.stage(timings, 'recover_interrupted', () => dispatcher.outbox.recoverInterrupted());
             await this.stage(timings, 'inbox_processing', async () => {
                 for (let i = 0; i < 50 && !this.stopped; i++)
-                    if (!await this.inbox.processOne())
-                        break;
+                    if (await this.inbox.processOne()) worked = true;
+                    else break;
             });
             if (dispatcher?.afterProcessing) await this.stage(timings, 'after_processing', () => dispatcher.afterProcessing!());
             if (dispatcher?.connected() && !this.stopped) {
                 if (dispatcher.beforeDispatch) await this.stage(timings, 'before_dispatch', () => dispatcher.beforeDispatch!());
-                if (!this.stopped) await this.stage(timings, 'dispatch', () => dispatcher.outbox.dispatchNext());
+                if (!this.stopped && await this.stage(timings, 'dispatch', () => dispatcher.outbox.dispatchNext())) worked = true;
             }
             this.lastSuccess = Date.now();
             this.failed = false;
@@ -95,5 +122,6 @@ export class WhatsAppWorker {
             this.onError(code);
         }
         this.reportSlow(timings, this.now() - started);
+        return worked;
     }
 }

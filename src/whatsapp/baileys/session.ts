@@ -48,7 +48,7 @@ export class BaileysSession {
 
   constructor(private readonly createSocket: () => Promise<{ socket: Socket; saveCreds: () => Promise<void> }>,
     private readonly verifyAccount?: (selfJid: string) => Promise<unknown>, private readonly ingress?: BaileysIngress,
-    private readonly recoverLinks = false) {}
+    private readonly recoverLinks = false, private readonly onActivity?: () => void) {}
 
   status() {
     return { connection: this.state, error: this.error ?? null, qrAvailable: Boolean(this.qr),
@@ -83,6 +83,7 @@ export class BaileysSession {
         if (update.qr) { this.qr = update.qr; this.state = 'pairing'; }
         if (update.connection === 'open') {
           this.qr = undefined;
+          this.onActivity?.();
           // A connection that closes again within seconds must not restart the quick attempts and hammer WhatsApp.
           clearTimeout(this.stableTimer);
           this.stableTimer = setTimeout(() => { this.reconnectStreak = 0; }, STABLE_CONNECTION_MS);
@@ -98,6 +99,7 @@ export class BaileysSession {
               this.accountJid = self; this.verifiedSockets.add(socket);
               if (selfLid) this.verifiedSelfLids.set(socket, selfLid);
               this.state = 'connected'; this.error = undefined;
+              this.onActivity?.();
             }).catch(async () => {
               await this.failPersistence('BAILEYS_ACCOUNT_VERIFICATION_FAILED');
             });
@@ -138,6 +140,7 @@ export class BaileysSession {
       socket.ev.on('messages.upsert', event => {
         if (this.stopped || this.socket !== socket || event.requestId ||
             (event.type !== 'notify' && !(this.recoverLinks && event.type === 'append'))) return;
+        this.onActivity?.();
         if (this.ingress) this.queueEvent(socket, self => this.ingress!.messages(self, event, this.verifiedSelfLids.get(socket)));
         // Count only; do not import chats, contacts or message bodies into the product.
         this.incomingCount += event.messages.filter(message => !message.key.fromMe &&
@@ -145,6 +148,7 @@ export class BaileysSession {
       });
       socket.ev.on('messages.update', updates => {
         if (this.stopped || this.socket !== socket) return;
+        this.onActivity?.();
         if (this.ingress) this.queueEvent(socket, self => this.ingress!.statuses(self, updates));
         this.observeTestStatus(updates);
       });
@@ -173,7 +177,7 @@ export class BaileysSession {
       const code = error instanceof Error && ['BAILEYS_LINK_STAGE_FAILED', 'BAILEYS_ACCOUNT_CHANGED', 'BAILEYS_INGRESS_NOT_READY'].includes(error.message)
         ? error.message : 'BAILEYS_INBOX_PERSIST_FAILED';
       await this.failPersistence(code);
-    }).finally(() => { this.pendingEvents--; });
+    }).finally(() => { this.pendingEvents--; this.onActivity?.(); });
   }
 
   /** A failed durable boundary closes the socket; no domain work or blind replay is fabricated. */

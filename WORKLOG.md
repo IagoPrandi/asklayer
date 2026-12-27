@@ -1,5 +1,45 @@
 # Worklog
 
+## 2026-12-27 — Espera crescente do worker WhatsApp: aprovada com teto de 30 s e implementada localmente
+
+**Branch:** `fix/whatsapp-worker-idle-backoff`; sem commit, sem push, sem publicação.
+
+O responsável: “aprovo a proposta com teto de 30 s, implemente”. **D-PRD08-1 decidida: teto de 30 s** (a proposta era 10 s). Implementação delegada a um subagente Sonnet, esforço medium (especificação fechada); o orquestrador não escreveu código.
+
+| Item | Registro |
+|---|---|
+| Mudança | `src/whatsapp/worker.ts`: `IDLE_BACKOFF_MS` (0,5, 1, 2, 4, 8, 16 e 30 s), `tick()` informa se houve trabalho, `wake()`, ciclo com erro conta como ocioso. `src/whatsapp/baileys/session.ts`: parâmetro opcional `onActivity`; `runtime.ts` o liga a `worker.wake()`. `docs/free-runtime.md`: frase do polling. `test/free-runtime.test.ts`: o avanço depois da falha injetada passou de 500 para 1000 ms (a cadência antiga estava embutida no teste; nenhuma asserção de segurança mudou) |
+| Testes | Novo `test/whatsapp-worker-idle-backoff.test.ts`: 12 testes com relógio falso. Reexecução do orquestrador no PowerShell: 7 arquivos unitários (`whatsapp-worker-idle-backoff`, `worker-slow-tick`, `free-runtime`, `free-worker`, `whatsapp-baileys`, `-transport`, `-identity`), **115 de 115**; `tsc --noEmit` e `npm run lint` com saída 0; `git diff --check` limpo. `build` limpo, relatado pelo subagente |
+| Mutações | Relatadas pelo subagente (não reexecutadas): M1 sem o retorno a 500 ms (2 testes falham), M2 sem o teto (3) e M3 `wake()` sem efeito (1), todas mortas; restauração conferida por `git diff` |
+| Não verificado | Os `*.integration.test.ts` (exigem `TEST_DATABASE_URL` e `TEST_WORKER_DATABASE_URL` e Docker, indisponíveis); execução com WhatsApp real; publicação; a redução real de `data_transfer_bytes` no Neon. O vitest travou no Git Bash (`Cannot read properties of undefined (reading 'config')`), também sem as mudanças; no PowerShell roda |
+| Efeitos | Uma pergunta enfileirada pela Vercel espera até 30 s para sair; os temporizadores de `consultations.tick()` ganham o mesmo atraso; a nova tentativa depois de uma queda do banco passa de 500 ms fixos a 1, 2, 4, 8, 16 e 30 s. O `WhatsAppWorker` de `src/app.ts` herda a escada sem `wake()`: um evento ali pode esperar até 30 s |
+
+**Pendências abertas:** aceite do responsável; autorização própria para publicar a imagem do worker; rodar os testes de integração com Postgres de teste; medir `data_transfer_bytes` por dia ativo depois da publicação; o Neon continua bloqueado por cota, então o portal segue fora do ar até o upgrade ou a virada do ciclo em 01/01/2027; decidir se o worker de `src/app.ts` precisa de `wake()`.
+
+---
+
+## 2026-12-27 — Proposta de espera crescente no ciclo ocioso do worker WhatsApp
+
+**Branch:** `fix/whatsapp-worker-idle-backoff` (criada a partir de `main`; só documentos alterados; sem commit, sem push, sem publicação).
+
+**Documentos abertos antes da tarefa:** `.claude/CLAUDE.md`, `.claude/skills/prd-etapas/SKILL.md`, `.claude/skills/askhuman-prd-governance/SKILL.md`, PRD geral (inventário, seção PRD-08 e cabeçalho), PRD-08 (M2), WORKLOG (cabeçalho e últimas entradas), `docs/aws-worker.md` (orçamento do Neon) e `docs/neon-interaction.md` (projeto e roles); `PRD.md` ausente, sem recriar.
+
+**Pedido e escopo:** depois da investigação de produção, “sim, comece pelo backoff do worker” e, diante da FALHA do portão, “registre primeiro a proposta como ajuste de escopo na M2”. Cobre só registrar a proposta; **não** cobre código, testes, commit, push nem publicação.
+
+| Item | Registro |
+|---|---|
+| Disponibilidade (27/12) | Smoke público: 11 de 19 aprovadas; 8 com HTTP 500 (`/sign-in`, seus assets, `/app`, `/expert`, `/admin` e os dois metadados OAuth). Landings e `/mcp` sem credencial normais |
+| Vercel | Deploy de produção de 24 dias atrás, `Ready`; variáveis sem mudança há 39 dias. Logs dos últimos 30 min: `PORTAL_START_FAILED UNCODED_ERROR` (18) e `ADMIN_START_FAILED UNCODED_ERROR` (1). O plano Hobby só guarda 30 min de log |
+| Neon | `askhuman-interaction` (`crimson-brook-35611316`): branches `main` e `interaction-dev` `archived` desde 26/12 (`timeline_archive` 19:53 e 19:58 UTC, `tenant_detach` 19:59 UTC); último `start_compute` em 25/12. Conexão de leitura (`SELECT 1`, Node `pg`) recusada com `53000`, cota excedida. O psql embutido da CLI falhou antes por TLS do cliente. Nada foi restaurado ou alterado: `branches restore` não foi usado, por reescrever dados |
+| Medição | Ciclo de 01/12 a 31/12: transferência 5.503.729.997 B, tempo ativo 1.138.241 s, compute 284.908 CU-s (79,1 CU-h); plano `free_v3` |
+| Causa provável | Polling ocioso a cada 500 ms (`worker.ts`, ao menos sete consultas por ciclo pela leitura do código). **Inferência**, não medida por consulta; limite do plano gratuito e motivo do arquivamento da branch padrão não confirmados no console |
+| Portão | `verificar_portao.py --etapa E8 --prd PRD-MVP-Integracao-WhatsApp.md --milestone M2`: **FALHA** (sem `### M8.1` nem `### M2 — …` no formato esperado; base não identificada). O PRD-08 não tem milestones `MN.x`. Parei e relatei; o responsável escolheu registrar a proposta primeiro |
+| Registrado | PRD-08, M2: parágrafo “Ajuste de escopo proposto em 2026-12-27” com medições, inferência, proposta, custo aceito, fora do escopo, decisão aberta D-PRD08-1 e seis critérios não marcados. PRD geral: versão 1.25, revisão de 27/12 e parágrafo na seção PRD-08 |
+
+**Pendências abertas:** (1) aprovação da proposta e decisão de D-PRD08-1 (teto de 10 s proposto; 5 s ou 30 s como alternativas) pelo responsável; (2) destravar o Neon (upgrade de plano ou virada do ciclo em 01/01/2027, e conferir no console) e só depois tentar desarquivar; sem isso o portal segue fora do ar; (3) conferir no console o limite de transferência e a causa do arquivamento; (4) a forma de o portão tratar PRDs que não são de etapa, se o responsável quiser corrigir o script; (5) nenhum critério da proposta foi verificado.
+
+---
+
 ## 2026-12-03 — Reconexão do WhatsApp integrada em main e verificada depois do push
 
 O responsável: “sim, faça o push e o merge em main”. Escopo: push da branch, merge `--no-ff` em `main` e push de `main`; **sem** tag e sem nova publicação do worker (já publicado).
@@ -15,7 +55,7 @@ O responsável: “sim, faça o push e o merge em main”. Escopo: push da branc
 | Worker (14:52) | Imagem `sha256:ef2549ad…` há 20 min: ativo, 0 reinícios, `/ready` 200, 0 reconexões, 0 erros e 0 códigos de falha desde o corte |
 | Observação | As mudanças são do worker (`src/whatsapp/*`), de testes e de documentos; a função da Vercel não as executa. Sem migration |
 
-**Pendências abertas:** aceite da correção da versão do WhatsApp, do aviso de falha no `LINK` e da reconexão com espera crescente; conferência da abertura de 04/12 às 09:07 (tarefa `6cc73904`, só dispara com a sessão aberta); exercício da reconexão com uma queda real; este registro (commit seguinte em `main`) ainda não foi enviado ao remoto, e enviá-lo gera nova implantação automática.
+**Pendências abertas:** aceite da correção da versão do WhatsApp, do aviso de falha no `LINK` e da reconexão com espera crescente; conferência da abertura de 04/12 às 09:07 (tarefa `6cc73904`, só dispara com a sessão aberta); exercício da reconexão com uma queda real; este registro (`d6ae47a`) foi enviado depois, a pedido do responsável (“sim, envie o commit de registro”): `origin/main` em `d6ae47a` às 18:00:01 UTC e nova implantação automática `dpl_Dra8mqoWpmSbYKTpYfJUDPnhTXHw` (Production, Ready, criada às 15:00:02 em Brasília), com `check-alias` exit 0 (`ok: true`), smoke público 19 de 19 e 0 erros de log em 30 min.
 
 ---
 
